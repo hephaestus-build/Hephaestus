@@ -10,14 +10,13 @@ import {
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test } from "node:test";
-// oxlint-disable-next-line no-restricted-imports -- polls the runner's record while the run is still going
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { executionReportSchema } from "../../../../../../docker/agents/practice-scripts/lib/core/contract.ts";
 import {
 	capturedLines,
 	publicProgram,
 	SESSION_CANDIDATE,
+	type SessionBehaviour,
 	field,
 	practiceIndexOf,
 	readJsonFile,
@@ -33,20 +32,48 @@ function resultsOf(cwd: string) {
 	return { body, results: results.map((result: unknown) => result) };
 }
 
-void test("the next session waits for the content of the one before it, not for its early response headers", async () => {
+/** The clock of a run that ends at its budget: past the budget, and short of the watchdog 30 s after it. */
+const TO_THE_BUDGET_END = 65_000;
+
+const CITES_THE_CHANGE = {
+	...SESSION_CANDIDATE,
+	problems: SESSION_CANDIDATE.problems.map((problem) => ({
+		...problem,
+		citations: [
+			{
+				sourceKind: "scm.pull-request.diff",
+				sourcePath: "evidence/change.json",
+				path: "src/Auth.java",
+				side: "NEW",
+				startLine: 10,
+				endLine: 10,
+				quote: "+ insecure();",
+			},
+		],
+	})),
+};
+
+void test("the next session waits for the content of the one before it, not for its early headers or its end", async () => {
 	const cwd = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "pi-opening-stagger-")));
 	try {
 		stagePractices(cwd, [
 			{ slug: "leader" },
 			{ slug: "follower" },
-			{ slug: "other", readsSources: ["scm.pull-request.diff"] },
+			// It declares the change alone, so its result cites the change and not the record.
+			{
+				slug: "other",
+				readsSources: ["scm.pull-request.diff"],
+				session: { submits: [CITES_THE_CHANGE] },
+			},
 		]);
 		const exit = await runRunner(
 			cwd,
 			{},
 			{
-				PI_HOST_STREAM_DELAYS: JSON.stringify({ leader: 500 }),
-				PI_HOST_DELAYS: JSON.stringify({ leader: 500 }),
+				PI_HOST_STREAM_DELAYS: JSON.stringify({ leader: 250 }),
+				// `leader` runs until `other` has started. If the runner starts a session only after the one before it,
+				// the hold times out first and the order below fails.
+				PI_HOST_HOLD_UNTIL_STARTED: JSON.stringify({ leader: "other" }),
 			},
 		);
 		assert.equal(exit.status, 0, exit.stderr);
@@ -62,6 +89,8 @@ void test("the next session waits for the content of the one before it, not for 
 		assert.ok(position("start", "follower") > position("stream", "leader"));
 		assert.ok(position("start", "other") > position("stream", "leader"));
 		assert.ok(position("start", "follower") < position("finish", "leader"));
+		assert.ok(position("start", "other") < position("finish", "leader"));
+		assert.equal(resultsOf(cwd).results.length, 3);
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}
@@ -75,7 +104,7 @@ void test("a session limit of one measures the practices one after another, in w
 			cwd,
 			{},
 			{
-				PI_HOST_DELAYS: JSON.stringify({ "z-last": 300, "a-first": 300, "m-middle": 300 }),
+				PI_HOST_DELAYS: JSON.stringify({ "z-last": 100, "a-first": 100, "m-middle": 100 }),
 				PI_SESSION_LIMIT: "1",
 			},
 		);
@@ -165,86 +194,110 @@ void test("three isolated model sessions overlap, retain each candidate and rece
 	}
 });
 
-for (const ownership of ["opening", "native-read", "sibling-only", "claimed-only"] as const) {
-	void test(`swapped completion orders preserve candidates and non-results with change evidence owned by ${ownership}`, async () => {
+type Ownership = "opening" | "native-read" | "sibling-only" | "claimed-only";
+
+const CHANGE_SIBLING = publicProgram(`await ctx.evidence.record("change.json");`).replace(
+	'consulted: ["scm.pull-request.core"]',
+	'consulted: ["scm.pull-request.core", "scm.pull-request.diff"]',
+);
+
+/** A result that decides nothing, so it needs its own read of the change, whatever it says it consulted. */
+function undecided(ownership: Ownership) {
+	return {
+		...SESSION_CANDIDATE,
+		outcome: "DOES_NOT_APPLY",
+		problems: undefined,
+		citations: SESSION_CANDIDATE.problems[0]?.citations,
+		evidence: {
+			inapplicability: {
+				consulted:
+					ownership === "claimed-only"
+						? ["scm.pull-request.core", "scm.pull-request.diff"]
+						: ["scm.pull-request.core"],
+				prerequisite: "user interface views",
+				ruledOutBy: "The record names one changed Java file.",
+			},
+		},
+	};
+}
+
+// A change that the opening shows, and a change too long for it. One sibling program reads the change in both.
+const CHANGE_OWNERS: readonly Ownership[][] = [
+	["opening"],
+	["native-read", "sibling-only", "claimed-only"],
+];
+for (const natives of CHANGE_OWNERS) {
+	void test(`swapped completion orders preserve candidates and non-results with change evidence owned by ${natives.join(", ")}`, async (t) => {
 		const admissions: unknown[] = [];
 		for (const earlier of ["sibling", "native"] as const) {
 			const cwd = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "pi-parallel-evidence-")));
 			try {
-				const program = publicProgram(`await ctx.evidence.record("change.json");`).replace(
-					'consulted: ["scm.pull-request.core"]',
-					'consulted: ["scm.pull-request.core", "scm.pull-request.diff"]',
-				);
-				stagePractices(cwd, [{ slug: "a-native" }, { slug: "b-sibling", program }]);
-				if (ownership !== "opening") {
+				stagePractices(cwd, [
+					...natives.map((ownership) => ({
+						slug: ownership,
+						session: { submits: [undecided(ownership)] },
+					})),
+					{ slug: "z-sibling", program: CHANGE_SIBLING },
+				]);
+				if (!natives.includes("opening")) {
 					writeFileSync(
 						nodePath.join(cwd, "work/change/diff.patch"),
 						readFileSync(nodePath.join(cwd, "work/change/diff.patch"), "utf8") +
 							" diff context".repeat(6000),
 					);
 				}
-				const candidate = {
-					...SESSION_CANDIDATE,
-					outcome: "DOES_NOT_APPLY",
-					problems: undefined,
-					citations: SESSION_CANDIDATE.problems[0]?.citations,
-					evidence: {
-						inapplicability: {
-							consulted:
-								ownership === "claimed-only"
-									? ["scm.pull-request.core", "scm.pull-request.diff"]
-									: ["scm.pull-request.core"],
-							prerequisite: "user interface views",
-							ruledOutBy: "The record names one changed Java file.",
-						},
-					},
-				};
-				const exit = await runRunner(
-					cwd,
-					ownership === "native-read" ? { "a-native": "read-change" } : {},
-					{
-						PI_HOST_FIRST_COMPLETION: earlier === "sibling" ? "b-sibling" : "a-native",
-						PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate),
-					},
-				);
+				const behaviours: Record<string, SessionBehaviour> = { "native-read": "read-change" };
+				const exit = await runRunner(cwd, behaviours, {
+					PI_HOST_FIRST_COMPLETIONS: earlier === "sibling" ? "z-sibling" : natives.join(","),
+				});
 				assert.equal(exit.status, 0, exit.stderr);
 				const { body, results } = resultsOf(cwd);
-				const accepted = ownership === "opening" || ownership === "native-read";
-				assert.deepEqual(
-					results.map((result) => field(result, "practiceSlug")),
-					accepted ? ["a-native", "b-sibling"] : ["b-sibling"],
-				);
-				assert.deepEqual(
-					field(body, "nonResults"),
-					accepted ? [] : [{ practiceSlug: "a-native", reason: "EXECUTION_FAILED" }],
-				);
-				assert.deepEqual(capturedLines(cwd, "reads"), [
-					{
-						slug: "a-native",
-						path: ownership === "native-read" ? "work/change/diff.patch" : "evidence/metadata.json",
-					},
-				]);
-				assert.equal(
-					field(capturedLines(cwd, "prompts")[0], "changeSupplied"),
-					ownership === "opening",
-				);
-				const sibling = results.find((result) => field(result, "practiceSlug") === "b-sibling");
-				assert.partialDeepStrictEqual(field(sibling, "readReceipts"), [
+				const resultOf = (slug: string) =>
+					results.find((result) => field(result, "practiceSlug") === slug);
+				const captured = (name: string, slug: string) =>
+					capturedLines(cwd, name).filter((row) => field(row, "slug") === slug);
+				const practices = practiceIndexOf(cwd);
+				const doneAt = (slug: string, program: string) => {
+					const at = exit.stderr.indexOf(
+						`practice.program_finished practice=${practices.indexOf(slug)} program=${program}`,
+					);
+					assert.ok(at !== -1, `${slug} finished`);
+					return at;
+				};
+				for (const ownership of natives) {
+					await t.test(`${ownership}, ${earlier} first`, () => {
+						const accepted = ownership === "opening" || ownership === "native-read";
+						assert.equal(resultOf(ownership) !== undefined, accepted);
+						const nonResults = field(body, "nonResults");
+						assert.ok(Array.isArray(nonResults));
+						assert.deepEqual(
+							nonResults.filter((row: unknown) => field(row, "practiceSlug") === ownership),
+							accepted ? [] : [{ practiceSlug: ownership, reason: "EXECUTION_FAILED" }],
+						);
+						assert.deepEqual(captured("reads", ownership), [
+							{
+								slug: ownership,
+								path:
+									ownership === "native-read" ? "work/change/diff.patch" : "evidence/metadata.json",
+							},
+						]);
+						assert.equal(
+							field(captured("prompts", ownership)[0], "changeSupplied"),
+							ownership === "opening",
+						);
+						assert.equal(
+							doneAt("z-sibling", "custom") < doneAt(ownership, "built_in"),
+							earlier === "sibling",
+						);
+					});
+				}
+				assert.partialDeepStrictEqual(field(resultOf("z-sibling"), "readReceipts"), [
 					{
 						sourceKind: "scm.pull-request.diff",
 						sourcePath: "evidence/change.json",
 						status: "COMPLETE",
 					},
 				]);
-				const practices = practiceIndexOf(cwd);
-				const nativeDone = exit.stderr.indexOf(
-					`practice.program_finished practice=${practices.indexOf("a-native")} program=built_in`,
-				);
-				const siblingDone = exit.stderr.indexOf(
-					`practice.program_finished practice=${practices.indexOf("b-sibling")} program=custom`,
-				);
-				assert.ok(nativeDone !== -1 && siblingDone !== -1);
-				assert.equal(siblingDone < nativeDone, earlier === "sibling");
 				admissions.push({ results, nonResults: field(body, "nonResults") });
 			} finally {
 				rmSync(cwd, { recursive: true, force: true });
@@ -254,7 +307,7 @@ for (const ownership of ["opening", "native-read", "sibling-only", "claimed-only
 	});
 }
 
-void test("the deadline retains finished work and ends running and queued practices", async () => {
+void test("the deadline retains finished work, names the waiting session and ends running and queued practices", async () => {
 	const cwd = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "pi-parallel-deadline-")));
 	try {
 		stagePractices(
@@ -264,9 +317,26 @@ void test("the deadline retains finished work and ends running and queued practi
 		const exit = await runRunner(
 			cwd,
 			{ "z-running": "hang", "y-waiting": "hang" },
-			{ AGENT_BUDGET_MS: "6500", PI_HOST_COLD_LEADER: "y-waiting" },
+			{
+				PI_HOST_COLD_LEADER: "y-waiting",
+				PI_HOST_CLOCK: JSON.stringify({
+					after: { staging: 1, prompts: 3 },
+					to: TO_THE_BUDGET_END,
+				}),
+			},
 		);
 		assert.equal(exit.status, 78, exit.stderr);
+		// The record as it lay on disk while the session waited: a runner that is stopped leaves only that.
+		const [open] = capturedLines(cwd, "open-sessions");
+		assert.ok(Array.isArray(open), exit.stderr);
+		const waiting: unknown = open.find(
+			(session: unknown) => field(session, "practice") === "y-waiting",
+		);
+		assert.equal(field(waiting, "phase"), "turn");
+		assert.equal(typeof field(waiting, "turn"), "string");
+		assert.equal(typeof field(waiting, "modelWaitMs"), "number");
+		assert.equal(typeof field(waiting, "quietMs"), "number");
+		assert.deepEqual(field(readJsonFile(cwd, "out/runner-debug.json"), "open"), []);
 		const { results } = resultsOf(cwd);
 		const body = readJsonFile(cwd, "out/result.json");
 		assert.deepEqual(capturedLines(cwd, "admission"), []);
@@ -312,10 +382,13 @@ void test("a session that stays busy and never stops is left behind, so the watc
 			cwd,
 			{ "z-busy": "silent" },
 			{
-				AGENT_BUDGET_MS: "6500",
+				AGENT_BUDGET_MS: "30000",
 				PI_HOST_COLD_LEADER: "z-busy",
 				PI_HOST_BUSY: "z-busy",
 				PI_HOST_UNSETTLED_STOP: "z-busy",
+				// Measuring returns 20 s after the budget and the watchdog fires 30 s after it. The clock stops between
+				// them, so the runner keeps real seconds to write its output.
+				PI_HOST_CLOCK: JSON.stringify({ after: { "idle-waits": 1, staging: 1 }, to: 51_000 }),
 			},
 		);
 		assert.ok(
@@ -346,7 +419,10 @@ void test("a call that no provider answers holds every other practice back and c
 		const exit = await runRunner(
 			cwd,
 			{ "a-waiting": "hang" },
-			{ AGENT_BUDGET_MS: "6500", PI_HOST_COLD_LEADER: "a-waiting" },
+			{
+				PI_HOST_COLD_LEADER: "a-waiting",
+				PI_HOST_CLOCK: JSON.stringify({ after: { prompts: 1 }, to: TO_THE_BUDGET_END }),
+			},
 		);
 		assert.equal(exit.status, 76, exit.stderr);
 		assert.deepEqual(
@@ -354,44 +430,6 @@ void test("a call that no provider answers holds every other practice back and c
 			["a-waiting"],
 		);
 		assert.deepEqual(capturedLines(cwd, "admission"), []);
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
-});
-
-void test("a served session lets the next practice start while another is still running", async () => {
-	const cwd = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "pi-parallel-slots-")));
-	try {
-		const slugs = ["slow", "quick-one", "quick-two", "quick-three"];
-		stagePractices(
-			cwd,
-			slugs.map((slug) => ({ slug })),
-		);
-		const exit = await runRunner(
-			cwd,
-			{},
-			// `slow` runs until `quick-three` has started, so `quick-three` cannot start later than `slow` ends. If
-			// the runner starts it only after `slow`, the hold times out first and the order below fails.
-			{ PI_HOST_HOLD_UNTIL_STARTED: JSON.stringify({ slow: "quick-three" }) },
-		);
-		assert.equal(exit.status, 0, exit.stderr);
-		const starts = capturedLines(cwd, "model-start");
-		const finishes = capturedLines(cwd, "model-finish");
-		assert.ok(
-			Number(
-				field(
-					starts.find((row) => field(row, "slug") === "quick-three"),
-					"at",
-				),
-			) <=
-				Number(
-					field(
-						finishes.find((row) => field(row, "slug") === "slow"),
-						"at",
-					),
-				),
-		);
-		assert.equal(resultsOf(cwd).results.length, 4);
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}
@@ -420,56 +458,6 @@ void test("a session stop failure preserves completed siblings for admission and
 			["a-finished"],
 		);
 		assert.ok(!capturedLines(cwd, "prompts").some((row) => field(row, "slug") === "b-queued"));
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
-});
-
-void test("while a session waits for its model, the runner's record names it and how long it has waited", async () => {
-	const cwd = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "pi-open-sessions-")));
-	try {
-		stagePractices(
-			cwd,
-			["a-finished", "y-waiting"].map((slug) => ({ slug })),
-		);
-		const run = { ended: false };
-		const exit = (async () => {
-			try {
-				return await runRunner(
-					cwd,
-					{ "y-waiting": "hang" },
-					{ AGENT_BUDGET_MS: "6500", PI_HOST_COLD_LEADER: "y-waiting" },
-				);
-			} finally {
-				run.ended = true;
-			}
-		})();
-		let waiting: unknown;
-		while (waiting === undefined && !run.ended) {
-			await sleep(100);
-			let open: unknown;
-			try {
-				open = field(readJsonFile(cwd, "out/runner-debug.json"), "open");
-			} catch {
-				// Not written yet.
-				continue;
-			}
-			if (Array.isArray(open)) {
-				waiting = open.find(
-					(session: unknown) =>
-						field(session, "practice") === "y-waiting" &&
-						field(session, "phase") === "turn" &&
-						typeof field(session, "modelWaitMs") === "number",
-				);
-			}
-		}
-
-		assert.ok(waiting !== undefined, "the waiting session was never on record while it waited");
-		assert.equal(typeof field(waiting, "turn"), "string");
-		assert.equal(typeof field(waiting, "quietMs"), "number");
-		const ended = await exit;
-		assert.equal(ended.status, 78);
-		assert.deepEqual(field(readJsonFile(cwd, "out/runner-debug.json"), "open"), []);
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}

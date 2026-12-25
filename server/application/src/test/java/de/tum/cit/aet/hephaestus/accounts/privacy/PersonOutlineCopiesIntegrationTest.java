@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -40,7 +39,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -51,7 +49,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
-import java.sql.DriverManager;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -60,8 +57,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
-import liquibase.database.core.PostgresDatabase;
-import liquibase.database.jvm.JdbcConnection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -350,37 +345,6 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("ck_outline_identity_origin");
     }
 
-    @Test
-    void upgradeBackfillsCanonicalKeysForStoredConnectionsAndAliases() throws Exception {
-        var admin = PostgreSQLTestContainer.administrator();
-        try (var connection = DriverManager.getConnection(admin.jdbcUrl(), admin.username(), admin.password());
-                var sql = connection.createStatement()) {
-            connection.setAutoCommit(false);
-            sql.execute(
-                    "CREATE TEMP TABLE connection(id bigint,kind text,config jsonb,outline_origin text) ON COMMIT DROP");
-            sql.execute(
-                    "CREATE TEMP TABLE identity_provider(id bigint,type text,server_url text,outline_origin text) ON COMMIT DROP");
-            sql.execute("""
-                    INSERT INTO connection VALUES (1,'OUTLINE',
-                        '{"serverUrl":"https://outline-instance.example.test/"}',null)
-                    """);
-            sql.execute("""
-                    INSERT INTO identity_provider VALUES (2,'OUTLINE','HTTPS://OUTLINE-INSTANCE.EXAMPLE.TEST:443/',null)
-                    """);
-            var database = new PostgresDatabase();
-            database.setConnection(new JdbcConnection(connection));
-            new OutlineOriginBackfillChange().execute(database);
-            try (var keys = sql.executeQuery(
-                    "SELECT outline_origin FROM connection UNION ALL SELECT outline_origin FROM identity_provider")) {
-                assertThat(keys.next()).isTrue();
-                assertThat(keys.getString(1)).isEqualTo(ORIGIN);
-                assertThat(keys.next()).isTrue();
-                assertThat(keys.getString(1)).isEqualTo(ORIGIN);
-            }
-            connection.commit();
-        }
-    }
-
     /**
      * A selection that misses the person's Outline documents, as one frozen before they matched the person, stops with
      * its own code. Resume rebuilds the scope and the selection, and the erasure then completes (#5258).
@@ -520,6 +484,54 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertCopy(fixture.first(), fixture.first().toolResult(), true);
         assertCopy(fixture.first(), fixture.first().answer(), true);
         assertCopy(fixture.second(), fixture.second().answer(), false);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /** The same user of the team counts at each Outline server, and no turn could read a server connected later. */
+    @Test
+    void shouldCompleteWhenAnotherOutlineServerIsConnectedAfterTheSelection() {
+        var fixture = fixture(true);
+        UUID request = admit(fixture, Key.TEAM);
+        // From here the erasure keeps its selection.
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
+        providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.OUTLINE, "https://later-outline.example.test"));
+
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().toolResult(), true);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
+        assertCopy(fixture.second(), fixture.second().answer(), false);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /** A selection that lacks a source which a turn names would leave that turn's copies, so it stops until a Resume. */
+    @Test
+    void shouldStopUntilAResumeWhenTheSelectionLacksASourceThatATurnNames() {
+        var fixture = fixture(true);
+        UUID request = admit(fixture, Key.TEAM);
+        String rows = "{" + ConversationEntryRepository.COPIES_PERSON_DATA_STORE + ",rows}";
+        jdbc.update("""
+                UPDATE person_data_request SET selections_json = jsonb_set(selections_json::jsonb, ?::text[],
+                    (SELECT jsonb_agg(jsonb_set(row_key, '{columns,outline_sources}', '"[]"'))
+                       FROM jsonb_array_elements(selections_json::jsonb #> ?::text[]) row_key))::text
+                WHERE id = ?
+                """, rows, rows, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
+
+        service.run(request);
+
+        var stopped = service.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataSelectionIncomplete.FAILURE_CODE);
+        assertCopy(fixture.first(), fixture.first().answer(), false);
+
+        service.requestErasure(request, fixture.admin(), true, false);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
         assertCopy(fixture.control(), fixture.control().answer(), false);
     }
 

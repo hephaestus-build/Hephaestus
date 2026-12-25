@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -20,10 +21,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.io.IOException;
@@ -51,10 +54,21 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     private final ScmPullRequestItems items = mock(ScmPullRequestItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GitHubIssueCommentEventHandler handler = new GitHubIssueCommentEventHandler(
-            contexts, mock(GitHubIssueProcessor.class), comments, pullRequests, items, events);
+            contexts,
+            mock(GitHubIssueProcessor.class),
+            comments,
+            pullRequests,
+            items,
+            events,
+            mock(GitHubWaitingEvents.class),
+            mock(Removals.class));
 
     @BeforeEach
     void workspaceItem() {
+        lenient().when(comments.storeDelivery(any(), any(), any())).thenAnswer(call -> {
+            GitHubCommentDTO delivered = call.getArgument(0);
+            return delivered.body();
+        });
         Repository repository = TestEntities.repository(60L, "HephaestusTest/TestRepository");
         lenient()
                 .when(contexts.forWebhookEvent(any()))
@@ -97,7 +111,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     void shouldStoreTheCommentButNotAskWhenTheDeliveryWaitedTooLong() throws IOException {
         handleTooLate(handler, event("created", "/hephaestus review", "User"));
 
-        verify(comments).processWithParentCreation(any(), any(), any());
+        verify(comments).storeDelivery(any(), any(), any());
         verify(events, never()).publishEvent(any(Object.class));
     }
 

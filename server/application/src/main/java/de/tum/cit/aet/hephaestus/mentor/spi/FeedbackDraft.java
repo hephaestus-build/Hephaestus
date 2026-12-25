@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -36,7 +37,15 @@ public record FeedbackDraft(
     /** The exact checked correction that the mentor submits instead of a new post. */
     public record Edit(UUID targetId, String draftId) {}
 
-    public record Page(String title, String body, String nextStep) {}
+    /**
+     * @param occurrences the earlier results of the practice that the composition read, without the ones that the person
+     *     had answered; the card shows no other
+     */
+    public record Page(String title, String body, String nextStep, Set<UUID> occurrences) {
+        public Page {
+            occurrences = Set.copyOf(occurrences);
+        }
+    }
 
     public FeedbackDraft(
             UUID id,

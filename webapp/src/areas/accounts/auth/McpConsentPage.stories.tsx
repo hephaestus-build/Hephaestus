@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { McpConsentPage } from "./McpConsentPage";
+import { McpConsentPage, type McpConsentPageProps } from "./McpConsentPage";
 
 const request = {
 	clientHost: "claude.ai",
@@ -21,10 +23,18 @@ const passkeyRequest = {
 	passkeyRequired: true,
 };
 
+const choice = {
+	chosenScopes: request.scopes,
+	onScopeChange: fn(),
+	onApprove: fn(),
+	onRefuse: fn(),
+};
+
 const meta = preview.meta({
 	component: McpConsentPage,
+	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
-	args: { state: { status: "ready", request, onApprove: fn(), onRefuse: fn() } },
+	args: { state: { ...choice, status: "ready", request } },
 });
 
 export const Ready = meta.story({
@@ -38,33 +48,121 @@ export const Ready = meta.story({
 	},
 });
 
-export const ReadAndWrite = meta.story({
+function ChoosingScopes({ state, ...props }: McpConsentPageProps) {
+	const [chosen, setChosen] = useState(allScopes);
+	return (
+		<McpConsentPage
+			{...props}
+			state={
+				state.status === "ready"
+					? {
+							...state,
+							chosenScopes: chosen,
+							onScopeChange: (scope, isChosen) => {
+								setChosen(
+									isChosen ? [...chosen, scope] : chosen.filter((other) => other !== scope),
+								);
+							},
+						}
+					: state
+			}
+		/>
+	);
+}
+
+const allScopes = ["practices:read", "practices:write", "plans:read", "plans:draft"];
+
+/** Each permission has its own choice, and only the account's choice reaches the client. */
+export const SeveralPermissions = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: {
 				...request,
 				loopbackRedirect: false,
 				redirectHost: "client.example",
-				scopes: ["practices:read", "practices:write"],
+				scopes: allScopes,
 			},
-			onApprove: fn(),
-			onRefuse: fn(),
+			chosenScopes: allScopes,
 		},
+	},
+	render: (args) => <ChoosingScopes {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const readPractices = canvas.getByRole("checkbox", { name: "Read practices" });
+		await expect(readPractices).toBeChecked();
+		await expect(readPractices).toBeDisabled();
+
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Change practices" }));
+		await expect(readPractices).toBeChecked();
+		await expect(readPractices).toBeEnabled();
+
+		await userEvent.click(readPractices);
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Read plans" }));
+		await expect(canvas.getByRole("button", { name: "Allow" })).toBeEnabled();
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Draft plans" }));
+		await expect(canvas.getByText(/Choose at least one permission/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
+
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Read plans" }));
+		await expect(canvas.getByRole("button", { name: "Allow" })).toBeEnabled();
+	},
+});
+
+/** The client asks for less, so the page offers only that. */
+export const PlansOnly = meta.story({
+	args: {
+		state: {
+			...choice,
+			status: "ready",
+			request: { ...request, scopes: ["plans:read", "plans:draft"] },
+			chosenScopes: ["plans:read"],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("checkbox", { name: "Read plans" })).toBeChecked();
+		await expect(canvas.getByRole("checkbox", { name: "Draft plans" })).not.toBeChecked();
+		await expect(canvas.queryByRole("checkbox", { name: /practices/u })).toBeNull();
+	},
+});
+
+/** The client chooses its host and its name, and neither may widen the page or push an answer out of it. */
+export const LongNamesOnAPhone = meta.story({
+	args: {
+		state: {
+			...choice,
+			status: "ready",
+			request: {
+				...passkeyRequest,
+				clientHost: `${"agent-".repeat(9)}client.example`,
+				clientName: "Client".repeat(16),
+				redirectHost: `${"callback-".repeat(6)}client.example`,
+				workspaceName: "Practice".repeat(10),
+			},
+			passkey: { status: "confirm" },
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expect(canvas.getByRole("button", { name: "Deny" })).toBeVisible();
 	},
 });
 
 export const NotAdmin = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: { ...request, refusal: "NOT_ADMIN" },
-			onApprove: fn(),
-			onRefuse: fn(),
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Allow" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await expect(canvas.getByRole("button", { name: "Deny" })).toBeEnabled();
 	},
 });
@@ -73,15 +171,17 @@ export const NotAdmin = meta.story({
 export const RecoveryPending = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: { ...request, refusal: "PASSKEY_RECOVERY_PENDING" },
-			onApprove: fn(),
-			onRefuse: fn(),
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/recovery is not finished/u)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Allow" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -89,11 +189,11 @@ export const RecoveryPending = meta.story({
 export const NeedsPasskey = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: passkeyRequest,
+			chosenScopes: passkeyRequest.scopes,
 			passkey: { status: "confirm" },
-			onApprove: fn(),
-			onRefuse: fn(),
 		},
 	},
 	play: async ({ canvas, args, userEvent }) => {
@@ -110,12 +210,12 @@ export const NeedsPasskey = meta.story({
 export const PasskeyInProgress = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: passkeyRequest,
+			chosenScopes: passkeyRequest.scopes,
 			passkey: { status: "confirm" },
 			pending: "passkey",
-			onApprove: fn(),
-			onRefuse: fn(),
 		},
 	},
 	play: async ({ canvas }) => {
@@ -128,14 +228,14 @@ export const PasskeyInProgress = meta.story({
 export const PasskeyFailed = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: passkeyRequest,
+			chosenScopes: passkeyRequest.scopes,
 			passkey: {
 				status: "confirm",
 				error: "The passkey check did not finish. Try again when you’re ready.",
 			},
-			onApprove: fn(),
-			onRefuse: fn(),
 		},
 	},
 	play: async ({ canvas }) => {
@@ -150,11 +250,11 @@ export const PasskeyFailed = meta.story({
 export const NeedsAPasskeyAdded = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: passkeyRequest,
+			chosenScopes: passkeyRequest.scopes,
 			passkey: { status: "add", onAdd: fn() },
-			onApprove: fn(),
-			onRefuse: fn(),
 		},
 	},
 	play: async ({ canvas, args, userEvent }) => {
@@ -171,11 +271,11 @@ export const NeedsAPasskeyAdded = meta.story({
 export const PasskeyUnsupported = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: passkeyRequest,
+			chosenScopes: passkeyRequest.scopes,
 			passkey: { status: "unsupported" },
-			onApprove: fn(),
-			onRefuse: fn(),
 		},
 	},
 	play: async ({ canvas }) => {
@@ -190,19 +290,19 @@ export const PasskeyUnsupported = meta.story({
 export const AllowedWithPasskey = meta.story({
 	args: {
 		state: {
+			...choice,
 			status: "ready",
 			request: passkeyRequest,
+			chosenScopes: passkeyRequest.scopes,
 			passkey: { status: "confirm" },
 			pending: "approve",
-			onApprove: fn(),
-			onRefuse: fn(),
 		},
 	},
 });
 
 export const Approving = meta.story({
 	args: {
-		state: { status: "ready", request, pending: "approve", onApprove: fn(), onRefuse: fn() },
+		state: { ...choice, status: "ready", request, pending: "approve" },
 	},
 });
 

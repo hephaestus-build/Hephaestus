@@ -7,12 +7,16 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * Deletes a purged workspace's practices. Native SQL, so the draft filter hides none of them. It holds only this
- * delete, so that the draft check exempts no practice read.
+ * Deletes a purged workspace's practices, drafts too, and its stored practice repository setting, which has no entity.
+ * It holds only deletes, so that the draft check exempts no practice read.
  */
 interface PracticePurgeRepository extends Repository<Practice, Long> {
 
     @Modifying
     @Query(value = "DELETE FROM practice WHERE workspace_id = :workspaceId", nativeQuery = true)
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    @Modifying
+    @Query(value = "DELETE FROM workspace_practice_repository WHERE workspace_id = :workspaceId", nativeQuery = true)
+    void deleteRepositorySettingByWorkspaceId(@Param("workspaceId") long workspaceId);
 }

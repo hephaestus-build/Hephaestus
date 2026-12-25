@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
@@ -27,6 +26,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
 class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private SourceSuppressions sources;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -68,7 +69,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private List<PersonSourceIdentityContributor> sourceOwners;
+    private List<SourcePeople> sourceHolders;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -115,9 +116,10 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var inserted = new AtomicBoolean();
         var orderedJdbc = new JdbcTemplate(Objects.requireNonNull(jdbc.getDataSource())) {
             @Override
-            public <T extends @Nullable Object> List<T> query(String sql, RowMapper<T> rowMapper) {
-                List<T> rows = super.query(sql, rowMapper);
-                if (sql.contains("FROM identity_provider ORDER BY") && inserted.compareAndSet(false, true))
+            public <T extends @Nullable Object> List<T> query(
+                    String sql, RowMapper<T> rowMapper, @Nullable Object @Nullable ... args) {
+                List<T> rows = super.query(sql, rowMapper, args);
+                if (sql.contains("FROM identity_provider WHERE type IN") && inserted.compareAndSet(false, true))
                     writer.executeWithoutResult(status -> jdbc.update(
                             "INSERT INTO identity_provider(id,type,server_url) VALUES (?, 'GITHUB', ?)",
                             late,
@@ -148,9 +150,10 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
         var orderedJdbc = new JdbcTemplate(Objects.requireNonNull(jdbc.getDataSource())) {
             @Override
-            public <T extends @Nullable Object> List<T> query(String sql, RowMapper<T> rowMapper) {
-                List<T> rows = super.query(sql, rowMapper);
-                if (sql.contains("FROM identity_provider ORDER BY") && alias.getId() == null) {
+            public <T extends @Nullable Object> List<T> query(
+                    String sql, RowMapper<T> rowMapper, @Nullable Object @Nullable ... args) {
+                List<T> rows = super.query(sql, rowMapper, args);
+                if (sql.contains("FROM identity_provider WHERE type IN") && alias.getId() == null) {
                     writer.executeWithoutResult(status -> providers.saveAndFlush(alias));
                 }
                 return rows;
@@ -199,11 +202,6 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
             public List<Long> sourceIds(PersonScope person) {
                 return sourceIds;
             }
-
-            @Override
-            public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
-                return List.of();
-            }
         };
     }
 
@@ -234,7 +232,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         personData.run(snapshot.request().getId());
         var receipt = personData.get(snapshot.request().getId()).request();
         assertThat(receipt.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        Map<String, Long> completed = PersonDataStoreReceipt.counts(new ObjectMapper(), receipt.getCompletedJson());
+        Map<String, Long> completed = PersonDataReceiptCounts.of(new ObjectMapper(), receipt.getCompletedJson());
         assertThat(completed.keySet()).containsExactlyInAnyOrderElementsOf(exportedStores);
         assertThat(receipt.getScopeJson()).isNull();
         assertThat(receipt.getSelectionsJson()).isNull();
@@ -296,11 +294,16 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> resolver.resolve(first.getId(), List.of()))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
+        // A caller that takes the conflict as an answer still commits its own transaction.
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> assertThatThrownBy(() -> resolver.accountFor(identity(canonical, "42", null)))
+                                .isInstanceOf(ResponseStatusException.class));
     }
 
     @Test
     void shouldHaveExactlyOneSourceAttributionOwnerForEachShippedItemKind() {
-        var kinds = sourceOwners.stream()
+        var kinds = sourceHolders.stream()
                 .flatMap(owner -> owner.itemKinds().stream())
                 .toList();
         assertThat(kinds)
@@ -313,6 +316,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "scm.file",
                         "chat.thread",
                         "docs.document",
+                        "design.board",
                         "team.board",
                         "team.model");
     }
@@ -413,6 +417,14 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "committer_id",
                         target.getId()));
         jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", 995206L, 995204L);
+        for (var contributor : Map.of("COMMITTER", target, "AUTHOR", other).entrySet())
+            jdbc.update(
+                    "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,0)",
+                    995206L,
+                    contributor.getValue().getId(),
+                    contributor.getKey(),
+                    " " + contributor.getKey() + " In Git ",
+                    contributor.getKey() + "@example.com");
         seed.insert(
                 "pull_request_review_thread",
                 Map.of(
@@ -430,13 +442,16 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "RESOLVED"));
         var scope = resolver.resolve(null, List.of(identity(provider, "42", null)));
         assertThat(scope.userIds()).containsExactly(target.getId());
+        assertThat(scope.names())
+                .as("a review also reads the name that Git records")
+                .containsExactlyInAnyOrder(target.getLogin(), "COMMITTER In Git");
         assertThat(scope.scmArtifactIds())
                 .containsExactly(995202L, 995203L, 995204L, 995208L)
                 .doesNotContain(995205L);
         assertThat(resolver.resolve(null, List.of(identity(provider, "84", null)))
                         .scmArtifactIds())
                 .contains(995205L);
-        var owner = sourceOwners.stream()
+        var owner = sourceHolders.stream()
                 .filter(candidate -> candidate.itemKinds().contains("scm.pull_request"))
                 .findFirst()
                 .orElseThrow();
@@ -466,12 +481,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var request = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
         personData.requestErasure(request.request().getId(), administratorId, true, false);
         for (long sourceId : scope.scmArtifactIds()) {
-            assertThat(suppression.isSourceSuppressed(workspaceId, "scm.pull_request", sourceId))
+            assertThat(sources.isSuppressed(workspaceId, "scm.pull_request", sourceId))
                     .isTrue();
-            assertThat(suppression.isSourceSuppressed(-1, "scm.pull_request", sourceId))
-                    .isFalse();
+            assertThat(sources.isSuppressed(-1, "scm.pull_request", sourceId)).isFalse();
         }
-        assertThat(suppression.isSourceSuppressed(workspaceId, "scm.pull_request", 995205L))
+        assertThat(sources.isSuppressed(workspaceId, "scm.pull_request", 995205L))
                 .isFalse();
         personData.run(request.request().getId());
         assertThat(personData.get(request.request().getId()).request().getState())
@@ -542,11 +556,13 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var other = user(second, 42);
         // Equal contact details are not ownership proof.
         selected.setEmail("same@example.com");
+        selected.setName("Selected Person");
         other.setEmail("same@example.com");
         users.saveAllAndFlush(List.of(selected, other));
 
         var scope = resolver.resolve(null, List.of(identity(first, "42", null)));
 
+        assertThat(scope.names()).containsExactlyInAnyOrder(selected.getLogin(), "Selected Person");
         assertThat(scope.userIds()).containsExactly(selected.getId()).doesNotContain(other.getId());
     }
 
@@ -586,10 +602,9 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
 
         assertThat(read.value()).contains(Objects.requireNonNull(account.getId()));
-        // The provider rows themselves are one unprepared statement, which the measurement does not record.
         assertThat(read.sql())
-                .filteredOn(sql -> sql.contains("FROM identity_provider WHERE id"))
-                .isEmpty();
+                .filteredOn(sql -> sql.contains("FROM identity_provider"))
+                .hasSize(1);
         assertThat(read.sql())
                 .filteredOn(sql -> sql.contains("FROM identity WHERE provider_id"))
                 .hasSize(1);

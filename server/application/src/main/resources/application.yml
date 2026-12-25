@@ -286,10 +286,10 @@ management:
 
 springdoc:
     # Off unless a profile asks for it. SecurityConfig permitAll()s /v3/api-docs/** and /swagger-ui/**
-    # on both filter chains so the `specs` profile — which boots with no JwtDecoder — can scrape the
-    # description; that carve-out is not profile-guarded, so wherever springdoc registers its endpoints
-    # they answer unauthenticated. Defaulting on therefore published the complete route list, admin
-    # routes included, from every deployment that was not `prod`. springdoc's own
+    # so the `specs` profile can scrape the description without a sign-in; that carve-out is not
+    # profile-guarded, so wherever springdoc registers its endpoints they answer unauthenticated.
+    # Defaulting on therefore published the complete route list, admin routes included, from every
+    # deployment that was not `prod`. springdoc's own
     # SpringDocConfiguration is @ConditionalOnProperty on this flag, so `false` means the endpoints are
     # never registered and the permitAll matchers match nothing.
     api-docs:
@@ -416,7 +416,7 @@ hephaestus:
         # limit: `capacity` requests per `period` (interval refill — a fresh budget per window).
         rate-limit:
             enabled: ${HEPHAESTUS_AUTH_RATE_LIMIT_ENABLED:true}
-            # GET /oauth2/authorization/* — keyed by client IP
+            # The approval of an MCP client — keyed by client IP. Passkeys take the same size — keyed by account
             oauth-authorization:
                 capacity: ${HEPHAESTUS_AUTH_RATE_LIMIT_OAUTH_CAPACITY:20}
                 period: ${HEPHAESTUS_AUTH_RATE_LIMIT_OAUTH_PERIOD:1m}
@@ -478,7 +478,8 @@ hephaestus:
             host-session:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_PERIOD:1m}
-            # An editor host's previews and submissions of team work — keyed by the session's account (ADR 0175)
+            # An editor host's previews and submissions of work, and its deletions of captured boards — keyed by the
+            # session's account (ADR 0175)
             host-submission:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_CAPACITY:60}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_PERIOD:10m}
@@ -486,6 +487,28 @@ hephaestus:
             host-review-read:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_PERIOD:1m}
+            # Operations that need no sign-in and have no budget of their own — keyed by account, else by client IP, IPv6 by
+            # its /64. One address can stand for a whole lecture hall. A sign-in in the web app spends four of them.
+            open-request:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_CAPACITY:1200}
+                period: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_PERIOD:1m}
+            # Operations that ask a connected provider, such as a token check or a channel list — keyed by account. An open
+            # settings page reads some of them every minute.
+            provider-call:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_PROVIDER_CALL_CAPACITY:300}
+                period: ${HEPHAESTUS_RATE_LIMIT_PROVIDER_CALL_PERIOD:10m}
+            # Operations that send test calls to an AI provider — keyed by account
+            model-check:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_CAPACITY:120}
+                period: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_PERIOD:10m}
+            # Operations that queue background work, such as a scan or a trial — keyed by account
+            start-work:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_START_WORK_CAPACITY:60}
+                period: ${HEPHAESTUS_RATE_LIMIT_START_WORK_PERIOD:10m}
+            # Operations that build a file from stored records — keyed by account
+            file-export:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_FILE_EXPORT_CAPACITY:30}
+                period: ${HEPHAESTUS_RATE_LIMIT_FILE_EXPORT_PERIOD:10m}
 
     host-url: ${APPLICATION_HOST_URL:http://localhost:${WEBAPP_PORT:4200}}
 
@@ -494,7 +517,7 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver,
     # the event consumer, WorkspaceStartupListener, the agent sandboxes, their gateway and the review executor.
-    # Setting it false silences all @Scheduled methods and prevents workspace bootstrap.
+    # Only the migration run turns it off (application-migrate.yml). The server does not start without it.
     runtime:
         server:
             enabled: ${HEPHAESTUS_RUNTIME_SERVER_ENABLED:true}
@@ -570,9 +593,6 @@ hephaestus:
     # spring-configuration-processor).
     workspace:
         creation-policy: ${HEPHAESTUS_WORKSPACE_CREATIONPOLICY:ADMIN_ONLY}
-        public-hosts:
-            enabled: ${HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_ENABLED:false}
-            base-domain: ${HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN:}
         init-default: true
         default:
             login: ${GITHUB_PAT_LOGIN:hephaestus-build}

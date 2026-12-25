@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -103,6 +105,9 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackCopyRepository copyRepository;
+
+    @Autowired
+    private PracticeVersionService practiceVersions;
 
     @Autowired
     private WeeklyDigestFacts facts;
@@ -345,6 +350,24 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
                 .isNotNull()
                 .extracting(item -> item.id())
                 .isEqualTo(Long.toString(replacedInTheWeek.result().getItemId()));
+    }
+
+    @Test
+    void shouldShowThePresentTitleOfAPracticeThatChangedAfterTheResult() {
+        Piece piece = save(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, inWeek(1));
+        practiceVersions.append(
+                scenario.practice(),
+                DefinitionTestFixtures.rename(
+                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()), "Present title"),
+                null);
+
+        assertThat(render(new WeeklyDigestPayload(week, List.of(piece.id()), List.of()))
+                        .feedback())
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.practiceName()).isEqualTo("Present title");
+                    assertThat(row.practiceSlug()).isEqualTo(scenario.practice().getSlug());
+                });
     }
 
     @Test

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -102,6 +103,44 @@ public class OutlineMirrorWriter {
             if (attempt.isEvent()) throw stillContended;
             log.warn("outline.sync: collection {} lost the optimistic-lock retry too — skipping", collectionId);
         }
+    }
+
+    /** See {@link OutlineMirrorTransactions#endEvents}. */
+    public void endEvents(WorkspaceConnectionRef source, String header, String id, EventAttempt attempt) {
+        transactions.endEvents(source, header, id, attempt);
+    }
+
+    /**
+     * See {@link OutlineMirrorTransactions#clearDocument}.
+     *
+     * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
+     */
+    public void clearDocument(
+            WorkspaceConnectionRef source,
+            String documentId,
+            @Nullable Instant deletedAt,
+            @Nullable String collectionId,
+            EventAttempt attempt) {
+        retryOnce(
+                () -> {
+                    transactions.clearDocument(source, documentId, deletedAt, collectionId, attempt);
+                    return null;
+                },
+                documentId);
+    }
+
+    /**
+     * See {@link OutlineMirrorTransactions#recordCollectionDeleted}.
+     *
+     * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
+     */
+    public void recordCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
+        retryOnce(
+                () -> {
+                    transactions.recordCollectionDeleted(source, collectionId, attempt);
+                    return null;
+                },
+                collectionId);
     }
 
     public boolean evictBodies(Grant grant, List<Long> ids) {

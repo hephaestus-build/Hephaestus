@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNod
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,15 +28,13 @@ import org.springframework.stereotype.Component;
 @OutboundEgressGateway
 public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
 
-    private final GitHubGraphQlClientProvider gitHubProvider;
+    private final GitHubCalls gitHub;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackTargetResolver targets;
 
     GitHubThreadResolutionWriter(
-            GitHubGraphQlClientProvider gitHubProvider,
-            OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets) {
-        this.gitHubProvider = gitHubProvider;
+            GitHubCalls gitHub, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+        this.gitHub = gitHub;
         this.egressGuard = egressGuard;
         this.targets = targets;
     }
@@ -50,8 +48,8 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     @Override
     public @Nullable String actor(FeedbackTarget target) {
         try {
-            var response = gitHubProvider
-                    .forScope(target.item().workspaceId(), GRAPHQL_TIMEOUT)
+            var response = gitHub.ofWorkspace(target.item().workspaceId())
+                    .graphQl(GRAPHQL_TIMEOUT)
                     .document("query FeedbackThreadActor{viewer{databaseId}}")
                     .execute()
                     .block();
@@ -105,8 +103,8 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
             String field = resolved ? "resolveReviewThread" : "unresolveReviewThread";
             var write = new GraphQlWrite(egressGuard);
-            var request = gitHubProvider
-                    .forWrites(workspaceId, GRAPHQL_TIMEOUT, write)
+            var request = gitHub.ofWorkspace(workspaceId)
+                    .graphQl(GRAPHQL_TIMEOUT, write)
                     .document(
                             resolved
                                     ? "mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}"
@@ -154,8 +152,8 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     private @Nullable ClientGraphQlResponse readThread(long workspaceId, String thread) {
-        return gitHubProvider
-                .forScope(workspaceId, GRAPHQL_TIMEOUT)
+        return gitHub.ofWorkspace(workspaceId)
+                .graphQl(GRAPHQL_TIMEOUT)
                 .document("query ReadFeedbackThread($id:ID!){node(id:$id){__typename ... on"
                         + " PullRequestReviewThread{id isResolved resolvedBy{databaseId}"
                         + " comments(first:100){totalCount nodes{id viewerDidAuthor}}}}}")

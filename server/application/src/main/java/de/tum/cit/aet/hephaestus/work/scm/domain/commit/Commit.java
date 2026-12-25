@@ -25,10 +25,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -178,14 +180,6 @@ public class Commit {
     private Boolean signatureWasSignedByGitHub;
 
     /**
-     * The login of the user who signed the commit, if the signature has an
-     * associated GitHub user.
-     * Null when the commit has not been enriched yet or the signer is not a GitHub user.
-     */
-    @Column(name = "signature_signer_login", length = 255)
-    private String signatureSignerLogin;
-
-    /**
      * Comma-separated SHAs of parent commits (up to 3 parents fetched).
      * Enables merge commit analysis and history graph traversal without
      * additional API calls.
@@ -230,6 +224,27 @@ public class Commit {
      */
     @Column(name = "committer_email", length = EMAIL_LENGTH)
     private String committerEmail;
+
+    /**
+     * What an erasure removed from this row: the message. Only the database writes the three marks: a mark never clears,
+     * and no later write fills what it stands for.
+     */
+    @Column(name = "authored_text_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean authoredTextErased;
+
+    /** An erasure removed the author's link and email, and with them the message. */
+    @Column(name = "author_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean authorErased;
+
+    /** An erasure removed the committer's link and email. */
+    @Column(name = "committer_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean committerErased;
 
     /**
      * Audit timestamp: when this entity was first persisted.

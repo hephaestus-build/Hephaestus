@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.io.IOException;
@@ -75,6 +76,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     private final ObjectProvider<AgentSandboxes> sandboxes;
     private final ObjectProvider<SandboxGatewaySessions> sessions;
     private final ObjectProvider<ReviewJobLifecycleService> lifecycles;
+    private final ObjectProvider<UnattributedResults> unattributed;
 
     public EvidenceFolderPersonDataCatalog(
             FabricLayout layout,
@@ -84,7 +86,8 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
             ObjectProvider<ReviewAttemptCustody> custody,
             ObjectProvider<AgentSandboxes> sandboxes,
             ObjectProvider<SandboxGatewaySessions> sessions,
-            ObjectProvider<ReviewJobLifecycleService> lifecycles) {
+            ObjectProvider<ReviewJobLifecycleService> lifecycles,
+            ObjectProvider<UnattributedResults> unattributed) {
         this.layout = layout;
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
@@ -93,6 +96,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         this.sandboxes = sandboxes;
         this.sessions = sessions;
         this.lifecycles = lifecycles;
+        this.unattributed = unattributed;
     }
 
     @Override
@@ -238,7 +242,8 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                 SELECT c.job_id,c.id,c.workspace_id FROM person_evidence_copy c
                 WHERE c.payload<>'{}'::jsonb AND
                   (EXISTS(
-                    SELECT 1 FROM jsonb_to_recordset(COALESCE(c.payload->'identities','[]'::jsonb))
+                    SELECT 1 FROM jsonb_to_recordset(
+                        COALESCE(c.payload->'identities','[]'::jsonb) || COALESCE(c.payload->'writers','[]'::jsonb))
                       AS k("providerType" text,"providerOrigin" text,subject text,"teamId" text)
                     JOIN jsonb_to_recordset(CAST(:copyIdentities AS jsonb))
                       AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
@@ -301,6 +306,11 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         return selectCopies(person, false).rows().stream()
                 .map(key -> UUID.fromString(key.columns().get("job_id")))
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Override
+    public Set<UUID> resultsWithoutMakers(PersonScope person) {
+        return unattributed.getObject().of(person);
     }
 
     @Override

@@ -1,4 +1,0 @@
-# #5643's follow-up (ADR 0167 decision 3): a scan's counts are absent where the read does not show its content, a
-# team scan on an admin route, so a zero never reads as a clean result. No team scan exists before the team writer
-# ships. .changeset/scan-content-state.md tells API clients.
-in API GET /workspaces/{workspaceSlug}/practices/scans/{scanId} the response property `counts` became optional for the status `200`

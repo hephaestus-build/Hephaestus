@@ -12,4 +12,7 @@ public record FeedbackCopySummaryDTO(
 
         /* Only a staged copy has one: the latest time that posting may start, after which the copy is not posted. */
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Instant deadline) {}
+        Instant deadline,
+
+        /* Whether a disagreement with this card can also remove a comment. The copy can be about other points only. */
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean removable) {}

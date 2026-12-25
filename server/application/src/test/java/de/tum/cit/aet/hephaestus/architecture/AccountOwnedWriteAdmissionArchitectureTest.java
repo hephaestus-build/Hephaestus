@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportWriter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
@@ -112,7 +112,10 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
+                        "captured_work",
+                        "captured_version",
                         "mentor_check_in",
+                        "mentoring_plan_person_milestone",
                         "mentor_message",
                         "mentor_place",
                         "mentor_contact_settings",
@@ -132,26 +135,57 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .doesNotContain(PERSONAL_GOAL_TABLE);
     }
 
+    /** A capture binds its owner from the principal and locks the account's record before it stores or deletes. */
+    @Test
+    void shouldAdmitCaptureWritesUnderTheAccountLifecycleFence() {
+        String repository = "de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository";
+        var captures = classes.get("de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkService");
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().getName().equals(repository))
+                        .filter(call -> call.getName().startsWith("insert")
+                                || call.getName().startsWith("delete"))
+                        .map(call -> call.getOriginOwner().getName())
+                        .distinct())
+                .as("Store and delete a capture through CapturedWorkService")
+                .containsExactly(captures.getName());
+        for (String admission : List.of("holdMember", "delete")) {
+            holdsAccountFor(
+                    Removals.AccountWrite.RECORD_UPDATE,
+                    captures.getMethods().stream()
+                            .filter(method -> method.getName().equals(admission)));
+            assertThat(captures.getMethods().stream()
+                            .filter(method -> method.getName().equals(admission))
+                            .flatMap(method -> method.getMethodCallsFromSelf().stream()))
+                    .as(admission)
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                            && call.getName().equals("fromPrincipal"));
+        }
+        assertThat(captures.getMethods().stream()
+                        .filter(method -> method.getName().equals("submit"))
+                        .flatMap(method -> method.getMethodCallsFromSelf().stream()))
+                .anyMatch(call -> call.getName().equals("holdMember"));
+    }
+
     @Test
     void shouldAdmitPersonalGoalWritesUnderTheAccountLifecycleFence() {
-        var repository = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository");
+        var repository = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository");
         assertThat(classes.stream()
                         .filter(type -> type.isAssignableTo(Repository.class))
                         .filter(type -> type.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency -> dependency
                                         .getTargetClass()
                                         .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.accounts.PersonalGoal"))))
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoal"))))
                 .containsExactly(repository);
 
-        var goals = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoals");
+        var goals = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals");
         var admitWrite = goals.getMethod("admitWrite", PersonAct.class);
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                        && call.getName().equals("fromPrincipal"))
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
-                        && call.getName().equals("holdForAccountRecordWrite"));
-        assertThat(goals.getMethod("save", PersonAct.class, long.class, String.class)
+                        && call.getName().equals("fromPrincipal"));
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(admitWrite));
+        assertThat(goals.getMethod("save", PersonAct.class, long.class, String.class, String.class)
                         .getMethodCallsFromSelf())
                 .anyMatch(call -> call.getName().equals("admitWrite"));
         assertThat(goals.getMethod("forget", PersonAct.class, long.class).getMethodCallsFromSelf())
@@ -160,14 +194,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     /**
      * A check-in is written only by {@code CheckIns}, after it binds the owner from the principal and holds the
-     * account's record write fence, as a personal goal is. The goal Forget, which runs in the owner's Forget, only
-     * deletes the check-ins about the goal.
+     * account's record write fence, as a personal goal is. A goal Forget, by the
+     * owner or by a restore that forgets the goal again, only deletes the check-ins about the goal.
      */
     @Test
     void shouldAdmitCheckInWritesUnderTheAccountLifecycleFence() {
         String repository = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository";
         var checkIns = classes.get("de.tum.cit.aet.hephaestus.mentor.checkin.CheckIns");
-        String goalForget = "de.tum.cit.aet.hephaestus.mentor.adapter.MentorCheckInGoalForget";
+        String goalForget = "de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals";
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().getName().equals(repository))
@@ -180,15 +214,41 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         var admitWrite = checkIns.getMethod("admitWrite", PersonAct.class);
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                        && call.getName().equals("fromPrincipal"))
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
-                        && call.getName().equals("holdForAccountRecordWrite"));
+                        && call.getName().equals("fromPrincipal"));
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(admitWrite));
         assertThat(checkIns.getMethods().stream()
                         .filter(method -> method.getName().equals("create")
                                 || method.getName().equals("update")))
                 .hasSize(2)
                 .allSatisfy(method -> assertThat(method.getMethodCallsFromSelf())
                         .anyMatch(call -> call.getName().equals("admitWrite")));
+    }
+
+    /** One method writes a person's own change to a Mentoring Plan. It binds the owner and holds the account for a record. */
+    @Test
+    void shouldAdmitOwnMilestoneWritesUnderTheAccountLifecycleFence() {
+        String repository = "de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository";
+        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlans");
+        var writers = classes.stream()
+                .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().getName().equals(repository))
+                .filter(call -> !call.getName().startsWith("find"))
+                .map(call -> call.getOrigin())
+                .distinct()
+                .toList();
+        assertThat(writers)
+                .as("Write an own change through OwnMentoringPlans.setMilestone")
+                .singleElement()
+                .satisfies(writer -> {
+                    assertThat(writer.getOwner()).isEqualTo(ownPlans);
+                    assertThat(writer.getName()).isEqualTo("setMilestone");
+                    assertThat(writer.getMethodCallsFromSelf())
+                            .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                                    && call.getName().equals("ofJob"));
+                });
+        holdsAccountFor(
+                Removals.AccountWrite.RECORD,
+                ownPlans.getMethods().stream().filter(method -> method.getName().equals("setMilestone")));
     }
 
     /**
@@ -343,9 +403,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         // A team's prepare, commit and read take every current member's write fence after the team's binding.
         var enter = teamAttempts.getMethod("enter", ReviewScope.Team.class);
         teamBound(enter);
-        assertThat(enter.getMethodCallsFromSelf())
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(PersonDataWriteFence.class)
-                        && call.getName().equals("holdForAccountWrite"));
+        holdsAccountFor(Removals.AccountWrite.CONTENT, Stream.of(enter));
         for (var method : List.of(
                 teamAttempts.getMethod("prepare", TeamAttemptLease.class),
                 teamAttempts.getMethod("commit", TeamAttemptLease.class, Outcome.class),
@@ -364,6 +422,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         fenced(attempts.getMethod(
                 "claimOf", long.class, MentorRequest.Kind.class, WorkClass.class, int.class, Duration.class));
         fenced(attempts.getMethod("renew", AttemptLease.class, Duration.class));
+        fenced(attempts.getMethod("returnClaim", AttemptLease.class));
         fenced(attempts.getMethod("control", long.class, MentorRequest.Kind.class, int.class));
         fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));
         fenced(classes.get(MentorIntake.class).getMethod("admit", IngressEnvelope.class, Producer.class));
@@ -377,10 +436,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     @Test
     void shouldRecordWhatAnAttemptReadOnlyFromThePersonalCommitmentsReader() {
         assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(AttemptBasisWrites.class)
                                 && call.getName().equals("record"))
-                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class)
+                                || !call.getOrigin().getName().equals("forTurn"))
                         .map(call -> call.getDescription()))
                 .as("Record an attempt's basis only from PersonalCommitments.forTurn, inside the attempt's prepare")
                 .isEmpty();
@@ -398,11 +458,24 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         && call.getName().equals("ofJob"));
     }
 
+    /** The methods hold the account, and {@code kind} is the only kind of write that they name. */
+    private static void holdsAccountFor(Removals.AccountWrite kind, Stream<JavaMethod> methods) {
+        assertThat(methods.filter(method -> method.getMethodCallsFromSelf().stream()
+                        .anyMatch(call -> call.getTargetOwner().isAssignableTo(Removals.class)
+                                && call.getName().equals("holdForAccount"))))
+                .isNotEmpty()
+                .allSatisfy(method -> assertThat(method.getFieldAccesses().stream()
+                                .filter(access -> access.getTargetOwner().isEquivalentTo(Removals.AccountWrite.class))
+                                .map(JavaFieldAccess::getName)
+                                .distinct())
+                        .as(method.getFullName())
+                        .containsExactly(kind.name()));
+    }
+
     private static void fenced(JavaMethod admit) {
+        holdsAccountFor(Removals.AccountWrite.CONTENT, Stream.of(admit));
         assertThat(admit.getMethodCallsFromSelf())
                 .as(admit.getFullName())
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(PersonDataWriteFence.class)
-                        && call.getName().equals("holdForAccountWrite"))
                 .anyMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
                         && call.getName().equals("ofJob"));
     }

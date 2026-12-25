@@ -2,9 +2,10 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleExce
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -53,13 +55,14 @@ class ActionExecutorTest extends BaseUnitTest {
                 .run(claim(false));
 
         assertThat(result).isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        verify(store).settle(eq(ID), eq(7L), eq(result), any());
+        verify(store).settle(eq(claim(false)), eq(result), any());
     }
 
     @Test
     void shouldPassAdditionalProofToTheStoreAndLeaveTheAttemptUnfencedOnRefusal() {
-        BooleanSupplier proof = () -> false;
-        when(store.beginWrite(eq(claim(false)), any(), any(), eq(proof))).thenReturn(false);
+        BooleanSupplier proof = mock(BooleanSupplier.class);
+        when(store.beginWrite(eq(claim(false)), any(), any(), any()))
+                .thenAnswer(call -> call.<BooleanSupplier>getArgument(3).getAsBoolean());
 
         ActionResult result = executor(attempt -> {
                     assertThat(attempt.fence().beginWrite(proof)).isFalse();
@@ -68,7 +71,48 @@ class ActionExecutorTest extends BaseUnitTest {
                 .run(claim(false));
 
         assertThat(result).isEqualTo(new ActionResult.Retry(ActionExecutor.backoff(1)));
-        verify(store).beginWrite(eq(claim(false)), any(), any(), eq(proof));
+        verify(proof).getAsBoolean();
+    }
+
+    @Test
+    void shouldEndWithdrawnWhenTheSourceRefusesWhateverTheAdapterReturns() {
+        askTheSource();
+        var adapter = mock(ActionAdapter.class);
+        when(adapter.execute(any())).thenAnswer(call -> {
+            assertThat(call.<ActionAttempt>getArgument(0).fence().beginWrite()).isFalse();
+            return new ActionResult.Abandoned();
+        });
+
+        assertThat(executor(attempt -> new ActionResult.Done(null)).run(claim(false), adapter))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+    }
+
+    @Test
+    void shouldTellTheAdapterAboutAWriteThatTheSameAttemptStarted() {
+        askTheSource();
+        var adapter = mock(ActionAdapter.class);
+        when(adapter.sourceIsCurrent(any(), any(), anyBoolean())).thenReturn(true);
+        when(adapter.execute(any())).thenAnswer(call -> {
+            var fence = call.<ActionAttempt>getArgument(0).fence();
+            assertThat(fence.beginWrite()).isTrue();
+            assertThat(fence.beginWrite()).isTrue();
+            return new ActionResult.Done(null);
+        });
+
+        assertThat(executor(attempt -> new ActionResult.Done(null)).run(claim(false), adapter))
+                .isEqualTo(new ActionResult.Done(null));
+
+        var order = inOrder(adapter);
+        order.verify(adapter).sourceIsCurrent(any(), any(), eq(false));
+        order.verify(adapter).sourceIsCurrent(any(), any(), eq(true));
+    }
+
+    /** The store asks the source as its transaction does. */
+    private void askTheSource() {
+        when(store.beginWrite(any(), any(), any(), any())).thenAnswer(call -> {
+            if (!call.<BooleanSupplier>getArgument(2).getAsBoolean()) throw new ActionStore.SourceWithdrawn();
+            return true;
+        });
     }
 
     @Test
@@ -80,7 +124,7 @@ class ActionExecutorTest extends BaseUnitTest {
                     .run(claim(false));
 
             assertThat(result).isEqualTo(new ActionResult.Retry(ActionExecutor.backoff(1)));
-            verify(store).settle(eq(ID), eq(7L), eq(result), any());
+            verify(store).settle(eq(claim(false)), eq(result), any());
             assertThat(logs.events("action.attempt.failed"))
                     .as("the event names the action and the failure class, never the provider's message")
                     .singleElement()
@@ -97,12 +141,13 @@ class ActionExecutorTest extends BaseUnitTest {
     @Test
     void shouldNameTheActionAndItsWorkspaceWhenItEndsUncertain() {
         var executor = executor(attempt -> new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        when(store.settle(any(), anyLong(), any(), any()))
+        when(store.settle(any(), any(), any()))
                 .thenReturn(Optional.of(new ActionStore.Settled(
                         ID,
                         42L,
                         ActionKind.EMAIL,
                         "key",
+                        Wanted.PRESENT,
                         ActionState.UNCERTAIN,
                         ActionStopReason.WRITE_UNCONFIRMED,
                         null)));
@@ -120,19 +165,27 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldShowEveryUncertainEndAtZeroFromTheStartSoItsFirstCountIsAnIncrease() {
+    void shouldShowEveryAlertedEndAtZeroFromTheStartSoItsFirstCountIsAnIncrease() {
         var meters = new SimpleMeterRegistry();
         new ActionExecutor(
-                store, JsonMapper.builder().build(), adapters(attempt -> new ActionResult.Done(null)), meters);
+                store,
+                JsonMapper.builder().build(),
+                WorkspaceSummaryFixtures.active(42L),
+                adapters(attempt -> new ActionResult.Done(null)),
+                meters);
 
         assertThat(meters.get(CoreMetrics.ACTION_ENDED).tag("kind", "EMAIL").counters())
-                .as("no series for a reason that cannot end an action uncertain")
-                .allSatisfy(series -> {
-                    assertThat(series.getId().getTag("state")).isEqualTo("UNCERTAIN");
-                    assertThat(series.count()).isZero();
-                })
-                .extracting(series -> series.getId().getTag("reason"))
-                .containsExactlyInAnyOrder("WRITE_UNCONFIRMED", "LEASE_LOST_AFTER_WRITE", "RESTORE_UNPROVEN");
+                .as("no series for an end that no alert reads")
+                .allSatisfy(series -> assertThat(series.count()).isZero())
+                .extracting(series ->
+                        series.getId().getTag("state") + " " + series.getId().getTag("reason"))
+                .containsExactlyInAnyOrder(
+                        "UNCERTAIN WRITE_UNCONFIRMED",
+                        "UNCERTAIN LEASE_LOST_AFTER_WRITE",
+                        "UNCERTAIN RESTORE_UNPROVEN",
+                        "FAILED REJECTED",
+                        "FAILED NOT_CONFIGURED",
+                        "FAILED ATTEMPTS_EXHAUSTED");
     }
 
     @Test
@@ -151,7 +204,7 @@ class ActionExecutorTest extends BaseUnitTest {
                     throw new IllegalStateException("socket closed");
                 })
                 .run(new ActionStore.Claim(
-                        ID, null, ActionKind.FILE_ISSUE, "key", "v0:key", "{}", 2, 7L, true, null, null));
+                        ID, null, ActionKind.FILE_ISSUE, "key", "v0:key", "{}", 2, 7L, true, Seen.UNKNOWN, null, null));
 
         assertThat(result).isEqualTo(new ActionResult.Reread(ActionExecutor.backoff(2)));
     }
@@ -177,7 +230,7 @@ class ActionExecutorTest extends BaseUnitTest {
                     throw new ThrottleException(Instant.now().plusSeconds(7200));
                 })
                 .run(new ActionStore.Claim(
-                        ID, null, ActionKind.FILE_ISSUE, "key", "v0:key", "{}", 2, 7L, true, null, null));
+                        ID, null, ActionKind.FILE_ISSUE, "key", "v0:key", "{}", 2, 7L, true, Seen.UNKNOWN, null, null));
 
         assertThat(result)
                 .isInstanceOfSatisfying(
@@ -324,7 +377,7 @@ class ActionExecutorTest extends BaseUnitTest {
                         return new ActionResult.Done(null);
                     })
                     .run(new ActionStore.Claim(
-                            ID, 42L, ActionKind.EMAIL, "key", "v0:key", "{}", 3, 7L, false, null, null));
+                            ID, 42L, ActionKind.EMAIL, "key", "v0:key", "{}", 3, 7L, false, Seen.NOTHING, null, null));
 
             assertThat(during.get())
                     .containsEntry("action.id", ID.toString())
@@ -363,9 +416,14 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     private ActionExecutor executor(Function<ActionAttempt, ActionResult> execute, Duration lease) {
-        when(store.settle(any(), anyLong(), any(), any())).thenReturn(Optional.empty());
+        when(store.settle(any(), any(), any())).thenReturn(Optional.empty());
         return new ActionExecutor(
-                store, JsonMapper.builder().build(), adapters(execute), new SimpleMeterRegistry(), lease);
+                store,
+                JsonMapper.builder().build(),
+                WorkspaceSummaryFixtures.active(42L),
+                adapters(execute),
+                new SimpleMeterRegistry(),
+                lease);
     }
 
     private static List<ActionStore.Claim> claims(int count) {
@@ -373,7 +431,8 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     private static ActionStore.Claim claim(ActionKind kind) {
-        return new ActionStore.Claim(UUID.randomUUID(), null, kind, "key", "v0:key", "{}", 1, 7L, false, null, null);
+        return new ActionStore.Claim(
+                UUID.randomUUID(), null, kind, "key", "v0:key", "{}", 1, 7L, false, Seen.NOTHING, null, null);
     }
 
     private static void awaitQuietly(CountDownLatch latch) {
@@ -390,6 +449,17 @@ class ActionExecutorTest extends BaseUnitTest {
 
     private static ActionStore.Claim claim(boolean writeStarted) {
         return new ActionStore.Claim(
-                ID, null, ActionKind.EMAIL, "key", "v0:key", "{}", 1, 7L, writeStarted, null, null);
+                ID,
+                null,
+                ActionKind.EMAIL,
+                "key",
+                "v0:key",
+                "{}",
+                1,
+                7L,
+                writeStarted,
+                writeStarted ? Seen.UNKNOWN : Seen.NOTHING,
+                null,
+                null);
     }
 }

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it } from "vitest";
 
@@ -14,12 +14,13 @@ beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
 
 const proposal: PracticeProposal = {
 	slug: "explain-the-change",
+	kind: "scm.pull_request",
 	state: "ACTIVE",
 	versionId: "505",
 	versionNumber: 5,
 	expectedVersionId: "501",
 	definition: definitionOf({ criteria: "Explain the risk." }),
-	tried: false,
+	trialState: "NOT_TRIED",
 };
 
 async function review(saved: PracticeProposal, versionNumber = 1) {
@@ -48,6 +49,14 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 			writes.push({ dismissed: params.versionId });
 			return new HttpResponse(null, { status: 204 });
 		}),
+		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", async () => {
+			// The question closes and gives focus back before the draft and its button leave.
+			await waitFor(() =>
+				expect(document.activeElement).toBe(screen.getByRole("button", { name: "Deleting…" })),
+			);
+			writes.push({ deleted: "explain-the-change" });
+			return new HttpResponse(null, { status: 204 });
+		}),
 		...practicesHandlers(draft ? [] : [practice]),
 		...practiceSetupHandlers(),
 	);
@@ -65,7 +74,7 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 
 it("puts the reviewed draft in use without requiring a trial", async () => {
 	const writes = await review({ ...proposal, state: "DRAFT", expectedVersionId: "505" });
-	screen.getByText("No finished trial for this version.");
+	screen.getByText("Nobody has tried this on real work yet.");
 	expect(writes).toStrictEqual([]);
 	fireEvent.click(screen.getByRole("button", { name: "Put in use" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
@@ -97,21 +106,36 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 			}),
 		),
 	);
-	const writes = await review({ ...proposal, tried: true, ownTrialId: "own" });
+	const writes = await review({ ...proposal, trialState: "ANSWERED", ownTrialId: "own" });
 	await screen.findByText("Your latest trial · Met", {}, ROUTE_RENDER_WAIT);
 	screen.getByText(definitionOf().criteria);
 	expect(writes).toStrictEqual([]);
-	fireEvent.click(screen.getByRole("button", { name: "Make current" }));
+	fireEvent.click(screen.getByRole("button", { name: "Put in use" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ definition: proposal.definition, expectedVersionId: "501" }]);
+});
+
+it("does not open a trial that gave no answer", async () => {
+	let opened = 0;
+	server.use(
+		http.get("*/workspaces/acme/practice-trials/own", () => {
+			opened += 1;
+			return HttpResponse.json({}, { status: 500 });
+		}),
+	);
+	await review({ ...proposal, trialState: "NO_ANSWER", ownTrialId: "own" });
+	screen.getByText("This was tried on real work, but no trial gave an answer.");
+	// A read of the trial would start before this write and its new list.
+	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
+	expect(opened).toBe(0);
 });
 
 it("keeps a previously applied definition out of new proposals after a later edit", async () => {
 	const writes = await review(proposal, 7);
 	expect(screen.queryByText(/Saved change/u)).toBeNull();
-	expect(screen.queryByRole("button", { name: "Make current" })).toBeNull();
 	screen.getByText("This replaces the whole definition, including any newer edits.");
-	fireEvent.click(screen.getByRole("button", { name: "Restore this definition" }));
+	fireEvent.click(screen.getByRole("button", { name: "Put in use" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ definition: proposal.definition, expectedVersionId: "501" }]);
 });
@@ -141,4 +165,40 @@ it("says why a proposal was not dismissed and keeps it in the list", async () =>
 	);
 	screen.getByRole("button", { name: /version 5/u });
 	expect(writes).toStrictEqual([]);
+});
+
+const savedDraft: PracticeProposal = { ...proposal, state: "DRAFT", expectedVersionId: "505" };
+
+async function answerDelete(button: "Cancel" | "Delete draft") {
+	const trigger = screen.getByRole("button", { name: "Delete draft" });
+	trigger.focus();
+	fireEvent.click(trigger);
+	const dialog = await screen.findByRole("alertdialog");
+	fireEvent.click(within(dialog).getByRole("button", { name: button }));
+	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+}
+
+it("deletes a draft only after the admin confirms", async () => {
+	const writes = await review(savedDraft);
+	await answerDelete("Cancel");
+	expect(writes).toStrictEqual([]);
+	await answerDelete("Delete draft");
+	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
+	expect(writes).toStrictEqual([{ deleted: "explain-the-change" }]);
+	expect(document.activeElement).toBe(screen.getByRole("button", { name: "Review drafts" }));
+});
+
+it("says why a draft was not deleted and keeps it in the list", async () => {
+	await review(savedDraft);
+	server.use(
+		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", () =>
+			HttpResponse.json(
+				{ status: 409, detail: "This practice is in use." },
+				{ status: 409, headers: { "Content-Type": "application/problem+json" } },
+			),
+		),
+	);
+	await answerDelete("Delete draft");
+	await screen.findByText("This practice is in use.", {}, ROUTE_RENDER_WAIT);
+	screen.getByRole("button", { name: /version 5/u });
 });

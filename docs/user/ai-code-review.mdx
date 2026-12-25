@@ -52,7 +52,7 @@ Practices about the reviewer give no feedback on a review that a bot account sub
 GitHub and GitLab decide which accounts are bots.
 A co-author line in a commit, such as one that names an AI assistant, does not make the work a bot's.
 
-When feedback is wrong, [disagree in Hephaestus](./practice-profile.mdx#disagree-with-feedback).
+When feedback is wrong, [disagree in Hephaestus](./practice-profile.mdx#disagree-with-feedback). If Hephaestus commented on your work, you can remove the comment in the same step.
 For an operational review, a workspace admin can also [mark the observation incorrect](#corrections-by-workspace-admins).
 
 ## Where feedback appears
@@ -125,7 +125,7 @@ Workspace admins can set a different mode for a practice group or a single pract
 
 ## Corrections by workspace admins
 
-A workspace admin can correct observations from operational reviews, such as scans.
+A workspace admin can correct observations from operational reviews, such as repository reviews.
 They can mark an observation incorrect if it was wrong when made.
 The observation stays in your Practice profile and stops supporting new feedback.
 Open it there to see the workspace admin’s reason next to the observation.
@@ -141,9 +141,8 @@ A workspace admin can accept an observation to remove it from open-problem lists
 Acceptance does not change the outcome or claim that you fixed the work.
 It does not override an incorrect mark.
 
-A workspace admin can withdraw a card on your Practice profile whose words were wrong.
-Its observations stay unchanged.
-Restoring the card reverses the withdrawal if the card can be shown, and keeps your earlier response.
+In earlier versions, a workspace admin could also withdraw a card on your Practice profile whose words were wrong.
+A card that was withdrawn stays withdrawn. Its observations did not change.
 
 ## Troubleshooting
 
@@ -170,6 +169,11 @@ If you are a workspace admin, the message links to the setting that changes it.
 You chose No AI.
 Select **Change your AI choice**.
 
+#### "No in-house model reviews your work here yet"
+
+You chose In-house, and the workspace has no in-house model for reviews.
+Ask a workspace admin for an in-house model, or select **Change your AI choice**.
+
 #### "Practice reviews are not set up here yet"
 
 The workspace has no review model that is ready for your work.
@@ -194,6 +198,32 @@ Ask a workspace admin.
 
 The workspace cannot match your work to your membership.
 In [User settings](./user-settings.mdx), connect the account that the workspace uses, or ask a workspace admin.
+
+#### "Hephaestus cannot match an email address in the commits of this work" [#an-email-address-in-the-commits]
+
+Hephaestus reviews a pull request only when it knows each author, committer and co-author of its commits.
+One of these email addresses leads to no GitHub or GitLab account that Hephaestus knows, or to more than one.
+
+1. Open the commits of the pull request on GitHub or GitLab.
+   Look for a person whose name does not lead to a profile.
+2. Ask that person to add the address to their GitHub or GitLab account and to confirm it.
+   Nobody can confirm a placeholder address. Then change the commit to an address of an account.
+   On GitLab, a committer or co-author needs the public email address of their profile.
+   An address with which they already wrote a commit here also works.
+   The same is true for the author of a merge commit.
+3. Wait for the next sync of the repository. If you asked for the review, ask again.
+   On GitLab, the sync reads open merge requests again.
+   It reads closed or merged ones for as long as an automatic review can wait.
+
+An automatic review waits and starts by itself when Hephaestus knows everyone.
+It waits up to 7 days, unless your instance operator changed that time.
+Hephaestus does not wait for GitHub Apps or for the coding tools that it knows, such as Claude and Copilot.
+
+#### "Hephaestus could not read the commits of this work"
+
+Hephaestus could not get the commits from GitHub or GitLab.
+An automatic review tries again by itself. If you asked for the review, ask again later.
+If the message stays, ask a workspace admin to check the connection.
 
 #### "No practice here reviews your work yet"
 

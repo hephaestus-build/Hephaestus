@@ -38,12 +38,12 @@ export const Request = meta.story({
 			"This editor calls itself ‘Ada’s Figma’",
 		);
 		await expect(
-			canvas.getByText(/Only current members of your team can see what it submits\./u),
+			canvas.getByText(/for a team, only current members of that team can see it\./u),
 		).toBeVisible();
-		await expect(canvas.getByText(/read your feedback and your team’s feedback/u)).toBeVisible();
-		await expect(canvas.queryByText(/talk with the mentor/u)).toBeNull();
+		await expect(canvas.getByText(/see your workspaces and read your feedback\./u)).toBeVisible();
+		await expect(canvas.queryByText(/private review|talk with the mentor/u)).toBeNull();
 		const approve = canvas.getByRole("button", { name: "Approve" });
-		await expect(approve).toBeDisabled();
+		await expect(approve).toHaveAttribute("aria-disabled", "true");
 		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
 		await userEvent.click(approve);
 		await expect(onApprove).toHaveBeenCalledWith("LMNPQRST");
@@ -89,7 +89,10 @@ export const NextRequest = meta.story({
 		await expect(canvas.getByRole("button", { name: "Approve" })).toBeEnabled();
 		await userEvent.click(canvas.getByRole("button", { name: "Apply update" }));
 		await expect(canvas.getByRole("radio", { name: "CDFG-HJKL" })).not.toBeChecked();
-		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -116,7 +119,10 @@ export const HostileLabel = meta.story({
 		).not.toBeNull();
 		await expect(canvasElement.querySelector("img[src='x']")).toBeNull();
 		await expectNoPageOverflow();
-		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -161,20 +167,34 @@ export const AccountNotActive = meta.story({
 	},
 });
 
-/** 429 after too many wrong codes, with the time from `Retry-After`. */
+const refuseDuringLimit = fn();
+
+/**
+ * 429 after too many wrong codes, with the time from `Retry-After`. The answers refuse a press, and the
+ * one that was pressed keeps its focus.
+ */
 export const AttemptLimit = meta.story({
 	args: {
 		state: {
 			...ready,
 			answerDisabled: true,
 			refusal: { reason: "ATTEMPT_LIMIT", retryAt: minutesAfter(10) },
+			onRefuse: refuseDuringLimit,
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Too many wrong codes")).toBeVisible();
 		await expect(canvas.getByText(/^Try again after /u)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
-		await expect(canvas.getByRole("button", { name: "Decline" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		const decline = canvas.getByRole("button", { name: "Decline" });
+		await expect(decline).toHaveAttribute("aria-disabled", "true");
+		decline.focus();
+		await expect(decline).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(refuseDuringLimit).not.toHaveBeenCalled();
 	},
 });
 
@@ -198,7 +218,7 @@ export const RequestChanged = meta.story({
 		await expect(canvas.getByText("This request changed")).toBeVisible();
 		await expect(canvas.getByText("Pick the code again.")).toBeVisible();
 		const approve = canvas.getByRole("button", { name: "Approve" });
-		await expect(approve).toBeDisabled();
+		await expect(approve).toHaveAttribute("aria-disabled", "true");
 		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
 		await userEvent.click(approve);
 		await expect(approveChangedRequest).toHaveBeenCalledWith("LMNPQRST");
@@ -211,7 +231,10 @@ export const AccountChanged = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Your signed-in account changed")).toBeVisible();
 		await expect(canvas.getByText("maple on GitLab")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -264,7 +287,10 @@ export const LoadErrorWithRetryAt = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load this request")).toBeVisible();
 		await expect(canvas.getByText(/^Try again after /u)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Retry" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Retry" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await expect(onRetryDuringBackoff).not.toHaveBeenCalled();
 	},
 });
@@ -305,8 +331,9 @@ export const Refused = meta.story({
 	},
 });
 
-/** At 320 px the codes stack, and nothing is wider than the screen. */
+/** At 320 px the codes stack, and nothing is wider than the screen, also under a long account name. */
 export const Narrow = meta.story({
+	args: { account: { name: `${"maple".repeat(12)} on GitLab` } },
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {

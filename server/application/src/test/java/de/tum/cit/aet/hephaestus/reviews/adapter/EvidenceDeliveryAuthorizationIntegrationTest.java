@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
@@ -17,9 +16,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalogTestRegistries;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
@@ -31,7 +31,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Transactional;
 
 class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
@@ -53,8 +52,14 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     @MockitoBean
     CitedSourceAccess access;
 
-    @MockitoSpyBean
-    ClasspathSourceCatalogRegistry catalog;
+    @Autowired
+    ResultEvidenceQuery evidence;
+
+    /** The authorization over the shipped catalog, whose decisions refuse only this use. */
+    private EvidenceDeliveryAuthorization refusing(SourceKind source, SourceUsePurpose purpose) {
+        return new EvidenceDeliveryAuthorization(
+                SourceCatalogTestRegistries.withoutUse(source, purpose), access, evidence);
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -137,15 +142,13 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))
                 .thenReturn(Set.of(stored.getId()));
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
-        doReturn(true).when(catalog).isSourceUsePermitted(source, purpose);
 
         assertThat(Objects.requireNonNull(stored.getEvidence()).path("citations"))
                 .isEmpty();
         assertThat(authorization.permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
                 .containsExactly(stored.getId());
 
-        doReturn(false).when(catalog).isSourceUsePermitted(source, purpose);
-        assertThat(authorization.permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
+        assertThat(refusing(source, purpose).permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
                 .isEmpty();
     }
 
@@ -168,11 +171,9 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var source = new SourceKind("scm.pull-request.diff");
 
-        doReturn(true).when(catalog).isSourceUsePermitted(source, purpose);
         assertThat(authorization.permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
                 .containsExactly(stored.getId());
-        doReturn(false).when(catalog).isSourceUsePermitted(source, purpose);
-        assertThat(authorization.permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
+        assertThat(refusing(source, purpose).permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
                 .isEmpty();
     }
 }

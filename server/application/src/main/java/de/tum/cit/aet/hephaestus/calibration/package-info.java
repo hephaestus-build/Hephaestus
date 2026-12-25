@@ -1,17 +1,16 @@
-/** The comparison of candidates and its report. */
+/** Trials of practice versions on real work. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Calibration",
         allowedDependencies = {
             "accounts::access",
             "accounts::audited",
             "accounts::auth-spi",
-            "accounts::auth-types",
             "accounts::mcp-spi",
             "accounts::person-data",
             "platform::errors",
             "platform::runtime",
-            "practices",
             "practices::model",
+            "practices::spi",
             "reviews::admission",
             "reviews::review",
             "reviews::spi",

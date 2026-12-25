@@ -31,4 +31,9 @@ public record PracticeSandboxSpec(
         environment = environment != null ? Map.copyOf(environment) : Map.of();
         inputFiles = inputFiles != null ? Map.copyOf(inputFiles) : Map.of();
     }
+
+    @Override
+    public String toString() {
+        return "PracticeSandboxSpec[image=" + image + ", gatewayToken=***, promptDigest=" + promptDigest + "]";
+    }
 }

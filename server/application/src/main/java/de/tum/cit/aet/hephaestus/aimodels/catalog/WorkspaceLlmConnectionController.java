@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
@@ -32,8 +34,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Workspace-admin management of "your AI provider" — a workspace's own, tenant-scoped LLM connection.
- * Mutations are gated on the instance-wide {@code allow_workspace_connections} switch inside
- * {@link WorkspaceLlmConnectionService}.
+ * Creating a connection needs the instance-wide {@code allow_workspace_connections} switch, which
+ * {@link WorkspaceLlmConnectionService} checks. Existing connections stay manageable while it is off.
  *
  * <p>Create and update store the provider key and decide where the workspace's code and questions go, so they ask
  * for a recent sign-in, as the instance console does.
@@ -80,6 +82,7 @@ public class WorkspaceLlmConnectionController {
         return ResponseEntity.created(location).body(WorkspaceLlmConnectionDTO.from(created, secrets));
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PatchMapping("/{id}")
     @Operation(summary = "Update your AI provider connection", operationId = "workspaceUpdateLlmConnection")
     @ApiResponse(
@@ -122,6 +125,7 @@ public class WorkspaceLlmConnectionController {
         return ResponseEntity.noContent().build();
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PostMapping("/{id}/probe")
     @Operation(summary = "Test your AI provider connection", operationId = "workspaceProbeLlmConnection")
     @RequireAtLeastWorkspaceAdmin

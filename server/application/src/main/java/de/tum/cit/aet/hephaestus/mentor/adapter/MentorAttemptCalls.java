@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
@@ -38,10 +39,11 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
     static final int WORK_MARGIN = 2;
 
     /**
-     * How many model calls a person's mentor attempt makes in one lease epoch: its runner asks once for the work and once
-     * for the person's practice page, and each once more with a lean call when the output limit cut the answer.
+     * How many model calls a person's mentor attempt makes in one lease epoch at most. A session makes one call, one lean
+     * call when the output limit cut the answer, and two corrections. The work's session can start once more, when the
+     * public history changed while it was written. The practice page's session runs once.
      */
-    static final int CALLS_PER_EPOCH = 4;
+    static final int CALLS_PER_EPOCH = 12;
 
     /** A team's runner asks once, and once more when a reply fails its check. */
     static final int TEAM_CALLS_PER_EPOCH = 2;
@@ -53,6 +55,7 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
     private final TeamAiReviewCheck teamAi;
     private final ReviewSnapshotQuery reviews;
     private final RunModelUsage usage;
+    private final SealedAdmissions admissions;
 
     @Override
     public CallSource source() {
@@ -71,16 +74,26 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
 
     /**
      * Team work that no team AI rule permits is refused as a review's is, whatever else holds. A person's review call is
-     * sent on the workspace that the review belongs to, on a model that the person's own AI choice permits there. A work
-     * place's call is sent on the review's workspace, on a model with a declared data-handling tier and no member's
-     * choice. A team's call is sent on the review's workspace, on the model that its review routes to. The attempt's
+     * sent on the workspace that the review belongs to, on a model that a review of the person may use there. A work
+     * place's call is sent on the review's workspace, on a model with a declared data-handling tier; the choices of the
+     * people that the review is about are asked with its route, which the dispatch fence reads. A team's call is sent on the review's workspace, on the model that its review routes to. The attempt's
      * dispatch fence decides again around the send.
+     *
+     * <p>Every call reads what the review captured, so it is refused too once somebody who wrote a part of it refuses AI.
      */
     @Override
     public @Nullable Refusal refusal(CallAttempt attempt, ModelTarget model) {
-        long workspace = attempt.workspaceId();
-        return switch (sourceOf(attempt)) {
-            case null -> Refusal.AI_CHOICE;
+        Source source = sourceOf(attempt);
+        if (source == null) return Refusal.AI_CHOICE;
+        @Nullable Refusal refused = refusal(source, attempt.workspaceId(), model);
+        if (refused != null) return refused;
+        return admissions.writerRefusesAi(attempt.workspaceId(), Objects.requireNonNull(reviewOf(source)))
+                ? Refusal.INPUTS_GONE
+                : null;
+    }
+
+    private @Nullable Refusal refusal(Source source, long workspace, ModelTarget model) {
+        return switch (source) {
             case Source.Team team -> {
                 if (workspace != team.workspaceId()) yield Refusal.AI_CHOICE;
                 if (!teamAi.permits(workspace, team.reviewId())) yield Refusal.TEAM_AI_NOT_PERMITTED;
@@ -91,17 +104,17 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
                         ? null
                         : Refusal.AI_CHOICE;
             }
-            // A work place has no member to ask: only the workspace's own review models serve it.
+            // The call names no member: only the workspace's own review models serve it.
             case Source.WorkPlace place -> {
                 if (workspace != place.workspaceId()) yield Refusal.AI_CHOICE;
                 if (!teamAi.permits(workspace, place.reviewId())) yield Refusal.TEAM_AI_NOT_PERMITTED;
-                yield routes.allows(workspace, null, model) ? null : Refusal.AI_CHOICE;
+                yield routes.allowsInReview(workspace, null, model) ? null : Refusal.AI_CHOICE;
             }
             case Source.Personal personal -> {
                 UUID review = personal.reviewId();
                 if (review == null || !Objects.equals(personal.workspaceId(), workspace)) yield Refusal.AI_CHOICE;
                 if (!teamAi.permits(workspace, review)) yield Refusal.TEAM_AI_NOT_PERMITTED;
-                yield routes.allows(workspace, personal.accountId(), model) ? null : Refusal.AI_CHOICE;
+                yield routes.allowsInReview(workspace, personal.accountId(), model) ? null : Refusal.AI_CHOICE;
             }
         };
     }

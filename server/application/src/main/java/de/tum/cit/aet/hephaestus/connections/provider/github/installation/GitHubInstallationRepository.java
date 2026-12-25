@@ -79,6 +79,13 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     @Query("SELECT r.status FROM GitHubInstallation r WHERE r.installationId = :installationId")
     Optional<GitHubInstallationStatus> findStatus(@Param("installationId") long installationId);
 
+    @Query("SELECT r.accountId FROM GitHubInstallation r WHERE r.installationId = :installationId")
+    Optional<Long> findAccountId(@Param("installationId") long installationId);
+
+    /** The accounts of the installations that the workspace uses or used. An erased person's account is null. */
+    @Query("SELECT DISTINCT r.accountId FROM GitHubInstallation r WHERE r.workspaceId = :workspaceId")
+    List<@Nullable Long> findAccountIds(@Param("workspaceId") long workspaceId);
+
     record Pending(long installationId, @Nullable Long accountId, AccountType accountType) {}
 
     @Query("""
@@ -105,6 +112,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     /** What the list of an instance admin shows of an installation, with the workspace by its ID. */
     record View(
             long installationId,
+            @Nullable Long accountId,
             @Nullable String accountLogin,
             AccountType accountType,
             GitHubInstallationStatus status,
@@ -115,7 +123,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     /** The installations that wait for an admin or that an admin decided, not those that a workspace got otherwise. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRepository$View(
-                r.installationId, r.accountLogin, r.accountType, r.status, r.receivedAt, r.decidedAt, r.workspaceId)
+                r.installationId, r.accountId, r.accountLogin, r.accountType, r.status, r.receivedAt, r.decidedAt, r.workspaceId)
             FROM GitHubInstallation r
             WHERE r.decidedAt IS NOT NULL
                OR r.status <> de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationStatus.ADOPTED
@@ -125,7 +133,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRepository$View(
-                r.installationId, r.accountLogin, r.accountType, r.status, r.receivedAt, r.decidedAt, r.workspaceId)
+                r.installationId, r.accountId, r.accountLogin, r.accountType, r.status, r.receivedAt, r.decidedAt, r.workspaceId)
             FROM GitHubInstallation r
             WHERE r.installationId = :installationId
             """)

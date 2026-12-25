@@ -38,6 +38,20 @@ export const GitLab = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
 		await expect(within(dialog).getByText("Still to do in GitLab")).toBeVisible();
+		await expect(within(dialog).queryByText(/revokes its access token/u)).toBeNull();
+	},
+});
+
+/** Only this connection holds the group or project access token, so nothing is left to do in GitLab. */
+export const GitLabTokenThatEnds = meta.story({
+	args: { effects: { ...DISCONNECT_EFFECTS.GITLAB, atProvider: [] } },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
+		await expectSettledVisible(dialog);
+		await expect(dialog).toHaveAccessibleDescription(
+			/revokes its access token in GitLab, but not while silent mode is on\. Everything else that uses a revoked token loses access\./u,
+		);
+		await expect(within(dialog).queryByText("Still to do in GitLab")).toBeNull();
 	},
 });
 
@@ -58,12 +72,22 @@ export const GitHubToken = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByText("Revoke the access token yourself.")).toBeVisible();
+		await expect(
+			within(dialog).getByText("Revoke the access token yourself if nothing else uses it."),
+		).toBeVisible();
 	},
 });
 
+/** Colleagues lose answers too, so the list says how far back they go. */
 export const Slack = meta.story({
 	args: { tool: "SLACK", effects: DISCONNECT_EFFECTS.SLACK },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Slack?" });
+		await expectSettledVisible(dialog);
+		await expect(
+			within(dialog).getByText(/^Everyone’s answers from Hephaestus that could have used/u),
+		).toBeVisible();
+	},
 });
 
 /** Slack removed the app itself. The data waits for its date, and an admin erases it earlier. */

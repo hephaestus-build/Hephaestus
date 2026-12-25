@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
  * The source-contract pins that a saved definition keeps. The review digest covers a pin, so a pin that moves without a
  * changed source would make every result of the practice old. A save therefore keeps the pin of the version before it
  * while the sources stay the same and the current contract accepts that pin (item-source-contract.mdx, Compatible
- * predecessor). The reads of the item and the reads of a scan each keep their own pin.
+ * earlier versions). The reads of the item and the reads of a scan each keep their own pin.
  */
 @Component
 @RequiredArgsConstructor
@@ -32,7 +32,7 @@ public class SourceContractPins {
     }
 
     /**
-     * Validates a new definition: an unchanged bundled catalog definition may keep the predecessor pin, every other
+     * Validates a new definition: an unchanged bundled catalog definition may keep an earlier pin, every other
      * definition must pin the current contract.
      */
     public void validate(ItemKind kind, PracticeDefinition definition) {
@@ -41,14 +41,14 @@ public class SourceContractPins {
     }
 
     /**
-     * Validates a definition that may keep a predecessor pin: one that the catalog holds, or the result of
+     * Validates a definition that may keep an earlier pin: one that the catalog holds, or the result of
      * {@link #forEdit} or {@link #forCatalog}.
      */
     public void validateKeepingPin(ItemKind kind, PracticeDefinition definition) {
         validator.validateBundled(kind, definition);
     }
 
-    /** A definition to save without a version before it: a predecessor pin moves unless the definition is bundled. */
+    /** A definition to save without a version before it: an earlier pin moves unless the definition is bundled. */
     public PracticeDefinition forNew(PracticeDefinition definition) {
         return isBundled(definition) ? definition : withPins(definition, SourceContractPins::moved);
     }
@@ -98,9 +98,9 @@ public class SourceContractPins {
 
     private Stream<PracticeReads> acceptedPins(PracticeReads reads) {
         if (!accepts(reads)) return Stream.of(reads);
-        return Stream.of(
-                        ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE,
-                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
+        return Stream.concat(
+                        ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.stream(),
+                        Stream.of(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE))
                 .map(contract -> new PracticeReads(contract, reads.sources()))
                 .filter(this::accepts);
     }
@@ -142,7 +142,7 @@ public class SourceContractPins {
     }
 
     private static PracticeReads moved(PracticeReads reads) {
-        return reads.contract().equals(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE)
+        return ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.contains(reads.contract())
                 ? new PracticeReads(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, reads.sources())
                 : reads;
     }

@@ -40,8 +40,20 @@ The full issuer and subject identify the account ([ADR 0187, rule 4](decisions/0
 
 Each [`identity`](./auth-glossary.md) row keys an account to one provider user by
 `(provider_id, provider_user_key, provider_team_id)`. Roster sync creates an unclaimed account for each new
-provider user, and sign-in claims it. Slack identity resolution and account erasure use
+provider user, and sign-in claims it.
+For GitHub and GitLab, every sign-in and link first passes the
+[check of the provider account](./admin/instance-admin.mdx#check-of-the-provider-account), before it writes anything.
+`AccountProvisioningService` owns the check. It first locks the identity's key until its transaction ends, so that no
+roster sync or other sign-in can store or claim the identity in between. When a sign-in or a link stores the identity
+itself, `linked_at` is the later of the server's time and the provider's date. Slack identity resolution and account erasure use
 this key rather than comparing login names.
+
+A SQL statement of another module reads `person_view`, a view that Accounts owns.
+For a key, the view says what public pages show, whether AI may read the person's text, and whether anything new may be recorded.
+It holds no name, email address or login, no status of an account and no kind of a restriction.
+A key can have several rows, and one row that refuses is sufficient. A key without a row has no answer.
+An erasure at an Outline server without a team counts at every team. A statement that asks what may be recorded about an Outline identity must also ask for the key without a team.
+Older statements still read the tables. The lists of the [module rules](./contributor/system-design.mdx) name those in Java, and those lists can only become shorter.
 
 An active link to a claimed account prevents another account from linking the same identity.
 After a disconnect, a person can link that identity to another account with fresh provider proof.
@@ -82,8 +94,8 @@ author must agree with any remaining account binding for that DM.
   data source is a separate per-workspace `Connection` + group token/PAT. ADR 0017 records why the
   two are separate.
 - **Nobody reads as another account.** No staff route returns a person's private content, and View as
-  user is removed (ADR 0164). A person shares one conversation turn with one instance admin — see
-  [support shares](./contributor/instance-admin.mdx#support-shares).
+  user is removed (ADR 0197). A conversation cannot be shared with an admin — see
+  [private content](./contributor/instance-admin.mdx#private-content).
 - **GDPR.** `auth_event` is an append-only, monthly RANGE-partitioned (self-managed in-app by
   `pg_partman`, 12-month retention; see ADR 0018)
   audit log. Account deletion purges the account as soon as the deletion commits: the purge keeps an
@@ -173,6 +185,14 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
   `GET /api/workspaces/{slug}/host/teams/{teamId}/latest-review?source=…` reads the latest review of the item that a
   submission with that source key went to, in that team only, under its review read. It answers no review, not 404,
   for an unknown key, a key of another team or workspace, and a review the account may not read.
+- **Workspace without a team.** `/api/workspaces/{workspaceSlug}/host/…` with `practices`, `previews`, `submissions`,
+  `reviews`, `reviews/{reviewId}` and `latest-review` serves a private review of the caller's own captured work. Each call
+  checks the session, the account, that the workspace is active, and the current membership. A failed check answers 404.
+  `GET /api/host/workspaces` lists the account's workspaces. Only the member who asked for a review reads it, so another
+  member's review and an unknown one get the same answer.
+- **Delete of captured work.** `DELETE /api/host/captures/{sourceKey}` names no workspace, so it also works after the
+  member left. It checks the session and the account, and needs the submission scope. It answers 204 for the caller's
+  own work, for an unknown key and for another member's key.
 - **Grace of 60 seconds.** The secret that the last refresh replaced answers `200` with an access token
   only: no new refresh secret, no rotation. That token's `issued_jwt` row has no refresh hash, and the
   next rotation revokes it. `auth.client_session.rotation_grace` counts each such answer. After the grace,

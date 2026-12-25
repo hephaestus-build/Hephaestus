@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
@@ -56,7 +56,7 @@ final class ConversationTurnFixtures {
         return new ConversationTurns(
                 beans.getBean(ConversationTurnAccess.class),
                 beans.getBean(ConversationAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
+                beans.getBean(Removals.class),
                 beans.getBean(PersonDataCopyFence.class),
                 beans.getBean(AgentRuns.class),
                 beans.getBean(ConversationTurnService.class),
@@ -70,7 +70,15 @@ final class ConversationTurnFixtures {
 
     static ConversationTurnContexts contexts(
             ApplicationContext beans, AssessmentPort results, ConversationClaims feedback) {
-        TurnContextLoads folder = folder(beans);
+        return contexts(beans, results, feedback, folder(beans));
+    }
+
+    static ConversationTurnContexts contexts(ApplicationContext beans, TurnContextLoads folder) {
+        return contexts(beans, beans.getBean(AssessmentPort.class), beans.getBean(ConversationClaims.class), folder);
+    }
+
+    private static ConversationTurnContexts contexts(
+            ApplicationContext beans, AssessmentPort results, ConversationClaims feedback, TurnContextLoads folder) {
         return new ConversationTurnContexts(
                 beans.getBean(ConversationContextPathBuilder.class),
                 // Created through the factory, so its transaction proxy applies as on a worker.

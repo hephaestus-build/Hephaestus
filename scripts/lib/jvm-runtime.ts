@@ -361,10 +361,10 @@ export function withJvmResults(
 	return results.length === 0 ? report : { ...report, Results: [...existing, ...results] };
 }
 
-// `setup-release-security-tools` downloads the database once per job. A scan never downloads it, and
-// refuses a database past the freshness bound. Only `grype sbom:` checks that bound, so it runs before
-// `grype db search` on the same database. The setup turns the bound off for a job that reads the pinned
-// snapshot, which is older by design (ADR 0190).
+// `downloadGrypeDatabase` (setup-release-security-tools.ts) runs once per job, before the scan. A scan
+// never downloads the database, and refuses one past the freshness bound. Only `grype sbom:` checks that
+// bound, so it runs before `grype db search` on the same database. That function turns the bound off for a
+// job that reads the pinned snapshot, which is older by design (ADR 0190).
 const GRYPE_ENVIRONMENT = {
 	GRYPE_CHECK_FOR_APP_UPDATE: "false",
 	GRYPE_DB_AUTO_UPDATE: "false",

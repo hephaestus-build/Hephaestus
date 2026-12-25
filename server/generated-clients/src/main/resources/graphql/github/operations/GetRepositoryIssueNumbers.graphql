@@ -1,9 +1,10 @@
 # Full upstream issue-number listing for one repository — the upstream half of the RECONCILIATION
 # deletion sweep's set difference (GitHubDeletionSweepService).
 #
-# Selects `number` and nothing else: this is deliberately the cheapest possible complete enumeration
-# (~1 rate-limit point per page of 100, vs ~59 for one page of GetRepositoryIssues, which drags in
-# comments/assignees/labels). The sweep needs the key set, never the content.
+# Selects only `number` and `fullDatabaseId`: this is deliberately the cheapest possible complete
+# enumeration (~1 rate-limit point per page of 100, vs ~59 for one page of GetRepositoryIssues, which
+# drags in comments/assignees/labels). The sweep needs the keys, never the content. It shows a hidden
+# row again only when the listing names that row's `fullDatabaseId`.
 #
 # `totalCount` guards the sweep: it is compared against the number of nodes actually received, and
 # nothing is deleted unless the two agree. Without it, a listing that silently stopped short would be
@@ -45,6 +46,7 @@ query GetRepositoryIssueNumbers($owner: String!, $name: String!, $first: Int!, $
             }
             nodes {
                 __typename
+                fullDatabaseId
                 number
             }
         }

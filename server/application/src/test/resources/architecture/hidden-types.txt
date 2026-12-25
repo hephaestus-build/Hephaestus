@@ -44,9 +44,6 @@ de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEvent
 # Delivery has no interface with delivery.scm.gitlab.workspace.GitLabCommentReplySink yet.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler -> de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink x1
 
-# Practices has no interface with practices.review.feedbackmode.FeedbackModeResolver yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
-
 # Work has no interface with work.context.EvidenceCollectionException yet.
 de.tum.cit.aet.hephaestus.reviews.job.PreparationFailure -> de.tum.cit.aet.hephaestus.work.context.EvidenceCollectionException x1
 
@@ -139,13 +136,13 @@ de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor x3
 
 # Work has no interface with work.scm.github.issue.dto.GitHubIssueDTO yet.
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO x9
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO x6
 
 # Work has no interface with work.scm.github.issuecomment.GitHubIssueCommentProcessor yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor x4
 
 # Work has no interface with work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO yet.
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO x11
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO x10
 
 # Work has no interface with work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO$GitHubCommentDTO yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO$GitHubCommentDTO x8
@@ -154,7 +151,7 @@ de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEvent
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO x1
 
 # Work has no interface with work.scm.github.user.dto.GitHubUserDTO yet.
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO x3
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO x2
 
 # Work has no interface with work.scm.gitlab.common.dto.GitLabWebhookProject yet.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler -> de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookProject x1
@@ -209,11 +206,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner ->
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
 de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x2
-
-# Workspaces has no interface with workspaces.practices.FeedbackModeChoice yet.
-de.tum.cit.aet.hephaestus.practices.PracticeGroupService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
-de.tum.cit.aet.hephaestus.practices.PracticeService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
 
 # Workspaces has no interface with workspaces.project.HostSessionPrincipal yet.
 de.tum.cit.aet.hephaestus.reviews.project.HostReviewController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal x7
@@ -273,7 +265,7 @@ de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceDrafts -> de.tum.cit.aet.heph
 de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x37
-de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x47
+de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x46
 de.tum.cit.aet.hephaestus.mentor.handler.FeedbackDraftBuilder -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x5
 de.tum.cit.aet.hephaestus.mentor.handler.PublicHistoryReads -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x2
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x16
@@ -299,8 +291,6 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.he
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository$Resumable x3
 
 # Reviews has no interface with reviews.practices.review.model.Review yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1

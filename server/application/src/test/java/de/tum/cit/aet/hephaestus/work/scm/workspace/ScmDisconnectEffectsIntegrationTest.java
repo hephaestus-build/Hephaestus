@@ -148,6 +148,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "issue_assignee",
                         "issue_blocking",
                         "issue_comment",
+                        "deleted_item",
                         "pull_request_closing_issue",
                         "pull_request_requested_reviewers",
                         "pull_request_requested_team",
@@ -235,6 +236,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "description",
                         WORDS));
         insert("issue_assignee", Map.of("issue_id", request, "user_id", contributor));
+        insert("deleted_item", Map.of("repository_id", repository.getId(), "kind", "NOTE", "native_id", nextId++));
         long comment = nextId++;
         insert(
                 "issue_comment",
@@ -340,7 +342,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         team.setProviderId(Objects.requireNonNull(provider.getId()));
         team.setName("backend");
         team.setSlug("backend");
-        team.setOrganization("acme");
+        team.setOrganization(organization);
         team.setHtmlUrl(provider.getServerUrl() + "/orgs/acme/teams/backend");
         team.setCreatedAt(Instant.now());
         team.setUpdatedAt(Instant.now());

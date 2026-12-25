@@ -26,10 +26,7 @@ import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
 } from "@/areas/mentor/feedback/PracticeProfilePage";
-import {
-	useFollowClosedCopy,
-	useOwnCopyOnTheWork,
-} from "@/areas/mentor/hooks/use-own-copy-on-the-work";
+import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import {
 	type PracticeGroupDetail,
 	usePracticeGroupDetail,
@@ -77,7 +74,11 @@ import {
 	PracticeProfilePageHeader,
 } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
 import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
-import { firstRunApplies, ProfileFirstRun } from "@/areas/reviews/practice-profile/ProfileFirstRun";
+import {
+	AiChoiceStopsReviews,
+	firstRunApplies,
+	ProfileFirstRun,
+} from "@/areas/reviews/practice-profile/ProfileFirstRun";
 import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import { ProfileReviewsLevel } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
@@ -304,13 +305,10 @@ function PracticeProfile() {
 		});
 
 	// The copy of a card on the work is the card owner's alone, and this page lists only their own
-	// feedback. The read says so too: any card that is not theirs to act on answers 404. A card draws
+	// feedback. The read says so too: any card that is not theirs answers 404. A card draws
 	// this only once the reader opens it, so the page reads no card before that.
 	const renderCopy = (feedbackId: string, copyOnly = false) => (
 		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} copyOnly={copyOnly} />
-	);
-	const renderCopyWhileClosed = (feedbackId: string) => (
-		<ClosedCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
 	);
 
 	const back =
@@ -358,9 +356,9 @@ function PracticeProfile() {
 		groups,
 		feedbackCards: feedback.cards,
 		copyOnlyCards: feedback.copyOnlyCards,
+		removalProps: feedback.removalProps,
 		ratingProps: feedback.ratingProps,
 		renderCopy,
-		renderCopyWhileClosed,
 		onOpenGroup: openGroup,
 		onOpenPractice: openPractice,
 		onOpenObservation: openObservation,
@@ -371,6 +369,7 @@ function PracticeProfile() {
 			firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview) ? (
 				<ProfileFirstRun {...firstRun} reviewed={reviewed} />
 			) : undefined,
+		aiChoiceNotice: firstRun && <AiChoiceStopsReviews {...firstRun} reviewed={reviewed} />,
 		state: page,
 	} satisfies PracticeProfilePageProps;
 
@@ -443,7 +442,6 @@ function PracticeProfile() {
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
 				renderCopy={renderCopy}
-				renderCopyWhileClosed={renderCopyWhileClosed}
 				onOpenObservation={openObservation}
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
@@ -560,14 +558,8 @@ function practiceLevelParts({
 	};
 }
 
-/** A closed card's copy, which draws nothing and only follows a command until the line can change. */
-function ClosedCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedbackId: string }) {
-	useFollowClosedCopy(workspaceSlug, feedbackId);
-	return null;
-}
-
 /**
- * One open card's copy on the work, which its own read and commands feed. A card that shows only
+ * One open card's copy on the work, which its own read feeds. A card that shows only
  * its copy says nothing of the page keeping its feedback.
  */
 function OwnCopy({
@@ -579,8 +571,12 @@ function OwnCopy({
 	feedbackId: string;
 	copyOnly: boolean;
 }) {
-	const copy = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
-	return copy === undefined ? <NoCopyOnTheWork /> : <CopyOnTheWork {...copy} copyOnly={copyOnly} />;
+	const state = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
+	return state === undefined ? (
+		<NoCopyOnTheWork />
+	) : (
+		<CopyOnTheWork state={state} copyOnly={copyOnly} />
+	);
 }
 
 /**

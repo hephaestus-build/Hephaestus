@@ -551,7 +551,7 @@ function vendorPattern(source: string, move: Names) {
 
 type Reference = (surface: string, file: string, name: string, from?: string, to?: string) => void;
 
-// Spring context assignments and repair methods omit the base package.
+// Repair methods omit the base package.
 // Resolve only the outer type and preserve the nested class or method suffix.
 export function relativeArchitectureType(key: string) {
 	return /^(?<owner>(?:[a-z]\w*\.)+[A-Z]\w*)(?:\$\w+)*(?:\.\w+)?$/u.exec(key)?.groups?.owner;
@@ -580,11 +580,7 @@ function relativeReference(
 		);
 		return true;
 	}
-	if (
-		(file.endsWith("/AfterCommitRepairArchTest.java") ||
-			file.endsWith("/SpringTestContextArchitectureTest.java")) &&
-		!move.unchanged.has(type)
-	) {
+	if (file.endsWith("/AfterCommitRepairArchTest.java") && !move.unchanged.has(type)) {
 		reference("unresolved ArchUnit type", file, key);
 		return true;
 	}

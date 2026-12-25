@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.connections;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
@@ -15,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyQueue;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
@@ -23,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -33,10 +38,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Provider
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -53,6 +60,7 @@ import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamStandingItems;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisionReferences;
@@ -66,6 +74,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -75,15 +84,21 @@ import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.boot.context.TypeExcludeFilter;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.filter.annotation.TypeExcludeFilters;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.type.classreading.MetadataReader;
+import org.springframework.core.type.classreading.MetadataReaderFactory;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.modulith.ApplicationModule;
-import org.springframework.modulith.test.ApplicationModuleTest;
-import org.springframework.modulith.test.ApplicationModuleTest.BootstrapMode;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.ClassUtils;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -96,17 +111,23 @@ import tools.jackson.databind.json.JsonMapper;
  * optional answer starts without one, so this test does not show that question. {@code ModulithVerificationTest}
  * verifies the declarations. The test profile turns background work off, so what only a background job asks is not here.
  *
- * <p>A {@code StackOverflowError} at the start means that a bean here takes one from a module that leads back to
- * Connections: Spring Modulith follows that circle without an end.
+ * <p>The test reads the declarations itself. {@code @ApplicationModuleTest} would first build a model of every class of
+ * the server and keep it until the JVM ends.
  */
-@ApplicationModuleTest(mode = BootstrapMode.ALL_DEPENDENCIES, verifyAutomatically = false)
+@SpringBootTest
+@TypeExcludeFilters(ConnectionsStartsAloneIntegrationTest.OtherModules.class)
 @ActiveProfiles("test")
 @Import({TestAsyncConfiguration.class, DatabaseTestUtils.class, TestTool.Stored.class})
 @Tag("integration")
 class ConnectionsStartsAloneIntegrationTest {
+    private static final String ROOT = "de.tum.cit.aet.hephaestus";
+    private static final Set<String> MODULES = withItsDeclaredModules("connections");
+
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
+            ConnectedRepositories.class,
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
+            GitLabGraphQlModel.class,
             WorkspaceSetup.class,
             InstanceWebhooks.class,
             ProcessedEventListener.class,
@@ -119,6 +140,7 @@ class ConnectionsStartsAloneIntegrationTest {
             ContentAudienceGuard.class,
             MemberAiReadiness.class,
             MembershipSearch.class,
+            NewWorkspaceBudgets.class,
             OperatorStatementQuery.class,
             PublicActivityPolicy.class,
             RepositoryReadersProvider.Observations.class,
@@ -130,15 +152,19 @@ class ConnectionsStartsAloneIntegrationTest {
             WorkspaceAiAvailability.class);
 
     private static final List<Class<?>> ASKED_BY_ACCOUNTS = List.of(
+            AccountCapturedWorkExport.class,
             AccountConversationExport.class,
             AccountFeedbackExport.class,
+            AccountMentoringPlanExport.class,
             AccountPersonalContextExport.class,
+            AccountPersonalGoalExport.class,
+            AccountPrivateReviewExport.class,
             AccountTeamMessageExport.class,
             ErasureReplyQueue.class,
             NotificationPreferencesExportQuery.class,
             ScmIdentityLookup.class);
 
-    /** Spring Modulith starts the root package with every module. */
+    /** The root package starts too: it holds the security of each request. */
     private static final List<Class<?>> ASKED_BY_THE_ROOT_PACKAGE = List.of(PublicUsageLink.class, WebAppRelease.class);
 
     private static final List<Class<?>> STAND_INS = Stream.of(
@@ -189,13 +215,10 @@ class ConnectionsStartsAloneIntegrationTest {
         database.cleanDatabase();
     }
 
-    /**
-     * Spring Modulith starts each module that a bean here takes a bean from, declared or not. So the start alone would
-     * not show an undeclared one.
-     */
+    /** Shows a declared module that has no bean here, and a bean of another module that an import brings in. */
     @Test
     void shouldStartExactlyTheModulesThatConnectionsDeclares() {
-        String root = Application.class.getPackageName() + ".";
+        String root = ROOT + ".";
         var started = new TreeSet<String>();
         for (String name : beans.getBeanDefinitionNames()) {
             var type = beans.getType(name, false);
@@ -205,7 +228,17 @@ class ConnectionsStartsAloneIntegrationTest {
         }
         started.remove("testconfig");
 
-        assertThat(started).isEqualTo(withItsDeclaredModules("connections"));
+        assertThat(started).isEqualTo(MODULES);
+    }
+
+    @Test
+    void shouldScanTheEntitiesAndRepositoriesOfEachModuleThatStarts() {
+        var packages = MODULES.stream().map(module -> ROOT + "." + module).toList();
+
+        assertThat(ModulesAbove.class.getAnnotation(EntityScan.class).value())
+                .containsExactlyInAnyOrderElementsOf(packages);
+        assertThat(ModulesAbove.class.getAnnotation(EnableJpaRepositories.class).value())
+                .containsExactlyInAnyOrderElementsOf(packages);
     }
 
     @Test
@@ -238,7 +271,8 @@ class ConnectionsStartsAloneIntegrationTest {
                 accountId,
                 Cause.byAccount("DISCONNECT", "ADMIN", accountId, "starts-alone", null),
                 strategies.require(TestTool.KIND),
-                locked -> {});
+                EntityTagPrecondition.parse(
+                        ConnectionSummaryDTO.from(connection).etag()));
 
         assertThat(stateOf(connection)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(erasures.calls())
@@ -271,8 +305,7 @@ class ConnectionsStartsAloneIntegrationTest {
     private static ApplicationModule declarationOf(String module) {
         try {
             return Objects.requireNonNull(
-                    Class.forName(Application.class.getPackageName() + "." + module + ".package-info")
-                            .getAnnotation(ApplicationModule.class));
+                    Class.forName(ROOT + "." + module + ".package-info").getAnnotation(ApplicationModule.class));
         } catch (ClassNotFoundException missing) {
             throw new AssertionError("The module " + module + " declares nothing", missing);
         }
@@ -282,7 +315,33 @@ class ConnectionsStartsAloneIntegrationTest {
 
     record Erasures(List<Erasure> calls) {}
 
+    /** Keeps the classes of every module that Connections does not declare out of the scan. */
+    static final class OtherModules extends TypeExcludeFilter {
+        @Override
+        public boolean match(MetadataReader type, MetadataReaderFactory types) {
+            String packageName =
+                    ClassUtils.getPackageName(type.getClassMetadata().getClassName());
+            return !packageName.equals(ROOT)
+                    && !MODULES.contains(
+                            packageName.substring(ROOT.length() + 1).split("\\.", 2)[0]);
+        }
+
+        // Spring's tests compare the filters of two applications, and the base class refuses that.
+        @Override
+        public boolean equals(@Nullable Object other) {
+            return other instanceof OtherModules;
+        }
+
+        @Override
+        public int hashCode() {
+            return OtherModules.class.hashCode();
+        }
+    }
+
+    /** The filter does not reach entities and repositories, so their packages are named here. */
     @TestConfiguration(proxyBeanMethods = false)
+    @EntityScan({ROOT + ".connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".workspaces"})
+    @EnableJpaRepositories({ROOT + ".connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".workspaces"})
     static class ModulesAbove {
         /**
          * Ordinary beans instead of bean overrides: when a module that starts here answers the question itself, two
@@ -299,11 +358,13 @@ class ConnectionsStartsAloneIntegrationTest {
 
         private static <T> T standIn(Class<T> type) {
             T standIn = Mockito.mock(type);
-            // The GraphQL client is built from the answers of its model, so these two cannot be empty.
+            // Each GraphQL client is built from the answers of its model, so these cannot be empty.
             if (standIn instanceof GitHubGraphQlModel model) {
                 Mockito.when(model.documents()).thenReturn(name -> Mono.empty());
                 Mockito.when(model.mapper()).thenReturn(new JsonMapper());
             }
+            if (standIn instanceof GitLabGraphQlModel model)
+                Mockito.when(model.documents()).thenReturn(name -> Mono.empty());
             return standIn;
         }
 

@@ -1,9 +1,12 @@
 name: Release / Seeded upgrade
+# The main status issue reads this title: a manual run with other inputs says nothing about main.
+run-name: Release / Seeded upgrade${{ (inputs.candidate-sha || inputs.previous-tag) && ' with other inputs' || '' }}
 
 on:
   workflow_call:
-    # A release passes all four; the merge group passes none, so the resolver takes the last release
-    # from the tags and the images of this commit.
+    # A release passes the first four. CI passes the digests that its build pushed (`built-images`), the
+    # commit that tags every other image (`candidate-sha`) and the commit they were built from
+    # (`candidate-source-sha`), so the resolver takes the last release from the tags in that source.
     inputs:
       previous-version:
         description: >-
@@ -21,6 +24,12 @@ on:
       candidate-source-sha:
         type: string
         required: false
+      candidate-sha:
+        type: string
+        required: false
+      built-images:
+        type: string
+        required: false
   workflow_dispatch:
     inputs:
       previous-tag:
@@ -36,6 +45,10 @@ permissions:
   contents: read
   packages: read
 
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 concurrency:
   group: release-upgrade-${{ inputs.candidate-application-image || inputs.candidate-sha || github.sha }}
   cancel-in-progress: false
@@ -49,11 +62,18 @@ jobs:
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with: &full-history
           ref: ${{ inputs.candidate-source-sha || inputs.candidate-sha || github.sha }}
           # The release tags select the previous release on a scheduled or manual run.
           fetch-depth: 0
           persist-credentials: false
+      - &checkout-again
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history
 
       - &toolchain
         uses: ./.github/actions/setup-toolchain
@@ -63,7 +83,7 @@ jobs:
       # The provider recorder runs on this Node image. scripts/release-upgrade-test.ts pins the same reference.
       - uses: ./.github/actions/pinned-images
         with:
-          images: node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
+          images: node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
       - &registry
         name: Log in to GitHub Container Registry
@@ -82,6 +102,7 @@ jobs:
           INPUT_POSTGRES: ${{ inputs.postgres-image }}
           REQUESTED_PREVIOUS: ${{ inputs.previous-tag }}
           REQUESTED_CANDIDATE: ${{ inputs.candidate-sha }}
+          BUILT_IMAGES: ${{ inputs.built-images }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
         run: node scripts/resolve-release-upgrade-images.ts
@@ -111,14 +132,15 @@ jobs:
           POSTGRES_IMAGE: ${{ steps.images.outputs.postgres }}
         run: node scripts/release-upgrade-test.ts "$PREVIOUS_APP" "$CANDIDATE_APP" "$POSTGRES_IMAGE"
 
-  # The bundled PostgreSQL's major upgrade and each way back, to the release that installations run now. It takes as
-  # long as the seeded upgrades, so it has a runner of its own.
+  # The bundled PostgreSQL's major upgrade and each way back, to the release that installations run now. It has a
+  # runner of its own, so it runs beside the seeded upgrades.
   postgres-major:
     name: Upgrade PostgreSQL 18 to 19
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - *checkout
+      - *checkout-again
       - *toolchain
       - *registry
       - *images

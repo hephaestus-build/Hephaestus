@@ -1,17 +1,22 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceKinds;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
-class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
+class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection, WorkspaceSourceKinds {
     private final SourceConnections sources;
     private final IdentityProviderLookup identityProviders;
     private final ConnectionQueries connectionQueries;
@@ -34,6 +39,18 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     }
 
     @Override
+    public Map<Long, IntegrationKind> activeKinds(Collection<Long> workspaceIds) {
+        var active = connections.findActiveWorkspaceConfigs(workspaceIds, SourceConnectionReader.SOURCE_KINDS).stream()
+                .collect(Collectors.groupingBy(WorkspaceConfigRow::workspaceId));
+        var kinds = new HashMap<Long, IntegrationKind>();
+        active.forEach((workspaceId, rows) -> SourceConnectionReader.onlyActive(rows)
+                .filter(row ->
+                        SourceConnectionReader.access(row.kind(), row.config()).isPresent())
+                .ifPresent(row -> kinds.put(workspaceId, row.kind())));
+        return kinds;
+    }
+
+    @Override
     public boolean credentialRefused(long workspaceId) {
         return sources.findActive(workspaceId)
                 .filter(source -> source.health().credentialRefused())
@@ -53,8 +70,7 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     @Override
     public Optional<Long> activeIdentityProviderId(long workspaceId) {
         return activeInstance(workspaceId)
-                .flatMap(instance ->
-                        identityProviders.findId(IdentityProviderType.from(instance.kind()), instance.serverUrl()));
+                .flatMap(instance -> identityProviders.findId(instance.kind().scmProviderType(), instance.serverUrl()));
     }
 
     @Override

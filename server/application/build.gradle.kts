@@ -191,6 +191,9 @@ tasks.withType<JavaCompile>().configureEach {
         // Crashes on a literal after a text block once the formatter joins the line:
         // google/error-prone#6103.
         disable("StringConcatToTextBlock")
+        // Since 2.54.0 it reports the usual guard here: an empty Map.of() for no input,
+        // and otherwise the map that the method filled.
+        disable("MixedMutabilityReturnType")
         error(
             "NullAway",
             "RequireExplicitNullMarking",
@@ -201,16 +204,22 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:JSpecifyMode", "true")
         option("NullAway:TreatGeneratedAsUnannotated", "true")
         option("NullAway:HandleTestAssertionLibraries", "true")
+        // Spring sets such a field, as it sets the @MockitoBean fields that NullAway knows.
+        option(
+            "NullAway:ExcludedFieldAnnotations",
+            "org.springframework.test.context.bean.override.convention.TestBean",
+        )
         excludedPaths.set(".*/build/generated/.*")
     }
 }
 
 // Error Prone and NullAway report findings and leave the bytecode as javac writes it. So CI's
-// package job compiles the tests without them (-PtestAnalysis=false), and the server quality leg
-// compiles them with the analysis. docs/contributor/ci-cd.mdx § Build once.
-val testAnalysis = providers.gradleProperty("testAnalysis").map(String::toBoolean).orElse(true)
+// package job compiles without them (-PcompileAnalysis=false), and the server quality leg compiles
+// the same sources with the analysis. docs/contributor/ci-cd.mdx § Build once.
+val compileAnalysis =
+    providers.gradleProperty("compileAnalysis").map(String::toBoolean).orElse(true)
 
-tasks.named<JavaCompile>("compileTestJava") { options.errorprone.enabled.set(testAnalysis) }
+tasks.withType<JavaCompile>().configureEach { options.errorprone.enabled.set(compileAnalysis) }
 
 // Released changelogs name these classes, so their packages cannot change.
 sourceSets.main { java.srcDir("src/migrations/java") }
@@ -231,6 +240,9 @@ pmd {
     ruleSets = emptyList()
     ruleSetFiles = files(rootProject.file("pmd-ruleset.xml"))
     isConsoleOutput = true
+    // The default is one thread. The number is an input of the task, so it is the same everywhere:
+    // otherwise CI could not reuse the output of its cache job.
+    threads = 4
 }
 
 tasks.withType<Pmd>().configureEach {
@@ -424,7 +436,7 @@ val integrationInventories =
     mapOf("integrationReviewInventory" to "review") +
         (1..integrationPartition.count).associate { "integrationShard${it}Inventory" to "$it" }
 
-// The limit of one test task. The integration and database tiers set their own.
+// The limit of one test task. The integration tier sets its own.
 val testTaskTimeout: Duration = Duration.ofMinutes(20)
 val testInventories =
     mapOf("testInventory" to "") +
@@ -502,9 +514,12 @@ fun Test.selectTestTier(tag: String) {
 tasks.test {
     selectTestTier(testTiers.getValue("test"))
     // The unit tier is the longest chain after packaging. Unit tests share no container or port, so
-    // two JVMs split it; org.gradle.workers.max caps forks at two anyway. A profile keeps one JVM:
-    // both forks would dump to the one recording file, and its history compares one JVM's runs.
-    maxParallelForks = if (profileTests.get()) 1 else 2
+    // four JVMs split it. org.gradle.workers.max caps them at two; the CI job raises it to its four
+    // cores. A profile keeps one JVM: all forks would dump to the one recording file, and its
+    // history compares one JVM's runs.
+    maxParallelForks = if (profileTests.get()) 1 else 4
+    // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
+    if (!profileTests.get()) maxHeapSize = "2g"
     finalizedBy("jacocoTestReport")
 }
 
@@ -537,8 +552,13 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
         group = "verification"
         selectTestTier(tag)
         shouldRunAfter(tasks.test)
-        // This tier runs whole in one JVM, so it outgrows the limit of one integration shard.
-        if (tag == "database") timeout.set(Duration.ofMinutes(30))
+        if (tag == "database") {
+            // Each JVM starts its own PostgreSQL, so its classes share no database with another
+            // JVM.
+            // org.gradle.workers.max caps the JVMs at two; the CI job raises it to its four cores.
+            maxParallelForks = if (profileTests.get()) 1 else 4
+            maxHeapSize = "2g"
+        }
         if (tag == "live") {
             // Real provider records carry real names, which only the report may count.
             systemProperty("hephaestus.test.personal-data-scan", "report")
@@ -826,7 +846,6 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",
                     "de.tum.cit.aet.hephaestus.mentor.context.providers",
-                    "de.tum.cit.aet.hephaestus.reviews.context.providers",
                 )
             limit {
                 counter = "BRANCH"
@@ -1012,6 +1031,11 @@ for ((taskName, command) in
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
                 // reply_coverage is the JDBC store for Slack delivery receipts.
+                // support_share keeps earlier shares until their age limit (ADR 0197).
+                // After the last share is deleted, one release can remove its hourly job and its
+                // person-data stores. A later release can then drop the table and this exclusion.
+                // card_command keeps the commands that people confirmed on a feedback card, for
+                // their export and erasure. Only an earlier release wrote it.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
                 // ClientSessionMigratedSchemaTest
@@ -1022,7 +1046,8 @@ for ((taskName, command) in
                 // other modules.
                 // workspace_standing is the view that Workspaces offers to the SQL of other
                 // modules.
-                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                // person_view is the view that Accounts offers to the SQL of other modules.
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,column:signature_signer_login,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }
@@ -1048,6 +1073,14 @@ if (packagedServer.get()) {
             classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
         }
     }
+}
+
+// Mockito's inline maker rewrites the mocked class and each class above it, java.lang.Object
+// included, and each rewrite stops all threads. So the mocks of this tier are subclasses
+// (src/integrationTest). Without an agent, a test that selects the inline maker fails.
+tasks.named<Test>("integrationTest") {
+    classpath += files("src/integrationTest/resources")
+    jvmArgs("-XX:-EnableDynamicAgentLoading")
 }
 
 // Separate reports let one invocation prove tier coverage and disjoint shards without overwriting

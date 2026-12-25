@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.Order;
@@ -79,6 +81,26 @@ public class PullRequestContentSource {
      */
     public static final String COMMITS_FILE = OUTPUT_PREFIX + "commits.json";
 
+    /**
+     * What names people, such as {@code Co-authored-by: Name <address>}, with the lines that continue it: Git reads an
+     * indented line as a part of the trailer before it. A squashed commit has such lines in the middle of its message too.
+     */
+    private static final Pattern TRAILER =
+            Pattern.compile("(?im)^(?<key>[ \\t]*(?:[a-z0-9-]+-by|cc)[ \\t]*:)(?<people>.*(?:\\R[ \\t]+\\S.*)*+)");
+
+    /**
+     * A word that is an address: its domain ends in letters. A package with its version, a handle and a link are none.
+     */
+    private static final String ADDRESS_WORD = "(?<![^\\s<>,;()\\[\\]\"])(?![^\\s<>,;()\\[\\]\"]*://)"
+            + "[^\\s<>@,;()\\[\\]\"]++@[^\\s<>@,;:()\\[\\]\"/]++"
+            + "(?<=\\.(?:\\p{L}{2,63}|xn--[a-zA-Z0-9-]{1,59})\\.?)(?![@:/]\\S)";
+
+    private static final Pattern ADDRESS =
+            Pattern.compile(" ?+(?:<(?![^<>]*://)(?=[^<>\\r\\n]*+>)[^<>\\r\\n]*[^<>\\s]@[^<>\\r\\n]*+>|\\("
+                    + ADDRESS_WORD + "\\)|" + ADDRESS_WORD + ")");
+
+    private static final Pattern NAME_THAT_IS_AN_ADDRESS = Pattern.compile("<?(?:\"[^\"]*+\"|[^\\s@]++)@[^\\s@]++");
+
     public SourceKind sourceKindFor(String path) {
         var recordSource = ScmCitableTexts.recordSource(path);
         if (recordSource != null && sourceKinds().contains(recordSource)) return recordSource;
@@ -119,8 +141,8 @@ public class PullRequestContentSource {
         ScmCapturedWork metadata = capture.work();
         long repositoryId = metadata.repositoryId();
         long pullRequestId = metadata.sourceId();
-        PullRequest pullRequest =
-                pullRequestRepository.findByIdForReviewContext(pullRequestId).orElse(null);
+        // The snapshot already holds the pull request; its associations load only for a record of the current work.
+        PullRequest pullRequest = pullRequestRepository.findById(pullRequestId).orElse(null);
         if (pullRequest == null || pullRequest.getDeletedAt() != null) {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
@@ -182,6 +204,9 @@ public class PullRequestContentSource {
                 if (metadata.base() != null && metadata.head() != null)
                     identities.put(CORE, metadata.base() + ":" + metadata.head());
                 ObjectNode staged = PullRequestChecksRecord.core(observed);
+                boolean wordsLeftOut =
+                        capture.leftOut(pullRequest.getAuthor()) || (occasion != null && occasion.authorLeftOut());
+                if (wordsLeftOut) leaveOutAuthorWords(staged);
                 storeMetadata(files, staged);
                 // The words of the verified pinned version, read at capture. A body known to be absent
                 // stages an empty description; a body the record does not carry as text stays unknown,
@@ -194,6 +219,7 @@ public class PullRequestContentSource {
                 List<String> unknown = new ArrayList<>();
                 if (!staged.has("title")) unknown.add("RETAINED_TITLE_UNKNOWN");
                 if (body == null) unknown.add("RETAINED_BODY_UNKNOWN");
+                if (wordsLeftOut) unknown.add(LeftOutWords.LIMITATION);
                 completeness.put(CORE, unknown.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
                 if (!unknown.isEmpty()) limitations.put(CORE, unknown);
                 // No observedAt: the record mixes words read at capture with status as last synced,
@@ -203,13 +229,14 @@ public class PullRequestContentSource {
         }
         if (selectedKinds.contains(COMMENTS)) {
             CommentCapture comments = loadComments(capture.workspaceId(), pullRequestId);
-            storeComments(
-                    files,
-                    comments,
-                    Objects.requireNonNull(capture.pinned().integration()).kind());
+            storeComments(files, comments, capture);
             var limitation = capture.discussionLimitation(pullRequest);
-            completeness.put(COMMENTS, limitation == null ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
-            if (limitation != null) limitations.put(COMMENTS, List.of(limitation));
+            List<String> missing = new ArrayList<>();
+            if (limitation != null) missing.add(limitation);
+            if (comments.comments().stream().anyMatch(comment -> capture.leftOut(comment.getAuthor())))
+                missing.add(LeftOutWords.LIMITATION);
+            completeness.put(COMMENTS, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+            if (!missing.isEmpty()) limitations.put(COMMENTS, missing);
             contentStates.put(
                     COMMENTS, comments.comments().isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
         }
@@ -328,10 +355,10 @@ public class PullRequestContentSource {
     private ObjectNode commitRecord(CommitDetails commit) {
         var record = objectMapper.createObjectNode();
         record.put("sha", commit.sha());
-        record.put("message", commit.rawMessage());
-        record.put("author", commit.authorName());
+        record.put("message", withoutTrailerAddresses(commit.rawMessage()));
+        putName(record, "author", commit.authorName());
         record.put("authoredAt", commit.authoredAt().toString());
-        record.put("committer", commit.committerName());
+        putName(record, "committer", commit.committerName());
         record.put("committedAt", commit.committedAt().toString());
         var parents = record.putArray("parents");
         commit.parentShas().forEach(parents::add);
@@ -357,8 +384,29 @@ public class PullRequestContentSource {
         return record;
     }
 
-    private void storeComments(Map<String, byte[]> files, CommentCapture comments, IntegrationKind kind) {
-        JsonNode serialized = buildReviewComments(comments.comments(), comments.delivered(), kind);
+    /** Git lets a person use an address as their name. The record then has no name for them. */
+    private static void putName(ObjectNode record, String field, String name) {
+        if (!NAME_THAT_IS_AN_ADDRESS.matcher(name.strip()).matches()) record.put(field, name);
+    }
+
+    private static String withoutTrailerAddresses(String message) {
+        return TRAILER.matcher(message)
+                .replaceAll(trailer -> Matcher.quoteReplacement(trailer.group("key")
+                        + ADDRESS.matcher(trailer.group("people")).replaceAll("")));
+    }
+
+    /**
+     * The title and body of an author who refuses and is no subject of this review, and their name. An empty body holds
+     * no words to leave out, so it stays: a marker there would say that a description exists.
+     */
+    private static void leaveOutAuthorWords(ObjectNode record) {
+        record.remove(List.of("author", "author_id", "author_bot"));
+        if (record.has("title")) record.put("title", LeftOutWords.MARKER);
+        if (!record.path("body").asString("").isBlank()) record.put("body", LeftOutWords.MARKER);
+    }
+
+    private void storeComments(Map<String, byte[]> files, CommentCapture comments, ScmCaptureContext capture) {
+        JsonNode serialized = buildReviewComments(comments.comments(), comments.delivered(), capture);
         try {
             files.put(
                     OUTPUT_PREFIX + "comments.json",
@@ -411,9 +459,11 @@ public class PullRequestContentSource {
         putInstant(result, "created_at", pullRequest.getCreatedAt());
         putInstant(result, "closed_at", pullRequest.getClosedAt());
         putInstant(result, "merged_at", pullRequest.getMergedAt());
-        result.put("additions", pullRequest.getAdditions());
-        result.put("deletions", pullRequest.getDeletions());
-        result.put("changed_files", pullRequest.getChangedFiles());
+        if (pullRequest.countsKnown()) {
+            result.put("additions", pullRequest.getAdditions());
+            result.put("deletions", pullRequest.getDeletions());
+            result.put("changed_files", pullRequest.getChangedFiles());
+        }
         if (pullRequest.getAuthor() != null) {
             result.put("author", pullRequest.getAuthor().getLogin());
             result.put("author_id", pullRequest.getAuthor().getNativeId());
@@ -469,10 +519,16 @@ public class PullRequestContentSource {
     }
 
     private JsonNode buildReviewComments(
-            List<PullRequestReviewComment> comments, Set<Long> delivered, IntegrationKind kind) {
+            List<PullRequestReviewComment> comments, Set<Long> delivered, ScmCaptureContext capture) {
+        var kind = Objects.requireNonNull(capture.pinned().integration()).kind();
         var commentsArray = objectMapper.createArrayNode();
         for (var comment : comments) {
             var commentNode = objectMapper.createObjectNode();
+            if (capture.leftOut(comment.getAuthor())) {
+                // The marker keeps its place in the order, with nothing that leads to its author.
+                commentsArray.add(commentNode.put("body", LeftOutWords.MARKER));
+                continue;
+            }
             // Thread and parent-comment IDs link these entries to review_threads.json and
             // comments.json.
             if (comment.getId() != null) {
@@ -484,7 +540,9 @@ public class PullRequestContentSource {
             PullRequestReviewComment parent = comment.getInReplyTo();
             if (parent != null && parent.getId() != null) {
                 commentNode.put("in_reply_to", parent.getId());
-                String omitted = omittedParentReason(parent, delivered);
+                String omitted = capture.leftOut(parent.getAuthor())
+                        ? LeftOutWords.LIMITATION
+                        : omittedParentReason(parent, delivered);
                 if (omitted != null) commentNode.put("in_reply_to_omitted_reason", omitted);
             }
             commentNode.put("path", comment.getPath());
@@ -507,8 +565,8 @@ public class PullRequestContentSource {
             if (reviewedRevision != null) {
                 commentNode.put("commit_id", reviewedRevision);
             }
-            commentNode.put("body", comment.getBody());
             String body = comment.getBody();
+            commentNode.put("body", body);
             if (body != null && body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER))
                 commentNode.put("quotesHephaestusMarker", true);
             if (comment.getCreatedAt() != null) {

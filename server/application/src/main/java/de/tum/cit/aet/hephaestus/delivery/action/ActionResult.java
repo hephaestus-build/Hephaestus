@@ -15,9 +15,22 @@ public sealed interface ActionResult {
 
     /**
      * The provider proved that it holds nothing from this attempt, and a later attempt may succeed. The action waits
-     * {@code after} and runs again, or ends {@link ActionStopReason#ATTEMPTS_EXHAUSTED} at its last attempt.
+     * {@code after} and runs again, or ends at its last attempt: {@link ActionStopReason#ATTEMPTS_EXHAUSTED}, or {@link
+     * ActionState#UNCERTAIN} when an earlier attempt may have written.
      */
     record Retry(Duration after) implements ActionResult {}
+
+    /**
+     * No call of this attempt changed anything: the provider refused its one write, as a rate limit does, or the write
+     * never left. The attempt does not count. An attempt whose earlier call went out answers {@link Defer}.
+     */
+    record NotWritten(Duration after) implements ActionResult {}
+
+    /**
+     * Not now: a pace, or a workspace that is not active. The attempt does not count. When a write may have reached the
+     * provider, the action keeps its fence, and the attempt after the wait reads back first.
+     */
+    record Defer(Duration after) implements ActionResult {}
 
     /**
      * The write may have reached the provider, and the provider can be read back. The action keeps its fence and is
@@ -26,8 +39,13 @@ public sealed interface ActionResult {
      */
     record Reread(Duration after) implements ActionResult {}
 
-    /** Not now, and nothing was written: a pace or a rate limit. The attempt does not count. */
-    record Defer(Duration after) implements ActionResult {}
+    /**
+     * A complete read proves that the effect of an earlier write does not exist, so the action may write again. {@link
+     * MessageRule} accepts it only for the kinds where such a read is a proof. For any other kind it is a {@link Reread}.
+     *
+     * @param counts whether the read spends the attempt
+     */
+    record Absent(Duration after, boolean counts) implements ActionResult {}
 
     /** The effect may exist. Nothing will send it again. */
     record Uncertain(ActionStopReason reason) implements ActionResult {}

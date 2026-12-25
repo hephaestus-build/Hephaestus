@@ -241,7 +241,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 request ->
                         Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build()));
         return catchThrowable(() -> gitlab.ofWorkspace(1L)
-                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS)
+                .graphQl(Duration.ofSeconds(5))
                 .document("query Probe { currentUser { id } }")
                 .execute()
                 .block());
@@ -583,6 +583,36 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .contains("d-1");
         assertThat(claimed.attempt()).isEqualTo(1);
         assertThat(claim()).isEmpty();
+    }
+
+    @Test
+    void shouldEmptyThePayloadOnlyOfAHandledEventAndStillKnowItsDelivery() {
+        Long workspaceId = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("payload-test"))
+                .getId();
+        var handled = arrival(workspaceId, "github.org.handled.issues", "handled");
+        store.store(List.of(
+                handled,
+                arrival(workspaceId, "github.org.failed.issues", "failed"),
+                arrival(workspaceId, "github.org.waiting.issues", "waiting")));
+        Claimed done = claim().orElseThrow();
+        Claimed dead = claim().orElseThrow();
+        Claimed retried = claim().orElseThrow();
+
+        assertThat(store.complete(done.id(), done.leaseEpoch())).isTrue();
+        assertThat(store.dead(dead.id(), dead.leaseEpoch(), "java.lang.IllegalStateException", Duration.ZERO))
+                .isTrue();
+        assertThat(store.retry(retried.id(), retried.leaseEpoch(), Duration.ZERO, ProviderEventStore.RetryKind.UNKNOWN))
+                .isTrue();
+
+        assertThat(store.store(List.of(handled))).as("a repeated delivery").isZero();
+        assertThat(jdbc.query(
+                        "SELECT delivery_key || ' ' || state || ' ' || convert_from(payload, 'UTF8') FROM provider_event",
+                        (row, line) -> row.getString(1)))
+                .containsExactlyInAnyOrder(
+                        "handled DONE ",
+                        "failed DEAD {\"delivery\":\"failed\"}",
+                        "waiting QUEUED {\"delivery\":\"waiting\"}");
     }
 
     @Test

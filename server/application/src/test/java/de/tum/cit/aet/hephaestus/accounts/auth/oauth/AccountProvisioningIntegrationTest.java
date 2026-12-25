@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
@@ -19,14 +17,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,6 +37,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.assertj.core.api.Assertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,6 +59,10 @@ import tools.jackson.databind.json.JsonMapper;
 class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String CONFIRMED = "2026-01-02T03:04:05.678Z";
+
+    /** Older than every record that these tests store. */
+    private static final String CREATED = "2020-01-01T00:00:00Z";
+
     private static final String EXTENSION_ID = "ijkajblcbajjpjbknfgdiiiljipafiko";
     private static final String EXTENSION_CALLBACK = "https://" + EXTENSION_ID + ".chromiumapp.org/callback";
     private static final String EXTENSION_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
@@ -261,12 +267,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldCreateOneAccountWhenTwoFirstFigmaSignInsShareAnId(
             @Autowired AccountJitCreator creator,
-            @Autowired PersonDataWriteFence fence,
+            @Autowired Removals removals,
             @Autowired ApplicationEventPublisher events,
             @Autowired VerifiedEmailResolver emails)
             throws Exception {
         figma();
-        var enabled = creatingFigmaAccounts(creator, fence, events, emails, List.of());
+        var enabled = creatingFigmaAccounts(creator, removals, events, emails, List.of());
         var subject = "racing-" + UUID.randomUUID();
         var version = rowVersion("figma");
         var start = new CyclicBarrier(2);
@@ -303,14 +309,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     /** The service as an operator that allows account creation configures it. */
     private AccountProvisioningService creatingFigmaAccounts(
             AccountJitCreator creator,
-            PersonDataWriteFence fence,
+            Removals removals,
             ApplicationEventPublisher events,
             VerifiedEmailResolver emails,
             List<String> bootstrapAdmins) {
         var seed = new AuthProperties.LoginProviderSeed(
                 LoginProvider.ProviderType.FIGMA, "https://www.figma.com", "client", "secret", "Figma", true);
-        var bootstrap = mock(AuthProperties.class);
-        when(bootstrap.bootstrapAdmins()).thenReturn(bootstrapAdmins);
         return new AccountProvisioningService(
                 accountRepository,
                 identityRepository,
@@ -318,10 +322,10 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 loginProviderRepository,
                 emails,
                 creator,
-                new AdminBootstrapPolicy(bootstrap),
+                new AdminBootstrapPolicy(AuthPropertiesFixture.withBootstrap(bootstrapAdmins, "")),
                 Clock.systemUTC(),
                 events,
-                fence,
+                removals,
                 people,
                 AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)));
     }
@@ -329,12 +333,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone(
             @Autowired AccountJitCreator creator,
-            @Autowired PersonDataWriteFence fence,
+            @Autowired Removals removals,
             @Autowired ApplicationEventPublisher events,
             @Autowired VerifiedEmailResolver emails) {
         figma();
         var enabled =
-                creatingFigmaAccounts(creator, fence, events, emails, List.of("figma:@Transient", "figma:admin-id"));
+                creatingFigmaAccounts(creator, removals, events, emails, List.of("figma:@Transient", "figma:admin-id"));
         for (String id : List.of("regular-id", "admin-id")) {
             var principal = new LinkedAccountPrincipal(id, "Transient");
             var token = new ProviderBoundToken(principal, principal.getAuthorities(), "figma", rowVersion("figma"));
@@ -515,7 +519,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .extracting(Identity::getProviderTeamId)
                 .containsExactlyInAnyOrder("T1", "T2");
 
-        blocked.unblock();
+        blocked.unblock(false);
         accountRepository.saveAndFlush(blocked);
         assertThat(service.resolveOrProvision(registration, subject, principal, intent)
                         .identityLinked())
@@ -930,6 +934,71 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         });
     }
 
+    /** The second connect must decide on what the first one stored, not on the owner before it. */
+    @ParameterizedTest
+    @EnumSource(
+            value = LoginProvider.ProviderType.class,
+            names = {"GITLAB", "OIDC"})
+    void shouldTellTheSecondOfTwoConnectsAtTheSameTimeThatTheIdentityIsConnected(LoginProvider.ProviderType type)
+            throws Exception {
+        String registration = "connect-race";
+        seedProvider(registration, type);
+        long synced = syncMember(registration, "member");
+        long first =
+                persistedId(accountRepository.saveAndFlush(new Account("First")).getId());
+        long second = persistedId(
+                accountRepository.saveAndFlush(new Account("Second")).getId());
+
+        signInWhileAnotherIsOpen(() -> connect(registration, type, first), () -> {
+            assertThatThrownBy(() -> connect(registration, type, second))
+                    .isInstanceOf(AccountLinkConflictException.class);
+            return second;
+        });
+
+        assertThat(accountRepository.findById(synced)).isEmpty();
+        assertThat(identityRepository.findActiveByAccountId(first))
+                .singleElement()
+                .satisfies(row -> assertThat(row.getProviderUserKey()).isEqualTo("member"));
+        assertThat(identityRepository.findByAccount_Id(second)).isEmpty();
+    }
+
+    /** A member sync that stores the person first makes the sign-in compare that record, as if it had always been there. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseASignInThatWaitedForTheMemberSyncWhichStoredThePerson(boolean dated) throws Exception {
+        seedProvider("gitlab-sync-race", LoginProvider.ProviderType.GITLAB);
+        // Resolved before the race, because a new provider commits its namespace on its own.
+        var row =
+                loginProviderRepository.findByRegistrationId("gitlab-sync-race").orElseThrow();
+        long provider = providers.resolveProviderId(row.getType().name(), row.getBaseUrl());
+        var attributes = dated
+                ? Map.<String, Object>of("id", "member", "created_at", CREATED)
+                : Map.<String, Object>of("id", "member");
+        var user = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), attributes, "id");
+
+        signInWhileAnotherIsOpen(
+                () -> {
+                    syncMember("gitlab-sync-race", "member");
+                    jdbc.update(
+                            "UPDATE identity SET linked_at = '2019-01-01T00:00:00Z' WHERE provider_id = ?", provider);
+                },
+                () -> {
+                    assertThatThrownBy(() -> service.resolveOrProvision(
+                                    "gitlab-sync-race", "member", user, AuthIntentCookie.Intent.login(null, null)))
+                            .isInstanceOfSatisfying(
+                                    OAuth2AuthenticationException.class,
+                                    refusal -> assertThat(refusal.getError().getErrorCode())
+                                            .isEqualTo("identity_uncertain"));
+                    return 0L;
+                });
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT a.status FROM account a JOIN identity i ON i.account_id = a.id WHERE i.provider_id = ?",
+                        String.class,
+                        provider))
+                .isEqualTo("UNCLAIMED");
+    }
+
     @Test
     void shouldKeepTheRefusalsOfAnUnclaimedAccountWhenItsIdentityIsLinked() {
         seedProvider("github-link-target", LoginProvider.ProviderType.GITHUB);
@@ -959,6 +1028,32 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
             assertThat(account.getAiChoiceAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
             assertThat(account.isFeedbackDeliveryEnabled()).isFalse();
         });
+    }
+
+    /** The provider's clock is ahead. A recovery takes a link that is later than its recorded time for another person's. */
+    @Test
+    void shouldRecordTheStoredDateOfALinkWithTheChoiceThatItRecordsAgain() {
+        seedProvider("github-ahead-target", LoginProvider.ProviderType.GITHUB);
+        seedProvider("gitlab-ahead-source", LoginProvider.ProviderType.GITLAB);
+        long target = signIn("github-ahead-target", "owner", "owner@contact.example", true);
+        var signedIn = accountRepository.findById(target).orElseThrow();
+        signedIn.setAiChoice(AiChoice.NO_AI);
+        signedIn.setAiChoiceAt(Instant.parse("2026-01-01T00:00:00Z"));
+        accountRepository.saveAndFlush(signedIn);
+        Instant createdAt = Instant.now().plusSeconds(120).truncatedTo(ChronoUnit.SECONDS);
+        var principal = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("id", "ahead", "username", "ahead", "created_at", createdAt.toString()),
+                "id");
+
+        service.resolveOrProvision(
+                "gitlab-ahead-source", "ahead", principal, AuthIntentCookie.Intent.link(target, null));
+
+        assertThat(jdbc.queryForList("""
+                SELECT i.value->>'linkedAt'
+                FROM privacy_journal j, jsonb_array_elements(j.refs->'identities') i
+                WHERE j.kind = 'AI_CHOICE_NARROWED' AND j.refs->>'accountId' = ? AND i.value->>'subject' = 'ahead'
+                """, String.class, Long.toString(target))).containsExactly(createdAt.toString());
     }
 
     @Test
@@ -1204,6 +1299,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .createObjectNode()
                 .put("id", subject)
                 .put("username", "member")
+                .put("created_at", CREATED)
                 .put("email", email)
                 .put("confirmed_at", confirmedAt)
                 .toString();
@@ -1211,6 +1307,19 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 List.of(new SimpleGrantedAuthority("ROLE_USER")),
                 JsonMapper.shared().readValue(answer, new TypeReference<Map<String, Object>>() {}),
                 "id");
+    }
+
+    private void connect(String registrationId, LoginProvider.ProviderType type, long account) {
+        OAuth2User user = principal("member", "member@contact.example", true, "member");
+        if (type == LoginProvider.ProviderType.OIDC) {
+            var idToken = new OidcIdToken(
+                    "id-token",
+                    Instant.now(),
+                    Instant.now().plusSeconds(300),
+                    Map.of("iss", "https://" + registrationId + ".example", "sub", "member"));
+            user = new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_USER")), idToken, "sub");
+        }
+        service.resolveOrProvision(registrationId, "member", user, AuthIntentCookie.Intent.link(account, null));
     }
 
     /** Starts the second sign-in while the first is uncommitted, and commits the first once the second waits for it. */
@@ -1250,7 +1359,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     private static OAuth2User principal(String subject, String email, boolean emailVerified, String login) {
         return new DefaultOAuth2User(
                 List.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Map.of("id", subject, "login", login, "email", email, "email_verified", emailVerified),
+                Map.of(
+                        "id", subject,
+                        "login", login,
+                        "email", email,
+                        "email_verified", emailVerified,
+                        "created_at", CREATED),
                 "id");
     }
 

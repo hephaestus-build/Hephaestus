@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.facts;
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.resultBuilder;
+import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.withSourceKinds;
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.withoutSourceKinds;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -20,10 +22,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
@@ -38,7 +43,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,15 +61,17 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultSourceAuthorizationTest extends BaseUnitTest {
     final ProductItemQuery items = mock(ProductItemQuery.class);
-    final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    final Removals removals = mock(Removals.class);
     final PersonIdentityResolver people = mock(PersonIdentityResolver.class);
     final AccountDirectory accounts = mock(AccountDirectory.class);
     final ItemSourceAccess source = mock(ItemSourceAccess.class);
@@ -87,12 +98,16 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             results,
             custodies,
             catalog,
-            suppression,
+            removals,
             people,
             accounts,
             problems,
             itemRows,
-            List.of(source));
+            new ResultWorkRefusals(
+                    List.of(source),
+                    mock(SourceSuppressions.class),
+                    mock(ReviewPracticeQueries.class),
+                    JsonMapper.builder().build()));
 
     @BeforeEach
     void custodyFromDetail() {
@@ -152,7 +167,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         assertThat(authorization.authorized(
                         result.facts(), new HistoryCustody(false, false, List.of(), List.of(), List.of()), purpose))
                 .isFalse();
-        when(suppression.isReviewJobSuppressed(job)).thenReturn(true);
+        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(job))).thenReturn(Set.of(job));
         assertThat(authorization.authorized(result.facts(), receipt(List.of()), purpose))
                 .isFalse();
     }
@@ -173,9 +188,104 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                         7, Account.Status.UNCLAIMED, "Person", AiChoice.NO_AI, null, true)));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isTrue();
-        when(suppression.isSuppressed(8, "native-7", null)).thenReturn(true);
+        when(removals.isRemoved(8, "native-7", null)).thenReturn(true);
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isFalse();
+    }
+
+    /** What the record says of a person's part in the change, their account, and whether AI may read the result. */
+    record MakerCase(@Nullable Boolean madeChange, Account.Status status, AiChoice choice, boolean permitted) {}
+
+    static Stream<MakerCase> makerCases() {
+        return Stream.of(
+                new MakerCase(true, Account.Status.ACTIVE, AiChoice.CLOUD, true),
+                new MakerCase(true, Account.Status.UNCLAIMED, AiChoice.CLOUD, true),
+                new MakerCase(true, Account.Status.ACTIVE, AiChoice.NO_AI, false),
+                new MakerCase(true, Account.Status.BLOCKED, AiChoice.CLOUD, false),
+                new MakerCase(false, Account.Status.ACTIVE, AiChoice.NO_AI, true),
+                new MakerCase(false, Account.Status.BLOCKED, AiChoice.CLOUD, true),
+                new MakerCase(null, Account.Status.ACTIVE, AiChoice.NO_AI, true),
+                new MakerCase(null, Account.Status.BLOCKED, AiChoice.CLOUD, true));
+    }
+
+    /** The result names no practice version, so it counts as one that could read the change. */
+    @ParameterizedTest
+    @MethodSource("makerCases")
+    void shouldRefuseAResultThatCouldReadTheChangeOfAPersonWhoRefusesNow(MakerCase maker) {
+        var copy = quotedPerson(7).withMadeChange(maker.madeChange());
+        account(7, maker.status(), maker.choice());
+
+        assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
+                .isEqualTo(maker.permitted());
+    }
+
+    /** Each reason for which nobody can tell whether a result read the change, and one result that tells it. */
+    static Stream<Arguments> couldReadCases() {
+        var core = List.of("scm.pull-request.core");
+        var unreadable = new JsonMapper().readTree("[{\"sourceKind\":\"No source kind\"}]");
+        var readable = new JsonMapper().readTree("[{\"sourceKind\":\"scm.pull-request.core\"}]");
+        return Stream.of(
+                Arguments.of("tells it", core, readable, Optional.of(Set.of()), false),
+                Arguments.of("a source has no name", null, readable, Optional.of(Set.of()), true),
+                Arguments.of(
+                        "a source cannot be read", List.of("No source kind"), readable, Optional.of(Set.of()), true),
+                Arguments.of("a citation cannot be read", core, unreadable, Optional.of(Set.of()), true),
+                Arguments.of("the practice version cannot be read", core, readable, Optional.empty(), true));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("couldReadCases")
+    void shouldCountAResultAsOneThatReadTheChangeWhenNobodyCanTell(
+            String reason,
+            @Nullable List<String> kinds,
+            JsonNode citations,
+            Optional<Set<SourceKind>> declared,
+            boolean couldRead) {
+        var problem = mock(Problem.class);
+        Mockito.lenient().when(problem.getCitations()).thenReturn(citations);
+        var reads = new ResultWorkRefusals.SourceReads() {
+            @Override
+            public List<Problem> problems(ResultFacts result) {
+                return List.of(problem);
+            }
+
+            @Override
+            public Optional<Set<SourceKind>> declaredSources(ResultFacts result) {
+                return declared;
+            }
+        };
+
+        assertThat(ResultWorkRefusals.couldReadPart(source, withSourceKinds(result.facts(), kinds), reads))
+                .as(reason)
+                .isEqualTo(couldRead);
+    }
+
+    /** What a record says of its people, and whether an erased author of the change refuses the result. */
+    record ErasedCase(List<@Nullable Boolean> madeChange, boolean permitted) {}
+
+    static Stream<ErasedCase> erasedCases() {
+        return Stream.of(
+                new ErasedCase(List.of(), false),
+                new ErasedCase(Collections.singletonList(null), false),
+                new ErasedCase(Arrays.asList(false, null), false),
+                new ErasedCase(List.of(false), true),
+                new ErasedCase(List.of(true, false), true));
+    }
+
+    @ParameterizedTest
+    @MethodSource("erasedCases")
+    void shouldAskForAnErasedAuthorOnlyWhenTheRecordDoesNotTellWhoMadeTheChange(ErasedCase recorded) {
+        var copies = new ArrayList<PersonCopyIdentity>();
+        for (var made : recorded.madeChange())
+            copies.add(quotedPerson(20 + copies.size()).withMadeChange(made));
+        for (int person = 0; person < copies.size(); person++)
+            account(20 + person, Account.Status.ACTIVE, AiChoice.CLOUD);
+
+        assertThat(authorization.authorized(result.facts(), receipt(copies), purpose))
+                .isTrue();
+        Mockito.lenient().when(source.partlyErased(any())).thenReturn(Set.of(item));
+        assertThat(authorization.authorized(result.facts(), receipt(copies), purpose))
+                .isEqualTo(recorded.permitted());
     }
 
     /** The account of a person another developer's result quotes, and whether AI processing may still read it. */
@@ -196,6 +306,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     void shouldReadAnotherDevelopersResultUnlessTheQuotedPersonIsBeingErased(QuotedCase quoted) {
         var copy = quotedPerson(7);
         account(7, quoted.status(), quoted.choice());
+        account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
         var theirs = resultBuilder(result).developerId(5L).build();
 
         assertThat(authorization.authorized(theirs.facts(), receipt(List.of(copy)), purpose))
@@ -285,7 +396,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(people.accountFor(new PersonIdentity(8, "235263273", null))).thenReturn(Optional.empty());
         assertThat(authorization.authorized(result.facts(), receipt(List.of(person, bot)), purpose))
                 .isTrue();
-        when(suppression.isSuppressed(8, "235263273", null)).thenReturn(true);
+        when(removals.isRemoved(8, "235263273", null)).thenReturn(true);
         assertThat(authorization.authorized(result.facts(), receipt(List.of(person, bot)), purpose))
                 .isFalse();
     }
@@ -308,7 +419,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                         7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isTrue();
-        when(suppression.isAccountSuppressed(7)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isFalse();
     }
@@ -424,10 +535,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
-        when(suppression.isAccountSuppressed(7)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
-        when(suppression.isAccountSuppressed(7)).thenReturn(false);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
         when(accounts.find(7))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
@@ -436,7 +547,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(accounts.find(7))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        when(suppression.isReviewJobSuppressed(job)).thenReturn(true);
+        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(job))).thenReturn(Set.of(job));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
     }
@@ -529,7 +640,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                         7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
         assertThat(authorization.permits(1, history.getId(), purpose)).isFalse();
-        when(suppression.isSuppressed(8, "native-7", null)).thenReturn(true);
+        when(removals.isRemoved(8, "native-7", null)).thenReturn(true);
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
 
         when(custody.find(1, List.of(job)))
@@ -541,11 +652,42 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var copiedJob = UUID.randomUUID();
         when(custody.find(1, List.of(job)))
                 .thenReturn(new HistoryCustody(false, false, List.of(), List.of(), List.of(copiedJob)));
-        when(suppression.isReviewJobSuppressed(copiedJob)).thenReturn(true);
+        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(copiedJob))).thenReturn(Set.of(copiedJob));
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
         when(custody.find(1, List.of(job)))
                 .thenReturn(new HistoryCustody(false, true, List.of(), List.of(), List.of()));
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
+    }
+
+    @Test
+    void shouldNotReadTheHistoryOfADeveloperWhoRefusedIsBlockedOrIsBeingErased() {
+        var history = resultBuilder(result)
+                .evidenceVersion((short) 0)
+                .developerId(7L)
+                .reviewId(job)
+                .build();
+        var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+        when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
+        when(source.permits(item, purpose)).thenReturn(true);
+        when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
+                .thenReturn(Optional.of(ReviewItem.builder()
+                        .resultId(history.getId())
+                        .jobId(job)
+                        .build()));
+        when(custody.find(1, List.of(job))).thenReturn(receipt(List.of()));
+
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
+        for (var refusing : List.of(
+                new AccountDirectory.AccountView(7, Account.Status.BLOCKED, "Person", AiChoice.CLOUD, null, true),
+                new AccountDirectory.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true),
+                new AccountDirectory.AccountView(7, Account.Status.DELETING, "Person", AiChoice.CLOUD, null, true))) {
+            when(accounts.find(7)).thenReturn(Optional.of(refusing));
+            assertThat(authorization.permitsHistory(1, history.getId(), purpose))
+                    .isFalse();
+        }
     }
 
     @Test
@@ -569,6 +711,88 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                                 .build()));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
+    }
+
+    /** A server of the previous release that reuses a result copies its people without the marks. */
+    @Test
+    void shouldReadTwoRecordsOfAResultAsOneOnlyWhenTheyNameTheSamePeople() {
+        var maker = quotedPerson(7);
+        var commenter = quotedPerson(9);
+        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
+        account(9, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var marked = receipt(List.of(maker.named().withMadeChange(true), commenter.withMadeChange(false)));
+        var unmarked = receipt(List.of(maker, commenter));
+
+        for (var records : List.of(List.of(marked, unmarked), List.of(unmarked, marked))) {
+            retained(records);
+            var custody = authorization.custody(result.facts());
+            assertThat(custody).isEqualTo(receipt(List.of(maker.withMadeChange(true), commenter)));
+            assertThat(custody.tellsWhoMadeTheChange()).isFalse();
+            assertThat(authorization.authorized(result.facts(), custody, purpose))
+                    .isTrue();
+        }
+
+        retained(List.of(marked, receipt(List.of(maker))));
+        assertThat(authorization.custody(result.facts()).refused()).isTrue();
+    }
+
+    /** The marks of one record are enough for a read, so it does not ask for an erased author of the change. */
+    @Test
+    void shouldKnowWhoMadeTheChangeWhenOnlyOneOfTwoRecordsMarksItsOnePerson() {
+        var maker = quotedPerson(7);
+        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
+        Mockito.lenient().when(source.partlyErased(any())).thenReturn(Set.of(item));
+        var marked = receipt(List.of(maker.withMadeChange(true)));
+        var unmarked = receipt(List.of(maker));
+
+        for (var records : List.of(List.of(marked, unmarked), List.of(unmarked, marked))) {
+            retained(records);
+            var custody = authorization.custody(result.facts());
+            assertThat(custody).isEqualTo(marked);
+            assertThat(custody.tellsWhoMadeTheChange()).isTrue();
+            assertThat(authorization.authorized(result.facts(), custody, purpose))
+                    .isTrue();
+        }
+    }
+
+    private void retained(List<HistoryCustody> records) {
+        when(assignments.findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(1, result.getId()))
+                .thenReturn(records.stream()
+                        .map(each -> ReviewItem.builder()
+                                .reviewId(UUID.randomUUID())
+                                .detail(json.createObjectNode().set("custody", json.valueToTree(each)))
+                                .build())
+                        .toList());
+    }
+
+    /**
+     * The developer is checked by name, not only as a copied identity or an item contributor: a current result whose
+     * capture copied nobody still closes to AI when its developer refuses.
+     */
+    @Test
+    void shouldRefuseACurrentResultOfADeveloperWhoChoseNoAiIsBlockedOrWasErased() {
+        var current = resultBuilder(result).developerId(7L).build();
+        var proof = receipt(List.of());
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+        assertThat(authorization.authorized(current.facts(), proof, purpose)).isTrue();
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+        assertThat(authorization.authorized(current.facts(), proof, purpose)).isFalse();
+        for (var status : List.of(Account.Status.BLOCKED, Account.Status.DELETING, Account.Status.DELETED)) {
+            when(accounts.find(7))
+                    .thenReturn(Optional.of(
+                            new AccountDirectory.AccountView(7, status, "Person", AiChoice.CLOUD, null, true)));
+            assertThat(authorization.authorized(current.facts(), proof, purpose))
+                    .isFalse();
+        }
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
+        assertThat(authorization.authorized(current.facts(), proof, purpose)).isFalse();
     }
 
     @Test
@@ -620,10 +844,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                                 resultBuilder(current).workspaceId(2).build().facts())))
                 .isEmpty();
 
-        when(suppression.isAccountSuppressed(7)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
         assertThat(authorization.permitsHumanStanding(1, List.of(current.facts(), history.facts())))
                 .isEmpty();
-        when(suppression.isAccountSuppressed(7)).thenReturn(false);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
         when(source.permits(item, standingPurpose, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .thenReturn(false);
         assertThat(authorization.permitsHumanStanding(1, List.of(current.facts(), history.facts())))
@@ -653,6 +877,25 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         verify(source, never()).permits(item, purpose, SourceReadAudience.PROCESSING);
     }
 
+    @Test
+    void shouldAskOnceForAllItemsOfAReadWhichOfThemArePartlyWithheld() {
+        var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
+        var audience = SourceReadAudience.HUMAN_RECORDED_STANDING;
+        var other = new ItemRef(1, 3, item.kind(), 4L, null, null);
+        var open =
+                resultBuilder(result).evidenceVersion((short) 0).reviewId(job).build();
+        // It names no practice version, so it counts as a result that could read every part.
+        var closed =
+                resultBuilder(open).id(UUID.randomUUID()).itemId(other.itemId()).build();
+        when(items.findAll(eq(1L), any())).thenReturn(Map.of(item.itemId(), item, other.itemId(), other));
+        when(source.permits(any(), eq(purpose), eq(audience))).thenReturn(true);
+        when(source.partlyWithheld(any(), eq(audience))).thenReturn(Set.of(other));
+
+        assertThat(authorization.permitsHumanStanding(1, List.of(open.facts(), closed.facts())))
+                .containsExactly(open.getId());
+        verify(source).partlyWithheld(argThat(asked -> Set.copyOf(asked).equals(Set.of(item, other))), eq(audience));
+    }
+
     /**
      * A read of many rows shares its lookups, never its answers. Each row of a batch is admitted exactly when its single
      * check admits it, whatever fence refuses the rows beside it.
@@ -666,7 +909,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var checks = authorization.checkAll(1, facts(rows), purpose);
         // The reads of many rows read the items and the capture jobs at once, not one by one.
         verify(items, never()).find(eq(1L), anyLong());
-        verify(suppression, never()).isReviewJobSuppressed(any());
+        verify(removals, never()).held(eq(Removals.Held.REVIEW_JOB), argThat(jobs -> jobs.size() == 1));
 
         assertThat(admitted)
                 .isEqualTo(rows.stream()
@@ -759,17 +1002,14 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             owner("native-10", 10, Account.Status.ACTIVE, AiChoice.NO_AI);
             owner("native-11", 11, Account.Status.BLOCKED, AiChoice.CLOUD);
             owner("native-12", 12, Account.Status.DELETING, AiChoice.CLOUD);
+            Mockito.lenient().when(removals.isRemoved(8, "native-8", null)).thenReturn(true);
+            Mockito.lenient().when(removals.removedAccounts(Set.of(9L))).thenReturn(Set.of(9L));
             Mockito.lenient()
-                    .when(suppression.isSuppressed(8, "native-8", null))
-                    .thenReturn(true);
-            Mockito.lenient().when(suppression.isAccountSuppressed(9)).thenReturn(true);
-            Mockito.lenient()
-                    .when(suppression.isReviewJobSuppressed(suppressedJob))
-                    .thenReturn(true);
-            Mockito.lenient().when(suppression.suppressedReviewJobs(any())).thenAnswer(call -> {
-                Collection<UUID> jobs = call.getArgument(0);
-                return jobs.contains(suppressedJob) ? Set.of(suppressedJob) : Set.of();
-            });
+                    .when(removals.held(eq(Removals.Held.REVIEW_JOB), any()))
+                    .thenAnswer(call -> {
+                        Collection<UUID> jobs = call.getArgument(1);
+                        return jobs.contains(suppressedJob) ? Set.of(suppressedJob) : Set.of();
+                    });
             // Custody is retained on each row's assignment, in whichever workspace the row is read.
             Mockito.lenient()
                     .when(assignments.findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(

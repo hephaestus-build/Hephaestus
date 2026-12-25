@@ -103,12 +103,20 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     /**
      * What a disconnect does now, or nothing if this instance does not run the integration. The disconnect of an ended
      * connection only erases its data, so it leaves no step at the provider.
+     *
+     * @param tokenEnds whether the disconnect revokes the access token itself ({@link EndingTokens})
      */
-    Optional<DisconnectEffects> effects(IntegrationKind kind, boolean ended, boolean appInstallation) {
+    Optional<DisconnectEffects> effects(
+            IntegrationKind kind, boolean ended, boolean appInstallation, boolean tokenEnds) {
         return strategies.stream()
                 .filter(strategy -> strategy.kind() == kind)
                 .findFirst()
-                .map(strategy -> effects(kind, ended ? Set.of() : strategy.stepsAfterDisconnect(appInstallation)));
+                .map(strategy -> {
+                    var steps = EnumSet.noneOf(ProviderStep.class);
+                    if (!ended) steps.addAll(strategy.stepsAfterDisconnect(appInstallation));
+                    if (tokenEnds) steps.remove(ProviderStep.REVOKE_ACCESS_TOKEN);
+                    return effects(kind, steps);
+                });
     }
 
     /** What a disconnect erases and keeps, from the owners that erase, with the steps that it leaves at the provider. */

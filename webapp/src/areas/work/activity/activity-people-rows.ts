@@ -1,5 +1,6 @@
 import type {
 	ActivityCounts,
+	ActivityLastWork,
 	ActivitySparklineWeek,
 	PublicActivity,
 	UserInfo,
@@ -36,6 +37,8 @@ export interface PeopleRow {
 	/** `id` tells people apart within one response: a member's id, or a public login. */
 	person: ActivityPersonIdentity & { id: number | string };
 	counts: PersonCounts;
+	/** The latest work in the period; the public page does not have it. */
+	lastWork?: ActivityLastWork;
 	weeks: readonly ActivitySparklineWeek[];
 }
 

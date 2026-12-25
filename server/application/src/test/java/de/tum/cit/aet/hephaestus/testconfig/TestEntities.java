@@ -22,8 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Object-mother for the owned JPA {@code @Entity} POJOs used across unit tests. Constructing the
  * real object (these all carry Lombok {@code @NoArgsConstructor + @Setter}) is cheaper and more
- * faithful than mocking it; see {@code NoMockingOwnedEntitiesTest} for the full rationale and the
- * guard that enforces it.
+ * faithful than mocking it: a stubbed getter tests the stub. {@code scripts/check-test-faults.ts} refuses a mock of one.
  *
  * <p>Each factory sets only the minimal identifying fields. Tests that need more should set
  * additional fields on the returned instance directly — the entity is fully mutable.
@@ -103,7 +102,8 @@ public final class TestEntities {
 
     /**
      * A persistable {@link Workspace} (no id; all NOT NULL columns populated) for integration tests
-     * that save the entity. Status defaults to ACTIVE.
+     * that save the entity. Status defaults to ACTIVE, and both budgets are chosen as no limit
+     * ({@link WorkspaceTestFixtures#withBudgetsChosen}).
      */
     public static Workspace activeWorkspace(String slug) {
         Workspace ws = new Workspace();
@@ -113,7 +113,7 @@ public final class TestEntities {
         ws.setAccountType(AccountType.ORG);
         ws.setPublicActivityEnabled(true);
         ws.resume();
-        return ws;
+        return WorkspaceTestFixtures.withBudgetsChosen(ws);
     }
 
     /** A {@link IdentityProvider} with id and {@code type} set. */
@@ -145,7 +145,7 @@ public final class TestEntities {
         Long practiceId = practice.getId();
         String key = "local/" + practice.getWorkspace().getId() + "/" + (practiceId == null ? 0 : practiceId);
         return new PracticeVersion(
-                practice, number, definition, createdByAccountId, false, null, key, "v6:" + "0".repeat(64));
+                practice, number, definition, createdByAccountId, false, key, "v6:" + "0".repeat(64));
     }
 
     /** Database-generated metadata is supplied explicitly for detached unit-test rows. */

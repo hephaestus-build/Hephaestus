@@ -149,7 +149,6 @@ class CompositionEvalTest {
                 scenario.admission(),
                 publicRequest,
                 JSON.objectNode(),
-                List.of(),
                 PrimarySource.captured(files, index, ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
         assertThat(publicTurn.text()).doesNotContainPattern(SOURCE_VIEWS);
         assertThat(ComposerTurns.privateTurn(

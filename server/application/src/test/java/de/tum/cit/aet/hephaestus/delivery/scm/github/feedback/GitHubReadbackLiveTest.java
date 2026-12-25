@@ -9,14 +9,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -75,13 +76,15 @@ class GitHubReadbackLiveTest {
                 pull,
                 String.valueOf(head.get("baseRefOid")),
                 String.valueOf(head.get("headRefOid")));
-        var provider = mock(GitHubGraphQlClientProvider.class);
-        when(provider.getRateLimitRemaining(anyLong())).thenReturn(5000);
-        when(provider.forScope(anyLong(), any())).thenReturn(client);
-        when(provider.forWrites(anyLong(), any(), any())).thenReturn(client);
+        var gitHub = mock(GitHubCalls.class);
+        var access = mock(GitHubCalls.Access.class);
+        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(gitHub.ofWorkspace(anyLong(), any(ConnectionPurpose.class))).thenReturn(access);
+        when(access.graphQl(any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
         var nodeIds = mock(GitHubPrNodeIdResolver.class);
         when(nodeIds.resolve(1L, pr.owner(), pr.name(), pr.number())).thenReturn(String.valueOf(head.get("id")));
-        var current = writer(provider, nodeIds, ScmFeedbackFixtures.formatter("readback"));
+        var current = writer(gitHub, nodeIds, ScmFeedbackFixtures.formatter("readback"));
         var posted = new ArrayList<CopyReceipt>();
         try {
             var fresh = ScmFeedbackFixtures.readbackPackage("current", path, line);
@@ -91,12 +94,12 @@ class GitHubReadbackLiveTest {
             assertThat(written).hasSize(3).allMatch(CopyReceipt::acknowledged);
             assertFound(current.findPosted(target, fresh), written);
             assertFound(
-                    writer(provider, nodeIds, ScmFeedbackFixtures.formatter("renamed"))
+                    writer(gitHub, nodeIds, ScmFeedbackFixtures.formatter("renamed"))
                             .findPosted(target, fresh),
                     written);
 
             var old = ScmFeedbackFixtures.readbackPackage("rc.1", path, line);
-            var oldWritten = writer(provider, nodeIds, ScmFeedbackFixtures.formatterBeforeDisclosureMarker("readback"))
+            var oldWritten = writer(gitHub, nodeIds, ScmFeedbackFixtures.formatterBeforeDisclosureMarker("readback"))
                     .postPackage(target, old, (attempting, completed) -> true)
                     .receipts();
             posted.addAll(oldWritten);
@@ -121,9 +124,9 @@ class GitHubReadbackLiveTest {
     }
 
     private static GitHubLineNoteWriter writer(
-            GitHubGraphQlClientProvider provider, GitHubPrNodeIdResolver nodeIds, ScmFeedbackFormatter formatter) {
+            GitHubCalls gitHub, GitHubPrNodeIdResolver nodeIds, ScmFeedbackFormatter formatter) {
         return new GitHubLineNoteWriter(
-                provider, nodeIds, mock(OutboundEgressGuard.class), ScmFeedbackFixtures.resolver(), formatter);
+                gitHub, nodeIds, mock(OutboundEgressGuard.class), ScmFeedbackFixtures.resolver(), formatter);
     }
 
     private static HttpGraphQlClient client(String token) {

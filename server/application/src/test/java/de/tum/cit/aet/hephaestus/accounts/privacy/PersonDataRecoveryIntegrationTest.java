@@ -19,8 +19,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -28,21 +30,21 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
@@ -166,34 +168,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepProcessingStoppedWhenAnEmptyManifestDoesNotDeclareNoLaterFacts() throws Exception {
-        assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
-                """));
-    }
-
-    @Test
-    void shouldRefuseAVersionSixManifestWithoutItsFacts(CapturedOutput output) throws Exception {
-        assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true}
-                """));
-        assertThat(output).contains("MANIFEST_INVALID");
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "\"2026-01-01T00:00:00.1234567Z\"",
-                "1767225600.0000001",
-                "1767225600",
-                "\"1767225600\"",
-                "\"1767225600.1234560001\""
-            })
-    void shouldRefuseARestorePointThatIsANumberOrFinerThanAMicrosecond(String point, CapturedOutput output)
-            throws Exception {
+    void shouldSayHowToWriteTheRestorePointWhenItIsRefused(CapturedOutput output) throws Exception {
         Path manifest = manifest("""
-                {"version":6,"restorePoint":%s,"noLaterFacts":true,"facts":[]}
-                """.formatted(point));
+                {"version":6,"restorePoint":1767225600,"noLaterFacts":true,"facts":[]}
+                """);
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             assertThatThrownBy(context::refresh)
@@ -201,17 +179,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(processing).isFalse();
         }
         assertThat(output).contains("RESTORE_POINT_FORMAT");
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {1, 4, 5})
-    void shouldRefuseAnEarlierManifestBeforeAnyStep(int version, CapturedOutput output) throws Exception {
-        // An earlier manifest lists erasures by kind. It cannot name every journal kind, so no list of it replays.
-        assertBlocked(manifest("""
-                {"version":%d,"workspacePurges":[],"disconnects":[],"restorePoint":"2026-01-01T00:00:00Z",
-                 "noLaterErasures":true,"people":[]}
-                """.formatted(version)));
-        assertThat(output).contains("MANIFEST_VERSION").doesNotContain("MANIFEST_INVALID");
     }
 
     @ParameterizedTest
@@ -373,67 +340,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     .as("access stays closed while a restored row is unrepaired")
                     .isFalse();
         }
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""",
-                """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""",
-                """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57}}]""",
-                """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0}}]""",
-                """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9}}]""",
-                """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9"}}]""",
-                """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""",
-                """
-                true,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}}]""",
-                """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3}}]""",
-                """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""",
-                """
-                false,[{"kind":"TEAM_MEMBER_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}}]""",
-                """
-                false,[{"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":3,"accountId":57}}]""",
-                """
-                true,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""",
-                """
-                false,[{"kind":"TEAM_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""",
-                """
-                false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":true}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"cleared":true}}]""",
-                """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
-                 "recordedAt":"2999-01-01T00:00:00Z"}]"""
-            })
-    void shouldKeepProcessingStoppedForAFactItCannotApply(String noLaterFactsAndFacts, CapturedOutput output)
-            throws Exception {
-        String[] parts = noLaterFactsAndFacts.split(",", 2);
-        assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":%s,"facts":%s}
-                """.formatted(parts[0], parts[1])));
-        assertThat(output).contains("MANIFEST_INVALID");
     }
 
     /** A kind with no writer has no step, and a fact of it stops recovery before any step runs. */
@@ -1713,6 +1619,39 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** An earlier start of the recovery erased the link already, so only the open request still names the account. */
+    @Test
+    void shouldFinishTheErasureOfTheUnclaimedAccountThatAnEarlierStartBegan() throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long provider = githubProvider();
+        long unclaimed = Objects.requireNonNull(
+                accounts.saveAndFlush(Account.unclaimed("Synced member")).getId());
+        String subject = Long.toString(8_000_000 + unclaimed % 1_000_000);
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
+                        + " VALUES (?,?,?,'',now(),'ROSTER')",
+                unclaimed,
+                provider,
+                subject);
+        UUID begun =
+                service.preview(administratorId, unclaimed, List.of()).request().getId();
+        service.requestErasure(begun, administratorId, false, false);
+        jdbc.update("DELETE FROM identity WHERE account_id = ?", unclaimed);
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
+                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                  "externalCopiesRemoved":false}}]}
+                """.formatted(account("Person who used another account"), subject));
+        try (var context = context(manifest, new AtomicBoolean())) {
+            context.refresh();
+        }
+        assertThat(service.get(begun).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
     /** An identity that another restored account links names a different person: main stopped on the conflict too. */
     @Test
     void shouldStopWhenAListedIdentityBelongsToAnotherRestoredAccount(CapturedOutput output) throws Exception {
@@ -2382,22 +2321,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(expiresAt(ofAbroad)).isEqualTo(abroadEnd);
         assertThat(versionState(teamWorkspaceId, ofRemoved)).isEqualTo("WITHDRAWN");
         assertThat(expiresAt(ofRemoved)).isEqualTo(removedEnd);
-    }
-
-    /** Recovery stops for a fact that does not say what it covers: no scope, or a project scope without its team. */
-    @ParameterizedTest
-    @ValueSource(strings = {"""
-            {"workspaceId":3,"cleared":true}""", """
-            {"workspaceId":3,"endScope":"TEAM_PROJECT","cleared":true}""", """
-            {"workspaceId":3,"endScope":"TEAM_PROJECT","cleared":false,"endsOnDay":20877,"keepUntilDay":21062}""", """
-            {"workspaceId":3,"endScope":"WORKSPACE","teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","cleared":true}"""})
-    void shouldStopForAFactWithoutAScopeOrAProjectFactWithoutATeamId(String refs, CapturedOutput output)
-            throws Exception {
-        assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z","refs":%s}]}
-                """.formatted(refs)));
-        assertThat(output).contains("MANIFEST_INVALID");
     }
 
     /** A recorded set of one team project's end. */
@@ -3078,13 +3001,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.refresh();
             assertThat(processing).isTrue();
         }
-        var suppression = beans.getBean(PersonProcessingSuppression.class);
+        var removals = beans.getBean(Removals.class);
         for (var identity : identities) {
             long providerId = Objects.requireNonNull(inventory
                     .findByTypeAndServerUrl(IdentityProviderType.valueOf(identity.providerType()), identity.serverUrl())
                     .orElseThrow()
                     .getId());
-            assertThat(suppression.isSuppressed(providerId, identity.subject(), identity.teamId()))
+            assertThat(removals.isRemoved(providerId, identity.subject(), identity.teamId()))
                     .isTrue();
         }
         // A person without an account still leaves a fact: the erasure by native identity alone.
@@ -3239,12 +3162,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 new PersonDataErasureHold(
                         new IdentityRestrictionService(
                                 jdbc,
-                                beans.getBeanProvider(PersonSourceIdentityContributor.class)
-                                        .orderedStream()
-                                        .toList(),
                                 beans.getBean(PersonDataCopyFence.class),
-                                journal),
-                        beans.getBean(PersonDataWriteFence.class),
+                                journal,
+                                beans.getBean(ErasedAddresses.class),
+                                beans.getBeanProvider(PersonAddresses.class).stream()
+                                        .toList()),
+                        beans.getBean(PersonRemovals.class),
                         beans.getBean(PersonDataCopyFence.class),
                         beans.getBean(AdministratorWorkspaceHold.class)),
                 beans.getBean(AccountDeletion.class),
@@ -3558,12 +3481,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredSlackChannelErasures.class),
                                 beans.getBean(RestoredSlackMessageChanges.class),
                                 beans.getBean(RestoredAccounts.class),
-                                beans.getBean(RestoredPersonalContextGrants.class)),
+                                beans.getBean(RestoredPersonalContextGrants.class),
+                                new RecoveryPeople(
+                                        resolver, beans.getBean(Removals.class), beans.getBean(RestoredPeople.class))),
                         new RecoveryWorkspaceSteps(
                                 beans.getBean(RestoredWorkspacePurges.class),
                                 beans.getBean(RestoredSlackParticipants.class),
                                 beans.getBean(RestoredRepositoryRemovals.class),
-                                beans.getBean(RestoredMemberships.class)),
+                                beans.getBean(RestoredMemberships.class),
+                                beans.getBean(RestoredNamespaceErasures.class)),
                         new RecoveryResearchSteps(
                                 beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                         new RecoveryJournal(
@@ -3578,7 +3504,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(AccountDeletion.class),
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
                                 beans.getBean(PersonDataScopeResolver.class),
-                                beans.getBean(PersonDataRegistry.class)) {
+                                beans.getBean(PersonDataRegistry.class),
+                                beans.getBean(RestoredPeople.class)) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override
                             List<UUID> unfinished(Instant restorePoint) {

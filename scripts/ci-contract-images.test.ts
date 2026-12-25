@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { isMap, isSeq } from "yaml";
 import {
 	job,
+	jobRuns,
 	namedStep,
 	parseDocument,
 	pathFilter,
@@ -28,11 +29,9 @@ import { asArray, asRecord, isRecord } from "./lib/json.ts";
 
 void describe("ci-contract: images", () => {
 	void test("every Dockerfile build refreshes OS packages through its exported runtime", async () => {
-		const reusable = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
+		const reusable = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 		const build = namedStep(reusable, ["jobs", "build"], "Build and push the Dockerfile images");
-		assert.equal(String(build.getIn(["with", "files"])).split("\n")[0], "./docker/docker-bake.hcl");
+		assert.equal(build.getIn(["with", "files"]), "./docker/docker-bake.hcl");
 		// Only trusted runs write the shared cache: main, and the merge group whose images main reuses.
 		assert.equal(
 			build.getIn(["env", "WRITE_CACHE"]),
@@ -43,6 +42,8 @@ void describe("ci-contract: images", () => {
 			bake,
 			/target "image" \{\n(?:\s*#.*\n)*\s*no-cache-filter = \["os-packages", "runtime"\]/u,
 		);
+		// The publish step reads this label to keep the branch tag from moving back to an older commit.
+		assert.match(bake, /"org\.opencontainers\.image\.revision" = COMMIT$/mu);
 		const targets = [...bake.matchAll(/^target "(?<name>[a-z-]+)" \{\n(?<body>(?:.*\n)*?)\}/gmu)]
 			.map(({ groups }) => ({ name: groups?.name ?? "", body: groups?.body ?? "" }))
 			.filter(({ name }) => name !== "image");
@@ -53,7 +54,7 @@ void describe("ci-contract: images", () => {
 		const dockerfiles = new Set(await posixGlob("docker/**/Dockerfile"));
 		assert.ok(dockerfiles.size > 0);
 		for (const { name, body } of targets) {
-			assert.match(body, new RegExp(`inherits\\s*= \\["image", "${name}-metadata"\\]`, "u"));
+			assert.match(body, /inherits\s*= \["image"\]/u);
 			assert.ok(
 				body.includes(
 					`cache-from = ["type=registry,ref=\${repository("${name}")}:cache-main-\${PLATFORM_PAIR}"]`,
@@ -98,7 +99,7 @@ void describe("ci-contract: images", () => {
 		);
 		for (const input of ["agent_images_changed", "postgres_image_changed"]) {
 			assert.match(
-				job(orchestrator, "Docker"),
+				job(orchestrator, "Image-build"),
 				new RegExp(`${input}: .*docker-config == 'true'`, "u"),
 			);
 		}
@@ -129,9 +130,7 @@ void describe("ci-contract: images", () => {
 	});
 
 	void test("a failed image build still lets every other image build and report, but hands over nothing", async () => {
-		const workflow = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
+		const workflow = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 		const build = ["jobs", "build"];
 		for (const name of [
 			"Resolve the pinned pack",
@@ -140,7 +139,6 @@ void describe("ci-contract: images", () => {
 			"Download the executable JAR",
 			"Build with Buildpacks and CDS",
 			"Export digests",
-			"Enforce the release vulnerability policy",
 		]) {
 			assert.match(
 				String(namedStep(workflow, build, name).get("if")),
@@ -161,14 +159,64 @@ void describe("ci-contract: images", () => {
 				`\${{ steps.bake.outputs.metadata && fromJSON(steps.bake.outputs.metadata)${target}['containerimage.digest'] || '' }}`,
 			);
 		}
-		// The handover runs only when every step succeeded, and the manifest job needs the build.
-		assert.equal(namedStep(workflow, build, "Upload digests").get("if"), "inputs.publish");
-		const caller = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
+		// A build that failed is a failed `Image-build`, and `Docker` publishes only what a successful one built.
+		const run = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		const publishes = (result: string, publishable = "true") =>
+			jobRuns(run, "Docker", "merge_group", {
+				"detect-changes": {
+					result: "success",
+					outputs: { publishable, should_skip: "false", "queue-images": "[]" },
+				},
+				"vulnerability-database": { result: "success" },
+				"server-package": { result: "success" },
+				Security: { result: "success" },
+				"Image-build": { result },
+			});
+		assert.ok(publishes("success"));
+		// A fork builds too, but it has no right to push, so nothing is there to scan or sign.
+		assert.ok(!publishes("success", "false"));
+		for (const result of ["failure", "cancelled", "skipped"]) {
+			assert.ok(!publishes(result), result);
+		}
+	});
+
+	void test("a filter that names one image workflow names the other", async () => {
+		const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		const selection = step(cicd, ["jobs", "detect-changes"], "dorny/paths-filter").get("filters");
+		const filters = asRecord(parseDocument(String(selection)).toJSON(), "filters");
+		const naming = (file: string) =>
+			Object.entries(filters)
+				.filter(([, paths]) => asArray(paths, "paths").includes(`.github/workflows/${file}`))
+				.map(([name]) => name);
+		assert.deepEqual(naming("ci-images.yml"), naming("reusable-docker-build.yml"));
+		assert.ok(naming("ci-images.yml").includes("release-evidence"));
+	});
+
+	void test("the background work of an image build ends before a step reads its result", async () => {
+		const workflow = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+		const steps = workflow.getIn(["jobs", "build", "steps"]);
+		assert.ok(isSeq(steps));
+		const background = steps.items.filter(isMap).filter((item) => item.get("background") === true);
+		assert.deepEqual(
+			background.map((item) => item.get("name")),
+			["Build with Buildpacks and CDS"],
 		);
-		const dependencies = caller.getIn(["jobs", "merge", "needs"]);
-		assert.ok(isSeq(dependencies));
-		assert.deepEqual(dependencies.toJSON(), ["build", "build-arm64"]);
+		// Concurrent action starts can expose incomplete event data, so only shell steps run in the background.
+		assert.ok(background.every((item) => item.has("run")));
+		const join = steps.items.findIndex((item) => isMap(item) && item.get("wait-all") === true);
+		const joinStep = steps.items[join];
+		assert.ok(isMap(joinStep));
+		// `continue-on-error` on the join would accept a failed background step.
+		assert.deepEqual(joinStep.toJSON(), { "wait-all": true });
+		const at = (name: string) =>
+			steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+		for (const item of background) {
+			assert.ok(steps.items.indexOf(item) < join);
+			assert.equal(item.has("continue-on-error"), false);
+		}
+		for (const name of ["Retain complete buildpack diagnostics", "Export digests"]) {
+			assert.ok(at(name) > join, name);
+		}
 	});
 
 	void test("validates extension patch changes", async () => {
@@ -182,7 +230,7 @@ void describe("ci-contract: images", () => {
 	void test("decides an image's architectures once, for every image the run builds", async () => {
 		const source = await readFile(".github/workflows/cicd.yml", "utf8");
 
-		const docker = await readFile(".github/workflows/reusable-docker-build.yml", "utf8");
+		const docker = await readFile(".github/workflows/ci-images.yml", "utf8");
 		// The platform list is one decision, taken in cicd.yml and handed to every image build, so
 		// a run cannot evidence one image on both platforms and its sibling on one. The test below
 		// owns what that decision is; this owns that nothing decides it locally.
@@ -192,10 +240,12 @@ void describe("ci-contract: images", () => {
 		// Required, and with no default: a caller that forgets it fails to start, rather than
 		// silently publishing one architecture where a release needs two.
 		assert.match(docker, /^ {6}platforms:\n(?: {8}.*\n)*? {8}required: true$/mu);
-		assert.match(
-			job(source, "Docker"),
-			/platforms: \$\{\{ needs\.detect-changes\.outputs\.platforms \}\}/u,
-		);
+		for (const stage of ["Image-build", "Docker"]) {
+			assert.match(
+				job(source, stage),
+				/platforms: \$\{\{ needs\.detect-changes\.outputs\.platforms \}\}/u,
+			);
+		}
 		for (const text of [source, docker]) {
 			assert.doesNotMatch(text, /single[-_]arch/u);
 		}
@@ -203,18 +253,21 @@ void describe("ci-contract: images", () => {
 		assert.match(inherited, /HEAD_SHA/u);
 		assert.match(inherited, /pr-\$PR_NUMBER/u);
 
-		const reusable = await readFile(".github/workflows/reusable-docker-build.yml", "utf8");
+		const publication = await readFile(".github/workflows/reusable-docker-build.yml", "utf8");
 		// The web app uploads no source maps anywhere, so no build is handed an upload credential.
-		for (const text of [source, docker, reusable]) {
+		for (const text of [source, docker, publication]) {
 			assert.doesNotMatch(text, /sentry/iu);
 		}
-		assert.doesNotMatch(reusable, /single[-_]arch/u);
-		const parsed = parseDocument(reusable);
-		const declaration = parsed.getIn(["on", "workflow_call", "inputs", "platforms"]);
-		assert.ok(isMap(declaration));
-		assert.equal(declaration.get("required"), true);
-		assert.equal(declaration.get("default"), undefined);
-		// One code path for every platform list: the build matrix, which scans, and the merge read it.
+		assert.doesNotMatch(publication, /single[-_]arch/u);
+		const parsed = parseDocument(docker);
+		const published = parseDocument(publication);
+		for (const workflow of [parsed, published]) {
+			const declaration = workflow.getIn(["on", "workflow_call", "inputs", "platforms"]);
+			assert.ok(isMap(declaration));
+			assert.equal(declaration.get("required"), true);
+			assert.equal(declaration.get("default"), undefined);
+		}
+		// One code path for every platform list: the builds, the scan and the merge read it.
 		for (const [key, platform] of [
 			["build", "linux/amd64"],
 			["build-arm64", "linux/arm64"],
@@ -225,13 +278,18 @@ void describe("ci-contract: images", () => {
 			);
 		}
 
-		assert.equal(
-			namedStep(parsed, ["jobs", "merge"], "Create manifests and push").getIn(["env", "PLATFORMS"]),
-			`\${{ inputs.platforms }}`,
-		);
+		for (const [name, stepName] of [
+			["scan", "Enforce the release vulnerability policy"],
+			["merge", "Create manifests and push"],
+		] as const) {
+			assert.equal(
+				namedStep(published, ["jobs", name], stepName).getIn(["env", "PLATFORMS"]),
+				`\${{ inputs.platforms }}`,
+			);
+		}
 		// Each platform builds natively on its own runner; no emulation.
 		assert.equal(parsed.getIn(["jobs", "build", "runs-on"]), "ubuntu-24.04");
-		assert.doesNotMatch(reusable, /qemu/iu);
+		assert.doesNotMatch(docker, /qemu/iu);
 	});
 
 	void test("builds fork pull-request images without registry writes", async () => {
@@ -242,24 +300,29 @@ void describe("ci-contract: images", () => {
 			String(orchestrator.getIn(["jobs", "detect-changes", "outputs", "publishable"])),
 			/^\$\{\{ github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository \}\}$/u,
 		);
-		assert.match(
-			String(orchestrator.getIn(["jobs", "Docker", "with", "publish"])),
-			/^\$\{\{ needs\.detect-changes\.outputs\.publishable == 'true' \}\}$/u,
-		);
+		for (const stage of ["Image-build", "Docker"]) {
+			assert.match(
+				String(orchestrator.getIn(["jobs", stage, "with", "publish"])),
+				/^\$\{\{ needs\.detect-changes\.outputs\.publishable == 'true' \}\}$/u,
+			);
+		}
 
-		const reusable = parseDocument(
+		const reusable = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+		const publication = parseDocument(
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);
-		const declaration = reusable.getIn(["on", "workflow_call", "inputs", "publish"]);
-		assert.ok(isMap(declaration));
-		assert.equal(declaration.get("type"), "boolean");
-		// No default: a caller that forgets it fails to start, rather than silently writing to the
-		// registry on behalf of a run that may not be allowed to.
-		assert.equal(declaration.get("required"), true);
-		assert.equal(declaration.get("default"), undefined);
+		for (const workflow of [reusable, publication]) {
+			const declaration = workflow.getIn(["on", "workflow_call", "inputs", "publish"]);
+			assert.ok(isMap(declaration));
+			assert.equal(declaration.get("type"), "boolean");
+			// No default: a caller that forgets it fails to start, rather than silently writing to the
+			// registry on behalf of a run that may not be allowed to.
+			assert.equal(declaration.get("required"), true);
+			assert.equal(declaration.get("default"), undefined);
+		}
 
 		const build = ["jobs", "build"];
-		for (const name of ["Log in to Container Registry", "Export digests", "Upload digests"]) {
+		for (const name of ["Log in to Container Registry", "Export digests"]) {
 			assert.match(
 				String(namedStep(reusable, build, name).get("if")),
 				/inputs\.publish/u,
@@ -272,7 +335,7 @@ void describe("ci-contract: images", () => {
 			"docker-container",
 		);
 		assert.equal(
-			namedStep(reusable, ["jobs", "merge"], "Set up Docker Buildx").getIn(["with", "driver"]),
+			namedStep(publication, ["jobs", "merge"], "Set up Docker Buildx").getIn(["with", "driver"]),
 			"docker",
 		);
 		const bake = namedStep(reusable, build, "Build and push the Dockerfile images");
@@ -286,25 +349,20 @@ void describe("ci-contract: images", () => {
 		// Without publication each target exports to the build cache only.
 		const definition = await readFile("docker/docker-bake.hcl", "utf8");
 		assert.equal((definition.match(/: \["type=cacheonly"\]/gu) ?? []).length, 2);
-		assert.match(String(reusable.getIn(["jobs", "merge", "if"])), /inputs\.publish/u);
-		assert.equal(
-			namedStep(reusable, build, "Enforce the release vulnerability policy").get("if"),
-			`\${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}`,
+		for (const name of ["scan", "merge"]) {
+			assert.match(String(publication.getIn(["jobs", name, "if"])), /inputs\.publish/u, name);
+		}
+		assert.match(
+			String(reusable.getIn(["jobs", "tag-unchanged-images", "if"])),
+			/inputs\.publish/u,
 		);
-
-		const docker = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
-		assert.match(String(docker.getIn(["jobs", "tag-unchanged-images", "if"])), /inputs\.publish/u);
 	});
 
 	void test(
 		"a fork's buildpack build produces an image without contacting the registry",
 		runnerStepsOnly,
 		async () => {
-			const reusable = parseDocument(
-				await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-			);
+			const reusable = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 			const shell = runScript(reusable, ["jobs", "build"], "Build with Buildpacks and CDS");
 			const directory = await mkdtemp(path.join(tmpdir(), "buildpacks-"));
 			await writeFile(path.join(directory, "hephaestus-application-1.0.0.jar"), "");
@@ -364,22 +422,30 @@ void describe("ci-contract: images", () => {
 		const reusable = parseDocument(
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);
-		const declared = reusable.getIn(["env", "STANDARD_IMAGE_TAGS"]);
+		const declared = reusable.getIn(["env", "EVENT_IMAGE_TAGS"]);
 		assert.equal(typeof declared, "string");
-		// Native metadata-action entries keep the event guard alongside the value. A tag names
-		// the artifact, not a run attempt that a re-run could never resolve.
-		const guard =
-			/^type=raw,value=\$\{\{ (?<value>.+?) \}\},enable=\$\{\{ github\.event_name (?<operator>==|!=) '(?<event>\w+)' \}\}$/u;
+		const build = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+		for (const workflow of [reusable, build]) {
+			assert.equal(
+				workflow.getIn(["env", "IMAGE_COMMIT"]),
+				`\${{ github.event.pull_request.head.sha || github.sha }}`,
+			);
+		}
+		// Each line keeps the event guard alongside the value. A tag names the artifact, not a run
+		// attempt that a re-run could never resolve.
+		const guard = /^\$\{\{ github\.event_name == '(?<event>\w+)' && (?<value>.+) \|\| '' \}\}$/u;
 		const lines = String(declared)
 			.split("\n")
 			.filter((line) => line.length > 0);
-		const publishedOn = (event: string): string[] =>
-			lines.flatMap((line) => {
+		const publishedOn = (event: string): string[] => [
+			...lines.flatMap((line) => {
 				const parsed = guard.exec(line);
 				assert.ok(parsed, `image tag "${line}" is published under every event`);
-				const { value, operator, event: guarded } = parsed.groups ?? {};
-				return (operator === "==") === (guarded === event) ? [String(value)] : [];
-			});
+				return parsed.groups?.event === event ? [String(parsed.groups.value)] : [];
+			}),
+			// The commit: only a pull request event has a pull request.
+			event === "pull_request" ? "github.event.pull_request.head.sha" : "github.sha",
+		];
 
 		assert.deepEqual(publishedOn("push"), [
 			"github.ref_name",
@@ -387,21 +453,23 @@ void describe("ci-contract: images", () => {
 			"github.sha",
 		]);
 		assert.deepEqual(publishedOn("pull_request"), [
-			"github.event.pull_request.head.sha",
 			"format('pr-{0}', github.event.number)",
+			"github.event.pull_request.head.sha",
 		]);
 		for (const event of ["merge_group", "workflow_dispatch"]) {
 			assert.deepEqual(publishedOn(event), ["github.sha"]);
 		}
-		// Only the merge job tags: a platform build pushes by digest alone, and its metadata reads the
-		// commit only for the version label, which a merge group and the push that reuses it share.
-		assert.equal(
-			step(reusable, ["jobs", "merge"], "docker/metadata-action").get("tags"),
-			`\${{ env.STANDARD_IMAGE_TAGS }}`,
+		// Only the merge job tags: a platform build pushes by digest alone, and its labels name the commit.
+		assert.match(
+			String(namedStep(reusable, ["jobs", "merge"], "Publish verified image tags").get("run")),
+			/for tag in \$EVENT_IMAGE_TAGS "\$IMAGE_COMMIT"; do/u,
 		);
 		assert.equal(
-			step(reusable, ["jobs", "build"], "docker/metadata-action").get("tags"),
-			`type=raw,value=\${{ github.event.pull_request.head.sha || github.sha }}`,
+			namedStep(build, ["jobs", "build"], "Build and push the Dockerfile images").getIn([
+				"env",
+				"COMMIT",
+			]),
+			`\${{ env.IMAGE_COMMIT }}`,
 		);
 		assert.doesNotMatch(String(reusable), /steps\.tags\.outputs|Prepare tag configuration/u);
 
@@ -432,7 +500,7 @@ void describe("ci-contract: images", () => {
 		// A pull request builds its images from the merge commit `github.sha` and only tags them with its
 		// head. A job that runs them checks out the same tree: a head checkout tests other chart and scripts,
 		// and reads CI files that can predate the workflow that runs it.
-		assert.equal(checkoutRef(String(reusable), ["jobs", "build"]), undefined);
+		assert.equal(checkoutRef(String(build), ["jobs", "build"]), undefined);
 		for (const consumer of ["Release-preflight", "Sandbox-qualification"]) {
 			assert.equal(
 				checkoutRef(source, ["jobs", consumer]),
@@ -513,9 +581,7 @@ void test("the image build installs pack from its pin through the CI tool resolv
 		const asset = await ciToolPin("pack", platform);
 		assert.equal(asset.name, `pack-v${pin.version}-${suffix}.tgz`);
 	}
-	const workflow = parseDocument(
-		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-	);
+	const workflow = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 	const build = ["jobs", "build"];
 	const resolve = namedStep(workflow, build, "Resolve the pinned pack");
 	assert.equal(resolve.get("uses"), "./.github/actions/setup-ci-tool");
@@ -562,9 +628,7 @@ void test("the App Server image build reads every buildpack dependency from a pi
 			await ciToolPin(id, platform);
 		}
 	}
-	const workflow = parseDocument(
-		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-	);
+	const workflow = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 	const build = ["jobs", "build"];
 	const steps = workflow.getIn([...build, "steps"]);
 	assert.ok(isSeq(steps));
@@ -766,7 +830,7 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 	// A reload of dockerd's configuration empties its host-gateway address, which k3d needs.
 	assert.doesNotMatch(mirrorAction, /systemctl (?:reload|restart) docker|daemon\.json/u);
 	const sources = await workflowSources();
-	const build = parseDocument(sources.get(".github/workflows/reusable-docker-build.yml") ?? "");
+	const build = parseDocument(sources.get(".github/workflows/ci-images.yml") ?? "");
 	const steps = build.getIn(["jobs", "build", "steps"]);
 	assert.ok(isSeq(steps));
 	const uses = steps.items.map((item) => (isMap(item) ? String(item.get("uses")) : ""));
@@ -945,10 +1009,14 @@ await test("The warm job writes every image list that a job reads from the cache
 	assert.deepEqual(unread, [], `${warmer} writes an entry that no job reads`);
 });
 
-// Ryuk is a Docker Hub image that each integration JVM would pull, and a discarded runner needs no reaper.
-await test("The integration jobs start no Ryuk", async () => {
+// Ryuk is a Docker Hub image that each test JVM would pull, and a discarded runner needs no reaper.
+await test("The integration and database jobs start no Ryuk", async () => {
 	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
 	const run = namedStep(tests, ["jobs", "server-integration"], "Run integration tests");
 	assert.equal(run.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
 	assert.equal(tests.getIn(["jobs", "server-integration", "runs-on"]), "ubuntu-latest");
+	const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
+	const database = namedStep(build, ["jobs", "server-database"], "Run database contract tests");
+	assert.equal(database.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
+	assert.equal(build.getIn(["jobs", "server-database", "runs-on"]), "ubuntu-latest");
 });

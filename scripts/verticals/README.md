@@ -103,9 +103,8 @@ Review the inventory on the **old** tree.
   Keep stored values readable. Never edit a released migration to change a reference.
 - Check class-derived metrics, logger keys in application and Helm YAML, Spring scans, AOT and reflection hints,
   ArchUnit patterns, Modulith dependencies, query literals and GitHub source links in the docs.
-  The architecture checks also follow relative class names in Spring test assignments and sets,
-  and relative method names in the after-commit repair inventory.
-  Only the declaring type moves. Nested class names, method names and context keys stay fixed.
+  The architecture checks also follow relative method names in the after-commit repair inventory.
+  Only the declaring type moves. Nested class names and method names stay fixed.
   A split package can have more than one destination. Resolve its consumers before retrying.
 - The move updates each qualified Java type in code, comments and Javadoc, including in `package-info.java`.
   It keeps labels and member names. The proof rejects a type at its old path.
@@ -204,8 +203,7 @@ A package move can expose a use that was within one module. The gate compares th
 - the base source of the caller already uses that class, and
 - the line writes its count, and the count is not above the one that a list of the base has for the use.
 
-This applies to `hidden-types.txt`, `moved-entity-uses.txt`, `moved-repository-uses.txt`
-and the lists of table reads. For a table read without a previous entry, the base source must name the table in a string.
+This applies to `hidden-types.txt`, `moved-entity-uses.txt` and `moved-repository-uses.txt`.
 For an inferred type, the caller must move with the same code and equivalent imports.
 `moved-mentor-packages.txt` takes a package if each class below it was outside the Mentor on the base, or below a listed package.
 Each line still needs a reason.

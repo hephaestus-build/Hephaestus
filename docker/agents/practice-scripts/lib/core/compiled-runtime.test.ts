@@ -122,7 +122,11 @@ function registerChild(extension: "js" | "ts") {
 export default definePracticeScript({ meta: {}, run: async () => {
   const own${extension === "ts" ? ": string" : ""} = process.getBuiltinModule("fs").readFileSync(import.meta.filename, "utf8");
   const denied = (action) => { try { action(); return false; } catch (error) { return error.code === "ERR_ACCESS_DENIED"; } };
+  const net = process.getBuiltinModule("net");
+  const networkDenied = await new Promise((resolve) => net.connect({ host: "127.0.0.1", port: 1 })
+    .on("error", (error) => resolve(error.code === "ERR_ACCESS_DENIED")).on("connect", () => resolve(false)));
   return {
+    networkDenied,
     own: own.includes("definePracticeScript"),
     siblingDenied: denied(() => process.getBuiltinModule("fs").readFileSync(new URL("sibling.ts", import.meta.url))),
     writeDenied: denied(() => process.getBuiltinModule("fs").writeFileSync(import.meta.filename, "changed")),
@@ -157,7 +161,7 @@ child.onMessage(raw => {
   } catch(error) { complete.reject(error); child.kill(); }
 });
 child.send({kind:"job",job:{slug:"fixture",modulePath:${JSON.stringify(program)},inputs:${JSON.stringify(REQUESTED_PULL_REQUEST.inputs)},files:null,now:"2026-01-01T00:00:00Z",deadline:Date.now()+10000}});
-try { assert.deepEqual(await complete.promise,{own:true,siblingDenied:true,writeDenied:true,spawnDenied:true,parentEnvironmentAbsent:true}); }
+try { assert.deepEqual(await complete.promise,{own:true,networkDenied:true,siblingDenied:true,writeDenied:true,spawnDenied:true,parentEnvironmentAbsent:true}); }
 finally { if(child.connected) child.kill(); await closed.promise; }
 console.log("sandbox file grants verified");\n`,
 		);

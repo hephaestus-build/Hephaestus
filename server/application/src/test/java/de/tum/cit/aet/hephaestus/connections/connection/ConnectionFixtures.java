@@ -54,7 +54,7 @@ public final class ConnectionFixtures {
         return Objects.requireNonNull(id);
     }
 
-    static void deleteUnreadable(JdbcTemplate jdbc, long workspaceId) {
+    public static void deleteUnreadable(JdbcTemplate jdbc, long workspaceId) {
         jdbc.update("DELETE FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'", workspaceId);
     }
 

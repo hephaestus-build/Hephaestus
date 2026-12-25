@@ -1,8 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 
-import type { PracticeEditedIn } from "@/api/types.gen";
-import { practiceSetupLevelFor } from "@/areas/practices/admin/practices/practice-search";
+import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-search";
 import {
 	PRACTICE_SCRIPT_GUIDE_DEFS,
 	type PracticeScriptFix,
@@ -19,8 +18,6 @@ export interface PracticeScriptFixLinkProps {
 	 * practices. Absent where the link sits in the practice's own sentence.
 	 */
 	practiceName?: string;
-	/** A practice edited in the practice repository has its script in its folder there, not an editor here. */
-	editedIn: PracticeEditedIn;
 	fix: PracticeScriptFix;
 }
 
@@ -28,7 +25,6 @@ export function PracticeScriptFixLink({
 	workspaceSlug,
 	practiceSlug,
 	practiceName,
-	editedIn,
 	fix,
 }: PracticeScriptFixLinkProps) {
 	// Place context after the visible label so speech control can match it (WCAG 2.5.3).
@@ -53,12 +49,12 @@ export function PracticeScriptFixLink({
 				<Link
 					to="/w/$workspaceSlug/admin/practices"
 					params={{ workspaceSlug }}
-					search={detailSearch(practiceSetupLevelFor(practiceSlug, editedIn))}
+					search={detailSearch(practiceFormLevel(practiceSlug))}
 				/>
 			}
 			className="inline-flex items-center gap-1 font-medium"
 		>
-			{editedIn === "REPOSITORY" ? "Open in Practice setup" : "Edit the script"}
+			Edit the script
 			{context}
 			<ArrowRightIcon className="size-3 shrink-0" aria-hidden />
 		</InlineLink>

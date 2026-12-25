@@ -38,6 +38,12 @@ The copy of the Mentor refers to its placement by the delivery key of [ADR 0151]
 The columns of the effect move from `feedback_copy` to the placement record of Delivery in one migration.
 This change needs published interfaces and that migration. It needs no move window.
 
+## Amendment of 2026-12-23: Work announces a changed review thread
+
+Work owns the review threads, so it now answers whether a thread is resolved.
+Work also announces a resolved or reopened thread directly to the Mentor.
+`ReviewThreadChangedEvent` in `work.spi` replaces `WorkFeedbackThreadChangedEvent` of Delivery.
+
 ## Consequences
 
 The split of `feedback_copy` for Delivery needs its own migration after the module move, and a rollback test for it.

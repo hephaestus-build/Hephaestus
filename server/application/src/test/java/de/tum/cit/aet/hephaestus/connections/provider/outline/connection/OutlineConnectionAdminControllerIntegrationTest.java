@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -64,6 +65,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -557,7 +559,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         assertThat(adopted).isFalse();
         verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription");
-        assertThat(operations.idsOf(workspace.getId(), connection.getId())).isEmpty();
+        assertThat(operations.progressOf(workspace.getId(), connection.getId())).isEmpty();
         connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
                 .expectStatus()
                 .isOk()
@@ -867,6 +869,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
+        // One row names the request of the owner, and one the end of the deletion.
+        AuditedRequestCheck.acceptBulk(WorkspaceController.class, "purgeWorkspace", 2);
 
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
                 .isEqualTo("PURGED");

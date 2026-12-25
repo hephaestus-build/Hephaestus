@@ -32,6 +32,11 @@ public interface ReviewModelCalls {
         public Call asLean() {
             return new Call(attemptId, leaseEpoch, deadline, scope, route, review, prompt, true);
         }
+
+        /** The same call with {@code correction} in place of its prompt. A lean call stays lean. */
+        public Call asking(Prompt correction) {
+            return new Call(attemptId, leaseEpoch, deadline, scope, route, review, correction, lean);
+        }
     }
 
     /** What the gateway sends: the system and input text and the one tool that the model may call. */

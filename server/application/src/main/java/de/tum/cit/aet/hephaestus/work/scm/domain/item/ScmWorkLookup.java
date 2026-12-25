@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -18,9 +18,12 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -43,20 +46,17 @@ public class ScmWorkLookup {
     void readDiscussion(long workspaceId, IntegrationKind kind, ScmDiscussionSource.Target target) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("A discussion is fetched only outside a database transaction");
-        Outcome outcome;
-        String error = "";
+        ScmDiscussionRead read;
         try {
-            outcome = discussions.stream()
+            read = discussions.stream()
                     .filter(source -> source.kind() == kind)
                     .findFirst()
                     .map(source -> source.read(workspaceId, target))
-                    .orElse(Outcome.NOT_ADMITTED);
+                    .orElse(ScmDiscussionRead.of(Outcome.NOT_ADMITTED));
         } catch (RuntimeException failure) {
-            error = ", error=" + failure.getClass().getSimpleName();
-            outcome = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null
-                    ? Outcome.RATE_LIMITED
-                    : Outcome.PROVIDER_ERROR;
+            read = ScmDiscussionRead.failed(failure);
         }
+        Outcome outcome = read.outcome();
         Counter.builder(ScmMetrics.DISCUSSION_READS)
                 .description("Provider discussion reads before evidence capture")
                 .tag("provider", kind.name().toLowerCase(Locale.ROOT))
@@ -70,7 +70,7 @@ public class ScmWorkLookup {
                         outcome,
                         workspaceId,
                         target.id(),
-                        error);
+                        read.reason() == null ? "" : ", reason=" + read.reason());
     }
 
     Optional<Issue> find(ItemKind kind, long sourceId) {
@@ -88,6 +88,13 @@ public class ScmWorkLookup {
         var review = reviews.findById(sourceId).orElseThrow(ScmItemService::gone);
         if (review.getAuthor() == null && !erased.among(List.of(sourceId)).isEmpty()) throw ScmItemService.gone();
         return review;
+    }
+
+    /** The stored reviews among {@code reviewIds}, by id, each with its pull request's author. */
+    Map<Long, PullRequestReview> withPullRequestAuthor(Set<Long> reviewIds) {
+        if (reviewIds.isEmpty()) return Map.of();
+        return reviews.findAllByIdWithPullRequestAuthor(reviewIds).stream()
+                .collect(Collectors.toMap(review -> Objects.requireNonNull(review.getId()), Function.identity()));
     }
 
     /** Which of {@code reviewIds} are GitLab reviews whose reviewer was erased: nobody's work, so no listing holds them. */

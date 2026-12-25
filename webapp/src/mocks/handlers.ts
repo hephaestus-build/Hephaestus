@@ -11,6 +11,7 @@ import type {
 	AccountAiChoiceRequest,
 	CheckIn,
 	Contributor,
+	EmailStatus,
 	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
@@ -18,6 +19,7 @@ import type {
 	PersonalGoal,
 	ProductFeedbackSharing,
 	ReviewFileCoverage,
+	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
 } from "@/api/types.gen";
@@ -51,6 +53,20 @@ function notFound() {
 	);
 }
 
+/** A trace without content, so a test that does not ask for one shows the review's own list alone. */
+const reviewTraceHandler = http.get(
+	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/trace",
+	({ params }) =>
+		HttpResponse.json({
+			reviewId: String(params.reviewId),
+			status: "COMPLETE",
+			contentState: "HIDDEN",
+			audience: "OPERATIONAL",
+			day: "2026-07-28T00:00:00Z",
+			content: null,
+		} satisfies Wire<ReviewTrace>),
+);
+
 /** Every review sheet reads which files the review covered; by default it planned none. */
 export const reviewCoverageHandler = http.get(
 	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/coverage",
@@ -70,6 +86,9 @@ export const reviewCoverageHandler = http.get(
 );
 
 export const handlers = [
+	http.get("*/admin/email/status", () =>
+		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
+	),
 	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/provider-resource-cleanup", () =>
@@ -104,6 +123,7 @@ export const handlers = [
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
 	reviewCoverageHandler,
+	reviewTraceHandler,
 	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
 	// page shows no copy.
 	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
@@ -229,8 +249,6 @@ export const handlers = [
 		exportPolls.delete(String(exportPending.id));
 		return HttpResponse.json({ id: exportPending.id, status: "PENDING" }, { status: 202 });
 	}),
-	// The reader's support shares: none by default.
-	http.get("*/user/support-shares", () => HttpResponse.json([])),
 	// Records delivered for an access request: none by default, so no story or test inherits one.
 	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/user/exports/:id/download", () =>

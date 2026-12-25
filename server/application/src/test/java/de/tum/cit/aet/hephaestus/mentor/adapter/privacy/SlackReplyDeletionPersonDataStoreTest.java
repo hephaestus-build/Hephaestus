@@ -15,14 +15,20 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Which replies an erasure freezes for Hephaestus to delete (#5447 C1, #5842). */
 class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     private static final String REPLY =
             "slack:T0TEAM/D0DM/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
 
+    private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+    private final PersonBindings bindings = mock(PersonBindings.class);
     private final ExternalFeedbackPersonDataStore copies = mock(ExternalFeedbackPersonDataStore.class);
     private final PersonConversationReplies replies = mock(PersonConversationReplies.class);
+    private final FeedbackCopyLocationPersonDataStore places =
+            new FeedbackCopyLocationPersonDataStore(jdbc, new JsonMapper(), bindings);
     private final PersonScope person = new PersonScope(42L, List.of(), List.of());
 
     @Test
@@ -33,8 +39,8 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
         when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
-        var store =
-                new SlackReplyDeletionPersonDataStore(copies, replies, beans.getBeanProvider(SlackReplyDeletion.class));
+        var store = new SlackReplyDeletionPersonDataStore(
+                copies, replies, places, beans.getBeanProvider(SlackReplyDeletion.class));
 
         var frozen = store.select(person);
 
@@ -64,8 +70,8 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
                         new ExternalDelivery(8L, other),
                         new ExternalDelivery(8L, unconfirmed),
                         new ExternalDelivery(8L, "slack:conversation/0b1c2d3e-0000-4000-8000-000000000003")));
-        var store =
-                new SlackReplyDeletionPersonDataStore(copies, replies, beans.getBeanProvider(SlackReplyDeletion.class));
+        var store = new SlackReplyDeletionPersonDataStore(
+                copies, replies, places, beans.getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.select(person).rows())
                 .containsExactly(
@@ -78,17 +84,17 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     @Test
     void shouldFreezeNothingWithoutASlackConnection() {
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, replies, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                copies, replies, places, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.select(person).rows()).isEmpty();
-        verifyNoInteractions(copies, replies);
+        verifyNoInteractions(copies, replies, jdbc);
     }
 
     /** Row 18: live, so an erasure frozen before this store existed takes an empty selection for it. */
     @Test
     void shouldBeALiveStoreBeforeTheCopiesAreDeleted() {
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, replies, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                copies, replies, places, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.selectionMustStayUnchanged()).isFalse();
         assertThat(store.getOrder()).isLessThan(-210);

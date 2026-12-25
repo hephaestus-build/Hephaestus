@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -100,7 +100,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @MockitoSpyBean
-    private PersonProcessingSuppression suppression;
+    private SourceSuppressions suppressions;
 
     private Scenario scm;
     private TeamReviewRows rows;
@@ -327,8 +327,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     separate.executeWithoutResult(status -> end(version));
                     return call.callRealMethod();
                 })
-                .when(suppression)
-                .suppressedSources(eq(ws), anyString(), anyCollection());
+                .when(suppressions)
+                .suppressed(eq(ws), anyString(), anyCollection());
 
         var withheld = body(path);
 
@@ -852,7 +852,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
         // ADR 0167's premise: each review counted in a content or timing figure can be opened on its own.
         for (int i = 0; i < 5; i++) {
-            var control = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
+            var control = data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
             withheldAfterMerge(control, inWindow);
             data.mark(control, ResultMarkKind.INCORRECT, developer);
             assertShown(body(reviewsPath + "/" + control.getReviewId()));
@@ -1010,16 +1010,16 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private static boolean candidateQuery(String sql) {
-        return sql.toLowerCase(Locale.ROOT).contains("q.version_kind = 'submitted_version'");
+        return sql.toLowerCase(Locale.ROOT).contains("q.audience = 'team' and q.version_kind = 'submitted_version'");
     }
 
     private static boolean submittedVersionQuery(String sql) {
         return sql.toLowerCase(Locale.ROOT).contains("from team_item_version where");
     }
 
-    /** Another of the person's reviews, on other work, that every reader of the workspace reads. */
+    /** The result of another operational review, on other work, that every reader of the workspace reads. */
     private Result shownResult() {
-        return data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
+        return data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
     }
 
     private UUID withheld(Result result) {

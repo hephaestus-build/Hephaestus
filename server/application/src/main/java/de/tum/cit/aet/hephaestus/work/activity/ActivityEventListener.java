@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/** Translates SCM events into activity facts in the source transaction. */
+/** Writes the act of each SCM event in the transaction of its change, so both stay or neither does. */
 @Slf4j
 @RequiredArgsConstructor
 @Component
@@ -26,7 +26,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class ActivityEventListener {
 
     private final ActivityEventService activityEventService;
-    private final ActivityFactDelivery activityFacts;
     private final ActivityScmFacts scm;
 
     @Nullable
@@ -72,8 +71,8 @@ public class ActivityEventListener {
             ActivityTargetType targetType,
             Long targetId,
             @Nullable String sourceKey) {
-        activityFacts.publish(new ActivityFact(
-                workspaceId, type, occurredAt, actorId, repositoryId, targetType, targetId, sourceKey));
+        activityEventService.record(
+                workspaceId, type, occurredAt, actorId, repositoryId, targetType, targetId, sourceKey);
     }
 
     private void recordDeleted(
@@ -83,8 +82,7 @@ public class ActivityEventListener {
             ActivityTargetType targetType,
             Long targetId,
             @Nullable Long repositoryId) {
-        activityFacts.publish(
-                new ActivityFact(workspaceId, type, occurredAt, null, repositoryId, targetType, targetId, null));
+        activityEventService.record(workspaceId, type, occurredAt, null, repositoryId, targetType, targetId, null);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -1063,7 +1061,7 @@ public class ActivityEventListener {
      * work is attributed to the resolved contributor. Scoped per-repository to keep the UPDATE bounded.
      *
      * <p>Uses {@link EventListener} (not {@code @TransactionalEventListener}) because
-     * the publishers ({@code CommitAuthorEnrichmentService}, {@code GitLabCommitMergeRequestLinker})
+     * the publishers ({@code CommitAuthorEnrichmentService}, {@code GitLabCommitAuthors})
      * run bulk UPDATEs that auto-commit per statement outside a surrounding transaction.
      * {@code AFTER_COMMIT} would silently drop the event when no transaction is active.
      * The underlying {@code backfillCommitActors} UPDATE is idempotent (guarded by

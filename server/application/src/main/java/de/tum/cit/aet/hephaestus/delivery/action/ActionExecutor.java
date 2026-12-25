@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -39,6 +41,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -71,6 +74,13 @@ public class ActionExecutor implements SmartLifecycle {
      */
     static final Duration RETENTION = Duration.ofDays(30);
 
+    /** The failed ends that {@code HephaestusOutboxFailing} counts. A recipient or target that the server finds missing is a normal end. */
+    private static final List<ActionStopReason> FAILURES_TO_FIX =
+            List.of(ActionStopReason.REJECTED, ActionStopReason.NOT_CONFIGURED, ActionStopReason.ATTEMPTS_EXHAUSTED);
+
+    /** How long an action waits before it asks again whether its workspace was resumed. */
+    static final Duration UNTIL_RESUME = Duration.ofMinutes(5);
+
     /** Actions one replica claims and runs at the same time. */
     static final int SLOTS = 16;
 
@@ -83,6 +93,7 @@ public class ActionExecutor implements SmartLifecycle {
 
     private final ActionStore store;
     private final ObjectMapper mapper;
+    private final WorkspaceSummaryQuery workspaces;
     private final Map<ActionKind, ActionAdapter> adapters = new EnumMap<>(ActionKind.class);
     private final MeterRegistry meters;
     private final ActionAdmission admission;
@@ -98,20 +109,27 @@ public class ActionExecutor implements SmartLifecycle {
     private volatile boolean running = true;
 
     @Autowired
-    public ActionExecutor(ActionStore store, ObjectMapper mapper, List<ActionAdapter> adapters, MeterRegistry meters) {
-        this(store, mapper, adapters, meters, LEASE);
+    public ActionExecutor(
+            ActionStore store,
+            ObjectMapper mapper,
+            WorkspaceSummaryQuery workspaces,
+            List<ActionAdapter> adapters,
+            MeterRegistry meters) {
+        this(store, mapper, workspaces, adapters, meters, LEASE);
     }
 
     /** @param lease how long a claim holds its action, and so the longest an attempt holds its slot */
     ActionExecutor(
             ActionStore store,
             ObjectMapper mapper,
+            WorkspaceSummaryQuery workspaces,
             List<ActionAdapter> adapters,
             MeterRegistry meters,
             Duration lease) {
         this.lease = lease;
         this.store = store;
         this.mapper = mapper;
+        this.workspaces = workspaces;
         this.meters = meters;
         for (ActionAdapter adapter : adapters)
             if (this.adapters.put(adapter.kind(), adapter) != null)
@@ -119,11 +137,13 @@ public class ActionExecutor implements SmartLifecycle {
         for (ActionKind kind : ActionKind.values())
             if (!this.adapters.containsKey(kind)) throw new IllegalStateException("No adapter carries out " + kind);
         admission = ActionAdmission.of(adapters);
-        // Alerts read an uncertain end and a failed record. A counter that first appears at 1 shows no increase to
-        // Prometheus, so each of these series exists at 0 from the start.
-        for (ActionStopReason reason : ActionStopReason.values()) {
-            if (!reason.outcomeUnknown()) continue;
-            for (ActionKind kind : ActionKind.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        // Alerts read a failed end, an uncertain end and a failed record. A counter that first appears at 1 shows no
+        // increase to Prometheus, so each of these series exists at 0 from the start.
+        for (ActionKind kind : ActionKind.values()) {
+            for (ActionStopReason reason : ActionStopReason.values()) {
+                if (reason.outcomeUnknown()) endCounter(kind, ActionState.UNCERTAIN, reason);
+            }
+            for (ActionStopReason reason : FAILURES_TO_FIX) endCounter(kind, ActionState.FAILED, reason);
         }
         recordFailures("end");
         recordFailures("settle");
@@ -319,6 +339,8 @@ public class ActionExecutor implements SmartLifecycle {
 
     private ActionResult attempt(ActionStore.Claim claim, ActionAdapter adapter) {
         var fenced = new AtomicBoolean();
+        var withdrawn = new AtomicBoolean();
+        var stoppedAtFence = new AtomicBoolean();
         var payload = mapper.readTree(claim.payload());
         var attempt = new ActionAttempt(
                 claim.id(),
@@ -330,24 +352,33 @@ public class ActionExecutor implements SmartLifecycle {
                 claim.attempts(),
                 claim.epoch(),
                 claim.writeStarted(),
+                MessageRule.begin(claim.writeStarted(), claim.seen()) instanceof MessageRule.Step.LookFirst,
                 claim.readbackRef(),
                 additionalProof -> {
-                    boolean begun = store.beginWrite(
-                            claim,
-                            WRITE_MARGIN,
-                            () -> claim.writeStarted() || adapter.sourceIsCurrent(claim.workspaceId(), payload),
-                            additionalProof);
-                    if (begun) fenced.set(true);
-                    return begun;
+                    try {
+                        boolean begun = store.beginWrite(
+                                claim,
+                                WRITE_MARGIN,
+                                () -> adapter.sourceIsCurrent(
+                                        claim.workspaceId(), payload, claim.writeStarted() || fenced.get()),
+                                () -> {
+                                    stoppedAtFence.set(whileInactive(claim, adapter, payload, false) != null);
+                                    return !stoppedAtFence.get() && additionalProof.getAsBoolean();
+                                });
+                        if (begun) fenced.set(true);
+                        return begun;
+                    } catch (ActionStore.SourceWithdrawn refused) {
+                        withdrawn.set(true);
+                        return false;
+                    }
                 },
                 claim.nativeRecipient() == null
                         ? null
                         : mapper.readValue(claim.nativeRecipient(), PersonIdentity.class));
         ActionResult result;
         try {
-            result = adapter.execute(attempt);
-        } catch (ActionStore.SourceWithdrawn withdrawn) {
-            result = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+            var inactive = whileInactive(claim, adapter, payload, claim.writeStarted());
+            result = inactive != null ? inactive : adapter.execute(attempt);
         } catch (RuntimeException failure) {
             // The class only: a provider's exception message can carry the payload it refused.
             event(log.atWarn(), "action.attempt.failed", claim.id(), claim.workspaceId(), claim.kind())
@@ -355,18 +386,20 @@ public class ActionExecutor implements SmartLifecycle {
                     .addKeyValue("error.type", failure.getClass().getName())
                     .log("Action attempt failed");
             var limit = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
-            // An exception after the fence leaves the provider's state unknown: a kind that reads back looks again.
-            if (!fenced.get() && !claim.writeStarted())
-                result = limit != null
-                        ? new ActionResult.Defer(untilEndOf(limit))
-                        : new ActionResult.Retry(backoff(claim.attempts()));
-            else if (claim.kind().atMostOnce()) result = new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
-            else {
-                Duration after = backoff(claim.attempts());
-                if (limit != null && untilEndOf(limit).compareTo(after) > 0) after = untilEndOf(limit);
-                result = new ActionResult.Reread(after);
-            }
+            result = MessageRule.brokeOff(
+                    claim.kind(),
+                    fenced.get() || claim.writeStarted(),
+                    backoff(claim.attempts()),
+                    limit == null ? null : untilEndOf(limit));
         }
+        // The workspace stopped during the attempt: the fence refused, or the provider could not be reached any more.
+        boolean unread = result instanceof ActionResult.Reread;
+        if (unread || (!fenced.get() && (stoppedAtFence.get() || (!claim.writeStarted() && reachedNobody(result))))) {
+            var inactive = whileInactive(claim, adapter, payload, unread);
+            if (inactive != null) result = inactive;
+        }
+        // The adapter sees only a refused fence, whatever it returns for that.
+        if (withdrawn.get()) result = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         if (evaluation != null) {
             String providerObjectId = result instanceof ActionResult.Done done ? done.providerObjectId() : null;
             evaluation.record(new EvaluationObservations.DeliveryAttempt(
@@ -374,7 +407,7 @@ public class ActionExecutor implements SmartLifecycle {
         }
         Optional<ActionStore.Settled> settled;
         try {
-            settled = store.settle(claim.id(), claim.epoch(), result, this::ended);
+            settled = store.settle(claim, result, this::ended);
         } catch (RuntimeException failed) {
             // Nothing recorded: the lease runs out, and the next attempt reads back or ends the action.
             event(log.atWarn(), "action.record.failed", claim.id(), claim.workspaceId(), claim.kind())
@@ -397,6 +430,42 @@ public class ActionExecutor implements SmartLifecycle {
                 .increment();
         settled.ifPresent(this::recordEnd);
         return result;
+    }
+
+    /**
+     * The result of an action while its workspace is not active; null when it may run.
+     *
+     * @param mayHaveWritten a write of the action may have reached the provider, and no readback settled it
+     */
+    private @Nullable ActionResult whileInactive(
+            ActionStore.Claim claim, ActionAdapter adapter, JsonNode payload, boolean mayHaveWritten) {
+        Long workspace = claim.workspaceId();
+        if (workspace == null
+                || workspaces
+                        .findState(workspace)
+                        .filter(WorkspaceState::active)
+                        .isPresent()) return null;
+        return switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {
+            // Only a readback can settle a write that may have started.
+            case WITHHELD -> mayHaveWritten ? null : new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
+            case WAITS -> new ActionResult.Defer(UNTIL_RESUME);
+            case ADAPTER_DECIDES -> null;
+        };
+    }
+
+    private static boolean reachedNobody(ActionResult result) {
+        return switch (result) {
+            case ActionResult.Retry retry -> true;
+            case ActionResult.Failed failed -> true;
+            case ActionResult.Cancelled cancelled -> cancelled.reason() == ActionStopReason.RECIPIENT_UNAVAILABLE;
+            case ActionResult.Done done -> false;
+            case ActionResult.NotWritten refused -> false;
+            case ActionResult.Defer defer -> false;
+            case ActionResult.Reread reread -> false;
+            case ActionResult.Absent absent -> false;
+            case ActionResult.Uncertain uncertain -> false;
+            case ActionResult.Abandoned abandoned -> false;
+        };
     }
 
     /** Hands an action that ended to its adapter, in the transaction that ended it. */

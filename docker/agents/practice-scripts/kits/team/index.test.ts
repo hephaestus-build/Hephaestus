@@ -154,7 +154,6 @@ async function staged(
 				},
 				scope: { kind: "ITEM", item: { id: item.id, kind }, version: item.versionId },
 				review: { id: "a69e5675-17c1-4336-9c8d-e3c74b130500", origin: "REQUEST", startedAt: now },
-				previous: null,
 			},
 		},
 		{
@@ -180,6 +179,8 @@ async function unavailable(promise: Promise<unknown>, message: RegExp) {
 
 void test("the board item record matches the server's contract and keeps bigint ids", () => {
 	assert.deepEqual(boardRecordSchema.parse(item), item);
+	const captured = { ...item, kind: "design.board" };
+	assert.deepEqual(boardRecordSchema.parse(captured), captured);
 	assert.equal(boardRecordSchema.safeParse({ ...item, id: 1 }).success, false);
 	assert.equal(boardRecordSchema.safeParse({ ...item, kind: "docs.document" }).success, false);
 });
@@ -187,6 +188,14 @@ void test("the board item record matches the server's contract and keeps bigint 
 void test("the team kit refuses a kind other than a board", async (t) => {
 	const { ctx } = await staged(t, board(), text(), "docs.document");
 	assert.throws(() => team(ctx), /wrong domain kit/u);
+});
+
+void test("the team kit reads a board that a member captured as it reads a team's board", async (t) => {
+	const { ctx } = await staged(t, board(), text(), "design.board");
+	const view = team(ctx);
+	const elements = await view.elements();
+	assert.equal(view.kind, "design.board");
+	assert.equal(elements.length, 10);
 });
 
 void test("the team kit reads the board as typed records and cites an element's lines in the text", async (t) => {

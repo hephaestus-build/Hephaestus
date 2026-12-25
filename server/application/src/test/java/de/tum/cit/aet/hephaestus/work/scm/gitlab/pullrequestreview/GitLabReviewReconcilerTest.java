@@ -6,7 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -38,7 +38,7 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     private GitLabReviewReconciler reconciler;
     private static final long PROVIDER_ID = 7L;
@@ -47,7 +47,7 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        reconciler = new GitLabReviewReconciler(reviewRepository, pullRequestRepository, eventPublisher, suppression);
+        reconciler = new GitLabReviewReconciler(reviewRepository, pullRequestRepository, eventPublisher, removals);
         pr = new PullRequest();
         pr.setId(1L);
         pr.setNativeId(4242L);
@@ -148,7 +148,11 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
         when(reviewRepository.findByNativeIdAndProviderId(nativeId, 7L)).thenReturn(Optional.of(legacy));
 
         PullRequestReview review = reconciler.findOrCreateCommentedReview(
-                pr, approver, "gid://gitlab/Discussion/a1", APPROVED_AT, PROVIDER_ID, null);
+                pr,
+                approver,
+                new GitLabReviewReconciler.Discussion("gid://gitlab/Discussion/a1", APPROVED_AT, null),
+                PROVIDER_ID,
+                null);
 
         assertThat(review).isNull();
         assertThat(legacy.getSubmittedAt()).isEqualTo(MERGED_AT);
@@ -159,7 +163,7 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
     @DisplayName("an erased reviewer's request-changes note replayed by a sync writes no row")
     void shouldWriteNoRequestChangesRowForAnErasedReviewer() {
         // The erasure moved the reviewer's row off its derived key; a new row there would name them again (#6209).
-        when(suppression.isSuppressed(7L, "99", null)).thenReturn(true);
+        when(removals.isRemoved(7L, "99", null)).thenReturn(true);
 
         assertThat(reconciler.recordChangesRequested(pr, approver, "gid://gitlab/Note/3", APPROVED_AT, PROVIDER_ID))
                 .isNull();
@@ -172,10 +176,14 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
     @Test
     @DisplayName("an erased reviewer's discussion replayed by a sync writes no COMMENTED row")
     void shouldWriteNoCommentedRowForAnErasedReviewer() {
-        when(suppression.isSuppressed(7L, "99", null)).thenReturn(true);
+        when(removals.isRemoved(7L, "99", null)).thenReturn(true);
 
         assertThat(reconciler.findOrCreateCommentedReview(
-                        pr, approver, "gid://gitlab/Discussion/b2", APPROVED_AT, PROVIDER_ID, null))
+                        pr,
+                        approver,
+                        new GitLabReviewReconciler.Discussion("gid://gitlab/Discussion/b2", APPROVED_AT, null),
+                        PROVIDER_ID,
+                        null))
                 .isNull();
 
         verify(reviewRepository, never()).findByNativeIdAndProviderId(any(), any());

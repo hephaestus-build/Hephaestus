@@ -27,7 +27,7 @@ export const CONNECT_FAILURES = new Map([
 		"maintenance",
 		"Hephaestus was updating, so the connection did not finish. Start it again in a few minutes.",
 	],
-	["workspace_not_found", "The workspace no longer exists."],
+	["workspace_not_found", "The workspace was deleted or is being deleted."],
 	["superseded", "The connection changed after you started. Start a new one."],
 	[
 		"public_address_not_confirmed",
@@ -75,6 +75,10 @@ export const CONNECT_FAILURES = new Map([
 	[
 		"not_confirmed",
 		"GitHub could not confirm your access to this installation. Connect GitHub again.",
+	],
+	[
+		"other_account",
+		"Hephaestus could not confirm that the app is installed on the GitHub organization or account that this workspace used before. Install it on that one.",
 	],
 	[
 		"installation_unusable",

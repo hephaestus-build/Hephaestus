@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -24,8 +25,10 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Public-channel membership is a fenced, durable effect; unknown writes read membership before any retry. */
@@ -90,6 +93,20 @@ class SlackJoinAdapter implements ActionAdapter {
         return ActionVariants.one(SlackChannelJoin.class);
     }
 
+    /** A join that ends has no way back, so it waits for the resume. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WAITS;
+    }
+
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        var join = mapper.treeToValue(payload, SlackChannelJoin.class);
+        long workspace = Objects.requireNonNull(workspaceId);
+        // The channel stays locked until the join's start commits, so its setup cannot change in between.
+        return channels.findForUpdate(workspace, join.channelId()).isPresent() && wanted(workspace, join);
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         long workspace = Objects.requireNonNull(attempt.workspaceId());
@@ -99,7 +116,6 @@ class SlackJoinAdapter implements ActionAdapter {
             return attempt.writeStarted()
                     ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
                     : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        if (!active(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
         var lookup = client.lookupConversationDetailed(workspace, join.channelId());
         if (lookup instanceof SlackMessageService.ConversationLookup.Unavailable)
             return attempt.writeStarted() ? new ActionResult.Reread(REREAD) : new ActionResult.Retry(REREAD);
@@ -107,7 +123,7 @@ class SlackJoinAdapter implements ActionAdapter {
                 || found.info().archived()) return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
         if (found.info().member()) return new ActionResult.Done(join.channelId());
         if (found.info().privateChannel()) return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
-        if (attempt.writeStarted()) return new ActionResult.Retry(Duration.ZERO);
+        if (attempt.writeStarted()) return new ActionResult.Absent(Duration.ZERO, true);
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         try {
             client.joinPublicChannel(workspace, join.channelId());
@@ -116,9 +132,9 @@ class SlackJoinAdapter implements ActionAdapter {
             if ("silent_mode_engaged".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             // The workspace stopped during this attempt, before anything left.
-            if (failed.isNotConnected() && !active(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
+            if (failed.isNotConnected() && !active(workspace)) return new ActionResult.NotWritten(UNTIL_RESUME);
             if (failed.isRateLimited())
-                return new ActionResult.Defer(
+                return new ActionResult.NotWritten(
                         Duration.ofMillis(Math.max(REREAD.toMillis(), failed.retryAfterMillis())));
             return failed.isOutcomeUnknown()
                     ? new ActionResult.Reread(REREAD)
@@ -161,10 +177,6 @@ class SlackJoinAdapter implements ActionAdapter {
         };
     }
 
-    /**
-     * A join that ends has no way back, so it waits for a resume without spending an attempt. A join is safe to repeat,
-     * so a started one waits too.
-     */
     private boolean active(long workspace) {
         return workspaces.findState(workspace).filter(WorkspaceState::active).isPresent();
     }

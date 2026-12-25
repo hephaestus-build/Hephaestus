@@ -128,6 +128,43 @@ Each client drops its cached data when it reads a `restored_at` that it has not 
 A later feed uses `restored_at` as its epoch base.
 Decision 12's notice is `GET` and `PUT /user/restore-notice`: `account.restore_notice_dismissed_at` holds the `restored_at` that the person dismissed, so a dismissal holds on every device and never hides a later restore.
 
+## Update — 2026-12-23: an AI choice that permits less is a grant ending
+
+A person's AI choice permits the use of AI for their work, so a choice that permits less ends a grant (decision 2).
+It is the kind `AI_CHOICE_NARROWED`. A choice that permits more stays a setting that a restore loses (decision 12).
+The recovery also withdraws every confirmation that the choice covers personal conversations, because the journal does not record when a person withdraws one.
+
+## Update — 2026-12-24: a first In-house answer is a grant ending too
+
+In-house now limits the reviews of a person's work in a team workspace, and a missing answer does not limit them ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#amendment-of-2026-12-24-in-house-limits-team-reviews)).
+So a first answer of In-house permits less than no answer. It is a fact, and a recovery gives it to an account without an answer.
+
+This is an exception to the rule that a replay only narrows access.
+For work in a person's own scope, a missing answer allows no model, and the repeated answer allows an In-house model.
+We accept that, because it is the answer that the person gave.
+Personal conversations still wait until the person confirms the choice again.
+
+## Update — 2026-12-24: a fact about a person names their identities
+
+A backup can be older than the day on which a person linked an identity, or older than their account.
+The restored database then holds that identity under an unclaimed account or under none, and a fact with only an account ID misses it.
+So `ACCOUNT_SUSPENDED`, `AI_CHOICE_NARROWED` and `MEMBERSHIP_ENDED` also hold the exact identities of the account, in the form that `PERSON_ERASED` has.
+These are provider user IDs, so decision 1 still holds. The log event does not carry them.
+
+- A fact reaches the account that it names.
+  It also reaches each account that holds one of its identities, if nobody ever claimed that account.
+- A fact never reaches another claimed account. The recovery counts such an identity.
+- For a block or a choice, an identity without an account gets an unclaimed one. An erased identity and a Figma login get none.
+- A departure makes no account. The recovery counts an identity that no account holds.
+- Each identity has the time of its link, also in `PERSON_ERASED`, because a restored GitLab can reuse a user number.
+  A restored link that is later belongs to another person: the fact skips it, and an erasure stops.
+  An account that the recovery makes keeps the recorded time, so the sign-in refuses a later holder as before.
+- A link, except of a Figma login, records a standing choice again, with its first time.
+  The join itself has no fact: that would not help a person whose account is newer than the backup.
+- `SESSION_REVOKED` and `CONSENT_WITHDRAWN` need no identities, because an unclaimed account has no session and no consent.
+  The server also refuses a session that the database does not hold.
+- A membership end that the provider caused names no identity. The next member sync repeats it.
+
 ## Revisit trigger
 
 - A restore drill finds a fact that the journal did not hold.

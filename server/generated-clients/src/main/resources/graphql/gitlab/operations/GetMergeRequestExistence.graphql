@@ -1,0 +1,15 @@
+# As GetIssueExistence, for one merge request.
+query GetMergeRequestExistence($item: MergeRequestID!, $project: ID!, $number: String!, $author: UserID!) {
+    item: mergeRequest(id: $item) {
+        id
+    }
+    project(fullPath: $project) {
+        id
+        withNumber: mergeRequests(iids: [$number]) {
+            count
+        }
+    }
+    author: user(id: $author) {
+        state
+    }
+}

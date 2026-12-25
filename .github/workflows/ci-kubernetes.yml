@@ -9,13 +9,21 @@ on:
   workflow_call:
     inputs:
       commit:
-        description: The commit whose images the Docker jobs published under its tag
+        description: The commit whose tag names each image that `built-images` does not
         type: string
         required: true
       queue:
-        description: Add the roll job, the lowest minor on amd64 and kind with Calico
+        description: Add the roll job and the legs of `variants`
         type: boolean
         default: false
+      variants:
+        description: Whether the queue's legs include the lowest minor on amd64 and kind with Calico
+        type: boolean
+        default: true
+      built-images:
+        description: Digests that this run's build pushed, a JSON object keyed by image name; any other image resolves by the commit tag
+        type: string
+        default: ""
       image-digests:
         description: Captured release image digests as an object keyed by image name; empty resolves the commit tag
         type: string
@@ -48,9 +56,8 @@ on:
 permissions: {}
 
 env:
-  # The schema sources of kubeconform, at pinned commits.
-  KUBERNETES_SCHEMAS: https://raw.githubusercontent.com/yannh/kubernetes-json-schema/f7d855e49c34b039c9ef2196444910275e31e09e
-  CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/501527ab9c40c827144c8f45945b25a023e344ce/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # Leg names use the distribution, minor and architecture. Each summary records the pinned image.
 # The lowest amd64 minor uses the small profile; other legs use dev. Only the latest uses gVisor.
@@ -96,18 +103,22 @@ jobs:
           { echo "---"; cat deploy/platform/hephaestus-cluster-admin.yaml; } >> manifests.yaml
           # No public catalog carries the agent-sandbox kinds: their schemas come from the pinned definitions.
           node scripts/crd-schemas.ts deploy/platform/k3s-agent-sandbox.yaml platform-schemas
-          # Recursive CRD schemas are in the local-reference catalog, not the standalone catalog.
+          # The other schemas are in the repository, so this step needs no network. update-kubernetes-schemas.ts writes them.
+          schemas=scripts/kubernetes-schemas
           for version in 1.35.0 1.37.0; do
-            kubeconform -strict -summary -kubernetes-version "$version" \
-              -schema-location "$KUBERNETES_SCHEMAS/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
-              -schema-location "$KUBERNETES_SCHEMAS/{{.NormalizedKubernetesVersion}}-local/{{.ResourceKind}}{{.KindSuffix}}.json" \
-              -schema-location "platform-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-              -schema-location "$CRD_SCHEMAS" manifests.yaml
+            if ! kubeconform -strict -summary -kubernetes-version "$version" \
+              -schema-location "$schemas/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
+              -schema-location "$schemas/definitions/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+              -schema-location "platform-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" manifests.yaml; then
+              echo "::error title=Chart validation::kubeconform refused a resource on Kubernetes $version. For a kind without a schema, run node scripts/update-kubernetes-schemas.ts and commit the result."
+              exit 1
+            fi
           done
 
       - name: Resolve this run's images
         env:
           RELEASE_IMAGE_DIGESTS: ${{ inputs.image-digests }}
+          BUILT_IMAGES: ${{ inputs.built-images }}
           COMMIT: ${{ inputs.commit }}
         run: |
           if [ -n "$RELEASE_IMAGE_DIGESTS" ]; then
@@ -191,7 +202,7 @@ jobs:
           node scripts/kubernetes-cluster.ts turn-removal --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES \
             --set "release.version=v0.0.1-cluster" --pod-cidr 10.42.0.0/16
       # k3s gives Pods 10.42.0.0/16, where the drill's S3 server runs.
-      # Nightly and relevant pull requests opt in; merge groups keep the destructive drill off their path.
+      # The nightly run opts in, and so does each cluster run of a change to the drill's inputs.
       - name: Back up, then restore to a point in time
         if: ${{ inputs.backup-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true' }}
         run: node scripts/kubernetes-cluster.ts backup-drill --work "$RUNNER_TEMP/kubernetes-cluster" --pod-cidr 10.42.0.0/16
@@ -255,7 +266,7 @@ jobs:
 
   k3d-1-35-amd64:
     name: k3s 1.35 amd64
-    if: inputs.queue && !inputs.drills-only
+    if: inputs.queue && inputs.variants && !inputs.drills-only
     permissions:
       contents: read
       actions: read
@@ -291,7 +302,7 @@ jobs:
 
   calico:
     name: "kind 1.35 Calico"
-    if: inputs.queue && !inputs.drills-only
+    if: inputs.queue && inputs.variants && !inputs.drills-only
     permissions:
       contents: read
       packages: read
@@ -318,6 +329,7 @@ jobs:
       - name: Resolve this run's images
         env:
           RELEASE_IMAGE_DIGESTS: ${{ inputs.image-digests }}
+          BUILT_IMAGES: ${{ inputs.built-images }}
           COMMIT: ${{ inputs.commit }}
         run: |
           if [ -n "$RELEASE_IMAGE_DIGESTS" ]; then

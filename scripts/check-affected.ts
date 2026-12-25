@@ -58,8 +58,8 @@ const SHARED_THEME_TOKENS = "webapp/src/styles/theme-tokens.css";
 // the extension's imports and holds this list and the `extension` filters in `cicd.yml` to them. The
 // webapp lint plugin, which every lint loads, is a full-gate input above.
 const webappInputsOfTheExtension = [
-	/^webapp\/brand\/hephaestus-mark\.svg$/u,
-	/^webapp\/src\/components\/brand\/HephaestusLogo\.tsx$/u,
+	/^webapp\/brand\/hephaestus-mark\.webp$/u,
+	/^webapp\/src\/components\/brand\/Hephaestus(?:Logo\.tsx|Mark\.(?:module\.css|tsx))$/u,
 	/^webapp\/src\/components\/ui\/(?:skeleton|spinner)\.tsx$/u,
 	/^webapp\/src\/components\/icons\/brand\.tsx$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,
@@ -101,11 +101,13 @@ export const serverDocs: ReadonlySet<string> = new Set([
 // The agents scope runs the tooling checks and tests, including the chart suites.
 const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/", "deploy/chart/"];
 
-// Server resources the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`).
+// Server files the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`,
+// and `pull-request-policy.test.ts` for the modules).
 // Keep in step with the `tooling` filter in `cicd.yml`.
 const serverInputsOfTheTooling = [
 	/^server\/application\/src\/main\/resources\/practices\/default-catalog(?:\.schema)?\.json$/u,
 	/^server\/application\/src\/main\/resources\/practices\/guidance\//u,
+	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/[^/]+\/package-info\.java$/u,
 ];
 
 export function isReleaseNote(file: string): boolean {
@@ -295,10 +297,17 @@ export function clusterGlobs(workflow: string): string[] {
 /**
  * Whether a changed path is one that the CI cluster jobs exercise. Git paths use `/` on every
  * system, so the POSIX matcher reads them. `matchesGlob` skips
- * dotfiles, which CI's filter matches, so a change to only a dotfile gets no reminder.
+ * dotfiles, which CI's filter matches, so a change to only a dotfile gets no reminder. As in CI's
+ * filter, a glob that starts with `!` leaves its files out.
  */
 export function touchesCluster(paths: string[], globs: string[]): boolean {
-	return paths.some((file) => globs.some((glob) => path.posix.matchesGlob(file, glob)));
+	const included = globs.filter((glob) => !glob.startsWith("!"));
+	const excluded = globs.filter((glob) => glob.startsWith("!")).map((glob) => glob.slice(1));
+	return paths.some(
+		(file) =>
+			included.some((glob) => path.posix.matchesGlob(file, glob)) &&
+			!excluded.some((glob) => path.posix.matchesGlob(file, glob)),
+	);
 }
 
 /** Whether to remind of the cluster. A hint: a workflow that it cannot read skips it and fails no check. */

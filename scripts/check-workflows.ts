@@ -29,6 +29,8 @@ const COMMIT = ["id", "tree_id", "message", "timestamp"];
 const PIN =
 	/^(?<owner>[\w.-]+)\/(?<repository>[\w.-]+)(?<subpath>(?:\/[\w.-]+)*)@(?<ref>[\da-f]{40})$/u;
 const METADATA_LIMIT = 1024 * 1024;
+/** The pause grows by this step, to 75 seconds in all: GitHub can refuse a file for longer than a few seconds. */
+const METADATA_DELAY_MS = 5000;
 
 export interface WorkflowCheck {
 	problems: string[];
@@ -186,6 +188,7 @@ export async function checkRepository(
 	language: ActionsLanguage,
 	root: string,
 	shellcheck: string,
+	metadataDelayMs = METADATA_DELAY_MS,
 ): Promise<WorkflowCheck> {
 	const { isMapping, isSequence, isString, NoOperationTraceWriter } = language.parser;
 	const { DescriptionDictionary, FeatureFlags, data, isDescriptionDictionary } =
@@ -290,7 +293,7 @@ export async function checkRepository(
 				const response = await requestArtifact(
 					`${base}/${entry}`,
 					{ redirects: false, acceptedStatuses: [404] },
-					{ timeoutMs: 5000 },
+					{ timeoutMs: 5000, attempts: 6, delayMs: metadataDelayMs },
 				);
 				if (response.status === 404) {
 					continue;

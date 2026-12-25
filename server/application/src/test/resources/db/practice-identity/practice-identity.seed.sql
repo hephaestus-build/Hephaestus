@@ -1,6 +1,5 @@
--- Practice versions of the previous release have no identity: two versions of a practice adopted from the catalog,
--- one of the workspace's own practice, and one of a practice whose catalog entry an instance moved to another kind.
--- PracticeIdentityMigrationTest writes these rows just before the change set that gives each version its identity.
+-- Two versions of a practice adopted from the catalog, one of the workspace's own practice, and one of a practice whose
+-- catalog entry an instance moved to another kind. PracticeQuestionDigestMigrationTest writes them before its change set.
 BEGIN;
 SET CONSTRAINTS ALL DEFERRED;
 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
@@ -21,17 +20,10 @@ SELECT v.id,979001,v.practice_id,v.number,v.creator,
    "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}'
 FROM (VALUES (979003,979002,1,979011),(979010,979002,2,NULL),(979005,979004,1,NULL),(979008,979007,1,NULL))
     AS v(id,practice_id,number,creator);
-DO $$
-BEGIN
-    IF EXISTS (SELECT FROM information_schema.columns
-               WHERE table_schema = 'public' AND table_name = 'practice_version' AND column_name = 'identity_key') THEN
-        UPDATE practice_version
-        SET identity_key = CASE practice_id
-                WHEN 979002 THEN 'software-engineering/scope-one-reviewable-change'
-                ELSE 'local/979001/' || practice_id END,
-            comparability_class = review_digest
-        WHERE workspace_id = 979001 AND identity_key IS NULL;
-    END IF;
-END
-$$;
+UPDATE practice_version
+SET identity_key = CASE practice_id
+        WHEN 979002 THEN 'software-engineering/scope-one-reviewable-change'
+        ELSE 'local/979001/' || practice_id END,
+    comparability_class = review_digest
+WHERE workspace_id = 979001;
 COMMIT;

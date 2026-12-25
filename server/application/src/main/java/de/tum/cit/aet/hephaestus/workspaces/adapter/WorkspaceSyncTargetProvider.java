@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository;
@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
@@ -35,7 +36,9 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -60,7 +63,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private final WorkspaceRepository workspaceRepository;
     private final RepositoryToMonitorRepository repositoryToMonitorRepository;
     private final ResourceReaderRepository resourceReaderRepository;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final WorkspaceSourceConnection sourceConnection;
     private final ApplicationEventPublisher eventPublisher;
@@ -77,7 +80,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             WorkspaceRepository workspaceRepository,
             RepositoryToMonitorRepository repositoryToMonitorRepository,
             ResourceReaderRepository resourceReaderRepository,
-            PersonDataWriteFence writeFence,
+            Removals removals,
             WorkspaceScopeFilter workspaceScopeFilter,
             WorkspaceSourceConnection sourceConnection,
             ReviewScopeRepositoryRepository practiceReviewRepositoryTargetRepository,
@@ -91,7 +94,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.workspaceRepository = workspaceRepository;
         this.repositoryToMonitorRepository = repositoryToMonitorRepository;
         this.resourceReaderRepository = resourceReaderRepository;
-        this.writeFence = writeFence;
+        this.removals = removals;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sourceConnection = sourceConnection;
         this.eventPublisher = eventPublisher;
@@ -161,13 +164,18 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     @Override
-    public List<Long> getActiveScopesForRepository(long repositoryNativeId, long providerId) {
-        return repositoryToMonitorRepository.findByNativeIdOnSourceProvider(repositoryNativeId, providerId).stream()
-                .map(RepositoryToMonitor::getWorkspace)
-                .filter(Objects::nonNull)
-                .map(Workspace::getId)
-                .filter(this::activeForSync)
-                .toList();
+    public Map<Long, List<Long>> getActiveScopesForRepositories(long providerId, Collection<Long> repositoryNativeIds) {
+        Map<Long, Boolean> active = new HashMap<>();
+        Map<Long, List<Long>> scopes = new HashMap<>();
+        if (repositoryNativeIds.isEmpty()) return scopes;
+        for (var monitor :
+                repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(repositoryNativeIds, providerId)) {
+            var workspace = monitor.getWorkspace();
+            if (workspace == null || !active.computeIfAbsent(workspace.getId(), this::activeForSync)) continue;
+            scopes.computeIfAbsent(monitor.getNativeId(), _ -> new ArrayList<>())
+                    .add(workspace.getId());
+        }
+        return scopes;
     }
 
     @Override
@@ -275,13 +283,13 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private List<Long> admitted(long providerId, Set<Long> readerNativeIds) {
         List<Long> sorted = readerNativeIds.stream().sorted().toList();
         if (sorted.isEmpty()
-                || writeFence.holdForWrite(sorted.stream()
+                || removals.holdForWrite(sorted.stream()
                         .map(reader -> identity(providerId, reader))
                         .toList())) {
             return sorted;
         }
         return sorted.stream()
-                .filter(reader -> writeFence.holdForWrite(List.of(identity(providerId, reader))))
+                .filter(reader -> removals.holdForWrite(List.of(identity(providerId, reader))))
                 .toList();
     }
 
@@ -605,7 +613,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             return;
         }
         locked(syncTargetId, null).ifPresent(rtm -> {
-            boolean dirty = false;
+            boolean anotherRepository = false;
 
             // Replace an ID proven to belong to another provider instance's repository of the same name:
             // the scoped queries would hide the monitored repository.
@@ -625,7 +633,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                             resolvedNativeId);
                 } else {
                     rtm.setNativeId(resolvedNativeId);
-                    dirty = true;
+                    anotherRepository = true;
                 }
             }
 
@@ -655,15 +663,17 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                         sanitizeForLog(resolvedNameWithOwner),
                         rtm.getNativeId());
                 rtm.setNameWithOwner(Objects.requireNonNull(resolvedNameWithOwner));
-                dirty = true;
                 nameChanged = true;
             }
 
-            if (dirty) {
+            if (anotherRepository || nameChanged) {
                 repositoryToMonitorRepository.saveAndFlush(rtm);
             }
-            eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
-                    workspaceId, repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId)));
+            List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId);
+            eventPublisher.publishEvent(
+                    anotherRepository
+                            ? new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds)
+                            : new MonitoredRepositoriesConfirmedEvent(workspaceId, repositoryIds));
         });
     }
 
@@ -678,7 +688,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         // reusing the single
         // re-key/consumer-refresh body so webhook healing and reconcile healing cannot diverge.
         for (RepositoryToMonitor rtm :
-                repositoryToMonitorRepository.findByNativeIdOnSourceProvider(nativeId, providerId)) {
+                repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(List.of(nativeId), providerId)) {
             reconcileSyncTargetInTransaction(rtm.getId(), nativeId, newNameWithOwner);
         }
     }

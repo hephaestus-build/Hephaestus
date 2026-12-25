@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -101,6 +102,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "connection_activity",
             "slack_channel_consent_event",
             "work_copy_generation",
+            "review_feedback",
             "mcp_client_grant",
             "agent_action",
             "item_event",
@@ -570,6 +572,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 """, ws, work.item().getId());
         var result = modelFixtures.resultWithProblem(work, accountId, "Review", "Problem");
         modelFixtures.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO review_feedback(id, workspace_id, review_id, audience, account_id, state)
+                VALUES (gen_random_uuid(), ?, ?, 'PERSON', ?, 'FEEDBACK')
+                """, ws, work.review().getId(), accountId);
         UUID event = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, decided_at,
@@ -595,8 +601,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String key = "email:" + id;
         jdbcTemplate.update("""
                 INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                    subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
-                VALUES (?, ?, 'EMAIL', ?, ?, ?, 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now())
+                    subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
+                VALUES (?, ?, 'EMAIL', ?, ?, ?, 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now(), 'PRESENT', 'NOTHING')
                 """, id, workspaceId, key, key, "v0:" + id, accountId);
         return id;
     }
@@ -911,6 +917,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
+        // One row names the request of the owner, and one the end of the deletion.
+        AuditedRequestCheck.acceptBulk(WorkspaceController.class, "purgeWorkspace", 2);
 
         Workspace purged = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);

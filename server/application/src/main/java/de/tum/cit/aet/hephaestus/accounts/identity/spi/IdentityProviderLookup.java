@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 
 /** Read-only identity provider metadata. */
 public interface IdentityProviderLookup {
@@ -18,8 +17,8 @@ public interface IdentityProviderLookup {
 
     Optional<Long> findId(IdentityProviderType type, String serverUrl);
 
-    /** Every provider row of {@code type}, aliases of one server included. */
-    List<Provider> findByType(IdentityProviderType type);
+    /** The ID of every provider row of {@code type}, aliases of one server included. */
+    List<Long> findIdsByType(IdentityProviderType type);
 
     /** Registration inherits restrictions from equivalent instances in the caller's transaction. */
     interface Registration {
@@ -33,15 +32,10 @@ public interface IdentityProviderLookup {
         long createIdentityProvider(IdentityProviderType type, String serverUrl);
     }
 
-    /** Whether the workspace has an active source at this provider origin. */
+    /** Whether the workspace has an active source at this provider origin. An OIDC issuer is no source. */
     interface WorkspaceSources {
-        boolean hasActiveSourceInstance(long workspaceId, IntegrationKind kind, String origin);
+        boolean hasActiveSourceInstance(long workspaceId, IdentityProviderType type, String origin);
     }
 
-    record Provider(long id, IdentityProviderType type, String serverUrl) {
-        /** Null for an OIDC issuer, which is no integration. */
-        public @Nullable IntegrationKind kind() {
-            return type.kind();
-        }
-    }
+    record Provider(long id, IdentityProviderType type, String serverUrl) {}
 }

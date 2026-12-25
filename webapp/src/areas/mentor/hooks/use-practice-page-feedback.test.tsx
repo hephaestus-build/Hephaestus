@@ -82,9 +82,10 @@ const feedbackId = "scope-one-concern";
 
 function practicePageFeedback(
 	response?: Partial<Wire<FeedbackResponse>>,
+	kind: PracticePageFeedback["kind"] = "FEEDBACK",
 ): Wire<PracticePageFeedback> {
 	return {
-		kind: "FEEDBACK",
+		kind,
 		id: feedbackId,
 		unverifiedHistory: false,
 		copy: null,
@@ -113,6 +114,7 @@ function renderFeedback(
 	response?: Partial<Wire<FeedbackResponse>>,
 	enabled?: boolean,
 	reread?: Promise<void>,
+	kind?: PracticePageFeedback["kind"],
 ) {
 	const written: { method: string; body: unknown }[] = [];
 	const reads: string[] = [];
@@ -124,7 +126,7 @@ function renderFeedback(
 				if (reads.length > 1) {
 					await reread;
 				}
-				return HttpResponse.json([practicePageFeedback(response)]);
+				return HttpResponse.json([practicePageFeedback(response, kind)]);
 			},
 		),
 		http.put(
@@ -328,7 +330,9 @@ describe("usePracticePageFeedback", () => {
 		expect(written).toHaveLength(0);
 
 		act(() => {
-			result.current.ratingProps(feedbackId).onSendDisagreement?.("  #17 already split it  ");
+			result.current
+				.ratingProps(feedbackId)
+				.onSendDisagreement?.("  #17 already split it  ", false);
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
@@ -337,6 +341,53 @@ describe("usePracticePageFeedback", () => {
 			body: { usefulness: "HELPFUL", resolution: "DISAGREE", comment: "#17 already split it" },
 		});
 		await waitFor(() => expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined());
+	});
+
+	it("keeps the note open when it does not save, and closes it once it does", async () => {
+		const { result, written } = renderFeedback({ usefulness: "HELPFUL" });
+		await waitFor(() => expect(result.current.cards).toHaveLength(1));
+		let failures = 0;
+		server.use(
+			http.put(
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response",
+				() => {
+					failures += 1;
+					return HttpResponse.json({ status: 500 }, { status: 500 });
+				},
+				{ once: true },
+			),
+		);
+		const send = () =>
+			act(() => {
+				result.current
+					.ratingProps(feedbackId)
+					.onSendDisagreement?.("The rename was separate.", false);
+			});
+		act(() => {
+			result.current.ratingProps(feedbackId).onDisagree?.();
+		});
+
+		send();
+		await waitFor(() => expect(failures).toBe(1));
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).pending).toBe(false));
+		expect(result.current.ratingProps(feedbackId).openBand).toBe("disagreement");
+
+		send();
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined());
+		expect(written).toHaveLength(1);
+	});
+
+	it("takes no answer on a card that newer feedback replaced, and keeps the one it has", async () => {
+		const { result } = renderFeedback({ usefulness: "HELPFUL" }, true, undefined, "REPLACED");
+		await waitFor(() => expect(result.current.cards).toHaveLength(1));
+
+		const props = result.current.ratingProps(feedbackId);
+		expect(props.usefulness).toBe("HELPFUL");
+		expect([props.onRate, props.onResolve, props.onDisagree]).toStrictEqual([
+			undefined,
+			undefined,
+			undefined,
+		]);
 	});
 
 	it("keeps one card's note open when the reader opens the note of another card", async () => {
@@ -354,7 +405,7 @@ describe("usePracticePageFeedback", () => {
 		expect(result.current.ratingProps("another-card").openBand).toBe("disagreement");
 	});
 
-	it("writes a disagreement with no reason when Send carries an empty line", async () => {
+	it("writes a disagreement with no reason that also removes the comment", async () => {
 		const { result, written } = renderFeedback({ usefulness: "HELPFUL" });
 		await waitFor(() => expect(result.current.cards).toHaveLength(1));
 
@@ -362,13 +413,13 @@ describe("usePracticePageFeedback", () => {
 			result.current.ratingProps(feedbackId).onDisagree?.();
 		});
 		act(() => {
-			result.current.ratingProps(feedbackId).onSendDisagreement?.("   ");
+			result.current.ratingProps(feedbackId).onSendDisagreement?.("   ", true);
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL", resolution: "DISAGREE" },
+			body: { usefulness: "HELPFUL", resolution: "DISAGREE", removeComment: true },
 		});
 	});
 

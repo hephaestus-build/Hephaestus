@@ -647,10 +647,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         assertThat(history.forItem(workspace, legacy.getItemId(), legacy.getPracticeId(), page))
                 .extracting(Result::getId)
                 .containsExactly(pinned.getId());
-        assertThat(history.forAssignment(
-                        workspace, legacy.getReviewId(), legacy.getItemId(), legacy.getPracticeId(), account, page))
-                .extracting(Result::getId)
-                .containsExactly(pinned.getId());
     }
 
     @Test
@@ -968,8 +964,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                     .jsonPath("$.bodyPreview")
                     .isEmpty()
                     .jsonPath("$.copies[0].body")
-                    .isEmpty()
-                    .jsonPath("$.contentDigest")
                     .isEmpty();
         } else {
             detail.jsonPath("$.body")

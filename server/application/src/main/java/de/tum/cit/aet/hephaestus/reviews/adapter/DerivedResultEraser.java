@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.Lock
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import java.util.ArrayList;
@@ -20,11 +20,11 @@ import org.springframework.stereotype.Component;
  * The one way that an integration's erasure removes the practice results derived from its work, and their feedback:
  * the same rows whether a disconnect, an uninstall or a person's erasure asks (ADR 0024). An erasure names the work,
  * and only this class selects its rows, after it stopped every review of the work that is still queued or running.
- * The advice written from them loses its text in the same transaction (ADR 0160). Unless the results reach their
- * retention, so do the Hephaestus answers that showed the feedback in a conversation, with what derives from them.
+ * Unless the results reach their retention, the Hephaestus answers that showed the feedback in a conversation lose
+ * their text in the same transaction, with what derives from them.
  *
  * <p>It locks the reviews, then the results in id order, then reads and locks their feedback, then the copies, as
- * feedback composition takes them. A composer that cites a selected result shares its key, so its feedback commits
+ * feedback composition takes them. A composer that cites a selected result holds it, so its feedback commits
  * before the read or waits until the results are gone. The mentor holds the feedback side ({@link FeedbackErasure}).
  * Unless the results reach their retention, the caller of an erasure already holds the workspace's context fence: a
  * caller that takes it too late is refused here.
@@ -50,7 +50,7 @@ class DerivedResultEraser {
     int erase(long ws, ErasedWork work) {
         context.requireExcluded(ws);
         var reviews = stop(ws, work);
-        return erase(ws, resultIds(ws, work), AdviceStaleCause.WITHDRAWAL)
+        return erase(ws, resultIds(ws, work), ResultErasureCause.WITHDRAWAL)
                 + copies.clear(
                         ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
     }
@@ -74,7 +74,7 @@ class DerivedResultEraser {
 
     /** Erases the results of work that reached its retention. Its reviews ended long before, so none is stopped. */
     int expire(long ws, ErasedWork work) {
-        return erase(ws, resultIds(ws, work), AdviceStaleCause.RETENTION);
+        return erase(ws, resultIds(ws, work), ResultErasureCause.RETENTION);
     }
 
     private List<UUID> resultIds(long ws, ErasedWork work) {
@@ -83,11 +83,11 @@ class DerivedResultEraser {
 
     /**
      * Erases {@code ids} and the feedback based on them, each with its whole quiet-edit lineage, in the caller's
-     * transaction; returns the rows erased. The cause tells the conversation side whether the answers that read advice
-     * from them go too.
+     * transaction; returns the rows erased. The cause tells the mentor whether the answers that showed the feedback
+     * go too.
      */
-    int erase(long ws, List<UUID> ids, AdviceStaleCause cause) {
-        if (cause != AdviceStaleCause.RETENTION) context.requireExcluded(ws);
+    int erase(long ws, List<UUID> ids, ResultErasureCause cause) {
+        if (cause != ResultErasureCause.RETENTION) context.requireExcluded(ws);
         if (ids.isEmpty()) return 0;
         var selected = ids.toArray(UUID[]::new);
         reports.eraseResultReferences(ws, ids);

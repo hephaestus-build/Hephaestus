@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
@@ -43,6 +44,11 @@ public class GitHubProvisioningAdapter implements WorkspaceSetup {
     @Override
     public Optional<OrganizationWorkspace> lockForOrganization(long accountId) {
         return installationProvisioning.lockForOrganization(accountId);
+    }
+
+    @Override
+    public Optional<OrganizationWorkspace> findForOrganization(long accountId) {
+        return installationProvisioning.findForOrganization(accountId);
     }
 
     @Override
@@ -98,6 +104,11 @@ public class GitHubProvisioningAdapter implements WorkspaceSetup {
     public void onRepositoriesRemoved(long installationId, List<RepositoryRemoval> repositories) {
         repositoryMonitorService.removeRepositoryMonitorsForInstallation(installationId, repositories);
         log.info("Handled repository removals: installationId={}, repoCount={}", installationId, repositories.size());
+    }
+
+    /** GitHub deleted the repository, so it goes from the workspace of the event, however that is connected. */
+    public void onRepositoryDeleted(long workspaceId, @Nullable Long providerId, long nativeId) {
+        repositoryMonitorService.removeDeletedRepository(workspaceId, IntegrationKind.GITHUB, providerId, nativeId);
     }
 
     public void onAccountRenamed(long installationId, @Nullable String oldLogin, String newLogin, Instant observedAt) {

@@ -161,7 +161,8 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                         sha))
                 .containsEntry("author_id", null)
                 .containsEntry("committer_id", liveUser)
-                .containsEntry("message", "Stored");
+                .as("a push that names the erased author also takes the message that they wrote")
+                .containsEntry("message", "");
     }
 
     @Test
@@ -235,11 +236,12 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://ghe.erasure.example"));
         restrict(Objects.requireNonNull(enterprise.getId()), LIVE_NATIVE_ID);
 
-        assertThat(erasedActors.erased(COMMIT_ID, ERASED_NATIVE_ID, null)).isTrue();
-        assertThat(erasedActors.erased(COMMIT_ID, null, ERASED_NATIVE_ID + "+erased@users.noreply.github.com"))
+        assertThat(erasedActors.erased(COMMIT_ID, ERASED_NATIVE_ID, null, false))
+                .isTrue();
+        assertThat(erasedActors.erased(COMMIT_ID, null, ERASED_NATIVE_ID + "+erased@users.noreply.github.com", false))
                 .as("an actor without an account, named by its noreply address")
                 .isTrue();
-        assertThat(erasedActors.erased(COMMIT_ID, LIVE_NATIVE_ID, null))
+        assertThat(erasedActors.erased(COMMIT_ID, LIVE_NATIVE_ID, null, false))
                 .as("restricted only on another provider")
                 .isFalse();
     }

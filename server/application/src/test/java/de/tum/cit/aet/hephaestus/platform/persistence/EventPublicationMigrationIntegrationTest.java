@@ -37,19 +37,20 @@ import org.springframework.transaction.event.TransactionalApplicationListenerMet
 import org.springframework.util.ClassUtils;
 
 class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
-    private static final String PILOT = "1797584400000-1";
     private static final String ALL = "1797584401000-1";
     private static final String TWELVE_OWNERS = "1797757201000-1";
     private static final String CONNECTIONS_FOLDERS = "1797930001000-1";
     private static final String CONNECTIONS_FINAL_NAMES = "1797973201000-1";
-    /** Every move in the order in which a database runs them. A later move can rename a class again. */
+    /** Every move after the upgrade floor, in the order in which a database runs them. A later move can rename a class again. */
     private static final List<String> MOVES =
-            List.of("pilot", "all", "twelve-owners", "connections-folders", "connections-final-names");
+            List.of("all", "twelve-owners", "connections-folders", "connections-final-names");
 
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
-    private static final Set<String> REMOVED =
-            Set.of("de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
-                    + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)");
+    private static final Set<String> REMOVED = Set.of(
+            "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
+                    + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)",
+            "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFactDelivery.on("
+                    + "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFact)");
 
     /** Listener methods that went to another class. No class moved, so they are in no fixture and have a test of their own. */
     private static final Change CREDENTIAL_LISTENER = new Change(
@@ -72,11 +73,6 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AbstractApplicationContext context;
-
-    @Test
-    void shouldResolveAccountPublicationsWhenThePilotMoves() throws Exception {
-        verifyMove("pilot", PILOT, 3, 1, "moved", UnaryOperator.identity());
-    }
 
     @Test
     void shouldResolveEveryPublicationWhenTheRemainingOwnersMove() throws Exception {
@@ -154,17 +150,23 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     // These two tests run the same checks on a broken change set. They show that the checks can fail.
     @Test
     void shouldRejectAMigrationThatChangesNothing() {
-        assertThatThrownBy(() -> verifyMove("pilot", PILOT, 3, 1, "noop", sql -> "SELECT 1"))
+        assertThatThrownBy(
+                        () -> verifyMove("connections-folders", CONNECTIONS_FOLDERS, 3, 3, "noop", sql -> "SELECT 1"))
                 .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("accounts.core.auth.AccountDeletionRecord.on(");
+                .hasMessageContaining("connections.repair.ProviderResourceRepairDispatcher.on(");
     }
 
     @Test
     void shouldRejectAMigrationThatOmitsOneMovedClass() {
         assertThatThrownBy(() -> verifyMove(
-                        "pilot", PILOT, 3, 1, "omitted", sql -> omit(sql, "core.auth.AccountHardDeleteSweeper")))
+                        "connections-folders",
+                        CONNECTIONS_FOLDERS,
+                        3,
+                        3,
+                        "omitted",
+                        sql -> omit(sql, "connections.connection.repair.ProviderResourceRepairDispatcher")))
                 .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("accounts.core.auth.AccountHardDeleteSweeper.on(");
+                .hasMessageContaining("connections.repair.ProviderResourceRepairDispatcher.on(");
     }
 
     private static String omit(String sql, String type) {
@@ -275,7 +277,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
         return context.getApplicationListeners().stream()
                 .filter(TransactionalApplicationListenerMethodAdapter.class::isInstance)
                 .map(TransactionalApplicationListenerMethodAdapter.class::cast)
-                .filter(registry::triggersRegistry)
+                .filter(listener -> registry.triggersRegistry(listener.getTargetMethod()))
                 .collect(Collectors.toMap(
                         TransactionalApplicationListenerMethodAdapter::getListenerId,
                         TransactionalApplicationListenerMethodAdapter::getTargetMethod));

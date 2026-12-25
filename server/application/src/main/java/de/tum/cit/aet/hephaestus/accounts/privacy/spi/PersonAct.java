@@ -34,6 +34,12 @@ public final class PersonAct {
     }
 
     public static PersonAct fromPrincipal() {
+        var installed = CurrentAccount.principalOrNull();
+        if (installed != null) {
+            UUID held = installed.sessionId();
+            if (held == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "You are not signed in.");
+            return new PersonAct(installed.accountId(), Actor.SELF, Client.INSTALLED, held);
+        }
         long account = CurrentAccount.requireId();
         UUID session = CurrentAccount.sessionIdOrNull();
         return session == null

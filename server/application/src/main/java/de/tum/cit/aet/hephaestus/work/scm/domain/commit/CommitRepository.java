@@ -47,6 +47,34 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             + "(SELECT c.id FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha = :sha)")
     void deleteFileChanges(@Param("repositoryId") Long repositoryId, @Param("sha") String sha);
 
+    /**
+     * Whether an erasure removed the message of a commit, and with it the file list. A writer of file changes asks this
+     * after its upsert: the upsert locks the row, so an erasure waits, and its mark then removes the new file changes.
+     */
+    @Query("SELECT c.authoredTextErased FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha = :sha")
+    boolean isAuthoredTextErased(@Param("repositoryId") Long repositoryId, @Param("sha") String sha);
+
+    /**
+     * Removes the erased people whom the provider names on a commit: the message and the file list of an author or a
+     * co-author, and the link and email of the author and the committer. The commit's triggers remove what a mark stands
+     * for.
+     */
+    @WorkspaceAgnostic("GitHub names an erased person on one stored commit of a shared repository")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE git_commit SET
+            authored_text_erased = authored_text_erased OR :author OR :coAuthor,
+            author_erased = author_erased OR :author,
+            committer_erased = committer_erased OR :committer
+        WHERE id = :commitId
+        """, nativeQuery = true)
+    void markErased(
+            @Param("commitId") long commitId,
+            @Param("author") boolean author,
+            @Param("coAuthor") boolean coAuthor,
+            @Param("committer") boolean committer);
+
     @Query(
             "SELECT c.sha FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha IN :shas AND c.gitDetailsCapturedAt IS NOT NULL")
     Set<String> findGitDetailsCapturedShas(@Param("repositoryId") Long repositoryId, @Param("shas") List<String> shas);
@@ -57,6 +85,30 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         WHERE gc.repository_id = :repositoryId AND gc.author_id IS NULL AND gc.author_email IS NOT NULL
         """, nativeQuery = true)
     List<String> findDistinctUnresolvedAuthorEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
+
+    /**
+     * The numbers of the merge requests updated before {@code before}, of those that are open or were updated since
+     * {@code since}, that hold a commit with no linked author, or that hold more commits than are linked to them. An
+     * unlinked commit can have an author whom nobody asked for: it was stored after the merge request was last read. The
+     * head counts by itself, because the links to the commits that a force push replaced stay.
+     */
+    @WorkspaceAgnostic("Names the merge requests of one shared repository that its sync asks the provider about")
+    @Query(value = """
+        SELECT CAST(i.number AS text) FROM issue i
+        WHERE i.repository_id = :repositoryId AND i.issue_type = 'PULL_REQUEST' AND i.deleted_at IS NULL
+          AND i.updated_at < :before AND (i.state = 'OPEN' OR i.updated_at >= :since)
+          AND (i.commits > (SELECT COUNT(*) FROM commit_pull_request cp WHERE cp.pull_request_id = i.id)
+            OR EXISTS (
+              SELECT 1 FROM commit_pull_request cp JOIN git_commit gc ON gc.id = cp.commit_id
+              WHERE cp.pull_request_id = i.id AND gc.author_id IS NULL
+            ) OR EXISTS (
+              SELECT 1 FROM git_commit head
+              WHERE head.repository_id = i.repository_id AND head.sha = i.head_ref_oid AND head.author_id IS NULL
+            ))
+        ORDER BY i.updated_at DESC
+        """, nativeQuery = true)
+    List<String> findMergeRequestsWithUnlinkedAuthors(
+            @Param("repositoryId") Long repositoryId, @Param("since") Instant since, @Param("before") Instant before);
 
     /** Distinct committer emails on commits with no linked user yet ({@code committer_id IS NULL}). */
     @Query(value = """
@@ -195,6 +247,11 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * Existing actor links take precedence over the stored-email match supplied by commit capture.
      * Only provider resolution may replace a linked actor.
      * Read counts from the nullable parameters on update. The insert has already converted missing counts to zero.
+     * The database marks a proposed row that links an erased person, and empties its message. The update takes the
+     * mark, and the mark then empties the stored message. A stored-email match to an erased person sets a mark
+     * only where no actor is linked. The trigger marks a stored link that itself names an erased person.
+     * So read the message from the parameters on update: a commit that takes no mark needs it, and a capture brings it
+     * only once.
      */
     @Modifying
     @Transactional
@@ -208,8 +265,8 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             :repositoryId, :authorId, :committerId, :authorEmail, :committerEmail, :gitDetailsCapturedAt)
         ON CONFLICT (sha, repository_id) DO UPDATE SET
             message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.message
-                ELSE EXCLUDED.message END,
-            message_body = COALESCE(EXCLUDED.message_body, git_commit.message_body),
+                ELSE :message END,
+            message_body = COALESCE(:messageBody, git_commit.message_body),
             html_url = COALESCE(EXCLUDED.html_url, git_commit.html_url),
             authored_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.authored_at
                 ELSE EXCLUDED.authored_at END,
@@ -229,7 +286,11 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
                 ELSE COALESCE(EXCLUDED.committer_id, git_commit.committer_id) END,
             author_email = COALESCE(EXCLUDED.author_email, git_commit.author_email),
             committer_email = COALESCE(EXCLUDED.committer_email, git_commit.committer_email),
-            git_details_captured_at = COALESCE(EXCLUDED.git_details_captured_at, git_commit.git_details_captured_at)
+            git_details_captured_at = COALESCE(EXCLUDED.git_details_captured_at, git_commit.git_details_captured_at),
+            author_erased = git_commit.author_erased OR (EXCLUDED.author_erased
+                AND (NOT :fromStoredEmail OR git_commit.author_id IS NULL)),
+            committer_erased = git_commit.committer_erased OR (EXCLUDED.committer_erased
+                AND (NOT :fromStoredEmail OR git_commit.committer_id IS NULL))
         """, nativeQuery = true)
     void upsertCommit(
             @Param("sha") String sha,
@@ -279,7 +340,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             author_id = COALESCE(EXCLUDED.author_id, git_commit.author_id),
             committer_id = COALESCE(EXCLUDED.committer_id, git_commit.committer_id),
             author_email = COALESCE(git_commit.author_email, EXCLUDED.author_email),
-            committer_email = COALESCE(git_commit.committer_email, EXCLUDED.committer_email)
+            committer_email = COALESCE(git_commit.committer_email, EXCLUDED.committer_email),
+            author_erased = git_commit.author_erased OR EXCLUDED.author_erased,
+            committer_erased = git_commit.committer_erased OR EXCLUDED.committer_erased
         """, nativeQuery = true)
     void upsertPushedCommit(
             @Param("commit") CommitObservation commit,
@@ -289,10 +352,13 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /**
      * Find SHAs of commits that have no contributor rows yet.
      * These commits need metadata enrichment (multi-author data + PR links).
+     * A commit of an erased author can stay without a row for good, so an answer that brought the parents ends its
+     * enrichment.
      */
     @Query(value = """
         SELECT gc.sha FROM git_commit gc
         WHERE gc.repository_id = :repositoryId
+          AND NOT (gc.author_erased AND gc.parent_count IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
           )
@@ -376,7 +442,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             parent_count = COALESCE(:parentCount, git_commit.parent_count),
             signature_state = COALESCE(:signatureState, git_commit.signature_state),
             signature_was_signed_by_github = COALESCE(:signatureWasSignedByGitHub, git_commit.signature_was_signed_by_github),
-            signature_signer_login = COALESCE(:signatureSignerLogin, git_commit.signature_signer_login),
             parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
             status_check_rollup_state = COALESCE(:statusCheckRollupState, git_commit.status_check_rollup_state),
             on_behalf_of_login = COALESCE(:onBehalfOfLogin, git_commit.on_behalf_of_login),
@@ -399,7 +464,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("parentCount") @Nullable Integer parentCount,
             @Param("signatureState") @Nullable String signatureState,
             @Param("signatureWasSignedByGitHub") @Nullable Boolean signatureWasSignedByGitHub,
-            @Param("signatureSignerLogin") @Nullable String signatureSignerLogin,
             @Param("parentShas") @Nullable String parentShas,
             @Param("statusCheckRollupState") @Nullable String statusCheckRollupState,
             @Param("onBehalfOfLogin") @Nullable String onBehalfOfLogin);

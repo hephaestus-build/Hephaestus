@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -26,6 +28,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -46,6 +50,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -54,6 +59,15 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private WorkspaceMemberships members;
+
+    @Autowired
+    private MembershipRoster roster;
+
+    @Autowired
+    private ProductItemRepository items;
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
@@ -77,10 +91,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private IdentityProviderRepository providers;
 
     @Autowired
-    private TeamRepository teams;
+    private OrganizationRepository organizations;
 
     @Autowired
-    private OrganizationRepository organizations;
+    private TeamRepository teams;
 
     @Autowired
     private TeamMembershipRepository teamMemberships;
@@ -267,16 +281,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         userRepository.saveAndFlush(beta);
         ensureMembership(workspace, alpha, WorkspaceRole.MEMBER);
         ensureMembership(workspace, beta, WorkspaceRole.MEMBER);
-        var team = memberTeam(
-                "own",
-                organization.getLogin(),
-                providers.findById(owner.getProviderId()).orElseThrow(),
-                900_001);
+        var team = memberTeam("own", organization, 900_001);
         var foreignTeam = memberTeam(
-                "foreign",
-                workspace.getAccountLogin(),
-                providers.findById(owner.getProviderId()).orElseThrow(),
-                900_002);
+                "foreign", organization(workspace.getAccountLogin(), owner.getProviderId(), 910_002), 900_002);
         for (var actor : List.of(alpha, beta)) {
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
@@ -333,7 +340,6 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureAdminMembership(workspace);
         connectActivitySource(
                 workspace, providers.findById(owner.getProviderId()).orElseThrow());
-        linkOrganization(workspace, owner, workspace.getAccountLogin());
         var fallback = persistUser("alpha-fallback");
         fallback.setName(null);
         userRepository.saveAndFlush(fallback);
@@ -345,11 +351,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             account.setDisplayName(entry.getValue());
             accounts.saveAndFlush(account);
         }
-        var team = memberTeam(
-                "display-order",
-                workspace.getAccountLogin(),
-                providers.findById(owner.getProviderId()).orElseThrow(),
-                900_003);
+        var organization = organization(workspace.getAccountLogin(), owner.getProviderId(), 910_003);
+        workspace.setOrganizationId(organization.getId());
+        workspaceRepository.saveAndFlush(workspace);
+        var team = memberTeam("display-order", organization, 900_003);
         for (var actor : List.of(fallback, first, last))
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
         webTestClient
@@ -451,24 +456,29 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private Organization linkOrganization(Workspace workspace, User owner, String login) {
-        var organization = new Organization();
-        organization.setNativeId(900_000L);
-        organization.setProviderId(Objects.requireNonNull(owner.getProviderId()));
-        organization.setLogin(login);
-        organization = organizations.save(organization);
+        var organization = organization(login, Objects.requireNonNull(owner.getProviderId()), 910_001);
         workspace.setOrganizationId(organization.getId());
         workspaceRepository.save(workspace);
         return organization;
     }
 
-    private Team memberTeam(String slug, String organization, IdentityProvider provider, long nativeId) {
+    private Organization organization(String login, long providerId, long nativeId) {
+        var organization = new Organization();
+        organization.setProviderId(providerId);
+        organization.setNativeId(nativeId);
+        organization.setLogin(login);
+        organization.setHtmlUrl("https://github.com/" + login);
+        return organizations.saveAndFlush(organization);
+    }
+
+    private Team memberTeam(String slug, Organization organization, long nativeId) {
         var team = new Team();
-        team.setProviderId(Objects.requireNonNull(provider.getId()));
+        team.setProviderId(organization.getProviderId());
         team.setNativeId(nativeId);
         team.setSlug(slug);
         team.setName(slug);
         team.setOrganization(organization);
-        team.setHtmlUrl("https://github.com/orgs/" + organization + "/teams/" + slug);
+        team.setHtmlUrl("https://github.com/orgs/" + organization.getLogin() + "/teams/" + slug);
         return teams.saveAndFlush(team);
     }
 
@@ -563,6 +573,176 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                         workspace.getId(),
                         Long.toString(existing)))
                 .isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotTakeAContributorForAFormerMemberAfterAnAdminHidThem(boolean stillHidden) {
+        User owner = persistUser("contributor-choice-owner");
+        TestUserFactory.ensureAccountForUser(accounts, identities, owner);
+        Workspace workspace = createWorkspace(
+                "contributor-choice", "Contributor choice", "contributor-choice", AccountType.ORG, owner);
+        ensureMembership(workspace, owner, WorkspaceRole.OWNER);
+        User contributor = persistUser("contributor-choice-outside");
+        long contributorId = accountId(contributor);
+        hideContributor(workspace, contributorId, true);
+        if (!stillHidden) hideContributor(workspace, contributorId, false);
+
+        ProblemDetail unknown = refusedRole(workspace, owner, Long.MAX_VALUE, WorkspaceRole.MEMBER);
+        ProblemDetail known = refusedRole(workspace, owner, contributorId, WorkspaceRole.MEMBER);
+
+        assertThat(known)
+                .usingRecursiveComparison()
+                .ignoringFields("properties.requestId")
+                .isEqualTo(unknown);
+        assertThat(listedMembers(workspace)).containsExactly(accountId(owner));
+        assertThat(items.memberAccountIds(workspace.getId(), List.of(contributorId, accountId(owner))))
+                .containsExactly(accountId(owner));
+        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))
+                .hasValueSatisfying(row -> assertThat(row.isHidden()).isEqualTo(stillHidden));
+    }
+
+    @Test
+    void shouldListAContributorAsAFormerMemberOnceTheyJoinedAndLeft() {
+        User owner = persistUser("contributor-joins-owner");
+        Workspace workspace =
+                createWorkspace("contributor-joins", "Contributor joins", "contributor-joins", AccountType.ORG, owner);
+        long contributorId = accountId(persistUser("contributor-joins-outside"));
+        hideContributor(workspace, contributorId, true);
+        Instant hiddenAt = workspaceMembershipRepository
+                .findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId)
+                .orElseThrow()
+                .getJoinedAt();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            assertThat(workspaceRepository.findByIdForUpdate(workspace.getId())).isPresent();
+            assertThat(members.joinByLink(workspace.getId(), contributorId)).isTrue();
+        });
+        workspaceMembershipService.leave(workspace.getId(), contributorId);
+
+        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))
+                .hasValueSatisfying(row -> {
+                    assertThat(row.isNeverJoined()).isFalse();
+                    assertThat(row.getJoinedAt()).isAfter(hiddenAt);
+                    assertThat(row.getLeftAt()).isNotNull();
+                });
+        assertThat(listedMembers(workspace)).contains(contributorId);
+    }
+
+    /** The previous release does not know the mark: it changes only the end of the row when the person joins and leaves. */
+    @Test
+    void shouldKeepAPersonOutWhoJoinedAndLeftOnAServerOfThePreviousRelease() {
+        User owner = persistUser("contributor-rolling-owner");
+        Workspace workspace = createWorkspace(
+                "contributor-rolling", "Contributor rolling", "contributor-rolling", AccountType.ORG, owner);
+        User contributor = persistUser("contributor-rolling-outside");
+        long contributorId = accountId(contributor);
+        hideContributor(workspace, contributorId, true);
+
+        jdbc.update(
+                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                contributorId);
+        assertThat(listedMembers(workspace)).contains(contributorId);
+        jdbc.update(
+                "UPDATE membership SET left_at = now(), role_source = 'PERSON' WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                contributorId);
+
+        assertThat(roster.admitMembers(workspace.getId(), identityOf(contributor)))
+                .isEmpty();
+        listByATeam(workspace, contributorId);
+        assertThat(workspaceMembershipRepository.isCurrentMember(workspace.getId(), contributorId))
+                .isFalse();
+        assertThat(listedMembers(workspace)).contains(contributorId);
+    }
+
+    @Test
+    void shouldMakeAHiddenContributorAMemberWhenARosterListsThem() {
+        User owner = persistUser("contributor-listed-owner");
+        Workspace workspace = createWorkspace(
+                "contributor-listed", "Contributor listed", "contributor-listed", AccountType.ORG, owner);
+        User contributor = persistUser("contributor-listed-outside");
+        long contributorId = accountId(contributor);
+        hideContributor(workspace, contributorId, true);
+
+        for (int listing = 0; listing < 2; listing++) {
+            assertThat(roster.admitMembers(workspace.getId(), identityOf(contributor)))
+                    .containsValue(contributorId);
+        }
+
+        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))
+                .hasValueSatisfying(row -> {
+                    assertThat(row.getLeftAt()).isNull();
+                    assertThat(row.isNeverJoined()).isFalse();
+                    assertThat(row.isHidden()).isTrue();
+                });
+    }
+
+    /** A team sync lists every person of the team, also those who are members or were. */
+    @Test
+    void shouldChangeNoMembershipWhenATeamListsAMemberOrAFormerMember() {
+        User owner = persistUser("team-lists-owner");
+        Workspace workspace = createWorkspace("team-lists", "Team lists", "team-lists", AccountType.ORG, owner);
+        long former = accountId(persistUser("team-lists-former"));
+        workspaceMembershipService.createMembership(workspace, former, WorkspaceRole.ADMIN);
+        workspaceMembershipService.leave(workspace.getId(), former);
+
+        listByATeam(workspace, former);
+        listByATeam(workspace, accountId(owner));
+
+        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), former))
+                .hasValueSatisfying(row -> {
+                    assertThat(row.getLeftAt()).isNotNull();
+                    assertThat(row.getRole()).isEqualTo(WorkspaceRole.ADMIN);
+                });
+        assertThat(ownerOf(workspace)).isEqualTo(accountId(owner));
+    }
+
+    /** A person can be a former member with one account and a hidden contributor with the other. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepAFormerMemberOutAfterAMergeWithTheAccountOfAHiddenContributor(boolean formerMemberRemains) {
+        User owner = persistUser("merged-contributor-owner");
+        Workspace workspace = createWorkspace(
+                "merged-contributor", "Merged contributor", "merged-contributor", AccountType.ORG, owner);
+        long former = accountId(persistUser("merged-contributor-former"));
+        workspaceMembershipService.createMembership(workspace, former, WorkspaceRole.MEMBER);
+        workspaceMembershipService.leave(workspace.getId(), former);
+        long contributorId = accountId(persistUser("merged-contributor-outside"));
+        hideContributor(workspace, contributorId, true);
+        long remaining = formerMemberRemains ? former : contributorId;
+        long absorbed = formerMemberRemains ? contributorId : former;
+
+        transactionTemplate.executeWithoutResult(
+                status -> workspaceMembershipRepository.absorbAccount(remaining, absorbed));
+        listByATeam(workspace, remaining);
+
+        assertThat(workspaceMembershipRepository.isCurrentMember(workspace.getId(), remaining))
+                .isFalse();
+        assertThat(listedMembers(workspace)).contains(remaining);
+    }
+
+    private void listByATeam(Workspace workspace, long accountId) {
+        workspaceMembershipRepository.insertIfAbsent(workspace.getId(), accountId, WorkspaceRole.MEMBER.name(), false);
+    }
+
+    private static Map<PersonIdentity, String> identityOf(User user) {
+        return Map.of(
+                new PersonIdentity(user.getProviderId(), Long.toString(user.getNativeId()), null),
+                Objects.requireNonNull(user.getName()));
+    }
+
+    private List<Long> listedMembers(Workspace workspace) {
+        return workspaceMembershipService
+                .listMembers(workspace.getId(), null, null, false, PageRequest.of(0, 50))
+                .map(member -> Objects.requireNonNull(member.getAccountId()))
+                .toList();
+    }
+
+    private void hideContributor(Workspace workspace, long accountId, boolean hidden) {
+        transactionTemplate.executeWithoutResult(
+                status -> members.setContributorHidden(workspace.getId(), accountId, hidden));
     }
 
     private ProblemDetail refusedRole(Workspace workspace, User caller, long accountId, WorkspaceRole role) {
@@ -887,6 +1067,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User owner = persistUser("mentor");
         Workspace workspace = createWorkspace("owner-transfer", "Transfer", "owner", AccountType.ORG, owner);
         User successor = persistUser("successor");
+        TestUserFactory.ensureAccountForUser(accounts, identities, successor);
         ensureMembership(workspace, successor, WorkspaceRole.MEMBER);
 
         webTestClient
@@ -935,6 +1116,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldRetainOneOwnerWhenBothOwnersDemoteThemselvesConcurrently() throws Exception {
         User first = persistUser("concurrent-owner-one");
         User second = persistUser("concurrent-owner-two");
+        for (User owner : List.of(first, second)) TestUserFactory.ensureAccountForUser(accounts, identities, owner);
         Workspace workspace = createWorkspace("concurrent-owners", "Owners", "owners", AccountType.ORG, first);
         ensureMembership(workspace, second, WorkspaceRole.OWNER);
         var barrier = new CyclicBarrier(2);
@@ -942,7 +1124,6 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         try (var executor = Executors.newFixedThreadPool(2)) {
             for (User owner : List.of(first, second)) {
-                TestUserFactory.ensureAccountForUser(accounts, identities, owner);
                 var accountId = identities
                         .findActiveByProviderSubject(
                                 owner.getProviderId(), owner.getNativeId().toString(), null)
@@ -969,8 +1150,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                             responses.get(1).get(20, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(200, 409);
         }
-        assertThat(workspaceMembershipRepository.countByWorkspace_IdAndRole(workspace.getId(), WorkspaceRole.OWNER))
-                .isEqualTo(1);
+        assertThat(workspaceMembershipRepository.findOwnerAccountIds(workspace.getId()))
+                .hasSize(1);
     }
 
     @Test
@@ -1194,7 +1375,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .jsonPath("$.type")
                 .isEqualTo("https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required")
                 .jsonPath("$.detail")
-                .isEqualTo("Course needs an owner. Make another member an owner first, or delete the workspace.");
+                .isEqualTo(
+                        "Course needs an owner who can sign in. Make another member who has signed in an owner first, or delete the workspace.");
 
         Membership kept = workspaceMembershipService.getMembership(workspace.getId(), accountId(owner));
         assertThat(kept.getLeftAt()).isNull();
@@ -1203,10 +1385,36 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     @WithMentorUser
+    void shouldRefuseToLetAnOwnerLeaveWhenTheOtherOwnersAccountIsBlocked() {
+        User owner = persistUser("mentor");
+        Workspace workspace = createWorkspace("leave-blocked-owner", "Blocked", "owner", AccountType.ORG, owner);
+        User blocked = persistUser("leave-blocked-other");
+        TestUserFactory.ensureAccountForUser(accounts, identities, blocked);
+        ensureMembership(workspace, blocked, WorkspaceRole.OWNER);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId(blocked));
+
+        webTestClient
+                .delete()
+                .uri("/workspaces/{slug}/members/me", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+
+        assertThat(workspaceMembershipService
+                        .getMembership(workspace.getId(), accountId(owner))
+                        .getLeftAt())
+                .isNull();
+    }
+
+    @Test
+    @WithMentorUser
     void shouldLetAnOwnerLeaveWhileAnotherOwnerStays() {
         User owner = persistUser("mentor");
         Workspace workspace = createWorkspace("leave-co-owner", "Co-owners", "owner", AccountType.ORG, owner);
         User other = persistUser("leave-other-owner");
+        TestUserFactory.ensureAccountForUser(accounts, identities, other);
         ensureMembership(workspace, other, WorkspaceRole.OWNER);
 
         webTestClient
@@ -1222,8 +1430,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .getMembership(workspace.getId(), accountId(owner))
                         .getLeftAt())
                 .isNotNull();
-        assertThat(workspaceMembershipRepository.countByWorkspace_IdAndRole(workspace.getId(), WorkspaceRole.OWNER))
-                .isEqualTo(1);
+        assertThat(workspaceMembershipRepository.findOwnerAccountIds(workspace.getId()))
+                .hasSize(1);
     }
 
     @Test

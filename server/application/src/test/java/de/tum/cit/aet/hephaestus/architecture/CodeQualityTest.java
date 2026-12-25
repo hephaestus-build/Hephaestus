@@ -128,7 +128,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void beansHaveLimitedBusinessMethods() {
             Set<String> singleJobExceptions = Set.of(
-                    // One handler for each SCM event that is an activity fact, each writing that fact the same way.
+                    // One handler for each SCM event that is an act, each writing that act the same way.
                     "ActivityEventListener",
                     // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
                     // goes through it.
@@ -176,8 +176,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Repository native SQL methods require individual @Param annotations and cannot use
             // parameter objects. These are atomic upsert operations that map directly to DB columns.
             Set<String> nativeSqlRepositoryMethods = Set.of(
-                    "PracticeAdviceRevisionRepository.insertWritten",
-                    "PracticeAdviceSourceRepository.insertSource",
                     "TeamAdviceRevisionRepository.insertWritten",
                     "TeamAdviceSourceRepository.insertSource",
                     "AgentActionRepository.insertAdmitted",
@@ -218,6 +216,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorWorkPlaceRepository.leaseLive",
                     "MentorWorkPlaceRepository.leaseOrSkip",
                     "MentorWorkPlaceRepository.settle",
+                    // A native call of a database function; each column of the record is a distinct @Param.
+                    "ReviewFeedbackRepository.write",
                     "ResultRepository.findReuseCandidate");
 
             ArchCondition<JavaClass> haveMethodsWithLimitedParams =
@@ -467,7 +467,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
-                    "ElevationRefusingRoutes", // The workspace filter is built before the handler mapping.
+                    "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is
                     // server-only.
                     "OtherLinks", // Exists on every role; PeopleRegistryService is
@@ -480,13 +480,13 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
                     // ConnectionProviderResourceCleanup is server-only.
                     "ExactPersonIdentityResolver",
-                    "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
-                    // this source.
                     "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabUserService", // Always present for the GitLab processors; its GraphQL client beans exist
                     // only
                     // when GitLab is enabled (@ConditionalOnProperty)
                     "SlackJoinAdapter", // Settles joins on the server even when the Slack client is disabled.
+                    "SlackReplyRemoval", // Ends the removal of a reply on the server even when Slack is off and
+                    // no client exists
                     "SlackReplyDeleteAdapter", // Settles an erasure's reply deletes on the server even when the
                     // Slack integration is disabled: the reply is then listed for the administrator.
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
@@ -543,8 +543,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role
-                    "LlmCallPoolService", // Same port as InstanceLlmSettingsService; the ungated
-                    // WorkspaceLlmModelController reads a model's pool on every runtime role
                     "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
                     // runtime reports the queue stall without its dispatch hold counts
                     );
@@ -605,8 +603,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
 
         /*
          * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
-         * repository query rules can see. Configuration hands them to libraries. platform.persistence, the
-         * released migrations and the two named classes hold the schema infrastructure that has to run outside a
+         * repository query rules can see. Configuration hands them to libraries. platform.persistence
+         * and the two named classes hold the schema infrastructure that has to run outside a
          * repository's transaction, and the person-data boundary has its own guard.
          */
         @Test
@@ -615,10 +613,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage(BASE_PACKAGE + "..")
                     .and()
-                    .resideOutsideOfPackages(
-                            BASE_PACKAGE + ".platform.persistence..",
-                            BASE_PACKAGE + ".core.database..",
-                            BASE_PACKAGE + ".core.privacy..")
+                    .resideOutsideOfPackage(BASE_PACKAGE + ".platform.persistence..")
                     .and()
                     .doNotBelongToAnyOf(EventPublicationStore.class, TeamRedactionLockStatement.class)
                     .and()

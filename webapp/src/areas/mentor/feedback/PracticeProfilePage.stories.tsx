@@ -18,6 +18,7 @@ import { inStoryYear } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
 import { withProvider } from "@/stories/decorators";
+import { CopyOnTheWork } from "./CopyOnTheWork";
 import { DEFAULT_FEEDBACK_TAB } from "./feedback-search";
 import { PracticeProfilePage } from "./PracticeProfilePage";
 
@@ -44,6 +45,7 @@ const meta = preview.meta({
 		header: { control: false },
 		failedHeader: { control: false },
 		firstRun: { control: false },
+		aiChoiceNotice: { control: false },
 	},
 });
 
@@ -204,6 +206,27 @@ export const CopyOnlyCards = meta.story({
 				copySummary: { copyState: "POSTED" },
 			},
 		],
+		removalProps: () => ({ onRemoveComments: fn() }),
+		renderCopy: () => (
+			<CopyOnTheWork
+				copyOnly
+				state={{
+					status: "ready",
+					copy: {
+						copyState: "POSTED",
+						item: pullRequest(42),
+						postedAt: inStoryYear("09-10T09:00"),
+						copies: ["1", "2"].map((id) => ({
+							id,
+							kind: "LINE_NOTE",
+							postedAt: inStoryYear("09-10T09:00"),
+							externalUrl: `https://github.com/acme/shop/pull/42#discussion_r${id}`,
+						})),
+						problems: [],
+					},
+				}}
+			/>
+		),
 		feedbackTab: "open",
 	},
 	render: FeedbackTabs.input.render,
@@ -216,6 +239,10 @@ export const CopyOnlyCards = meta.story({
 			canvas.getByRole("article", { name: "This page no longer shows this feedback" }),
 		).toBeVisible();
 		await expect(canvas.queryByText("No open feedback yet")).toBeNull();
+		// The confirmation links to each comment that goes, because the card shows none of the words.
+		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getAllByRole("link", { name: /on the work/u })).toHaveLength(2);
 	},
 });
 
@@ -283,6 +310,42 @@ export const DayOne = meta.story({
 	},
 });
 
+/** The reader has feedback from before, and their choice now keeps new reviews from their work. */
+export const AiChoiceStopsNewReviews = meta.story({
+	args: practiceProfilePageParts({
+		latestReview: LATEST_REVIEW,
+		practices: practiceStandings,
+		groups,
+		firstRun: {
+			workspaceName: "Project team",
+			readiness: { blocker: "NO_IN_HOUSE_MODEL", events: [] },
+			aiChoiceLink: (label) => <a href="#ai-choice">{label}</a>,
+		},
+	}),
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("article").length).toBeGreaterThan(0);
+		await expect(canvas.getByText("No in-house model reviews your work here yet")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toBeVisible();
+	},
+});
+
+/** A reason that is not the reader's choice does not stand over their feedback. */
+export const OtherReasonStopsNewReviews = meta.story({
+	args: practiceProfilePageParts({
+		latestReview: LATEST_REVIEW,
+		practices: practiceStandings,
+		groups,
+		firstRun: {
+			workspaceName: "Project team",
+			readiness: { blocker: "NO_MODEL", events: [] },
+		},
+	}),
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("article").length).toBeGreaterThan(0);
+		await expect(canvas.queryByText("Practice reviews are not set up here yet")).toBeNull();
+	},
+});
+
 /** "Resolved and closed" says what would move a card here, rather than repeating the other tabs. */
 export const NothingResolvedYet = meta.story({
 	args: {
@@ -294,7 +357,7 @@ export const NothingResolvedYet = meta.story({
 		await expect(canvas.getByText("No resolved and closed feedback yet")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"A card moves here once your work resolves it, you mark it yourself, or your workspace changes its practice.",
+				"A card moves here once your work resolves it, you mark it yourself or disagree with it, or your workspace changes its practice.",
 			),
 		).toBeVisible();
 	},

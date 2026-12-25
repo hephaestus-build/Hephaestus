@@ -40,18 +40,20 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Nullable String providerAccountId,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
 
-    /** Of the connections of these kinds: the active ones of a workspace, or the named one in any state. */
+    /**
+     * The active connections of a workspace, or the named one in any state, of every kind. The caller chooses the kinds,
+     * because Hibernate keeps no plan of a query with a list parameter.
+     */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
                 c.providerAccountId, c.problems)
             FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
+            WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
                 OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE))
             """)
-    List<SourceConnectionRow> findSourceConnections(
-            long workspaceId, @Nullable Long connectionId, Collection<IntegrationKind> kinds);
+    List<SourceConnectionRow> findActiveOrNamed(long workspaceId, @Nullable Long connectionId);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
@@ -235,6 +237,21 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @NativeQuery(Connection.SELECT_STORED_TOKENS
             + " WHERE kind = :kind AND state = 'ACTIVE' AND origin IS NOT NULL AND credentials_encrypted IS NOT NULL")
     List<Connection.StoredToken> findStoredTokens(String kind);
+
+    /**
+     * As {@link #findStoredTokens}, with each connection that still needs its token: an ended connection needs it while the
+     * removal of one of its webhooks is open. An ended one of {@code owners} does not count, because its token is the one
+     * that may end. Also a row without an origin counts.
+     */
+    @NativeQuery(Connection.SELECT_STORED_TOKENS + """
+             WHERE kind = :kind AND credentials_encrypted IS NOT NULL
+               AND (state = 'ACTIVE' OR id NOT IN (:owners) AND EXISTS (
+                   SELECT 1 FROM provider_resource_operation_owner removal
+                   JOIN provider_resource_operation resource ON resource.id = removal.operation_id
+                   WHERE removal.workspace_id = connection.workspace_id AND removal.connection_id = connection.id
+                     AND resource.resource_type <> 'BOT_TOKEN'))
+            """)
+    List<Connection.StoredToken> findNeededTokens(String kind, Collection<Long> owners);
 
     @WorkspaceAgnostic("Connect checks shared ownership; webhook admission locks the shared source before fan-out")
     List<Connection> findAllByKindAndProviderAccountIdAndStateIn(
@@ -664,6 +681,43 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                     + " AND id = ANY(CAST(:ids AS bigint[])) AND display_name IS NOT NULL",
             nativeQuery = true)
     List<String> findDisplayNamesForErasure(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    interface StoredAccount {
+        Long getConnectionId();
+
+        String getAccountId();
+    }
+
+    /** The provider's ID of the account that each token connection of the workspace stores. */
+    @Query(
+            value = "SELECT id AS \"connectionId\", config->>'accountId' AS \"accountId\" FROM connection"
+                    + " WHERE workspace_id = :workspaceId AND config->>'accountId' IS NOT NULL",
+            nativeQuery = true)
+    List<StoredAccount> findStoredAccounts(@Param("workspaceId") long workspaceId);
+
+    @WorkspaceAgnostic("A person's export and erasure find each workspace whose token connection stores their account")
+    @Query(
+            value = "SELECT DISTINCT workspace_id FROM connection WHERE kind = :kind AND server_url = :serverUrl"
+                    + " AND config->>'accountId' = :accountId ORDER BY workspace_id",
+            nativeQuery = true)
+    List<Long> findWorkspaceIdsByStoredAccount(
+            @Param("kind") String kind, @Param("serverUrl") String serverUrl, @Param("accountId") String accountId);
+
+    @WorkspaceAgnostic(
+            "A person's export and erasure leave out each workspace whose token connection stores another account")
+    @Query(
+            value =
+                    "SELECT DISTINCT workspace_id FROM connection WHERE workspace_id = ANY(:workspaceIds) AND kind = :kind"
+                            + " AND server_url = :serverUrl AND config->>'accountId' <> :accountId",
+            nativeQuery = true)
+    List<Long> findWorkspaceIdsOfAnotherAccount(
+            @Param("workspaceIds") Long[] workspaceIds,
+            @Param("kind") String kind,
+            @Param("serverUrl") String serverUrl,
+            @Param("accountId") String accountId);
+
+    @Query("SELECT c.id FROM Connection c WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds ORDER BY c.id")
+    List<Long> findIdsByWorkspaceIdAndKindIn(long workspaceId, Collection<IntegrationKind> kinds);
 
     /** Also removes the ID of the account that a token connection reads: the provider names the login for it. */
     @Modifying(flushAutomatically = true)

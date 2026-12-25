@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
@@ -12,12 +11,11 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
@@ -34,12 +32,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -56,14 +55,13 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PracticeTrialService {
     private final ProductItemQuery items;
-    private final PracticeDrafts drafts;
-    private final PracticeVersionRepository versions;
+    private final PracticeVersions versions;
     private final ReviewService reviews;
-    private final TrialReads trials;
+    private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
     private final TrialTargets targets;
-    private final MemberAiPreferences preferences;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
+    private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
 
     /**
@@ -74,7 +72,7 @@ public class PracticeTrialService {
     public UUID start(long workspaceId, StartTrialRequestDTO request, long accountId) {
         adminAssurance.require(true);
         // A draft practice exists to be tried, so the trial reads drafts too.
-        var practice = drafts.find(workspaceId, request.practiceSlug())
+        long practice = versions.practiceId(workspaceId, request.practiceSlug())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
         var trial = ReviewRequest.builder()
@@ -83,7 +81,7 @@ public class PracticeTrialService {
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(accountId)
-                .practiceIds(List.of(practice.getId()))
+                .practiceIds(List.of(practice))
                 .practiceVersionId(
                         request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()));
         boolean submitted = targets.target(workspaceId, accountId, item, request.versionId(), trial);
@@ -112,8 +110,7 @@ public class PracticeTrialService {
                 .filter(found -> Objects.equals(found.requestedById(), accountId))
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
         var assignment = trials.practices(workspaceId, trialId).getFirst();
-        var version = versions.findByIdAndWorkspaceId(
-                        Objects.requireNonNull(assignment.practiceVersionId()), workspaceId)
+        var version = versions.find(workspaceId, Objects.requireNonNull(assignment.practiceVersionId()))
                 .orElseThrow();
         // Person erasure can remove the membership; the trial then reads as one whose report was cleared.
         var member = trials.items(workspaceId, trialId).stream().findFirst().orElse(null);
@@ -133,13 +130,11 @@ public class PracticeTrialService {
                 review.id(),
                 review.status(),
                 review.stopReason(),
-                version.getPractice().getSlug(),
-                String.valueOf(version.getId()),
-                version.getNumber(),
-                version.getPractice().getState(),
-                Objects.equals(
-                        version.getId(),
-                        version.getPractice().getCurrentVersion().getId()),
+                version.practiceSlug(),
+                String.valueOf(version.id()),
+                version.number(),
+                version.practiceState(),
+                version.current(),
                 String.valueOf(review.itemId()),
                 review.itemVersion(),
                 review.createdAt(),
@@ -149,7 +144,7 @@ public class PracticeTrialService {
                 outcomeRemoved,
                 report == null
                         ? List.of()
-                        : answers(report.answersOf(assignment.practiceId(), review.itemId()), version.getDefinition()));
+                        : answers(report.answersOf(assignment.practiceId(), review.itemId()), version.definition()));
         return withTeamRule(trial, teamWork, mayReadTeam);
     }
 
@@ -234,48 +229,35 @@ public class PracticeTrialService {
     }
 
     /**
-     * Whether the admin may read what the trial found through an MCP client, which sends what it reads to the admin's
-     * own model (ADR 0110, update of 2026-11-16): the admin started the trial, and every person whose work it read
-     * chose Cloud and is not suppressed. On one person's work, only that person reads it (ADR 0110, update of
-     * 2026-12-15). For a team's submitted work, the requester must still belong to the team and the team AI
-     * rule must permit it (ADR 0118, amendment of 2026-12-09). The people are those the review attributes the item to, as model routing
-     * reads them. Work attributed to nobody, or to an account that is gone, has no one who chose Cloud. It runs with no
-     * transaction: a preference read that finds no account must not mark a surrounding one rollback-only.
+     * Whether the admin who started the trial may still read what it found through an MCP client. On a person's work,
+     * the admin gets the full result, as on the web (ADR 0110, update of 2026-12-23). Only an erasure keeps it out,
+     * until it clears the report: of a person whose work the trial read, whom the source of that work names, or whose
+     * words the trial copied. For a team's submitted work, the requester must still belong to the team and the team AI
+     * rule must permit it (ADR 0118, amendment of 2026-12-09).
      */
     public boolean mayReadDetail(long workspaceId, UUID trialId, long accountId) {
         var review = trials.find(workspaceId, trialId)
                 .filter(found -> found.origin() == ReviewOrigin.TRIAL)
                 .orElse(null);
         if (review == null || !Objects.equals(review.requestedById(), accountId)) return false;
-        var item = items.find(workspaceId, review.itemId()).orElse(null);
+        // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
+        if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
+        // The report outlives the removal of the work that it read, on the web too.
+        var item = items.findAlsoRemoved(workspaceId, review.itemId()).orElse(null);
         if (item == null
                 || (item.sourceId() != null
-                        && suppression.isSourceSuppressed(
+                        && sourceSuppressions.isSuppressed(
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
-        // A team's submitted work is the team's shared work: the team AI rule governs it, not each member's choice.
         if (review.audience() == ReviewAudience.TEAM || item.kind().isTeamWork())
             return targets.mayReadTeamDetail(workspaceId, review, accountId);
-        var people = new HashSet<Long>();
-        for (var member : trials.items(workspaceId, trialId)) {
-            var detail = member.detail();
-            var developer = detail == null ? null : detail.get("developerId");
-            if (developer == null || !developer.isIntegralNumber()) return false;
-            people.add(developer.longValue());
-        }
-        if (people.isEmpty()) return false;
-        // On one person's work, the answer would tell the caller that person's AI choice, which no staff path may
-        // show (ADR 0125 decision 1). Only that person reads it.
-        if (people.size() == 1 && !people.contains(accountId)) return false;
-        return people.stream().allMatch(this::chosenCloud);
-    }
-
-    private boolean chosenCloud(long developerId) {
-        if (suppression.isAccountSuppressed(developerId)) return false;
-        try {
-            return preferences.forDeveloper(developerId).choice() == AiChoice.CLOUD;
-        } catch (EntityNotFoundException gone) {
-            return false;
-        }
+        var developers = trials.items(workspaceId, trialId).stream()
+                .map(TrialReviews.TrialItem::detail)
+                .filter(Objects::nonNull)
+                .map(detail -> detail.path("developerId"))
+                .filter(JsonNode::isIntegralNumber)
+                .map(JsonNode::longValue)
+                .collect(Collectors.toSet());
+        return removals.removedAccounts(developers).isEmpty();
     }
 
     private static TrialOutcomeDTO outcome(ResultCandidate candidate) {
@@ -326,7 +308,7 @@ public class PracticeTrialService {
                         citation.path(),
                         citation.startLine(),
                         citation.endLine(),
-                        citation.quote()))
+                        citation.shownQuote()))
                 .toList();
     }
 }

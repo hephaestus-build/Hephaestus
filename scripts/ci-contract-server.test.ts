@@ -89,8 +89,12 @@ void describe("ci-contract: server", () => {
 			integrationShards(),
 		);
 		assert.equal(
-			runScript(workflow, ["jobs", "server-verification"], "Verify test tier and shard discovery"),
-			"vp run test:server:selection",
+			runScript(
+				workflow,
+				["jobs", "server-verification"],
+				"Verify test tier and shard discovery, and run the architecture tests",
+			),
+			"vp run test:server:selection :application:architectureTest --max-workers=4",
 		);
 	});
 
@@ -579,6 +583,35 @@ void describe("ci-contract: server", () => {
 		}
 	});
 
+	// The server build downloads in the background, so after a failed setup the download can still run.
+	void test("the schema check waits for the whole server build, and runs after a failed check before it", async () => {
+		const workflow = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
+		const steps = workflow.getIn(["jobs", "server-api", "steps"]);
+		assert.ok(isSeq(steps));
+		const entries = steps.items.map((item) => (isMap(item) ? item : undefined));
+		const waits = (action: string) =>
+			entries.findIndex(
+				(item) =>
+					item?.get("uses") === `./.github/actions/${action}` &&
+					item.getIn(["with", "phase"]) === "wait",
+			);
+		const last = waits("postgres-image");
+		assert.ok(waits("restore-server-build") >= 0 && waits("restore-server-build") < last);
+		assert.equal(entries[last]?.get("id"), "postgres");
+		const condition = String(
+			namedStep(workflow, ["jobs", "server-api"], "Migration chain, schema drift and ERD").get(
+				"if",
+			),
+		);
+		const runs = (outcome: string) =>
+			expandExpressions(condition.replace("!cancelled()", "true"), {
+				steps: { postgres: { outcome }, openapi: { outcome: "failure" } },
+			});
+		assert.equal(runs("success"), "true");
+		assert.equal(runs("skipped"), "false");
+		assert.equal(runs("failure"), "false");
+	});
+
 	void test("one main-branch workflow is the only Gradle cache producer", async () => {
 		const action = parseDocument(await readFile(".github/actions/setup-caches/action.yml", "utf8"));
 		assert.equal(action.getIn(["inputs", "cache-write", "default"]), "false");
@@ -650,6 +683,20 @@ void describe("ci-contract: server", () => {
 			await pluginRepositories("server/settings.gradle.kts"),
 			"the Kotlin client resolves plugins from the server's repositories",
 		);
+		// Every server job downloads the whole build cache, so the producer saves the outputs of one build.
+		const producerSteps = producer.getIn(["jobs", "gradle", "steps"]);
+		assert.ok(isSeq(producerSteps));
+		const names = producerSteps.items.map((item) => (isMap(item) ? String(item.get("name")) : ""));
+		assert.equal(
+			runScript(producer, ["jobs", "gradle"], "Drop the outputs of earlier builds"),
+			"rm -rf ~/.gradle/caches/build-cache-1",
+		);
+		const drop = names.indexOf("Drop the outputs of earlier builds");
+		const restore = producerSteps.items.findIndex(
+			(item) => isMap(item) && item.get("uses") === "./.github/actions/setup-caches",
+		);
+		assert.ok(restore !== -1 && restore < drop, "The restore puts the earlier outputs back");
+		assert.ok(drop < names.indexOf("Build what the server jobs restore"));
 		// The producer runs what consumers resolve: packaging, test runtime and the server gates.
 		const build = runScript(producer, ["jobs", "gradle"], "Build what the server jobs restore");
 		for (const task of [
@@ -685,7 +732,7 @@ void describe("ci-contract: server", () => {
 		const build =
 			(await readFile(".github/workflows/ci-build.yml", "utf8")) +
 			browserSource.split("jobs:\n")[1];
-		for (const name of ["webapp-e2e", "extension-e2e"]) {
+		for (const name of ["webapp-e2e", "extension-e2e", "restarts-e2e"]) {
 			assert.match(job(build, name), /actions\/setup-java@/u);
 			assert.doesNotMatch(job(build, name), /setup-caches|gradlew/u);
 		}
@@ -741,9 +788,7 @@ void describe("ci-contract: server", () => {
 								data.reviver,
 							);
 							assert.ok(context instanceof data.Dictionary);
-							const failed =
-								status === "failure" ||
-								(name === "Test Results - Webapp stories" && tests === "failure");
+							const failed = status === "failure";
 							assert.equal(
 								new Evaluator(parsed, context).evaluate().coerceString(),
 								failed ? "50" : "0",
@@ -773,7 +818,7 @@ void describe("ci-contract: server", () => {
 		}
 		// The compile step and PIT share one value, so PIT does not recompile the tests.
 		assert.equal(
-			workflow.getIn(["jobs", "pitest", "env", "ORG_GRADLE_PROJECT_testAnalysis"]),
+			workflow.getIn(["jobs", "pitest", "env", "ORG_GRADLE_PROJECT_compileAnalysis"]),
 			"false",
 		);
 	});
@@ -868,7 +913,15 @@ void describe("ci-contract: server", () => {
 		assert.match(packaging, /:application:testClasses/u);
 		// The suites wait for these classes, and the analysis does not change them, so it runs in
 		// the server quality leg, after that leg's other Gradle gate: one build per checkout.
-		assert.match(packaging, / -PtestAnalysis=false(?:\s|$)/u);
+		assert.match(packaging, / -PcompileAnalysis=false(?:\s|$)/u);
+		// The production classes compile beside the web app. Both Gradle calls share the property, or the
+		// second one compiles them again, and the step fails if either half failed.
+		assert.match(
+			packageJob,
+			/^ +\(cd server && exec \.\/gradlew :application:compileJava -PcompileAnalysis=false\) &$/mu,
+		);
+		assert.match(packageJob, /^ +vp run build:webapp \|\| web=\$\?$/mu);
+		assert.match(packageJob, /^ +wait "\$compile"\n +\[ "\$web" = 0 \]$/mu);
 		const config = await readFile("vite.config.ts", "utf8");
 		assert.match(config, /"ci:server": group\(\[[^\]]*"gate:server-test-analysis"/u);
 		assert.match(
@@ -891,7 +944,26 @@ void describe("ci-contract: server", () => {
 				/gradlew[^\n]* :(?:application|generated-clients):(?:compileJava|compileTestJava|bootJar|classes|testClasses)(?:\s|$)/u,
 			);
 		}
-		assert.match(job(build, "server-database"), /:application:databaseTest -PpackagedServer=true/u);
+		assert.match(
+			job(build, "server-database"),
+			/:application:databaseTest -PpackagedServer=true --max-workers=4$/mu,
+		);
+		// Without the hand-off, each of the four JVMs would build the Dockerfile and the job would still pass.
+		const database = parseDocument(build);
+		const databaseSteps = database.getIn(["jobs", "server-database", "steps"]);
+		assert.ok(isSeq(databaseSteps));
+		const resolved = databaseSteps.items.find(
+			(candidate) =>
+				isMap(candidate) && candidate.get("uses") === "./.github/actions/postgres-image",
+		);
+		assert.ok(isMap(resolved));
+		assert.equal(
+			namedStep(database, ["jobs", "server-database"], "Run database contract tests").getIn([
+				"env",
+				"HEPHAESTUS_TEST_POSTGRES_IMAGE",
+			]),
+			resolved.getIn(["with", "tag"]),
+		);
 		assert.match(job(build, "server-api"), /HEPHAESTUS_APPLICATION_JAR/u);
 		// The drills migrate from the JAR this job restored, never from the checkout's resources.
 		const drill = parseDocument(build);
@@ -899,7 +971,9 @@ void describe("ci-contract: server", () => {
 		assert.ok(isSeq(drillSteps));
 		const restored = drillSteps.items.find(
 			(candidate) =>
-				isMap(candidate) && candidate.get("uses") === "./.github/actions/restore-server-build",
+				isMap(candidate) &&
+				candidate.get("uses") === "./.github/actions/restore-server-build" &&
+				candidate.getIn(["with", "phase"]) === "wait",
 		);
 		assert.ok(isMap(restored));
 		assert.equal(restored.get("id"), "server");
@@ -959,7 +1033,7 @@ void describe("ci-contract: server", () => {
 		// docs/contributor/ci-cd.mdx § Parallelism and concurrency owns action-context setup ordering.
 		for (const [file, names] of [
 			[".github/workflows/ci-build.yml", ["server-api", "server-database", "postgres-drill"]],
-			[".github/workflows/ci-browser-tests.yml", ["webapp-e2e", "extension-e2e"]],
+			[".github/workflows/ci-browser-tests.yml", ["webapp-e2e", "extension-e2e", "restarts-e2e"]],
 			[".github/workflows/ci-tests.yml", ["server-verification", "server-integration"]],
 		] as const) {
 			const workflow = parseDocument(await readFile(file, "utf8"));
@@ -998,7 +1072,7 @@ void describe("ci-contract: server", () => {
 			}
 		}
 
-		for (const name of ["webapp-e2e", "extension-e2e"]) {
+		for (const name of ["webapp-e2e", "extension-e2e", "restarts-e2e"]) {
 			const e2e = job(build, name);
 			assert.doesNotMatch(e2e, /needs:/u);
 			assert.equal((e2e.match(/actions\/download-artifact-retry$/gmu) ?? []).length, 1);
@@ -1015,11 +1089,8 @@ void describe("ci-contract: server", () => {
 			);
 		}
 		// The server image is built from this run's packaged JAR, never recompiled.
-		const image = job(orchestrator, "Docker");
-		assert.match(
-			image,
-			/needs: \[detect-changes, vulnerability-database, server-package, Security\]/u,
-		);
+		const image = job(orchestrator, "Image-build");
+		assert.match(image, /needs: \[detect-changes, server-package, Security\]/u);
 		assert.match(image, /application-artifact: server-build-\$\{\{ github\.run_id \}\}/u);
 		assert.match(image, /needs\.server-package\.result == 'success'/u);
 
@@ -1033,7 +1104,7 @@ void describe("ci-contract: server", () => {
 		for (const [name, command] of [
 			[
 				"server-verification",
-				/TASK: test:server:\$\{\{ env\.TEST_TIER \}\}\n\s+run: vp run "\$TASK"/u,
+				/if: env\.TEST_TIER == 'architecture'\n\s+run: vp run test:server:selection :application:architectureTest --max-workers=4\n[\s\S]*if: env\.TEST_TIER == 'unit'\n\s+run: vp run test:server:unit --max-workers=4\n/u,
 			],
 			["server-integration", /vp run test:server:integration/u],
 		] as const) {
@@ -1043,7 +1114,7 @@ void describe("ci-contract: server", () => {
 			assert.doesNotMatch(suite, /^ {4}needs:/mu);
 		}
 		assert.match(job(orchestrator, "Build"), /needs: \[detect-changes, server-package\]/u);
-		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package, Security\]/u);
+		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package\]/u);
 		// A package skipped while the suites are selected must fail them, never skip them.
 		assert.match(job(orchestrator, "Test"), /needs\.server-package\.result != 'failure'/u);
 		assert.doesNotMatch(job(orchestrator, "Test"), /needs\.server-package\.result == 'success'/u);
@@ -1057,7 +1128,7 @@ void describe("ci-contract: server", () => {
 			/needs\.detect-changes\.outputs\.server-tests == 'true'/u,
 		);
 
-		const reusable = await readFile(".github/workflows/reusable-docker-build.yml", "utf8");
+		const reusable = await readFile(".github/workflows/ci-images.yml", "utf8");
 		const packBuilds = [
 			...reusable.replaceAll(/\\\n\s*/gu, " ").matchAll(/^\s+pack build .*$/gmu),
 		].map((match) => match[0]);

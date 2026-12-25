@@ -5,10 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListCatalogPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticeDraftsTool;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticeProposalsTool;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
@@ -22,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetE
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
@@ -41,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -104,9 +104,11 @@ class McpListToolSizeTest {
     }
 
     @Test
-    void shouldFitAllFiveHealthProblemsInTheBudget() {
+    void shouldFitEveryHealthProblemThatCanHoldTogetherInTheBudget() {
         long count = Long.MAX_VALUE;
         var dispatch = new DispatchHoldEvidenceDTO(count, count, count, count, count);
+        // A practice slug is at most 64 characters, and a problem names at most 20 practices.
+        var stopped = new StoppedPracticesEvidenceDTO(count, Collections.nCopies(20, "s".repeat(64)));
         var result = new GetReviewHealthTool.Result(List.of(
                 new Problem(
                         Code.QUEUE_STALLED,
@@ -118,6 +120,10 @@ class McpListToolSizeTest {
                         Severity.WARNING,
                         new QueueBudgetEvidenceDTO(count),
                         "get_review_queue"),
+                new Problem(Code.AUTOMATIC_REVIEWS_OFF, Severity.WARNING, stopped, "list_practices"),
+                new Problem(Code.NO_MODEL, Severity.CRITICAL, stopped, "list_practices"),
+                new Problem(Code.UNOFFERED_CAPABILITIES, Severity.WARNING, stopped, "list_practices"),
+                new Problem(Code.UNCAPTURABLE_READS, Severity.WARNING, stopped, "list_practices"),
                 new Problem(
                         Code.DELIVERY_PAUSED,
                         Severity.WARNING,
@@ -223,38 +229,18 @@ class McpListToolSizeTest {
     }
 
     @Test
-    void shouldFitAPageOfDraftsInTheBudgetAndPageThem() {
-        var rows = IntStream.range(0, ListPracticeDraftsTool.PAGE_SIZE + 3)
-                .mapToObj(index -> new ListPracticeDraftsTool.Draft(
-                        SLUG + index,
-                        "A practice name that is as long as the longest catalog name gets",
-                        "ITEM",
-                        "a-group-slug-of-some-length",
-                        12,
-                        "1234567"))
-                .toList();
-
-        var first = ListPracticeDraftsTool.page(rows, 0);
-        var last = ListPracticeDraftsTool.page(rows, 1);
-
-        assertThat(first.drafts()).hasSize(ListPracticeDraftsTool.PAGE_SIZE);
-        assertThat(first.hasMore()).isTrue();
-        assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
-        assertThat(last.drafts()).hasSize(3);
-        assertThat(last.hasMore()).isFalse();
-        assertThat(ListPracticeDraftsTool.page(rows, 7).drafts()).isEmpty();
-    }
-
-    @Test
     void shouldFitAPageOfProposalsInTheBudgetAndPageThem() {
         var rows = IntStream.range(0, ListPracticeProposalsTool.PAGE_SIZE + 3)
                 .mapToObj(index -> new ListPracticeProposalsTool.Proposal(
                         SLUG + index,
+                        "A practice name that is as long as the longest catalog name gets",
+                        "scm.pull_request_review",
+                        "a-group-slug-of-some-length",
                         "ACTIVE",
                         Integer.MAX_VALUE,
                         Long.toString(Long.MAX_VALUE),
                         Long.toString(Long.MAX_VALUE),
-                        true,
+                        "NOT_TRIED",
                         UUID.randomUUID().toString()))
                 .toList();
 
@@ -275,6 +261,7 @@ class McpListToolSizeTest {
                         SLUG + index,
                         "A practice name that is as long as the longest catalog name gets",
                         "ITEM",
+                        false,
                         "a-group-slug-of-some-length",
                         index,
                         12,
@@ -295,7 +282,6 @@ class McpListToolSizeTest {
         return new ReviewPracticeDTO(
                 SLUG,
                 SLUG,
-                PracticeEditedIn.HEPHAESTUS,
                 "1",
                 1,
                 status,

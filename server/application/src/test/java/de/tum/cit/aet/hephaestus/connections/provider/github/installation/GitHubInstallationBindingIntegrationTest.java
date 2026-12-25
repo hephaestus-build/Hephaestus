@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
@@ -61,6 +62,9 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceSummaryQuery workspaceSummaries;
+
+    @Autowired
+    private WorkspaceProviderAccounts accounts;
 
     @Autowired
     private ConnectionProvisioning connect;
@@ -175,6 +179,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 copies,
                 installations,
                 workspaceSummaries,
+                accounts,
                 connector,
                 scopeFilter,
                 storedConnections,

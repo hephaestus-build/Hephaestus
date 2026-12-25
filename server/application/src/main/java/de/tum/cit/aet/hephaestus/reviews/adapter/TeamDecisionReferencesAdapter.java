@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.TeamDecisionReferencesRepository.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisionReferences;
@@ -37,7 +38,8 @@ class TeamDecisionReferencesAdapter implements TeamDecisionReferences {
     private final ContentAudienceGuard guard;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
+    private final SourceSuppressions sourceSuppressions;
 
     @Override
     public Optional<Citation> cite(long workspaceId, UUID teamId, UUID problemId, long accountId) {
@@ -83,10 +85,12 @@ class TeamDecisionReferencesAdapter implements TeamDecisionReferences {
     private List<Cited> citable(long workspaceId, List<Candidate> candidates, long accountId) {
         // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223), so
         // until then its problem's summary may carry the words of a person it erases.
-        var frozen = suppression.suppressedResults(candidates.stream()
-                .map(candidate -> candidate.result().getId())
-                .distinct()
-                .toList());
+        var frozen = removals.held(
+                Removals.Held.RESULT,
+                candidates.stream()
+                        .map(candidate -> candidate.result().getId())
+                        .distinct()
+                        .toList());
         var admissible = candidates.stream()
                 .filter(candidate -> candidate.result().isAdmissibleProof())
                 .filter(candidate -> !frozen.contains(candidate.result().getId()))
@@ -114,7 +118,7 @@ class TeamDecisionReferencesAdapter implements TeamDecisionReferences {
         // A problem's summary enters a model's context. The source of a team item is the item: a restricted submitter
         // of any version withholds it, and so does a kind that no owner attributes. One read for each kind.
         Map<String, Set<Long>> suppressed = new HashMap<>();
-        sources.forEach((kind, ids) -> suppressed.put(kind, suppression.suppressedSources(workspaceId, kind, ids)));
+        sources.forEach((kind, ids) -> suppressed.put(kind, sourceSuppressions.suppressed(workspaceId, kind, ids)));
         placed.removeIf(cited -> suppressed
                 .getOrDefault(cited.kind(), Set.of())
                 .contains(cited.version().teamItemId()));

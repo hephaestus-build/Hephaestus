@@ -4,6 +4,7 @@ import type { HostPairingRequest, InstalledClientKind } from "@/api/types.gen";
 import { CLIENT_KIND_PRODUCTS } from "@/areas/accounts/auth/host-kind";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { useNow } from "@/components/common/use-now";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -76,7 +77,7 @@ function formatCode(code: string): string {
 export function PairingApprovalPage({ state, account }: PairingApprovalPageProps) {
 	const id = useId();
 	return (
-		<PageLayout className="max-w-xl py-10">
+		<PageLayout className="max-w-xl px-6 py-10">
 			<HephaestusLogo className="h-8 w-auto" />
 			<section
 				aria-labelledby={`${id}-heading`}
@@ -90,13 +91,13 @@ export function PairingApprovalPage({ state, account }: PairingApprovalPageProps
 					<Alert variant="warning" urgent>
 						<AlertTitle>Your signed-in account changed</AlertTitle>
 						<AlertDescription>
-							Signed in as <bdi>{account.name}</bdi>.
+							Signed in as <bdi className="wrap-anywhere">{account.name}</bdi>.
 						</AlertDescription>
 					</Alert>
 				) : (
 					account !== undefined && (
 						<p className="text-sm text-muted-foreground">
-							Signed in as <bdi>{account.name}</bdi>.
+							Signed in as <bdi className="wrap-anywhere">{account.name}</bdi>.
 						</p>
 					)
 				)}
@@ -132,6 +133,7 @@ function NoLongerAvailable() {
 }
 
 function Step({ state }: PairingApprovalPageProps) {
+	const keepFocusOnPage = useFocusOnLeave("main-content");
 	switch (state.step) {
 		case "no-request": {
 			return (
@@ -153,6 +155,7 @@ function Step({ state }: PairingApprovalPageProps) {
 						pending={state.pending}
 						retryDisabled={state.retryDisabled}
 						onRetry={state.onRetry}
+						retryRef={keepFocusOnPage}
 					/>
 					{state.retryAt !== undefined && state.retryDisabled === true && (
 						<p className="text-sm text-muted-foreground">
@@ -226,7 +229,10 @@ function RequestStep({
 	const id = useId();
 	const now = useNow();
 	const [userCode, setUserCode] = useState<string | null>(null);
-	const busy = pending !== undefined || answerDisabled === true;
+	const keepFocusOnPage = useFocusOnLeave("main-content");
+	const held = answerDisabled === true;
+	const busy = pending !== undefined || held;
+	const cannotApprove = held || userCode === null;
 	if (now >= request.expiresAt.getTime()) {
 		return <NoLongerAvailable />;
 	}
@@ -277,10 +283,11 @@ function RequestStep({
 				editor shows none of these codes, decline.
 			</p>
 			<p className="text-sm text-muted-foreground">
-				The editor can then submit your work. Only current members of your team can see what it
-				submits. It can also read your feedback and your team’s feedback in every team that you
-				belong to. It can do nothing else in Hephaestus. You can sign it out in Settings, under
-				Active sessions.
+				The editor can then send the work that you choose. If you send it for a team, only current
+				members of that team can see it. The editor can also see your workspaces and read your
+				feedback. It can read your team’s feedback in every team that you belong to. It can ask for
+				reviews. Apart from work that an editor sent, it can change nothing in Hephaestus. You can
+				sign it out in Settings, under Active sessions.
 			</p>
 			<AlertRegion>
 				{notice !== undefined && (
@@ -291,19 +298,32 @@ function RequestStep({
 				)}
 			</AlertRegion>
 			<div className="flex flex-wrap gap-2">
+				{/* A limit holds the answers after a press, and can end while Approve still waits for a code. A native
+				    `disabled` would drop the focus. */}
 				<Button
+					ref={keepFocusOnPage}
+					className={cannotApprove ? "opacity-50" : undefined}
+					focusableWhenDisabled={cannotApprove}
 					onClick={() => {
 						if (userCode !== null && !busy) {
 							onApprove(userCode);
 						}
 					}}
 					pending={pending === "approve"}
-					disabled={busy || userCode === null}
+					disabled={busy || cannotApprove}
 				>
 					Approve
 				</Button>
 				{/* A decline needs no code: the member who sees none of the three codes can still end the request. */}
-				<Button variant="outline" onClick={onRefuse} pending={pending === "refuse"} disabled={busy}>
+				<Button
+					ref={keepFocusOnPage}
+					className={held ? "opacity-50" : undefined}
+					focusableWhenDisabled={held}
+					variant="outline"
+					onClick={onRefuse}
+					pending={pending === "refuse"}
+					disabled={busy}
+				>
 					Decline
 				</Button>
 			</div>

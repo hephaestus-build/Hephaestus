@@ -12,7 +12,6 @@ import { getResponse } from "msw";
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { THEME_COOKIE } from "@/runtime/theme/theme-cookie";
 
-import { asReturningReader } from "./first-visit.ts";
 import { useFixtureApi } from "./fixture-api.ts";
 import { BASE_URL } from "./server.ts";
 import { settled } from "./settled.ts";
@@ -116,8 +115,6 @@ async function open(
 	});
 	// The reader's theme choice, which the app reads before the first paint.
 	await context.addCookies([{ name: THEME_COOKIE, value: colorScheme, url: BASE_URL }]);
-	// A returning reader, who finished Get started, so no pill or card covers the image.
-	await asReturningReader(context);
 	// Nothing outside the app and its fixture API: no avatar or other picture of a real person.
 	await context.route(
 		(url) => url.origin !== new URL(BASE_URL).origin && url.origin !== API,

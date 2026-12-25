@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -105,6 +106,9 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     @Mock
     private EntityManager entityManager;
 
+    @Mock
+    private DeletedItems deletedItems;
+
     @BeforeEach
     void setUp() {
         processor = new GitLabIssueCommentProcessor(
@@ -118,7 +122,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 eventPublisher,
                 entityManager,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                new GitLabItemIdentity(new SimpleMeterRegistry()));
+                new GitLabItemIdentity(new SimpleMeterRegistry()),
+                deletedItems);
 
         IdentityProvider provider = new IdentityProvider();
         provider.setId(PROVIDER_ID);
@@ -740,6 +745,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 false,
                 false,
                 null,
+                null,
                 "update",
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5#note_" + NOTE_ID,
                 "2026-01-31 19:03:37 +0100",
@@ -769,7 +775,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                     "2026-01-31 19:03:56 +0100",
                     null,
                     parentAuthorId,
-                    246765L);
+                    246765L,
+                    null);
             return new GitLabNoteEventDTO("note", "note", actor, project, note, null, parent);
         }
         var parent = new EmbeddedIssue(

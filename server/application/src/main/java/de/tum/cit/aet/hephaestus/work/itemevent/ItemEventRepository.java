@@ -369,7 +369,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             FOR UPDATE SKIP LOCKED
         )
         UPDATE item_event SET state = 'EXPIRED',
-            reason = CASE WHEN item_event.reason = 'CONSENT_WITHHELD' THEN item_event.reason ELSE :#{#reason.name()} END,
+            reason = CASE WHEN item_event.reason IN ('CONSENT_WITHHELD', 'COMMIT_AUTHOR_UNKNOWN', 'COMMITS_UNREADABLE')
+                THEN item_event.reason ELSE :#{#reason.name()} END,
             decided_at = :now, retry_at = NULL
         FROM due WHERE item_event.id = due.id
         """, nativeQuery = true)

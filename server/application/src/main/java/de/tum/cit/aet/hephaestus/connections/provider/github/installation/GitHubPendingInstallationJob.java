@@ -45,11 +45,11 @@ public class GitHubPendingInstallationJob {
     @WorkspaceAgnostic("A pending installation belongs to no workspace yet")
     @SchedulerLock(name = "github-pending-installations", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void decidePending() {
-        if (gate.awaitsDecision()) return;
+        if (gate.isSomeoneConnecting()) return;
         for (Pending pending : requests.findPending()) {
             long installationId = pending.installationId();
             try {
-                if (!awaitsPerson(pending)) decide(installationId);
+                if (!needsPerson(pending)) decide(installationId);
             } catch (ResponseStatusException e) {
                 log.debug(
                         "Pending installation stays pending: installationId={}, reason={}",
@@ -62,9 +62,9 @@ public class GitHubPendingInstallationJob {
     }
 
     /** The binding checks this again. Asked first, it saves a read from GitHub in every run until a person decides. */
-    private boolean awaitsPerson(Pending pending) {
-        return Boolean.TRUE.equals(transactions.execute(
-                status -> gate.belongsToDisconnectedWorkspace(pending.accountId(), pending.accountType())));
+    private boolean needsPerson(Pending pending) {
+        return Boolean.TRUE.equals(
+                transactions.execute(status -> gate.needsPerson(pending.accountId(), pending.accountType())));
     }
 
     private void decide(long installationId) {

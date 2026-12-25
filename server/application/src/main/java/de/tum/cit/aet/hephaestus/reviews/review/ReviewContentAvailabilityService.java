@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonResultSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -26,7 +26,7 @@ class ReviewContentAvailabilityService implements ReviewContentAvailability {
     private final ReviewRepository reviews;
     private final ResultRepository results;
     private final ReviewContentStates states;
-    private final PersonResultSuppression freezes;
+    private final Removals removals;
 
     @Override
     public boolean available(long workspaceId, UUID reviewId) {
@@ -49,7 +49,7 @@ class ReviewContentAvailabilityService implements ReviewContentAvailability {
             if (shown.contains(result.getReviewId())) withheld.remove(result.getId());
         });
         // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223).
-        withheld.addAll(freezes.suppressedResultsInSnapshot(resultIds));
+        withheld.addAll(removals.heldInSnapshot(Removals.Held.RESULT, resultIds));
         return withheld;
     }
 

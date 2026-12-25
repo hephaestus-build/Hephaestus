@@ -65,6 +65,8 @@ as the brief shows it.
 - \`checks.json\`: a missing run is unknown, and an unfinished run has no result.
 - \`bot\` is the provider's classification of an account. \`quotesHephaestusMarker\` flags text with a Hephaestus marker,
   which is not an independent human observation.
+- A message that reads \`A message that Hephaestus may not read.\` is no evidence: do not cite it, and say nothing about
+  its content. Its source can hold more than you see, so rule 3 applies.
 `;
 
 /** At most this many citations back one answer. */
@@ -270,6 +272,8 @@ const CODE_MARKS = [
 	["*", "\uE000"],
 	["_", "\uE001"],
 	["[", "\uE002"],
+	[".", "\uE003"],
+	["/", "\uE004"],
 ] as const;
 
 function onOneLine(text: string): string {

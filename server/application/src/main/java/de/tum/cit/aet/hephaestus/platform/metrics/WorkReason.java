@@ -87,6 +87,7 @@ public enum WorkReason {
     NO_SANDBOX_ROOM(Conclusion.FAILED),
     REPLACED(Conclusion.CANCELLED),
     TEAM_AI_NOT_PERMITTED(Conclusion.WITHHELD),
+    PRACTICES_DISABLED(Conclusion.WITHHELD),
     PERSON_ATTRIBUTION_UNKNOWN(Conclusion.WITHHELD),
     STALE_ROLLOUT_REVISION(Conclusion.CANCELLED),
     SOURCES_MOVED(Conclusion.CANCELLED),
@@ -163,6 +164,7 @@ public enum WorkReason {
     NOT_SENT_AGAIN(Conclusion.WITHHELD),
     LINEAGE_CLOSED(Conclusion.WITHHELD),
     WRITTEN_BY_ANOTHER_ACCOUNT(Conclusion.WITHHELD),
+    PRACTICE_STOPPED(Conclusion.WITHHELD),
     HUMAN_CONTROLLED(Conclusion.WITHHELD),
     GONE(Conclusion.CANCELLED),
     UNSUPPORTED(Conclusion.WITHHELD),
@@ -213,29 +215,10 @@ public enum WorkReason {
     MET_ON_INCOMPLETE_CAPTURE(Conclusion.FAILED),
     PROBLEM_UNCONFIRMED(Conclusion.FAILED),
 
-    // Team feedback and contact decisions
+    // Team feedback
     TEAM_MENTORING_OFF(Conclusion.WITHHELD),
     NOT_REQUESTED(Conclusion.WITHHELD),
-    NO_CURRENT_TEAM(Conclusion.WITHHELD),
-    ROUTE_UNAVAILABLE(Conclusion.WITHHELD),
-    STARTED_MESSAGES_DISABLED(Conclusion.WITHHELD),
-    PAUSED(Conclusion.WITHHELD),
-    MUTED(Conclusion.WITHHELD),
-    OUTSIDE_AGREEMENT(Conclusion.WITHHELD),
-    GRACE_ENDED(Conclusion.CANCELLED),
-    STUDY_HOLD(Conclusion.WITHHELD),
-    DUPLICATE(Conclusion.WITHHELD),
-    NO_TRIGGER(Conclusion.NOTHING_TO_DO),
-    UNQUALIFIED(Conclusion.WITHHELD),
-    NO_MESSAGE(Conclusion.NOTHING_TO_DO),
-    NO_TRANSPORT(Conclusion.WITHHELD),
-    SILENT_MODE(Conclusion.WITHHELD),
-    SEEN(Conclusion.NOTHING_TO_DO),
-    ACTIVE(Conclusion.WITHHELD),
-    TURN_OPEN(Conclusion.WITHHELD),
-    ANSWER_EXPIRED(Conclusion.CANCELLED),
-    INITIATIVE(Conclusion.WITHHELD),
-    DAILY_LIMIT(Conclusion.WITHHELD);
+    NO_CURRENT_TEAM(Conclusion.WITHHELD);
 
     public enum Conclusion {
         DONE,

@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
@@ -32,7 +31,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
@@ -129,9 +127,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     FeedbackHistoryQuery history;
 
     @Autowired
-    FeedbackDecisionService decisionService;
-
-    @Autowired
     ResultMarkService marks;
 
     @Autowired
@@ -212,7 +207,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
         assertThat(staging.drafts).isEmpty();
         assertThat(staging.published).isEmpty();
-        assertRefusedAfterStaging(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertNotFound();
         assertNextPackageDelivers(staging);
     }
 
@@ -265,9 +260,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         due();
         newSender(staging).send(workspace.getId(), feedbackId);
         assertThat(staging.drafts).isEmpty();
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThat(children())
-                .allSatisfy(copy -> assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT));
+        assertNotFound();
     }
 
     @Test
@@ -308,33 +301,17 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         due();
         newSender(staging).send(workspace.getId(), feedbackId);
 
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThat(children()).allSatisfy(copy -> {
-            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
-            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
-        });
+        assertNotFound();
     }
 
-    @Test
-    void shouldFailTheCopiesForARetryWhenTheRefusalNoLongerHoldsOnceReadbackProvesThemAbsent() {
-        prepare(true);
-        var staging = new StagingProvider();
-        staging.afterStaging = () -> refuse(feedbackId, FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
-        staging.discardFails = true;
-        newSender(staging).send(workspace.getId(), feedbackId);
-
-        // The pause is lifted before readback proves the copies absent: nothing withholds them any more.
-        refuse(UUID.randomUUID(), FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
-        staging.discardFails = false;
-        settledWrites();
-        due();
-        newSender(staging).send(workspace.getId(), feedbackId);
-
-        assertThat(staging.drafts).isEmpty();
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
+    /** The refusal decides nothing about copies that may have been on the work: withheld would say never sent. */
+    private void assertNotFound() {
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
         assertThat(children()).hasSize(2).allSatisfy(copy -> {
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
+            assertThat(copy.getStopReason()).isNull();
             assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+            assertThat(copy.getWriteStartedAt()).isNotNull();
         });
     }
 
@@ -345,6 +322,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
             assertThat(copy.getStopReason()).isEqualTo(reason);
             assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+            assertThat(copy.getWriteStartedAt()).isNull();
             assertThat(copy.getLastError()).isNull();
         });
     }
@@ -465,6 +443,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
         @Override
         public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 
@@ -742,11 +725,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     void shouldRecheckAWithdrawnUnknownWriteWithoutCreatingAnotherCopy(LookupPresence presence) {
         settledUnknown();
         var summary = children().getFirst();
-        decisionService.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
+        withdraw();
         assertThat(visibility.withdrawn(workspace.getId(), feedbackId)).isTrue();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         UUID nextReview = review();
@@ -821,13 +800,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         var note = children().get(1);
         settledPartialPackage(summary, note);
         var started = children().get(1);
-        if (correction == Correction.WITHDRAWAL)
-            decisionService.decide(
-                    workspace.getId(),
-                    feedbackId,
-                    developerId,
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
+        if (correction == Correction.WITHDRAWAL) withdraw();
         else markedIncorrect();
         // The retraction replaced the post, and waits until the started note is proved (ADR 0151 decision 2).
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
@@ -873,12 +846,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 assertThat(provider.noteCreates).isZero();
             }
             case ABSENT -> {
-                // Proved absent, the note is withheld while the gate refuses its basis; a withdrawal is no gate
-                // refusal, so that note failed.
-                if (correction == Correction.INCORRECT_MARK) {
-                    assertThat(after.get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-                    assertThat(after.get(1).getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
-                } else assertThat(after.get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
+                // The mark refuses the note now, but the note may have been on the work, so it is not withheld.
+                assertThat(after.get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
                 assertThat(after.get(1).getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
                 settleRetraction();
                 assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
@@ -933,6 +902,12 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             }
 
             @Override
+            public List<FeedbackHistoryEntry> privateForDeveloper(
+                    long workspaceId, long developer, Instant since, int limit) {
+                return history.privateForDeveloper(workspaceId, developer, since, limit);
+            }
+
+            @Override
             public Optional<FeedbackHistoryEntry> find(long workspaceId, UUID feedbackId, long developer) {
                 return history.find(workspaceId, feedbackId, developer);
             }
@@ -959,6 +934,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             public Optional<FeedbackStopReason> publicationRefusal(
                     long workspaceId, long item, UUID review, long developer, @Nullable String context) {
                 return history.publicationRefusal(workspaceId, item, review, developer, context);
+            }
+
+            @Override
+            public boolean repeatsLastSummary(long workspaceId, long item, long developer, String summary) {
+                return history.repeatsLastSummary(workspaceId, item, developer, summary);
             }
 
             @Override
@@ -1027,13 +1007,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     @WithAdminUser
     void shouldRecordWhoAskedForARecheckOnTheConfigurationAuditTrail(boolean withdrawn) {
         settledUnknown();
-        if (withdrawn)
-            decisionService.decide(
-                    workspace.getId(),
-                    feedbackId,
-                    developerId,
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
+        if (withdrawn) withdraw();
         client.post()
                 .uri(route() + "/" + feedbackId + "/recheck")
                 .headers(TestAuthUtils.withCurrentUser())
@@ -1248,8 +1222,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, stop_reason,
-                  attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at)
-                VALUES (uuidv7(), ?, 'DELIVER_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', 8, 8, ?, ?, ?, ?)
+                  attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at, wanted, seen)
+                VALUES (uuidv7(), ?, 'DELIVER_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', 8, 8, ?, ?, ?, ?, 'PRESENT', 'UNKNOWN')
                 """,
                 workspace.getId(),
                 "feedback:" + parent.getId(),

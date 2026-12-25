@@ -18,11 +18,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.TokenInfo;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -37,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +62,9 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabWebhookClient provider;
+
+    @Autowired
+    private GitLabTokenRotationClient tokens;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -95,9 +102,17 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PublicApiUrls publicApiUrls;
 
+    private boolean silentModeBefore;
+
+    @BeforeEach
+    void rememberSilentMode() {
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        silentModeBefore = Boolean.TRUE.equals(
+                jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class));
+    }
+
     @BeforeEach
     void fakeGitLab() {
-        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         when(provider.listGroupWebhooksWithCredentials(anyString(), anyString(), anyLong()))
                 .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(2), Map.of()).entrySet().stream()
                         .map(hook -> new WebhookInfo(hook.getKey(), hook.getValue()))
@@ -114,7 +129,9 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void forgetGitLab() {
-        reset(provider);
+        reset(provider, tokens);
+        // It is a setting of the whole instance, and this class leaves its rows to the next one.
+        setSilentMode(silentModeBefore);
     }
 
     @Test
@@ -139,6 +156,30 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRevokeAGroupAccessTokenOnceItsWebhookIsGone() {
+        // Silent mode holds the revocation, and a row that a test adds has it on.
+        setSilentMode(false);
+        long group = id();
+        // Its own server: a token of another test that nobody can read would count as a second holder.
+        var config = new GitLabConfig(
+                "https://gitlab-disconnect-token.example.test", group, new TokenMetadata(null, Instant.EPOCH, true));
+        Connection connection = connected(config, 13L, converter);
+        when(tokens.probe(any())).thenReturn(new TokenInfo(1L, 2L, null));
+        List<@Nullable Map<Long, String>> webhooksAtRevocation = new CopyOnWriteArrayList<>();
+        when(tokens.revokeToken(any(), any())).thenAnswer(call -> {
+            call.getArgument(1, ProviderWriteGuard.class).requireAllowed("gitlab.token.revoke");
+            webhooksAtRevocation.add(Map.copyOf(Objects.requireNonNull(gitlab.get(group))));
+            return true;
+        });
+
+        disconnect(connection);
+
+        await().atMost(PATIENCE)
+                .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
+        assertThat(webhooksAtRevocation).containsExactly(Map.of());
+    }
+
+    @Test
     void shouldForgetTheHookAtOnceAndRemoveItWhenGitLabAcceptsTheTokenAgain() {
         long group = id();
         Connection connection = connected(group, 31L, converter);
@@ -156,7 +197,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
         fakeGitLab();
         removals.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB));
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null));
 
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
@@ -178,7 +219,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         long attempts = attempts(connection);
 
         removals.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB));
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null));
 
         await().atMost(PATIENCE).untilAsserted(() -> {
             assertThat(attempts(connection)).isGreaterThan(attempts);
@@ -217,6 +258,10 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(gitlab.get(otherGroup)).containsKey(32L);
     }
 
+    private void setSilentMode(boolean engaged) {
+        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = ? WHERE id = 1", engaged);
+    }
+
     private void disconnect(Connection connection) {
         connectionLifecycle.disconnect(
                 current(connection),
@@ -225,13 +270,16 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connected(long group, long hook, CredentialBundleConverter writer) {
+        return connected(new GitLabConfig(ORIGIN, group, null), hook, writer);
+    }
+
+    private Connection connected(GitLabConfig config, long hook, CredentialBundleConverter writer) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "group-hook-" + UUID.randomUUID().toString().substring(0, 8)));
-        var config = new GitLabConfig(ORIGIN, group, null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN + "-" + workspace.getId(), null), writer);
-        gitlab.put(group, new ConcurrentHashMap<>(Map.of(hook, hookUrl())));
+        gitlab.put(config.gitlabGroupId(), new ConcurrentHashMap<>(Map.of(hook, hookUrl())));
         var saved = connections.saveAndFlush(connection);
         ConnectionWebhookFixtures.store(
                 transactions,

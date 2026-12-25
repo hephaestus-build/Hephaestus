@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -110,6 +112,42 @@ class ComposerTurnsTest {
             assertThat(scenario.feedbackTurn()).contains(result.path("resultId").asString());
             for (JsonNode problem : result.path("problems"))
                 assertThat(scenario.feedbackTurn()).contains(problem.path("id").asString());
+        }
+    }
+
+    /** A piece may cite only a result of this review, so the turn gives the model no other result's id to cite. */
+    @Test
+    void shouldShowAnEarlierResultWithoutTheIdThatNoPieceMayCite() throws Exception {
+        var scenario = render("pull-request");
+        assertThat(scenario.feedbackTurn())
+                .as("what the earlier result says, and what earlier feedback stands on")
+                .contains("A catch swallowed a failure", "The handler returned an empty list.")
+                .contains("Earlier card: record each failure you catch.", "\"practiceVersionId\": 11")
+                .as("the ids of the earlier results")
+                .doesNotContain("50000000-0000-4000-8000-000000000001", "50000000-0000-4000-8000-000000000002");
+        var occurrences = blocks(scenario.feedbackTurn()).stream()
+                .filter(block -> block.has("practices") && block.has("readAt"))
+                .findFirst()
+                .orElseThrow()
+                .path("practices")
+                .get(0)
+                .path("occurrences");
+        assertThat(occurrences.get(0).has("resultId")).isFalse();
+        assertThat(occurrences.get(1).path("resultId").asString()).isEqualTo("30000000-0000-4000-8000-000000000001");
+    }
+
+    /** Every entry keeps its place and every other field, such as the earlier work's label, title and outcome. */
+    @ParameterizedTest
+    @ValueSource(strings = {"pull-request", "issue", "resumed", "oversized"})
+    void shouldTakeOnlyTheIdFromAnEarlierResult(String name) throws Exception {
+        JsonNode admission = json(scenario(name).resolve("admission.json"));
+        var state = Admission.of(admission, Map.of());
+        for (String read : List.of("practicePageSupport", "privateHistory")) {
+            JsonNode stored = admission.path(read);
+            if (!stored.isObject()) continue;
+            // The scenarios give each earlier result an id that starts with 5.
+            String expected = stored.toString().replaceAll("\"resultId\":\"5[^\"]*\",|,?\"resultId\":\"5[^\"]*\"", "");
+            assertThat(state.shown(stored)).as(read).isEqualTo(MAPPER.readTree(expected));
         }
     }
 
@@ -244,6 +282,41 @@ class ComposerTurnsTest {
                 .containsPattern("\"quotesHephaestusMarker\"\\s*:\\s*true");
     }
 
+    @Test
+    void shouldSayThatAMessageMayNotBeReadAndNeverOfferItAsAnEarlierStatement() throws Exception {
+        Path scenario = scenario("pull-request");
+        JsonNode index = json(scenario.resolve("workspace/INDEX.json"));
+        var framing = new CapturedWork.Framing(null, null);
+        var inputs = workspace(scenario.resolve("workspace"));
+        var readable = new CapturedWork(new ComposerFiles(inputs), MAPPER);
+        assertThat(readable.publicReviewHistory(index, framing).toString()).doesNotContain("may not read");
+        assertThat(readable.sameWorkContext(index, framing)).doesNotContain("may not be read");
+
+        var comments = (ArrayNode) MAPPER.readTree(Objects.requireNonNull(inputs.get("context/comments.json")));
+        comments.insertObject(0).put("body", LeftOutWords.MARKER);
+        inputs.put("context/comments.json", MAPPER.writeValueAsBytes(comments));
+        JsonNode linked = MAPPER.readTree(Objects.requireNonNull(inputs.get("context/linked_work_items.json")));
+        ((ObjectNode) linked.path("workItems").get(0))
+                .put("title", LeftOutWords.MARKER)
+                .put("body", LeftOutWords.MARKER)
+                .remove("url");
+        inputs.put("context/linked_work_items.json", MAPPER.writeValueAsBytes(linked));
+        var record = (ObjectNode) MAPPER.readTree(Objects.requireNonNull(inputs.get("context/metadata.json")));
+        record.put("title", LeftOutWords.MARKER).put("body", LeftOutWords.MARKER);
+        inputs.put("context/metadata.json", MAPPER.writeValueAsBytes(record));
+        var captured = new CapturedWork(new ComposerFiles(inputs), MAPPER);
+        var history = captured.publicReviewHistory(index, framing);
+
+        JsonNode statement = history.path("statements").get(0);
+        assertThat(statement.path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(statement.path("eligibleForPriorAdvice").asBoolean()).isFalse();
+        assertThat(history.path("sources").get(0).path("qualifications").toString())
+                .contains("1 that Hephaestus may not read", "never say that nobody answered");
+        assertThat(captured.sameWorkContext(index, framing))
+                .contains("never say that it states nothing", "may not read its title and description")
+                .doesNotContain("as written");
+    }
+
     /** The pull-request scenario with a first comment that quotes a Hephaestus marker it did not write. */
     private record Marked(String body, JsonNode history, String privateTurn) {}
 
@@ -293,7 +366,7 @@ class ComposerTurnsTest {
         JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, MAPPER).orElseThrow();
         JsonNode practiceIndex =
                 files.json(ComposerFiles.PRACTICE_INDEX, MAPPER).orElseThrow();
-        var notReached = ComposerTurns.notReached(practiceIndex, state);
+        var notReached = ComposerTurns.notReached(practiceIndex, state.admittedPractices());
         var captured = new CapturedWork(files, MAPPER);
 
         String reviewTurn = null;
@@ -308,7 +381,6 @@ class ComposerTurnsTest {
                     state,
                     request,
                     json(scenario.resolve("public-history.json")),
-                    notReached,
                     reader(json(scenario.resolve("reader.json"))));
             reviewTurn = turn.text();
             reviewTool = turn.toolParameters();
@@ -317,7 +389,7 @@ class ComposerTurnsTest {
         Path reviewFile = scenario.resolve("review.json");
         if (Files.exists(reviewFile)) review = review(json(reviewFile));
         var routes = PrivateFeedback.closeUnrouted(request, state, new ArrayList<>());
-        PrivateFeedback.stageHistory(state.privateHistory(), files);
+        PrivateFeedback.stageHistory(state, files);
         return new Rendered(
                 inputs,
                 response.path("admitted"),

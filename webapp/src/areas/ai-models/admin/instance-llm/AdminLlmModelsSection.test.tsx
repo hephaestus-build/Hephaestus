@@ -40,6 +40,7 @@ describe("AdminLlmModelsSection", () => {
 				onAdd={vi.fn()}
 				onEdit={vi.fn()}
 				onManageAccess={onManageAccess}
+				onCompleteCacheRates={vi.fn()}
 				onDelete={vi.fn()}
 			/>,
 		);
@@ -60,6 +61,7 @@ describe("AdminLlmModelsSection", () => {
 			onAdd: vi.fn(),
 			onEdit: vi.fn(),
 			onManageAccess: vi.fn(),
+			onCompleteCacheRates: vi.fn(),
 			onDelete,
 		};
 		const { rerender } = render(

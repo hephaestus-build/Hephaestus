@@ -26,6 +26,7 @@ import {
 	API_OPERATION_REGISTRY,
 	apiOperationClassifications,
 	apiOperations,
+	importedOperationIds,
 } from "./lib/api-operation-classification.ts";
 import { parseJson } from "./lib/json.ts";
 
@@ -729,15 +730,15 @@ void test("documented calls accept absolute and relative paths with placeholders
 		[
 			...documentedApiRequests(
 				"GET https://<instance host>/.well-known/oauth-authorization-server\n" +
-					"PUT or DELETE /api/workspaces/<workspace slug>/practice-repository\n" +
+					"PUT or DELETE /api/workspaces/<workspace slug>/admin/team-work/retention\n" +
 					"GET https://hephaestus.example/.well-known/oauth-protected-resource/{resourcePath}\n" +
-					"The /api/workspaces/<slug>/practice-repository path supports changes.",
+					"The /api/workspaces/<slug>/admin/team-work/retention path supports changes.",
 			),
 		],
 		[
 			{ method: "GET", resource: "/.well-known/oauth-authorization-server" },
-			{ method: "PUT", resource: "/api/workspaces/<workspace slug>/practice-repository" },
-			{ method: "DELETE", resource: "/api/workspaces/<workspace slug>/practice-repository" },
+			{ method: "PUT", resource: "/api/workspaces/<workspace slug>/admin/team-work/retention" },
+			{ method: "DELETE", resource: "/api/workspaces/<workspace slug>/admin/team-work/retention" },
 			{ method: "GET", resource: "/.well-known/oauth-protected-resource/{resourcePath}" },
 		],
 	);
@@ -769,30 +770,18 @@ void test("the public operation list covers existing documented methods and exte
 		exclude: ["api/**", "**/*.test.*", "testing/**"],
 	})) {
 		const source = readFileSync(path.join(extension, file), "utf8");
-		for (const match of source.matchAll(
-			/import\s*\{(?<names>[^}]+)\}\s*from\s*["']~\/api\/sdk\.gen["']/gu,
-		)) {
-			const { groups } = match;
-			assert.ok(groups !== undefined);
-			const { names } = groups;
-			assert.ok(names !== undefined && names !== "");
-			for (const binding of names.split(",")) {
-				const name = binding.trim().split(/\s+as\s+/u)[0];
-				if (name === undefined || name === "" || name.startsWith("type ")) {
-					continue;
-				}
-				const operation = operations.get(name);
-				assert.ok(
-					operation !== undefined && operation !== "",
-					`${file} imports unknown SDK operation ${name}`,
-				);
-				imported.add(operation);
-				const classification = classes.get(operation);
-				assert.ok(
-					classification?.access === "public" && classification.callers.includes("extension"),
-					`${file} uses ${operation} without a public classification for the extension`,
-				);
-			}
+		for (const name of importedOperationIds(file, source)) {
+			const operation = operations.get(name);
+			assert.ok(
+				operation !== undefined && operation !== "",
+				`${file} imports unknown SDK operation ${name}`,
+			);
+			imported.add(operation);
+			const classification = classes.get(operation);
+			assert.ok(
+				classification?.access === "public" && classification.callers.includes("extension"),
+				`${file} uses ${operation} without a public classification for the extension`,
+			);
 		}
 	}
 	assert.notEqual(imported.size, 0, "extension operations were not inspected");

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -14,11 +15,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -28,8 +31,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -68,49 +74,65 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRecheckEveryCurrentContributorWithoutCreatingAccountsOrCopyReceipts() {
+    void shouldRefuseWorkWhileItsSourceNamesARemovedPerson() {
         var fixture = fixture();
-        var ref = new ItemRef(1, 5, ScmItemEvents.ISSUE, 6L, ROOT.itemId(), null);
+        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
         when(fixture.items().parent(ref, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
-        var issue = stored(ROOT.sourceId(), false);
-        when(fixture.items().work(ScmItemEvents.ISSUE, 6L)).thenReturn(Optional.of(issue));
-        when(fixture.contributors().identitiesForSource(1, "scm.issue", 6))
-                .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "commenter", null)));
-        when(fixture.suppression().isSuppressed(7, "author", null)).thenReturn(false);
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(false);
+        var pull = stored(ROOT.sourceId(), false);
+        when(fixture.items().work(ScmItemEvents.PULL_REQUEST, 6L)).thenReturn(Optional.of(pull));
+        assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
+
+        when(fixture.sources().isSuppressed(1, "scm.pull_request", 6L)).thenReturn(true);
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().permits(ref, PURPOSE, audience)).isFalse();
+    }
+
+    @Test
+    void shouldRecheckEveryCurrentSubjectWithoutCreatingAccountsOrCopyReceipts() {
+        var fixture = fixture();
+        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        when(fixture.items().parent(ref, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
+        var pull = stored(ROOT.sourceId(), false);
+        when(fixture.items().work(ScmItemEvents.PULL_REQUEST, 6L)).thenReturn(Optional.of(pull));
+        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
+                .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
+        when(fixture.removals().isRemoved(7, "author", null)).thenReturn(false);
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
-        when(fixture.identities().accountFor(new PersonIdentity(7L, "commenter", null)))
+        when(fixture.identities().accountFor(new PersonIdentity(7L, "coauthor", null)))
                 .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.NO_AI, null, true)));
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
-        when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.IN_HOUSE_ONLY, null, true)));
-        assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
+        for (var status : List.of(Account.Status.BLOCKED, Account.Status.DELETED)) {
+            when(fixture.accounts().find(9L))
+                    .thenReturn(Optional.of(
+                            new AccountDirectory.AccountView(9, status, "Co-author", AiChoice.CLOUD, null, true)));
+            assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
+        }
         when(fixture.accounts().find(9L)).thenReturn(Optional.empty());
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.IN_HOUSE_ONLY, null, true)));
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.IN_HOUSE_ONLY, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(true);
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(false);
-        when(fixture.identities().accountFor(new PersonIdentity(7, "commenter", null)))
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
+        when(fixture.identities().accountFor(new PersonIdentity(7, "coauthor", null)))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
     }
 
     @Test
-    void shouldCountAHumanStandingOverANoAiContributorWhileEveryAiReadStaysRefused() {
+    void shouldCountAHumanStandingOverANoAiSubjectWhileEveryAiReadStaysRefused() {
         var fixture = fixture();
-        var ref = issueWithNoAiCommenter(fixture);
+        var ref = pullRequestWithNoAiCoAuthor(fixture);
         for (var purpose : SourceUsePurpose.values()) {
             assertThat(fixture.service().permits(ref, purpose)).isFalse();
             assertThat(fixture.service().permits(ref, purpose, SourceReadAudience.PROCESSING))
@@ -123,25 +145,25 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldKeepEveryOtherSourceControlWhenTheHumanStandingIsRead() {
         var fixture = fixture();
-        var ref = issueWithNoAiCommenter(fixture);
+        var ref = pullRequestWithNoAiCoAuthor(fixture);
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        when(fixture.suppression().isSuppressed(7, "author", null)).thenReturn(false);
-        when(fixture.suppression().isAccountSuppressed(8L)).thenReturn(false);
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(true);
+        when(fixture.removals().isRemoved(7, "author", null)).thenReturn(false);
+        when(fixture.removals().removedAccounts(Set.of(8L))).thenReturn(Set.of());
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(false);
-        when(fixture.suppression().isAccountSuppressed(9L)).thenReturn(true);
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
+        when(fixture.removals().removedAccounts(Set.of(9L))).thenReturn(Set.of(9L));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
-        when(fixture.suppression().isAccountSuppressed(9L)).thenReturn(false);
+        when(fixture.removals().removedAccounts(Set.of(9L))).thenReturn(Set.of());
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.DELETING, "Commenter", AiChoice.NO_AI, null, true)));
+                        9, Account.Status.DELETING, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.accounts().find(9L)).thenReturn(Optional.empty());
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.NO_AI, null, true)));
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isTrue();
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unmonitored"))
                 .when(fixture.access())
@@ -150,7 +172,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCarryTheHumanReadThroughAReviewToItsPullRequest() {
+    void shouldDecideASubmittedReviewByItsReviewerAndNotByThePullRequestAuthor() {
         var fixture = fixture();
         var pullRequestRef = new ItemRef(1, 10, ScmItemEvents.PULL_REQUEST, 11L, ROOT.itemId(), null);
         var reviewRef = new ItemRef(1, 12, ScmItemEvents.PULL_REQUEST_REVIEW, 13L, pullRequestRef.itemId(), null);
@@ -163,37 +185,117 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var review = new PullRequestReview();
         review.setPullRequest(pullRequest);
         when(fixture.reviews().findById(13L)).thenReturn(Optional.of(review));
-        // Only the pull request's author chose No AI; the review itself has no other contributor.
-        when(fixture.contributors().identitiesForSource(1, "scm.pull_request", 11))
+        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 11))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null)));
+        when(fixture.contributors().subjectsForSource(1, ScmItemEvents.PULL_REQUEST_REVIEW.value(), 13))
+                .thenReturn(List.of(new PersonIdentity(7, "reviewer", null)));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
+        when(fixture.identities().accountFor(new PersonIdentity(7L, "reviewer", null)))
+                .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         8, Account.Status.ACTIVE, "Author", AiChoice.NO_AI, null, true)));
+        when(fixture.accounts().find(9L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        9, Account.Status.ACTIVE, "Reviewer", AiChoice.CLOUD, null, true)));
 
+        assertThat(fixture.service().permits(pullRequestRef, PURPOSE)).isFalse();
+        assertThat(fixture.service().permits(reviewRef, PURPOSE)).isTrue();
+
+        when(fixture.accounts().find(9L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        9, Account.Status.ACTIVE, "Reviewer", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(reviewRef, PURPOSE)).isFalse();
         assertThat(fixture.service().permits(reviewRef, PURPOSE, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .isTrue();
     }
 
-    private ItemRef issueWithNoAiCommenter(Fixture fixture) {
-        var ref = new ItemRef(1, 5, ScmItemEvents.ISSUE, 6L, ROOT.itemId(), null);
+    @Test
+    void shouldWithholdOnlyTheChangeWhenSomeoneWhoWroteItChoseNoAi() {
+        var fixture = fixture();
+        var theirs = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var alsoTheirs = new ItemRef(1, 7, ScmItemEvents.PULL_REQUEST, 8L, ROOT.itemId(), null);
+        var ofOthers = new ItemRef(1, 9, ScmItemEvents.PULL_REQUEST, 10L, ROOT.itemId(), null);
+        var coAuthor = new PersonIdentity(7, "coauthor", null);
+        var other = new PersonIdentity(7, "other", null);
+        when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L, 8L, 10L)))
+                .thenReturn(Map.of(6L, List.of(other, coAuthor), 8L, List.of(coAuthor), 10L, List.of(other)));
+        when(fixture.contributors().changeSubjects(1, "scm.repository", Set.of(3L)))
+                .thenReturn(Map.of());
+        when(fixture.identities().accountFor(other)).thenReturn(Optional.empty());
+        when(fixture.identities().accountFor(coAuthor)).thenReturn(Optional.of(9L));
+        when(fixture.accounts().find(9L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
+        var items = List.of(ROOT, theirs, alsoTheirs, ofOthers);
+
+        assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.PROCESSING))
+                .containsExactlyInAnyOrder(theirs, alsoTheirs);
+        // Many items are one read: a person who contributed to several of them is looked up once.
+        verify(fixture.identities()).accountFor(coAuthor);
+        verify(fixture.identities()).accountFor(other);
+        assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.HUMAN_RECORDED_STANDING))
+                .isEmpty();
+
+        when(fixture.identities().accountFor(other)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
+        assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.HUMAN_RECORDED_STANDING))
+                .containsExactlyInAnyOrder(theirs, ofOthers);
+    }
+
+    @Test
+    void shouldWithholdTheChangeOfAnAccountThatIsRemovedFromEveryAudience() {
+        var fixture = fixture();
+        var theirs = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var author = new PersonIdentity(7, "author", null);
+        when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L)))
+                .thenReturn(Map.of(6L, List.of(author)));
+        when(fixture.identities().accountFor(author)).thenReturn(Optional.of(8L));
+        when(fixture.accounts().find(8L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().partlyWithheld(List.of(theirs), audience))
+                    .isEmpty();
+
+        when(fixture.removals().removedAccounts(Set.of(8L))).thenReturn(Set.of(8L));
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().partlyWithheld(List.of(theirs), audience))
+                    .containsExactly(theirs);
+    }
+
+    @Test
+    void shouldCountTheDiffTheTreeAndACommitRecordAsTheChange() {
+        var service = fixture().service();
+        var record = Set.of(PullRequestContentSource.CORE, PullRequestContentSource.COMMENTS);
+
+        assertThat(service.readsWithholdablePart(Set.of(PullRequestContentSource.DIFF), List.of()))
+                .isTrue();
+        assertThat(service.readsWithholdablePart(Set.of(RepositoryTreeContentSource.KIND), List.of()))
+                .isTrue();
+        assertThat(service.readsWithholdablePart(record, List.of(PullRequestContentSource.COMMITS_FILE)))
+                .isTrue();
+        assertThat(service.readsWithholdablePart(record, List.of("context/description.md")))
+                .isFalse();
+    }
+
+    private ItemRef pullRequestWithNoAiCoAuthor(Fixture fixture) {
+        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
         when(fixture.items().parent(ref, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
-        var issue = stored(ROOT.sourceId(), false);
-        when(fixture.items().work(ScmItemEvents.ISSUE, 6L)).thenReturn(Optional.of(issue));
-        when(fixture.contributors().identitiesForSource(1, "scm.issue", 6))
-                .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "commenter", null)));
+        var pull = stored(ROOT.sourceId(), false);
+        when(fixture.items().work(ScmItemEvents.PULL_REQUEST, 6L)).thenReturn(Optional.of(pull));
+        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
+                .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
-        when(fixture.identities().accountFor(new PersonIdentity(7L, "commenter", null)))
+        when(fixture.identities().accountFor(new PersonIdentity(7L, "coauthor", null)))
                 .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.NO_AI, null, true)));
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         return ref;
     }
 
@@ -228,7 +330,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var reviews = mock(PullRequestReviewRepository.class);
         var access = mock(ScmRepositoryAccess.class);
         var contributors = mock(ScmPersonSourceIdentityContributor.class);
-        var suppression = mock(PersonProcessingSuppression.class);
+        var removals = mock(Removals.class);
+        var sources = mock(SourceSuppressions.class);
         var identities = mock(PersonIdentityResolver.class);
         var accounts = mock(AccountDirectory.class);
         var repository = new Repository();
@@ -243,11 +346,12 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 reviews,
                 access,
                 contributors,
-                suppression,
+                removals,
+                sources,
                 identities,
                 accounts);
         return new Fixture(
-                service, items, reviews, access, contributors, suppression, identities, accounts, repository);
+                service, items, reviews, access, contributors, removals, sources, identities, accounts, repository);
     }
 
     private record Fixture(
@@ -256,7 +360,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             PullRequestReviewRepository reviews,
             ScmRepositoryAccess access,
             ScmPersonSourceIdentityContributor contributors,
-            PersonProcessingSuppression suppression,
+            Removals removals,
+            SourceSuppressions sources,
             PersonIdentityResolver identities,
             AccountDirectory accounts,
             Repository repository) {}

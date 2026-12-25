@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -85,7 +85,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionService suppression;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private ConnectionRepository connections;
@@ -147,9 +147,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         entityManager.persist(request);
         entityManager.flush();
         var subject = new PersonIdentity(Objects.requireNonNull(alias.getId()), "erased-key", null);
-        fence.holdForErasure(List.of(subject));
+        removals.holdForErasure(List.of(subject));
         suppression.suppress(new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false);
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(provider.getId()), "erased-key", null))
+        assertThat(removals.isRemoved(Objects.requireNonNull(provider.getId()), "erased-key", null))
                 .isTrue();
         var hiddenRestriction = new IdentityRestriction();
         hiddenRestriction.setProviderId(Objects.requireNonNull(provider.getId()));

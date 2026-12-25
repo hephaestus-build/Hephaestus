@@ -1,4 +1,4 @@
-import type { ItemRef, OwnFeedbackCopyRef } from "@/api/types.gen";
+import type { CardProblem, ItemRef, OwnFeedbackCopyRef } from "@/api/types.gen";
 
 /**
  * The copy on the work of one piece of feedback, as its owner's card reads it. The server derives
@@ -7,16 +7,17 @@ import type { ItemRef, OwnFeedbackCopyRef } from "@/api/types.gen";
  */
 export type CopyOnTheWork =
 	| { copyState: "NONE"; item: ItemRef }
-	| { copyState: "PENDING"; item: ItemRef; deadlineAt: Date; problems: CopyProblem[] }
 	| {
 			copyState: "STAGED";
 			item: ItemRef;
 			/** Only while the copy's send has a deadline; a repair's send has none. */
 			deadlineAt?: Date;
 			words: CopyWords;
-			problems: CopyProblem[];
+			problems: CardProblem[];
 	  }
-	| { copyState: "POSTING" | "READBACK_FAILED"; item: ItemRef; startedAt: Date }
+	| { copyState: "POSTING"; item: ItemRef; startedAt: Date }
+	/** `checkable` says whether an admin can still check the copy. The server decides it. */
+	| { copyState: "READBACK_FAILED"; item: ItemRef; startedAt: Date; checkable: boolean }
 	| {
 			copyState: "POSTED";
 			item: ItemRef;
@@ -24,7 +25,7 @@ export type CopyOnTheWork =
 			copies: OwnFeedbackCopyRef[];
 			/** Only while an edit is not on each comment of the copy. */
 			edit?: string;
-			problems: CopyProblem[];
+			problems: CardProblem[];
 	  }
 	| {
 			copyState: "WITHDRAWN";
@@ -33,11 +34,12 @@ export type CopyOnTheWork =
 			withdrawnAt: Date;
 			withdrawnBy: "PERSON" | "ADMIN";
 	  }
-	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: true; words: CopyWords }
-	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: false }
+	| { copyState: "DEADLINE_PASSED"; item: ItemRef; words: CopyWords }
 	| { copyState: "WITHHELD"; item: ItemRef; reason: string }
-	/** A later review of the same work updated the copy. Only that review's card has its commands. */
+	/** A later review of the same work updated the copy, and that review's card shows it. */
 	| { copyState: "UPDATED_LATER"; item: ItemRef }
+	/** The reader asked to remove the comment with a disagreement. It does not come back. */
+	| { copyState: "REMOVAL_ASKED" | "REMOVED"; item: ItemRef }
 	/** A state that this build does not know: an open code. It says only what is certain. */
 	| { copyState: "UNKNOWN"; item: ItemRef };
 
@@ -62,33 +64,29 @@ export type CopyNote =
 	  }
 	| { kind: "FILE_NOTE"; path: string; body: string };
 
-/** A problem that the copy states, or that its owner left out of it. */
-export interface CopyProblem {
-	problemId: string;
-	/** Server-owned text: the problem's summary. */
-	label: string;
-	excluded: boolean;
-	/** Whether Exclude, or Include again for a left-out problem, applies now. The server decides it. */
-	exclusionAllowed: boolean;
-}
-
 /** The name of the section, and of the control on a feedback card that opens it. */
 export const COPY_TITLE = "Copy on the work";
 
 /** What the card says about the copy in each state. The server's state names it; no rule here derives it. */
 export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">, string> = {
-	NONE: "This review put no copy on the work.",
-	PENDING: "Hephaestus is writing the copy on the work.",
+	// An admin's withdrawal also reads as no copy, even of a copy that was never confirmed, so this
+	// does not say that the work has none.
+	NONE: "There is no copy on the work to show.",
 	STAGED: "The copy is ready. Hephaestus posts it on the work.",
 	POSTING: "Hephaestus is posting the copy on the work.",
 	POSTED: "The copy is on the work.",
-	READBACK_FAILED:
-		"Hephaestus could not confirm that the copy is on the work. An admin can check it again.",
+	READBACK_FAILED: "Hephaestus could not confirm that the copy is on the work.",
 	DEADLINE_PASSED: "The copy was not posted in time.",
 	WITHHELD: "The copy was not posted on the work.",
 	UPDATED_LATER:
-		"A later review of this work updated the copy. Use the newer card for this work to manage it.",
+		"A later review of this work updated the copy. The newer card for this work shows it.",
+	REMOVAL_ASKED:
+		"You asked Hephaestus to remove its comment. Until the removal is confirmed, the comment can still be on your work.",
+	REMOVED: "Hephaestus removed its comment from your work, as you asked.",
 };
+
+/** Follows the unconfirmed copy in the opened section, only when a check is still possible. */
+export const COPY_CHECKABLE_TEXT = "An admin can check it again.";
 
 /** How far an edit of a posted copy is; a state that this build does not know says nothing. */
 const COPY_EDIT_TEXT = new Map([
@@ -116,6 +114,8 @@ export interface CopySummary {
 	copyState: CopyState;
 	/** Only a staged copy has one, and not every staged copy. */
 	deadlineAt?: Date;
+	/** Whether a disagreement with this card can also remove a comment. The server decides it. */
+	removable?: boolean;
 }
 
 /** The one line of a closed card: the sentences that the opened section says for the same state. */

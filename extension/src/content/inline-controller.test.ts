@@ -191,13 +191,7 @@ function lastTheme(post: { mock: { calls: unknown[][] } }): unknown {
 		: undefined;
 }
 
-/** Layout is not what these tests are about; a list preview's resize watch reports nothing. */
-function inertResizeObserver() {
-	return { observe: vi.fn<() => void>(), disconnect: vi.fn<() => void>() };
-}
-
 beforeEach(() => {
-	vi.stubGlobal("ResizeObserver", vi.fn(inertResizeObserver));
 	builds.length = 0;
 	frames.length = 0;
 	document.body.innerHTML = "";
@@ -261,9 +255,9 @@ describe("the report in the page", () => {
 			"data-provider",
 			"data-theme",
 		]);
-		// The mark's own title, the report's name and the generic line: the same on every page.
+		// The report's name and the generic line: the same on every page.
 		expect(host.shadowRoot?.textContent.replaceAll(/\s+/gu, " ").trim()).toBe(
-			`Hephaestus Practice review${LOADING_TEXT}`,
+			`Practice review${LOADING_TEXT}`,
 		);
 	});
 
@@ -514,174 +508,5 @@ describe("the report's theme", () => {
 		fromFrame({ type: "hephaestus:ready", open: token });
 		html.dataset.darkTheme = "dark_high_contrast";
 		await vi.waitFor(() => expect(lastTheme(post)).toBe("dark_high_contrast"));
-	});
-});
-
-const PULLS = "https://github.com/octo/app/pulls";
-const pull = (number: number) => `https://github.com/octo/app/pull/${number}`;
-
-/** GitHub's list view, as the pull request list renders it. */
-function pullList(numbers: readonly number[]): void {
-	document.body.innerHTML = `<ul id="rows" role="list" data-listview-component="items-list">${numbers
-		.map(
-			(number) => `
-			<li id="row-${number}" tabindex="0" aria-label="Change ${number}.">
-				<div data-listview-item-title-container="true">
-					<h3 id="heading-${number}"><a id="title-${number}" data-testid="listitem-title-link" tabindex="-1" href="${pull(number)}">Change ${number}</a></h3>
-				</div>
-				<div>opened by someone</div>
-			</li>`,
-		)
-		.join("")}</ul>`;
-}
-
-function buttons(): HTMLElement[] {
-	return [...document.querySelectorAll<HTMLElement>("hephaestus-inspect")];
-}
-
-function press(number: number): void {
-	const control = buttons().find((button) => button.dataset.workNumber === String(number));
-	control?.shadowRoot?.querySelector("button")?.click();
-}
-
-function expanded(): string[] {
-	return buttons()
-		.filter((button) => button.shadowRoot?.querySelector("button")?.ariaExpanded === "true")
-		.map((button) => button.dataset.workNumber ?? "");
-}
-
-/** Opens row `number`'s preview and builds its frame. */
-async function openPreview(number: number): Promise<{ host: HTMLElement; work: string | null }> {
-	press(number);
-	builds.at(-1)?.build();
-	await vi.waitFor(() => expect(reports()).toHaveLength(1));
-	const { host, iframe } = report();
-	return { host, work: new URL(iframe.src).searchParams.get("work") };
-}
-
-describe("a repository's list", () => {
-	it("puts the same inspect button after each row's title heading, and looks nothing up", async () => {
-		pullList([12, 13]);
-		const controller = new InlineController(context());
-		controller.sync(PULLS);
-		const inserted = buttons();
-		expect(inserted.map((button) => button.dataset.workNumber)).toStrictEqual(["12", "13"]);
-		// Beside the heading, not in it: the heading's name stays the provider's.
-		expect(inserted[0]?.previousElementSibling?.id).toBe("heading-12");
-		expect(document.getElementById("heading-12")?.querySelector("hephaestus-inspect")).toBeNull();
-		const labels = inserted.map((button) => {
-			const inner = button.shadowRoot?.querySelector("button");
-			return [inner?.getAttribute("aria-label"), inner?.getAttribute("aria-expanded")];
-		});
-		expect(labels).toStrictEqual([
-			["Practice review of #12", "false"],
-			["Practice review of #13", "false"],
-		]);
-		// Nothing but the buttons: no report, no frame, no lookup.
-		await Promise.resolve();
-		expect(builds).toHaveLength(0);
-		expect(reports()).toHaveLength(0);
-	});
-
-	it("adds no second button when the list is synced again", () => {
-		pullList([12]);
-		const controller = new InlineController(context());
-		controller.sync(PULLS);
-		controller.sync(PULLS);
-		controller.sync(`${PULLS}?q=is%3Aopen`);
-		expect(buttons()).toHaveLength(1);
-	});
-
-	it("opens one preview inside the row pressed, about that row, and closes it on a second press", async () => {
-		pullList([12, 13]);
-		const controller = new InlineController(context());
-		controller.sync(PULLS);
-		const { host, work } = await openPreview(13);
-		expect(host.parentElement?.id).toBe("row-13");
-		expect(host.dataset.layout).toBe("list-preview");
-		expect(work).toBe(pull(13));
-		expect(expanded()).toStrictEqual(["13"]);
-		press(13);
-		expect(reports()).toHaveLength(0);
-		expect(expanded()).toStrictEqual([]);
-	});
-
-	it("moves the one preview to another row pressed", async () => {
-		pullList([12, 13]);
-		const controller = new InlineController(context());
-		controller.sync(PULLS);
-		await openPreview(12);
-		const { host, work } = await openPreview(13);
-		expect(reports()).toHaveLength(1);
-		expect(host.parentElement?.id).toBe("row-13");
-		expect(work).toBe(pull(13));
-	});
-
-	it("keeps the row's own click and key handlers out of the button", () => {
-		pullList([12]);
-		const controller = new InlineController(context());
-		controller.sync(PULLS);
-		const row = vi.fn<(event: Event) => void>();
-		const list = document.getElementById("rows");
-		for (const type of ["click", "keydown", "keyup", "pointerdown", "mousedown"]) {
-			list?.addEventListener(type, row);
-		}
-		const inner = buttons()[0]?.shadowRoot?.querySelector("button");
-		for (const type of ["keydown", "keyup"]) {
-			inner?.dispatchEvent(new KeyboardEvent(type, { key: " ", bubbles: true, composed: true }));
-		}
-		for (const type of ["pointerdown", "mousedown"]) {
-			inner?.dispatchEvent(new MouseEvent(type, { bubbles: true, composed: true }));
-		}
-		inner?.click();
-		expect(row).not.toHaveBeenCalled();
-		expect(expanded()).toStrictEqual(["12"]);
-	});
-
-	it("closes the preview when the reader filters or pages the list", async () => {
-		pullList([12]);
-		const controller = new InlineController(context());
-		controller.sync(PULLS);
-		await openPreview(12);
-		controller.sync(`${PULLS}?q=is%3Aclosed`);
-		expect(reports()).toHaveLength(0);
-		expect(expanded()).toStrictEqual([]);
-	});
-
-	it("follows a row the provider reuses for other work, closing the preview about the old", async () => {
-		pullList([12, 13]);
-		vi.stubGlobal("location", { href: PULLS });
-		provider.main(context());
-		await openPreview(12);
-		// Only the title link's address changes; the row and its nodes stay.
-		document.getElementById("title-12")?.setAttribute("href", pull(40));
-		await renderFrame();
-		expect(reports()).toHaveLength(0);
-		expect(buttons().map((button) => button.dataset.workNumber)).toStrictEqual(["40", "13"]);
-		const { host, work } = await openPreview(40);
-		expect(host.parentElement?.id).toBe("row-12");
-		expect(work).toBe(pull(40));
-		// And back: still one control per row, never an accumulation.
-		document.getElementById("title-12")?.setAttribute("href", pull(12));
-		await renderFrame();
-		expect(reports()).toHaveLength(0);
-		expect(buttons().map((button) => button.dataset.workNumber)).toStrictEqual(["12", "13"]);
-	});
-
-	it("takes its buttons and preview away when the tab leaves the list", async () => {
-		pullList([12]);
-		const controller = new InlineController(context());
-		controller.sync(PULLS);
-		await openPreview(12);
-		controller.sync("https://github.com/octo/app");
-		expect(buttons()).toHaveLength(0);
-		expect(reports()).toHaveLength(0);
-	});
-
-	it("gives an unknown list shape nothing", () => {
-		document.body.innerHTML = `<ul><li><a href="${pull(12)}">A list without the provider's hooks</a></li></ul>`;
-		const controller = new InlineController(context());
-		controller.sync(PULLS);
-		expect(buttons()).toHaveLength(0);
 	});
 });

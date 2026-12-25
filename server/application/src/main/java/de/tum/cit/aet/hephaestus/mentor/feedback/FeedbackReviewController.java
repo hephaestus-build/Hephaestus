@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.CreateFeedbackDecisionRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCheckDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
@@ -38,7 +37,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -51,7 +49,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Validated
 public class FeedbackReviewController {
     private final FeedbackReadService reader;
-    private final FeedbackDecisionService decisions;
     private final FeedbackStoreService store;
 
     @GetMapping("/feedback")
@@ -106,28 +103,8 @@ public class FeedbackReviewController {
         return reader.decisionHistory(workspace.id(), feedbackId);
     }
 
-    @AuditExempt(reason = "Feedback decisions retain the actor, note and timestamp")
-    @PostMapping("/feedback/{feedbackId}/decisions")
-    @Operation(operationId = "createFeedbackDecision")
-    @ApiResponse(responseCode = "201", description = "Feedback decision recorded")
-    public ResponseEntity<FeedbackDecisionDTO> decide(
-            WorkspaceContext workspace,
-            @PathVariable UUID feedbackId,
-            @Valid @RequestBody CreateFeedbackDecisionRequestDTO request) {
-        reader.requireShown(workspace.id(), feedbackId);
-        var outcome = decisions.decide(
-                workspace.id(),
-                feedbackId,
-                SecurityUtils.getCurrentAccountId().orElseThrow(),
-                new FeedbackDecisionInput(request.action(), request.reasonCode(), request.note()));
-        var saved = reader.decisionHistory(workspace.id(), feedbackId).stream()
-                .filter(row -> row.id().equals(outcome.decisionId()))
-                .findFirst()
-                .orElseThrow();
-        return ResponseEntity.status(201).body(saved);
-    }
-
     @AuditExempt(reason = "Retry retains the physical write fences and send attempt history")
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping("/feedback/{feedbackId}/retry")
     @Operation(operationId = "retryFeedback")
     @ApiResponse(responseCode = "202", description = "Feedback retry accepted")
@@ -139,6 +116,7 @@ public class FeedbackReviewController {
     }
 
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "FEEDBACK_DELIVERY_RECHECK")
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping("/feedback/{feedbackId}/recheck")
     @Operation(operationId = "recheckFeedbackDelivery")
     @ApiResponse(responseCode = "202", description = "Feedback delivery recheck accepted")

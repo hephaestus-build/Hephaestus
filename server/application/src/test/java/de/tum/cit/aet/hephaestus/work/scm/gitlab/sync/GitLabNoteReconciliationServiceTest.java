@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.NoteIdProjection;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
@@ -189,7 +190,7 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
     @Test
     void shouldLoadNoOtherParentAfterACancel() {
         var handle = mock(SyncExecutionHandle.class);
-        when(comments.findNoteIdsByParentId(anyLong())).thenAnswer(call -> {
+        when(comments.findNoteIdsByParentId(anyLong(), any())).thenAnswer(call -> {
             when(handle.stopsHere()).thenReturn(true);
             return List.of();
         });
@@ -235,7 +236,7 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
     }
 
     private void haveOneNote(Predicate<Long> parents) {
-        when(comments.findNoteIdsByParentId(anyLong())).thenAnswer(call -> {
+        when(comments.findNoteIdsByParentId(anyLong(), any())).thenAnswer(call -> {
             long parent = call.getArgument(0);
             return parents.test(parent) ? List.of(new StoredNote(parent, 9000 + parent)) : List.of();
         });
@@ -274,7 +275,8 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
                 links,
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC(),
-                admission);
+                admission,
+                mock(DeletedItems.class));
     }
 
     private record StoredNote(Long id, Long nativeId) implements NoteIdProjection {

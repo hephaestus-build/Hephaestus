@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
@@ -20,19 +20,21 @@ import {
 	evaluateTierOutput,
 	expandExpressions,
 	gates,
-	HEAVY_LEGS,
 	integrationShards,
 	invokedTasks,
 	isCancelWorker,
 	job,
 	jobRuns,
 	jobsOf,
+	LEGS_BESIDE_SECURITY,
 	namedStep,
 	needsClosure,
 	needsOf,
+	OUTPUTS_BY_STAGE,
 	parseDocument,
 	pathFilter,
 	posixGlob,
+	PUBLISHED_IMAGE_LEGS,
 	readSources,
 	render,
 	REPLACEABLE_MAIN_RUNS,
@@ -159,6 +161,18 @@ void test("PR and enqueue checks reject stale migration names before the downstr
 		rejectedStaleQueue.stderr,
 	);
 });
+
+/** The jobs that resolve images by name, each with the digests that its step gets. */
+const resolversOf = (document: ReturnType<typeof parseDocument>) =>
+	Object.entries(asRecord(asRecord(document.toJSON(), "workflow").jobs, "jobs")).flatMap(
+		([key, definition]) =>
+			asArray(asRecord(definition, key).steps ?? [], "steps")
+				.map((item) => asRecord(item, "step"))
+				.filter((item) =>
+					/node scripts\/resolve-release-(?:upgrade-)?images\.ts/u.test(String(item.run)),
+				)
+				.map((item) => [key, asRecord(item.env, "env").BUILT_IMAGES] as const),
+	);
 
 void describe("ci-contract: merge-queue", () => {
 	void test("every local gate runs in a workflow, and every CI gate is a local gate", async () => {
@@ -387,6 +401,7 @@ void describe("ci-contract: merge-queue", () => {
 		assert.deepEqual(guarded.toSorted(), [
 			"extension-e2e",
 			"postgres-drill",
+			"restarts-e2e",
 			"server-database",
 			...Array.from({ length: committedShards() }, (_, index) => `server-integration-${index + 1}`),
 			"webapp-e2e",
@@ -494,7 +509,7 @@ void describe("ci-contract: merge-queue", () => {
 			}),
 			"false",
 		);
-		for (const name of ["vulnerability-database", "upstream-images", "Docker"]) {
+		for (const name of ["vulnerability-database", "upstream-images", "Image-build"]) {
 			assert.match(
 				String(orchestrator.getIn(["jobs", name, "if"])),
 				/needs\.detect-changes\.outputs\.draft != 'true'/u,
@@ -539,7 +554,12 @@ void describe("ci-contract: merge-queue", () => {
 				["server-database", "postgres-drill"],
 				["server-api"],
 			],
-			[".github/workflows/ci-browser-tests.yml", "queue_tier", ["webapp-e2e", "extension-e2e"], []],
+			[
+				".github/workflows/ci-browser-tests.yml",
+				"queue_tier",
+				["webapp-e2e", "extension-e2e", "restarts-e2e"],
+				[],
+			],
 			[
 				".github/workflows/ci-tests.yml",
 				"full_integration",
@@ -744,14 +764,56 @@ void describe("ci-contract: merge-queue", () => {
 		const build = workflow.getIn(["jobs", "Build", "needs"]);
 		assert.ok(isSeq(build));
 		assert.deepEqual(build.toJSON(), ["detect-changes", "server-package"]);
-		const docker = workflow.getIn(["jobs", "Docker", "needs"]);
-		assert.ok(isSeq(docker));
-		assert.deepEqual(docker.toJSON(), [
+		assert.deepEqual(needsOf(workflow, "Image-build"), [
+			"detect-changes",
+			"server-package",
+			"Security",
+		]);
+		assert.deepEqual(needsOf(workflow, "Docker"), [
 			"detect-changes",
 			"vulnerability-database",
 			"server-package",
 			"Security",
+			"Image-build",
 		]);
+		// A job that starts an image takes the build's digest, so it runs beside the scan and the signature.
+		for (const name of [
+			"Kubernetes",
+			"Chart-upgrade",
+			"Database-upgrade",
+			"Server-image",
+			"Sandbox-qualification",
+		]) {
+			assert.deepEqual(
+				needsOf(workflow, name),
+				name === "Database-upgrade"
+					? ["detect-changes", "Security", "Image-build"]
+					: ["detect-changes", "Image-build"],
+				name,
+			);
+			assert.ok(!needsClosure(workflow, name).has("Docker"), name);
+		}
+		// Each of them gets the digests, down to the step that resolves the images. Without them the step waits for
+		// a tag that follows the scan.
+		const digests = `\${{ needs.Image-build.outputs.amd64-digests }}`;
+		for (const [name, file] of [
+			["Kubernetes", "ci-kubernetes.yml"],
+			["Chart-upgrade", "chart-upgrade.yml"],
+			["Database-upgrade", "release-upgrade.yml"],
+		] as const) {
+			assert.equal(workflow.getIn(["jobs", name, "with", "built-images"]), digests, name);
+			const resolvers = resolversOf(
+				parseDocument(await readFile(`.github/workflows/${file}`, "utf8")),
+			);
+			assert.ok(resolvers.length > 0, file);
+			for (const [key, value] of resolvers) {
+				assert.equal(value, `\${{ inputs.built-images }}`, `${file}: ${key}`);
+			}
+		}
+		assert.deepEqual(
+			resolversOf(workflow).filter(([key]) => key !== "Release-preflight"),
+			[["Sandbox-qualification", digests]],
+		);
 		for (const name of ["Release-preflight"]) {
 			const dependencies = workflow.getIn(["jobs", name, "needs"]);
 			assert.ok(isSeq(dependencies));
@@ -767,6 +829,7 @@ void describe("ci-contract: merge-queue", () => {
 			"server-package",
 			"Build",
 			"Test",
+			"Image-build",
 			"Docker",
 			"Kubernetes",
 			"Release-preflight",
@@ -1288,7 +1351,7 @@ void describe("ci-contract: merge-queue", () => {
 
 		// Asserted on the condition, not the whole job: a `with:` input the condition never reads
 		// must not satisfy it.
-		for (const name of ["workflow-lint", "Quality", "server-package", "Security", "Docker"]) {
+		for (const name of ["workflow-lint", "Quality", "server-package", "Security", "Image-build"]) {
 			assert.match(
 				String(workflow.getIn(["jobs", name, "if"])),
 				/needs\.detect-changes\.outputs\.unfiltered == 'true'/u,
@@ -1361,12 +1424,10 @@ void describe("ci-contract: merge-queue", () => {
 			published,
 		);
 
-		const docker = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
+		const docker = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 		const tagging = ["jobs", "tag-unchanged-images"];
 		assert.match(
-			String(orchestrator.getIn(["jobs", "Docker", "with", "alias_base"])),
+			String(orchestrator.getIn(["jobs", "Image-build", "with", "alias_base"])),
 			/^\$\{\{ needs\.detect-changes\.outputs\.alias-base \}\}$/u,
 		);
 		const shell = runScript(docker, tagging, "Verify and tag unchanged images");
@@ -1396,7 +1457,7 @@ void describe("ci-contract: merge-queue", () => {
 			"postgres_image_changed",
 		]) {
 			assert.match(
-				String(orchestrator.getIn(["jobs", "Docker", "with", image])),
+				String(orchestrator.getIn(["jobs", "Image-build", "with", image])),
 				/all-images == 'true'/u,
 				`${image} must be built when the run has nothing to alias`,
 			);
@@ -1637,6 +1698,11 @@ void describe("ci-contract: merge-queue", () => {
 					evaluate,
 					{ ...green, ...results },
 					{
+						...Object.fromEntries(
+							Object.values(OUTPUTS_BY_STAGE)
+								.flat()
+								.map((output) => [output, "false"]),
+						),
 						"release-candidate": String(onVersionBranch),
 						"seeded-upgrade": String(seededUpgrade),
 						"queue-server-image": String(queueServerImage),
@@ -1649,8 +1715,10 @@ void describe("ci-contract: merge-queue", () => {
 						draft: "false",
 						publishable: "true",
 						should_skip: "false",
+						"queue-run": "",
 						...releaseChecks,
 					},
+					{ event: releaseChecks.MERGE_GROUP === "true" ? "merge_group" : "pull_request" },
 				),
 				{
 					NEEDS: needs,
@@ -1684,10 +1752,16 @@ void describe("ci-contract: merge-queue", () => {
 		// A new advisory snapshot needs a verdict on every image, on its pull request and in its merge
 		// group. A run that builds no image on purpose still passes.
 		const snapshot = async (result: string, outputs: Record<string, string> = {}) =>
-			verdict({ Docker: result }, false, undefined, undefined, false, false, false, {
-				"advisory-snapshot": "true",
-				...outputs,
-			});
+			verdict(
+				{ Docker: result, "Image-build": result },
+				false,
+				undefined,
+				undefined,
+				false,
+				false,
+				false,
+				{ "advisory-snapshot": "true", ...outputs },
+			);
 		for (const group of ["false", "true"]) {
 			assert.deepEqual(await snapshot("skipped", { MERGE_GROUP: group }), fails, group);
 			assert.deepEqual(await snapshot("success", { MERGE_GROUP: group }), passes, group);
@@ -1855,14 +1929,18 @@ void describe("ci-contract: merge-queue", () => {
 		// re-tests the event on its own. The package and server image selectors read it directly.
 		for (const at of [
 			["jobs", "server-package", "if"],
-			["jobs", "Docker", "with", "server"],
+			["jobs", "Image-build", "with", "server"],
 		]) {
 			const condition = String(workflow.getIn(at));
 			assert.match(condition, /needs\.detect-changes\.outputs\.all-images == 'true'/u);
 			assert.doesNotMatch(condition, /github\.event_name/u);
 		}
 		const imageInputs = {
-			Docker: ["application_server_changed", "agent_images_changed", "postgres_image_changed"],
+			"Image-build": [
+				"application_server_changed",
+				"agent_images_changed",
+				"postgres_image_changed",
+			],
 		};
 		for (const [caller, inputs] of Object.entries(imageInputs)) {
 			for (const name of inputs) {
@@ -1881,16 +1959,22 @@ void describe("ci-contract: merge-queue", () => {
 		}
 		// And the alias cannot run behind their backs: it is reachable only while some image is
 		// unchanged, so a run that builds the whole set evidences nothing another run published.
-		const images = parseDocument(
+		const images = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+		const publication = parseDocument(
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);
 		const alias = String(images.getIn(["jobs", "tag-unchanged-images", "if"]));
-		for (const name of imageInputs.Docker) {
+		for (const name of imageInputs["Image-build"]) {
 			assert.match(alias, new RegExp(`inputs\\.${name} != 'true'`, "u"));
 		}
-		for (const builder of ["build", "merge"]) {
+		for (const [called, builder] of [
+			[images, "build"],
+			[images, "build-arm64"],
+			[publication, "scan"],
+			[publication, "merge"],
+		] as const) {
 			assert.doesNotMatch(
-				String(images.getIn(["jobs", builder, "if"])),
+				String(called.getIn(["jobs", builder, "if"])),
 				/github\.event_name/u,
 				`${builder} must not re-test the event its caller already decided on`,
 			);
@@ -1980,6 +2064,8 @@ void test("a pull-request workflow cancels its superseded runs and nothing else"
 		event: {
 			action: "synchronize",
 			number,
+			// ci-visual-review.yml starts only for this label, and another label's run has a lane of its own.
+			label: { name: "visual-review" },
 			pull_request: { number, head: { sha, ref: "patch-1", repo: { full_name: head } } },
 			repository: { default_branch: "main" },
 		},
@@ -2309,39 +2395,94 @@ void test("a pinned CI tool is saved only from the default branch", async () => 
 });
 
 void test(
-	"Stories final verdict follows the interaction tests",
+	"a layer of a stack and a draft say which story checks they left out",
 	{ skip: !bashRunsRunnerSteps() },
 	async () => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		);
-		const command = runScript(workflow, ["jobs", "webapp-stories"], "Evaluate stories checks");
+		const command = runScript(
+			workflow,
+			["jobs", "webapp-storybook-build"],
+			"Name the checks that this run leaves out",
+		);
 		const summary = path.join(await mkdtemp(path.join(tmpdir(), "stories-summary-")), "summary");
-		for (const stories of ["success", "failure", "skipped", "cancelled", ""]) {
-			for (const [light, draft] of [
-				["false", "false"],
-				["true", "false"],
-				["false", "true"],
-			] as const) {
-				await writeFile(summary, "");
-				const result = await runStep(command, {
-					LIGHT_TIER: light,
-					DRAFT_TIER: draft,
-					STORYBOOK_TESTS: stories,
-					GITHUB_STEP_SUMMARY: summary,
-				});
-				// A layer of a stack or a draft never ran the tests, so it neither fails nor passes silently.
-				const deferred = light === "true" || draft === "true";
-				assert.equal(result.failed, !deferred && stories !== "success", result.diagnosis);
-				const written = await readFile(summary, "utf8");
-				assert.equal(written.includes("interaction tests did not run"), deferred);
-				assert.equal(written.includes("is a draft"), draft === "true");
-			}
+		for (const [light, reason] of [
+			["true", "is a layer of a stack"],
+			["false", "is a draft"],
+		] as const) {
+			await writeFile(summary, "");
+			const result = await runStep(command, { LIGHT_TIER: light, GITHUB_STEP_SUMMARY: summary });
+			assert.equal(result.failed, false, result.diagnosis);
+			const written = await readFile(summary, "utf8");
+			assert.match(written, /interaction tests did not run/u);
+			assert.ok(written.includes(reason), written);
 		}
 	},
 );
 
-/** Whether a Webapp stories step runs for these workflow inputs, after the steps before it. */
+/** The commands of `test:webapp:stories` in a process with this shard. `vite.config.ts` reads it once, at load. */
+function storyTestCommands(shard: string | undefined): readonly string[] {
+	const { HEPHAESTUS_NODE_TEST_SHARD: _own, ...env } = process.env;
+	const program = `const { commandsOf, loadTasks } = await import(${JSON.stringify(import.meta.resolve("./lib/task-graph.ts"))});
+console.log(JSON.stringify(commandsOf((await loadTasks())["test:webapp:stories"])));`;
+	const loaded = spawnSync(process.execPath, ["--input-type=module", "--eval", program], {
+		encoding: "utf8",
+		env: shard === undefined ? env : { ...env, HEPHAESTUS_NODE_TEST_SHARD: shard },
+	});
+	assert.equal(loaded.status, 0, loaded.stderr);
+	return asStringArray(JSON.parse(loaded.stdout), "commands");
+}
+
+void test("the two halves of the story tests run every story once, and each fails under its own name", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	const jobs = asRecord(asRecord(workflow.toJS(), "workflow").jobs, "jobs");
+	const halves = Object.entries(jobs)
+		.map(([key, value]) => [key, asRecord(value, key)] as const)
+		.filter(([, half]) => isRecord(half.env) && half.env.STORY_HALF !== undefined);
+	assert.deepEqual(
+		halves.map(([key, half]) => [key, half.name, asRecord(half.env, key).STORY_HALF]),
+		[
+			["webapp-stories-1", "Webapp stories (1 of 2)", "1"],
+			["webapp-stories-2", "Webapp stories (2 of 2)", "2"],
+		],
+	);
+	for (const [key, half] of halves) {
+		assert.equal(half["continue-on-error"], undefined, key);
+		// A half that waits for no other job reports only its own faults.
+		assert.equal(half.needs, undefined, key);
+		const steps = asArray(half.steps, key).map((item) => asRecord(item, "step"));
+		const tests = steps.find((item) => item.id === "tests");
+		assert.equal(tests?.["continue-on-error"], undefined, key);
+		assert.equal(
+			asRecord(tests?.env, "tests env").HEPHAESTUS_NODE_TEST_SHARD,
+			`\${{ env.STORY_HALF }}/2`,
+		);
+		assert.match(
+			asString(tests?.run, "tests command"),
+			/node scripts\/ci-browser\.ts vp run test:webapp:stories$/u,
+		);
+	}
+	// The shard must reach Vitest: without it each half would run every story.
+	for (const [shard, editorCheck] of [
+		["1/2", false],
+		["2/2", true],
+		[undefined, true],
+	] as const) {
+		const commands = storyTestCommands(shard);
+		assert.ok(
+			commands.includes(`vp run --filter webapp test:storybook --shard=${shard ?? "1/1"}`),
+			commands.join("\n"),
+		);
+		assert.equal(
+			commands.some((command) => command.includes("check-code-editor-runtime.ts")),
+			editorCheck,
+			String(shard),
+		);
+	}
+});
+
+/** Whether a step of Webapp Storybook build runs for these workflow inputs, after the steps before it. */
 function storiesStepRuns(item: unknown, inputs: Record<string, string>): boolean {
 	assert.ok(isMap(item));
 	const condition = item.get("if");
@@ -2360,11 +2501,8 @@ function storiesStepRuns(item: unknown, inputs: Record<string, string>): boolean
 			github: { event_name: "pull_request" },
 			env: {},
 			steps: {
-				// The light and draft tiers skip the test step, so steps after it see it as skipped.
-				tests: {
-					outcome:
-						inputs.light_tier === "true" || inputs.draft_tier === "true" ? "skipped" : "success",
-				},
+				checkout: { outcome: "success" },
+				build: { outcome: "success" },
 			},
 		}),
 		data.reviver,
@@ -2389,10 +2527,14 @@ function stepLabel(item: unknown): string {
 
 void test("the required stories job checks the built components without the preview service", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
-	const storiesPath = ["jobs", "webapp-stories"];
+	const storiesPath = ["jobs", "webapp-storybook-build"];
 	const renderStep = namedStep(workflow, storiesPath, "Check affected story renders");
 	assert.equal(renderStep.get("continue-on-error"), undefined);
-	assert.equal(renderStep.get("if"), "inputs.light_tier != 'true' && inputs.draft_tier != 'true'");
+	// A stale asset must not hide a broken story.
+	assert.equal(
+		renderStep.get("if"),
+		`\${{ !cancelled() && steps.build.outcome == 'success' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' }}`,
+	);
 	assert.equal(workflow.getIn([...storiesPath, "continue-on-error"]), undefined);
 	const command = runScript(workflow, storiesPath, "Check affected story renders");
 	assert.match(command, /git diff --no-renames -z --name-only/u);
@@ -2404,14 +2546,13 @@ void test("the required stories job checks the built components without the prev
 
 void test("a layer of a stack and a draft build their Storybook and defer the browser checks", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
-	const jobPath = ["jobs", "webapp-stories"];
+	const jobPath = ["jobs", "webapp-storybook-build"];
 	const steps = workflow.getIn([...jobPath, "steps"]);
 	assert.ok(isSeq(steps));
 	const testOnly = new Set([
 		"./.github/actions/setup-browsers",
-		"Run story tests and generated-asset check",
+		"Check the generated assets",
 		"Check affected story renders",
-		"Upload Storybook test results",
 	]);
 	for (const [light, draft] of [
 		["false", "false"],
@@ -2424,12 +2565,21 @@ void test("a layer of a stack and a draft build their Storybook and defer the br
 			light_tier: light,
 			draft_tier: draft,
 		};
-		assert.equal(jobRuns(workflow, "webapp-stories", "pull_request", {}, false, inputs), true);
+		const full = light !== "true" && draft !== "true";
+		const runs = (name: string) => jobRuns(workflow, name, "pull_request", {}, false, inputs);
+		assert.equal(runs("webapp-storybook-build"), true);
+		assert.equal(runs("webapp-stories-1"), full);
+		assert.equal(runs("webapp-stories-2"), full);
 		for (const item of steps.items) {
 			const name = stepLabel(item);
+			// The second checkout is only for a first one that failed.
+			if (isMap(item) && String(item.get("if")).startsWith("steps.checkout.")) {
+				assert.equal(storiesStepRuns(item, inputs), false);
+				continue;
+			}
 			assert.equal(
 				storiesStepRuns(item, inputs),
-				(light !== "true" && draft !== "true") || !testOnly.has(name),
+				name === "Name the checks that this run leaves out" ? !full : full || !testOnly.has(name),
 				`light ${light}, draft ${draft}: ${name}`,
 			);
 		}
@@ -2469,11 +2619,8 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		nightly.getIn(["jobs", "Kubernetes", "with", "ref"]),
 		nightly.getIn(["jobs", "Kubernetes", "with", "commit"]),
 	);
-	// A failed scheduled run fails no pull request, so it reports on a tracking issue.
-	assert.equal(nightly.getIn(["jobs", "report", "if"]), "failure()");
-	assert.equal(nightly.getIn(["jobs", "report", "permissions", "issues"]), "write");
 	// The sandbox footprint benchmark: on the tested main build only, read-only, and it yields to the
-	// merge queue by skipping instead of failing; its failure has a tracking issue of its own.
+	// merge queue by skipping instead of failing.
 	const triggers = nightly.get("on");
 	assert.ok(isMap(triggers));
 	assert.deepEqual(
@@ -2501,14 +2648,6 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		/^always\(\) && /u,
 		"the logs survive a failure",
 	);
-	const reportNeeds = nightly.getIn(["jobs", "report", "needs"]);
-	assert.ok(isSeq(reportNeeds));
-	assert.ok(reportNeeds.items.some((item) => isScalar(item) && item.value === "footprint"));
-	assert.match(
-		String(nightly.getIn(["jobs", "report", "steps", 0, "run"])),
-		/The nightly sandbox footprint run failed/u,
-	);
-
 	const minors = ["1.35", "1.37"];
 	assert.deepEqual(clusterLegs(false), ["k3d 1.37 amd64"]);
 	assert.deepEqual(clusterLegs(false, true), ["k3d 1.37 amd64"]);
@@ -2527,6 +2666,10 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		"drills 1.37 amd64",
 		"calico 1.35 amd64",
 	]);
+	assert.deepEqual(clusterLegs(true, false, false), ["k3d 1.37 amd64", "drills 1.37 amd64"]);
+	// The nightly run names no selection, so it takes the default and runs every leg.
+	assert.equal(nightly.hasIn(["jobs", "Kubernetes", "with", "variants"]), false);
+	assert.equal(kubernetes.getIn(["on", "workflow_call", "inputs", "variants", "default"]), true);
 	for (const caller of [cicd, nightly]) {
 		assert.equal(caller.hasIn(["jobs", "Kubernetes", "strategy"]), false);
 		assert.equal(caller.getIn(["jobs", "Kubernetes", "name"]), "Kubernetes");
@@ -2544,12 +2687,15 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		String(lintStep.get("run")),
 		new RegExp(`for version in ${versions.join(" ").replaceAll(".", String.raw`\.`)}; do`, "u"),
 	);
+	const schemas = await readdir("scripts/kubernetes-schemas");
+	assert.deepEqual(
+		schemas.filter((name) => name.startsWith("v")).toSorted(),
+		versions.map((version) => `v${version}`),
+	);
 });
 
 void test("the queue runs roll, while nightly and dispatch add eviction", async () => {
 	const kubernetes = parseDocument(await readFile(".github/workflows/ci-kubernetes.yml", "utf8"));
-	const rootEnv = kubernetes.get("env");
-	assert.ok(isMap(rootEnv));
 	const jobs = kubernetes.get("jobs");
 	assert.ok(isMap(jobs));
 	for (const event of [
@@ -2565,10 +2711,9 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 			for (const key of ["k3d", "k3d-drills", "k3d-1-35-amd64", "k3d-1-35-arm64"]) {
 				const localEnv = jobs.getIn([key, "env"]);
 				assert.ok(isMap(localEnv));
-				const rootValues = asRecord(rootEnv.toJSON(), "global cluster environment");
 				const jobValues = asRecord(localEnv.toJSON(), `${key} environment`);
 				const environment = Object.fromEntries(
-					Object.entries({ ...rootValues, ...jobValues }).map(
+					Object.entries(jobValues).map(
 						([name, value]) =>
 							[name, expandExpressions(value, { github: { event_name: event } })] as const,
 					),
@@ -2642,6 +2787,25 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 		asArray(filters.kubernetes, "Kubernetes paths").includes("scripts/kubernetes-memory-drill.ts"),
 		"an eviction-drill change must select its blocking cluster jobs",
 	);
+	// The deletion of a question, and the model request after it. The removal drill proves both on a cluster.
+	const clusterPaths = asArray(filters.kubernetes, "Kubernetes paths").map((entry) =>
+		asString(entry, "path"),
+	);
+	const sources = await posixGlob("server/application/src/main/**/*.{java,ts}");
+	for (const name of [
+		"mentor/conversation/ConversationDeletions.java",
+		"mentor/runtime/MentorEffectErasure.java",
+		"agentruns/run/AgentRuns.java",
+		"agentruns/run/AgentRunRepository.java",
+		"resources/agent/turn.ts",
+	]) {
+		const source = sources.find((file) => file.endsWith(`/${name}`));
+		assert.ok(source !== undefined, name);
+		assert.ok(
+			clusterPaths.some((pattern) => minimatch(source, pattern)),
+			name,
+		);
+	}
 	assert.equal(cicd.getIn(["jobs", "Release-preflight", "permissions", "actions"]), "read");
 	const preflight = cicd.getIn(["jobs", "Release-preflight", "steps"]);
 	assert.ok(isSeq(preflight));
@@ -2652,7 +2816,7 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	);
 });
 
-void test("replacement-storage recovery runs nightly and on relevant pull requests, never in the merge queue", async () => {
+void test("replacement-storage recovery runs nightly and in each cluster run of a relevant pull request or merge group", async () => {
 	const source = await readFile(".github/workflows/cicd.yml", "utf8");
 	const cicd = parseDocument(source);
 	const nightly = parseDocument(await readFile(".github/workflows/kubernetes-nightly.yml", "utf8"));
@@ -2691,7 +2855,11 @@ void test("replacement-storage recovery runs nightly and on relevant pull reques
 			const enabled = expandExpressions(input, {
 				needs: { "detect-changes": { outputs: { "kubernetes-recovery": selected } } },
 			});
-			assert.equal(enabled, String(relevant && event === "pull_request"), `${event}: ${file}`);
+			assert.equal(
+				enabled,
+				String(relevant && ["pull_request", "merge_group"].includes(event)),
+				`${event}: ${file}`,
+			);
 			assert.equal(
 				evaluateLeg(drill.get("if"), event === "merge_group", {
 					minor: "1.37",
@@ -2719,7 +2887,7 @@ void test("replacement-storage recovery runs nightly and on relevant pull reques
 	);
 });
 
-void test("the release history drill runs nightly and on relevant pull requests, never in the merge queue", async () => {
+void test("the release history drill runs nightly and in each cluster run of a relevant pull request or merge group", async () => {
 	const source = await readFile(".github/workflows/cicd.yml", "utf8");
 	const cicd = parseDocument(source);
 	const nightly = parseDocument(await readFile(".github/workflows/kubernetes-nightly.yml", "utf8"));
@@ -2748,6 +2916,10 @@ void test("the release history drill runs nightly and on relevant pull requests,
 	for (const [file, relevant] of [
 		["deploy/chart/hephaestus/templates/server.yaml", true],
 		["scripts/release-history-drill.ts", true],
+		[
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/operations/release/kubernetes/KubernetesRolloutReader.java",
+			true,
+		],
 		["deploy/chart/hephaestus/templates/networkpolicy.yaml", false],
 		["webapp/src/routes/index.tsx", false],
 	] as const) {
@@ -2769,7 +2941,11 @@ void test("the release history drill runs nightly and on relevant pull requests,
 			const enabled = expandExpressions(input, {
 				needs: { "detect-changes": { outputs: { "release-history": selected } } },
 			});
-			assert.equal(enabled, String(relevant && event === "pull_request"), `${event}: ${file}`);
+			assert.equal(
+				enabled,
+				String(relevant && ["pull_request", "merge_group"].includes(event)),
+				`${event}: ${file}`,
+			);
 			assert.equal(
 				evaluateLeg(drill.get("if"), event === "merge_group", {
 					minor: "1.37",
@@ -2798,22 +2974,41 @@ void test("the release history drill runs nightly and on relevant pull requests,
 	);
 });
 
-void test("one Security scan is the heavy legs' prerequisite on every event, with advisory work independent", async () => {
+void test("only what publishes waits for the one Security scan, and the gate needs it on every event", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	assert.deepEqual(needsOf(workflow, "Security"), ["detect-changes"]);
-	for (const leg of HEAVY_LEGS) {
+	assert.ok(needsOf(workflow, "all-ci-passed").includes("Security"));
+	for (const leg of PUBLISHED_IMAGE_LEGS) {
 		assert.ok(needsClosure(workflow, leg).has("Security"), leg);
+	}
+	const jobs = asRecord(asRecord(workflow.toJSON(), "cicd.yml").jobs, "cicd.yml jobs");
+	for (const leg of LEGS_BESIDE_SECURITY) {
+		assert.ok(!needsClosure(workflow, leg).has("Security"), leg);
+		// It runs a tree that the scan can still refuse, so it gets no secret and no right to write. A
+		// called workflow cannot ask for more than its caller grants.
+		const { permissions, secrets } = asRecord(jobs[leg], leg);
+		assert.deepEqual(
+			Object.values(asRecord(permissions, `${leg} permissions`)).filter(
+				(right) => right !== "read",
+			),
+			[],
+			leg,
+		);
+		assert.equal(secrets, undefined, leg);
 	}
 	for (const event of ["merge_group", "pull_request", "push", "workflow_dispatch"]) {
 		for (const security of ["success", "failure", "cancelled"]) {
 			const run = simulateRun(workflow, event, security);
 			assert.equal(run.Security, security, event);
-			for (const leg of HEAVY_LEGS) {
+			for (const leg of PUBLISHED_IMAGE_LEGS) {
 				assert.equal(
 					run[leg],
 					security === "success" ? "success" : "skipped",
 					`${event} ${security}: ${leg}`,
 				);
+			}
+			for (const leg of LEGS_BESIDE_SECURITY) {
+				assert.equal(run[leg], "success", `${event} ${security}: ${leg}`);
 			}
 			assert.equal(run["vulnerability-database"], "success");
 		}
@@ -2933,6 +3128,7 @@ void test("a stage workflow holds no cancel job: the caller cancels when the sta
 		"ci-build.yml",
 		"ci-browser-tests.yml",
 		"ci-tests.yml",
+		"ci-images.yml",
 		"reusable-docker-build.yml",
 		"ci-kubernetes.yml",
 	]) {
@@ -2991,48 +3187,62 @@ void test("each called job asks for no more than its caller's permission ceiling
 	assert.ok(calls > 0);
 });
 
-void test("manifest publication waits for both platform verdicts and still signs wholly reused images", async () => {
+void test("a refused or missing scan publishes nothing, and a push still signs wholly reused images", async () => {
+	const building = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 	const workflow = parseDocument(
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 	);
-	assert.deepEqual(needsOf(workflow, "merge"), ["build", "build-arm64"]);
+	// Every other job of the file scans: nothing else can write an index, a signature or a tag.
+	assert.deepEqual(Object.keys(asRecord(asRecord(workflow.toJSON(), "publication").jobs, "jobs")), [
+		"scan",
+		"merge",
+	]);
+	assert.deepEqual(needsOf(workflow, "merge"), ["scan"]);
 	const inputs = {
 		publish: true,
 		server: true,
+		"scan-images": true,
 		platforms: '["linux/amd64","linux/arm64"]',
 		"reuse-images": "[]",
 	};
 	for (const result of ["success", "skipped", "failure", "cancelled"]) {
 		for (const cancelled of [false, true]) {
 			assert.equal(
-				jobRuns(
-					workflow,
-					"merge",
-					"merge_group",
-					{ build: { result }, "build-arm64": { result: "success" } },
-					cancelled,
-					inputs,
-				),
+				jobRuns(workflow, "merge", "merge_group", { scan: { result } }, cancelled, inputs),
 				!cancelled && ["success", "skipped"].includes(result),
+				`scan ${result}`,
 			);
 		}
 	}
 	for (const reused of [false, true]) {
 		const selected = { ...inputs, "reuse-images": reused ? '["server"]' : "[]" };
 		for (const key of ["build", "build-arm64"]) {
-			assert.equal(jobRuns(workflow, key, "push", {}, false, selected), !reused);
+			assert.equal(jobRuns(building, key, "push", {}, false, selected), !reused);
 		}
+		assert.equal(jobRuns(workflow, "scan", "push", {}, false, selected), !reused);
 		assert.equal(
-			jobRuns(
-				workflow,
-				"merge",
-				"push",
-				{ build: { result: "skipped" }, "build-arm64": { result: "skipped" } },
-				false,
-				selected,
-			),
+			jobRuns(workflow, "merge", "push", { scan: { result: "skipped" } }, false, selected),
 			true,
 		);
+	}
+	// A skipped scan counts only when nothing was built, or when the release evidence scans the images.
+	const select = runScript(workflow, ["jobs", "merge"], "Select the images");
+	for (const [scan, delegated, reuse, refused] of [
+		["success", "true", "[]", false],
+		["skipped", "true", "[]", true],
+		["skipped", "true", '["agent"]', true],
+		["skipped", "true", '["server"]', false],
+		["skipped", "false", "[]", false],
+	] as const) {
+		const run = await runStep(select, {
+			IMAGE_NAMES: String(workflow.getIn(["env", "IMAGE_NAMES"])),
+			INPUTS: JSON.stringify(inputs),
+			REUSE_IMAGES: reuse,
+			SCAN: scan,
+			SCAN_IMAGES: delegated,
+			GITHUB_ENV: devNull,
+		});
+		assert.equal(run.failed, refused, `scan ${scan}, scan-images ${delegated}, reused ${reuse}`);
 	}
 });
 
@@ -3059,6 +3269,10 @@ void test("a superseded PR cancels its native gate while live failures still get
 		// run, so both would have been skipped.
 		"Chart-upgrade": { result: "skipped" },
 		"Sandbox-qualification": { result: "skipped" },
+		// The recorded `Docker` job built the images as well.
+		"Image-build": {
+			result: asString(asRecord(observed.Docker, "Docker").result, "Docker result"),
+		},
 	};
 	assert.equal(
 		"feedback-eval" in observed,
@@ -3142,7 +3356,11 @@ void test(
 			Build: { result: "cancelled" },
 			"detect-changes": { result: "success", outputs: {} },
 		};
-		const shell = expandExpressions(runScript(workflow, gate, "Evaluate CI results"), { needs });
+		const shell = expandExpressions(runScript(workflow, gate, "Evaluate CI results"), {
+			needs,
+			github: { event_name: "merge_group" },
+			inputs: {},
+		});
 		for (const [counts, status, verdict] of [
 			["0\n1", "0", "failure"],
 			["0\n0", "0", "cancelled"],
@@ -3339,7 +3557,7 @@ void test("only a person starts the feedback eval panel: a manual run or the eva
 });
 
 void test(
-	"a retarget re-runs only the head it was told about, so a push right after it keeps its own CI/CD run",
+	"a retarget re-runs only the head it was told about, and only without a queue-tier run of that head",
 	runnerStepsOnly,
 	async () => {
 		const retarget = parseDocument(await readFile(".github/workflows/retarget.yml", "utf8"));
@@ -3358,6 +3576,9 @@ void test(
 				'"pr view") [ -n "$STUB_PR_FAILS" ] && exit 1; [ -n "$STUB_PR_EMPTY" ] && exit 0',
 				`  if [ -e "${directory}/pushed" ] || [ -n "$STUB_PUSHED_FIRST" ]; then echo new; else echo old; fi ;;`,
 				'"run list") echo "$STUB_RUN" ;;',
+				// The workflow's own filter reads the run, so a renamed step or job fails here.
+				'"run view") [ -n "$STUB_VIEW_FAILS" ] && exit 1',
+				'  while [ "$1" != --jq ]; do shift; done; printf %s "$STUB_JOBS" | jq -r "$2" ;;',
 				`"run watch") [ -n "$STUB_PUSH_DURING_CANCEL" ] && touch "${directory}/pushed" ;;`,
 				"esac",
 				"exit 0",
@@ -3382,6 +3603,37 @@ void test(
 		assert.equal(unchanged.failed, false, unchanged.diagnosis);
 		assert.match(unchanged.calls, /^gh pr view 7 --repo hephaestus-build\/Hephaestus /mu);
 		assert.match(unchanged.calls, /^gh run rerun 101 /mu);
+
+		// `Changes` is the job that the tier step belongs to in CI/CD.
+		const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		const changes = String(cicd.getIn(["jobs", "detect-changes", "name"]));
+		namedStep(cicd, ["jobs", "detect-changes"], QUEUE_TIER_STEP);
+		const jobs = (conclusion: string) =>
+			JSON.stringify({
+				jobs: [
+					{ name: "Quality", steps: [{ name: "Set up job", conclusion: "success" }] },
+					{ name: changes, steps: [{ name: QUEUE_TIER_STEP, conclusion }] },
+				],
+			});
+		// A run that verifies the queue tier is there already, or goes on: nothing starts and nothing stops.
+		for (const run of ["completed success", "completed failure", "in_progress ", "queued "]) {
+			const full = await attempt({ STUB_RUN: `101 ${run}`, STUB_JOBS: jobs("success") });
+			assert.equal(full.failed, false, full.diagnosis);
+			assert.match(full.calls, /^gh run view 101 /mu);
+			assert.doesNotMatch(full.calls, /^gh run (?:cancel|rerun) /mu, run);
+		}
+		// A light run, a cancelled one, one that has not read its tier and an unreadable one are run again.
+		const runAgain: Record<string, string>[] = [
+			{ STUB_RUN: "101 completed success", STUB_JOBS: jobs("skipped") },
+			{ STUB_RUN: "101 completed cancelled", STUB_JOBS: jobs("success") },
+			{ STUB_RUN: "101 queued ", STUB_JOBS: '{"jobs":[]}' },
+			{ STUB_RUN: "101 completed success", STUB_JOBS: jobs("success"), STUB_VIEW_FAILS: "1" },
+		];
+		for (const stub of runAgain) {
+			const again = await attempt(stub);
+			assert.equal(again.failed, false, again.diagnosis);
+			assert.match(again.calls, /^gh run rerun 101 /mu, JSON.stringify(stub));
+		}
 
 		const pushedFirst = await attempt({ STUB_RUN: "101 completed", STUB_PUSHED_FIRST: "1" });
 		assert.equal(pushedFirst.failed, false, pushedFirst.diagnosis);

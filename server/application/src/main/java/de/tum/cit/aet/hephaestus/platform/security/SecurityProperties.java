@@ -85,4 +85,14 @@ public record SecurityProperties(
     private static @Nullable String blankToNull(@Nullable String value) {
         return value == null || value.isBlank() ? null : value;
     }
+
+    @Override
+    public String toString() {
+        return "SecurityProperties[encryptionKey=***, credentialEncryptionKey=***, credentialEncryptionKeyVersion="
+                + credentialEncryptionKeyVersion
+                + ", priorCredentialEncryptionKey=***, priorCredentialEncryptionKeyVersion="
+                + priorCredentialEncryptionKeyVersion + ", credentialRotationEnabled=" + credentialRotationEnabled
+                + ", credentialRotationBatchSize=" + credentialRotationBatchSize
+                + ", priorEncryptionKey=***, encryptionRotationEnabled=" + encryptionRotationEnabled + "]";
+    }
 }

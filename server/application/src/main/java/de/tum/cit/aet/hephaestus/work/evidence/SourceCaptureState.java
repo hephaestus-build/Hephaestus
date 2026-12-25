@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /** How a source turned out for one capture: available with its facts, or absent with a reason. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "availability")
@@ -25,15 +27,42 @@ public sealed interface SourceCaptureState
      *                    says <em>what</em> is missing rather than only that something is. Empty for a
      *                    {@code COMPLETE} capture; a non-empty list with {@code COMPLETE} would claim
      *                    the whole scope and admit an omission in the same breath, so it is rejected.
+     * @param extent how much of the work the sender put into the capture, for a source whose sender says so; null for
+     *               every other source. It is a fact beside {@code completeness} and changes nothing about it.
      */
     record Available(
             SourceContentState content,
             SourceCompleteness completeness,
             SourceCaptureFacts facts,
-            List<String> limitations)
+            List<String> limitations,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            CapturedExtent extent)
             implements SourceCaptureState {
+        /** The limitation of a capture that left out the words of people who refuse AI processing of them. */
+        public static final String WORDS_LEFT_OUT = "WORDS_LEFT_OUT";
+
         public Available(SourceContentState content, SourceCompleteness completeness, SourceCaptureFacts facts) {
             this(content, completeness, facts, List.of());
+        }
+
+        public Available(
+                SourceContentState content,
+                SourceCompleteness completeness,
+                SourceCaptureFacts facts,
+                List<String> limitations) {
+            this(content, completeness, facts, limitations, null);
+        }
+
+        /**
+         * Whether the source meets a requirement for a complete source: it is complete, or the only thing it lacks is
+         * the words of people who refuse AI processing of them (ADR 0178 § Update — 2026-12-22). Anything else it
+         * lacks, such as a truncation, still counts. So every collector that reports {@code PARTIAL} names each of its
+         * causes: a source that names only left-out words lacks nothing else.
+         */
+        public boolean readsAsComplete() {
+            return completeness == SourceCompleteness.COMPLETE
+                    || (completeness == SourceCompleteness.PARTIAL && limitations.equals(List.of(WORDS_LEFT_OUT)));
         }
 
         public Available {

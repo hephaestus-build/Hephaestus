@@ -24,6 +24,7 @@ import { environmentForGitFixture } from "./lib/git-environment.ts";
 const checker = path.join(import.meta.dirname, "assert-generated-clean.ts");
 const apiPaths = [
 	"server/openapi.yaml",
+	"server/agent-gateway.yaml",
 	"webapp/src/api",
 	"extension/src/api",
 	"figma-plugin/src/api",
@@ -56,6 +57,7 @@ function fixture() {
 	git("config", "user.email", "test@example.invalid");
 	for (const file of [
 		"server/openapi.yaml",
+		"server/agent-gateway.yaml",
 		"webapp/src/api/client.ts",
 		"extension/src/api/client.ts",
 		"figma-plugin/src/api/client.ts",
@@ -88,6 +90,7 @@ function fixture() {
 
 for (const file of [
 	"server/openapi.yaml",
+	"server/agent-gateway.yaml",
 	"webapp/src/api/client.ts",
 	"extension/src/api/client.ts",
 	erdFile,
@@ -176,7 +179,8 @@ void test("both workflow checks are path-scoped and keep independent outcomes an
 			);
 			assert.match(run, /vp run generate:api/u);
 		} else {
-			assert.equal(step.get("if"), "always()");
+			// Independent of the generator above, but not of the setup: ci-contract-server.test.ts has the reason.
+			assert.equal(step.get("if"), `\${{ !cancelled() && steps.postgres.outcome == 'success' }}`);
 			assert.match(run, /vp run db:check-drift/u);
 			assert.match(run, /vp run db:generate-erd-docs/u);
 			assert.match(run, /trap 'docker stop postgres-db.*docker rm postgres-db/u);
@@ -210,12 +214,13 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			const workflow = parseDocument(readFileSync(".github/workflows/ci-build.yml", "utf8"));
 			const steps = workflow.getIn(["jobs", "server-api", "steps"]);
 			assert.ok(isSeq(steps));
-			const step = steps.items.find((item) => isMap(item) && item.get("id") === "generated-patch");
+			const { items } = steps;
+			const step = items.find((item) => isMap(item) && item.get("id") === "generated-patch");
 			assert.ok(isMap(step));
 			// A tool that a later step cannot set up must not cost the author the patch.
 			assert.match(String(step.get("if")), /^always\(\) && \(/u);
 			for (const [id, paths] of Object.entries(generators)) {
-				const generator = steps.items.find((item) => isMap(item) && item.get("id") === id);
+				const generator = items.find((item) => isMap(item) && item.get("id") === id);
 				assert.ok(isMap(generator));
 				assert.ok(String(generator.get("run")).includes(`echo "drift=${paths.join(" ")}" >>`), id);
 				assert.ok(String(step.get("if")).includes(`steps.${id}.outputs.drift`), id);

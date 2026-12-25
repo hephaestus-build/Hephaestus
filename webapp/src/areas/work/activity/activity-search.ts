@@ -118,6 +118,7 @@ export type ActivitySearch = z.infer<typeof activitySearchSchema>;
 
 /** The columns the people table sorts by, as the URL names them. */
 export const PEOPLE_SORTS = [
+	"last-work",
 	"contributions",
 	"pull-requests",
 	"reviews",
@@ -129,17 +130,14 @@ export const PEOPLE_SORTS = [
 export type PeopleSort = (typeof PEOPLE_SORTS)[number];
 
 /**
- * The people table's period, order and repositories, by the names a reader can read: each
+ * The people table's period, direction and repositories, by the names a reader can read: each
  * repository by its full path, `?repo=acme/api&sort=reviews`.
  */
-export const peopleSearchSchema = periodSearchSchema.extend({
+const peopleSearchSchema = periodSearchSchema.extend({
 	repo: multiValue,
-	sort: z.enum(PEOPLE_SORTS).default("contributions").catch("contributions"),
-	// Absent is the column's own first direction: most first for a count, A to Z for a name.
+	// Absent is the column's own first direction: newest or most first, and A to Z for a name.
 	dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
-
-export type PeopleSearch = z.infer<typeof peopleSearchSchema>;
 
 /** Public people open only their published pull request, review and issue details. */
 export const PUBLIC_ACTIVITY_LEVEL_KINDS = ["person", "activity"] as const;
@@ -152,9 +150,15 @@ export function parsePublicActivityStack(raw: string[] | undefined): ActivitySta
 	return unsupported === -1 ? stack : stack.slice(0, unsupported);
 }
 
-export const publicActivitySearchSchema = peopleSearchSchema.extend(
-	detailStackSchema(PUBLIC_ACTIVITY_LEVEL_KINDS).shape,
-);
+export const publicActivitySearchSchema = peopleSearchSchema.extend({
+	...detailStackSchema(PUBLIC_ACTIVITY_LEVEL_KINDS).shape,
+	// The public page has no column for the last work.
+	sort: z
+		.enum(PEOPLE_SORTS)
+		.refine((sort): boolean => sort !== "last-work")
+		.default("contributions")
+		.catch("contributions"),
+});
 
 export const PUBLIC_ACTIVITY_SEARCH_DEFAULTS = publicActivitySearchSchema.parse({});
 
@@ -163,6 +167,12 @@ export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 /** Workspace activity adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
 	view: z.enum(["people", "timeline"]).default("people").catch("people"),
+	// Members have the weeks in a person's level, not as a column.
+	sort: z
+		.enum(PEOPLE_SORTS)
+		.refine((sort): boolean => sort !== "active-weeks")
+		.default("last-work")
+		.catch("last-work"),
 	// The default parser reads `team=2024` as a number; a slug is text either way.
 	team: z.coerce.string().min(1).optional().catch(undefined),
 });
@@ -176,7 +186,7 @@ export const workspaceActivitySearchSchema = workspaceActivityFilterSchema.exten
 export type WorkspaceActivitySearch = z.infer<typeof workspaceActivitySearchSchema>;
 export type WorkspaceActivityView = WorkspaceActivitySearch["view"];
 
-/** Whether a column first lists most first: every count does, and a name runs A to Z. */
+/** Whether a column first lists newest or most first: only a name runs A to Z. */
 function sortsDescFirst(sort: PeopleSort): boolean {
 	return sort !== "name";
 }

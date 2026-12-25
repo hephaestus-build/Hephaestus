@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
@@ -24,11 +23,11 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
@@ -38,6 +37,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -46,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -80,7 +81,7 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
 
     @SuppressWarnings(
             "UnusedVariable") // Shares FeedbackPreparationReceiptIntegrationTest's context, which spies on the clock.
-    @MockitoSpyBean
+    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
 
     @MockitoSpyBean
@@ -160,13 +161,11 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
                         null,
                         null),
                 new ComposedFeedback.Page("Cover the failure case", "No test.", "Add a test."));
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(supportingResult.getPracticeId());
         var draft = FeedbackDraftBuilder.build(
                         job,
                         new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
-                        List.of(new AdmittedResultSnapshot(supportingResult.getId(), candidate, List.of())),
+                        List.of(ReviewIntegrationData.admitted(supportingResult, developerId)),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();

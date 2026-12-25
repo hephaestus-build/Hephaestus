@@ -11,12 +11,12 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
@@ -62,10 +63,12 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.profile.OverviewWindow;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileChangeQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
@@ -77,23 +80,30 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -116,21 +126,27 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -173,6 +189,21 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     ReviewIntegrationData reviewData;
 
     @Autowired
+    ReviewAdmissionData admissions;
+
+    @Autowired
+    ResultClaimWriter claims;
+
+    @Autowired
+    ConversationFeedbackErasure threadErasure;
+
+    @Autowired
+    ConversationContextLocks conversationContext;
+
+    @Autowired
+    MeetingTransactions meetings;
+
+    @Autowired
     AnsweredProblems answeredProblems;
 
     @Autowired
@@ -193,6 +224,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     PreviousPracticePageFeedback previousCard;
 
     @Autowired
+    DeveloperPracticeStandings standings;
+
+    @Autowired
     PracticeVersionService practiceVersions;
 
     @Autowired
@@ -210,7 +244,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     @Autowired
     ReviewLineageService lineage;
 
-    @MockitoSpyBean
+    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
 
     @MockitoSpyBean
@@ -425,6 +459,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         job,
                         new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
                         List.of(snapshot(supportingResult)),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();
@@ -800,7 +835,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         configureCardReads(AT.plusSeconds(60), all);
         var card = compositionDraft(FeedbackPackageFixtures.pageCard(supportingResult.getId()));
         var cutoff = Instant.now().plusSeconds(120);
-        var before = cardStaffRead(card, new PageAnswerWindow(cutoff, all), all, all, answered, problem, firstRead);
+        var before = cardStaffRead(card, new PageAnswerWindow(all), all, all, answered, problem, firstRead);
 
         responseWriter.respond(ws, note.id(), developerId, FeedbackResolution.DISAGREE, null, null);
         var excluded = answeredProblems.answered(ws, developerId, List.of(problem), cutoff, reviewId);
@@ -808,8 +843,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var excludedResults = excluded.stream().map(ignored -> answered.getId()).collect(Collectors.toSet());
         var kept = all.stream().filter(id -> !excludedResults.contains(id)).collect(Collectors.toSet());
         assertSameBytes(
-                cardStaffRead(card, new PageAnswerWindow(cutoff, kept), all, kept, answered, problem, firstRead),
-                before);
+                cardStaffRead(card, new PageAnswerWindow(kept), all, kept, answered, problem, firstRead), before);
     }
 
     @Test
@@ -827,7 +861,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         configureCardReads(now, all);
         when(resultVisibility.permitsStandingAt(eq(ws), anyCollection(), any())).thenReturn(all);
         var card = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
-        store.prepareAll(ws, newest.getReviewId(), List.of(card), new PageAnswerWindow(now, shown));
+        store.prepareAll(ws, newest.getReviewId(), List.of(card), new PageAnswerWindow(shown));
         assertThat(ownCardIds()).contains(card.id());
         var closed = responseWriter.respond(ws, card.id(), developerId, FeedbackResolution.ADDRESSED, null, null);
         var window = new OverviewWindow(
@@ -843,6 +877,378 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         .extracting(ItemRefDTO::id)
                         .containsExactlyInAnyOrder(
                                 String.valueOf(newest.getItemId()), String.valueOf(kept.getItemId())));
+    }
+
+    @Test
+    void shouldCloseTheCardOnlyOnTheOwnPageWhenTheDeveloperDisagreesAndOpenItAgainOnUndo() {
+        var now = Instant.now().minusSeconds(5);
+        var result = reviewData.result(
+                reviewData.onOtherWork(pageScenario()), ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        var all = Set.of(result.getId(), supportingResult.getId());
+        long ws = workspace.getId();
+        configureCardReads(now, all);
+        when(resultVisibility.permitsStandingAt(eq(ws), anyCollection(), any())).thenReturn(all);
+        var card = draftFor(result, FeedbackPackageFixtures.pageCard(result.getId()));
+        store.prepareAll(ws, result.getReviewId(), List.of(card), new PageAnswerWindow(all));
+        assertThat(ownCardIds()).contains(card.id());
+        int open =
+                Objects.requireNonNull(page.countOpen(ws, Set.of(developerId)).get(developerId));
+        var before = whatTheAnswerMustNotChange(result, card.id());
+
+        var answer = responseWriter.respond(ws, card.id(), developerId, FeedbackResolution.DISAGREE, null, null);
+
+        assertThat(cardOf(card.id()).closedBy()).isEqualTo(FeedbackClosedBy.DISAGREED);
+        assertThat(cardOf(card.id()).closedAt()).isEqualTo(answer.createdAt());
+        assertThat(page.countOpen(ws, Set.of(developerId))).containsEntry(developerId, open - 1);
+        assertThat(whatTheAnswerMustNotChange(result, card.id())).isEqualTo(before);
+
+        responseWriter.deleteResponse(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), card.id());
+
+        assertThat(cardOf(card.id()).closedBy()).isNull();
+        assertThat(cardOf(card.id()).closedAt()).isNull();
+        assertThat(page.countOpen(ws, Set.of(developerId))).containsEntry(developerId, open);
+        assertThat(whatTheAnswerMustNotChange(result, card.id())).isEqualTo(before);
+    }
+
+    /** The stored result and feedback, the standings, the profile changes, and the card that the next review reads. */
+    private List<Object> whatTheAnswerMustNotChange(Result result, UUID cardId) {
+        long ws = workspace.getId();
+        var until = Instant.now().plusSeconds(120);
+        String slug = pageScenario().practice().getSlug();
+        var standing = standings.standings(ws, developerId);
+        assertThat(standing).isNotEmpty();
+        var previous = previousCard.find(ws, developerId, slug, until, until).orElseThrow();
+        assertThat(previous.id()).isEqualTo(cardId);
+        assertThat(previous.isOpen()).isTrue();
+        var changes = profileChanges.changes(ws, developerId, new OverviewWindow(AT, until));
+        assertThat(changes).extracting(change -> change.feedbackId()).contains(cardId);
+        return List.of(
+                jdbc.queryForList("SELECT to_jsonb(r)::text FROM result r WHERE r.id=?", String.class, result.getId()),
+                jdbc.queryForList("SELECT to_jsonb(f)::text FROM feedback f WHERE f.id=?", String.class, cardId),
+                standing,
+                previous,
+                changes);
+    }
+
+    private PracticePageFeedbackDTO cardOf(UUID id) {
+        return pageCards(workspace.getId()).stream()
+                .filter(card -> card.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /**
+     * The mentor's card binds the earlier work that supports its pattern, and shows only what its composition read. Work
+     * that the person had answered was not read, so it does not come back on the card.
+     */
+    @Test
+    void shouldShowOnlyTheOccurrencesThatTheMentorReadOnItsCard() {
+        var scenario = pageScenario();
+        var now = Instant.now().minusSeconds(5);
+        var unread = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.minusSeconds(2));
+        var newest =
+                reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        long ws = workspace.getId();
+        configureCardReads(now, Set.of(unread.getId(), newest.getId()));
+        var card = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
+        assertThat(Objects.requireNonNull(card.page()).occurrences()).isEmpty();
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now(), status = 'COMPLETE',"
+                        + " completed_at = now() WHERE id = ?",
+                newest.getReviewId());
+
+        inTransaction(() -> onWork.submit(ws, newest.getReviewId(), List.of(card)));
+
+        var edges = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, card.id());
+        assertThat(edges).extracting(FeedbackBasis::getResultId).contains(unread.getId());
+        assertThat(current(card.id()).getComposition().path("omittedEvidenceOrdinals"))
+                .extracting(JsonNode::asString)
+                .containsExactlyElementsOf(edges.stream()
+                        .filter(edge -> !edge.getResultId().equals(newest.getId()))
+                        .map(edge -> Integer.toString(edge.getOrdinal()))
+                        .toList());
+    }
+
+    /** How a result stops standing. */
+    private enum Fall {
+        MARK,
+        END,
+        DELETION
+    }
+
+    /** The result that falls: the one of the card's review, or an earlier one that the card cites or gains. */
+    private enum Support {
+        OWN,
+        CITED,
+        ADDED
+    }
+
+    private static Stream<Arguments> falls() {
+        return Stream.of(
+                Arguments.of(Fall.MARK, Support.OWN),
+                Arguments.of(Fall.MARK, Support.CITED),
+                Arguments.of(Fall.MARK, Support.ADDED),
+                Arguments.of(Fall.END, Support.OWN),
+                Arguments.of(Fall.END, Support.CITED),
+                Arguments.of(Fall.END, Support.ADDED),
+                Arguments.of(Fall.DELETION, Support.ADDED));
+    }
+
+    /**
+     * The result falls in a transaction that is still open when the card is prepared. The card selected its support
+     * before that, so only the hold can tell it. A mark also locks the review of its result. For the card's own result
+     * the preparation waits there, before it selects, and then the selection leaves the result out.
+     */
+    @ParameterizedTest
+    @MethodSource("falls")
+    void shouldStoreNoReadyCardOnAResultThatFallsWhileTheCardIsPrepared(Fall fall, Support support) {
+        var race = cardRace(fall, support);
+
+        var outcome = meetings.meet(race.falling(), Tx.running(() -> refusalOf(race.card())));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        if (fall == Fall.DELETION) {
+            assertThat(outcome.second()).isPresent();
+            assertThat(feedback.findById(race.card().id())).isEmpty();
+            return;
+        }
+        assertThat(outcome.second()).isEmpty();
+        assertThat(current(race.card().id()))
+                .returns(FeedbackState.WITHHELD, Feedback::getState)
+                .returns(
+                        fall == Fall.END
+                                ? FeedbackStopReason.REVIEWED_VERSION_CHANGED
+                                : FeedbackStopReason.RESULT_MARKED_INCORRECT,
+                        Feedback::getStopReason);
+    }
+
+    /**
+     * The result fell before the card is prepared, so the selection leaves it out and the card may lack support without
+     * it. The removal of the mark brings the card back.
+     */
+    @ParameterizedTest
+    @CsvSource({"MARK,OWN,true", "MARK,CITED,false", "END,OWN,false", "END,CITED,true"})
+    void shouldNameTheFallOfACitedResultThatTheSelectionLeavesOut(Fall fall, Support support, boolean corroborated) {
+        long ws = workspace.getId();
+        var race = cardRace(fall, support);
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(corroborated);
+        var _ = race.falling().work().get();
+
+        assertThat(refusalOf(race.card())).isEmpty();
+
+        assertThat(current(race.card().id()))
+                .returns(FeedbackState.WITHHELD, Feedback::getState)
+                .returns(
+                        fall == Fall.END
+                                ? FeedbackStopReason.REVIEWED_VERSION_CHANGED
+                                : FeedbackStopReason.RESULT_MARKED_INCORRECT,
+                        Feedback::getStopReason);
+        if (fall == Fall.END) return;
+        var mark = jdbc.queryForObject(
+                "SELECT id FROM result_mark WHERE workspace_id=? AND result_id=?", UUID.class, ws, race.result());
+        markWriter.remove(ws, race.result(), Objects.requireNonNull(mark), developerId, "The claim is verified");
+        assertThat(current(race.card().id()))
+                .returns(FeedbackState.READY, Feedback::getState)
+                .returns(null, Feedback::getStopReason);
+    }
+
+    /** The composer withheld the card, so it has no text that the removal of the mark could show. */
+    @Test
+    void shouldKeepACardThatTheComposerWithheldAwayFromThePageAfterItsMarkIsRemoved() {
+        long ws = workspace.getId();
+        var race = cardRace(Fall.MARK, Support.OWN);
+        var own = results.findById(race.result()).orElseThrow();
+        var quiet = draftFor(own, FeedbackPackageFixtures.quiet(FeedbackDestination.PRACTICE_PAGE, race.result()));
+        var refusal = new FeedbackCheck(
+                FeedbackCheckStage.COMPOSITION,
+                false,
+                FeedbackStopReason.RESULT_MARKED_INCORRECT,
+                Instant.now(),
+                new FeedbackCheckFacts(0, 0, true, true, true, true, true, true, true, false));
+        doReturn(refusal).when(gate).evaluateComposition(any(), anyLong(), anyList(), any());
+        var _ = race.falling().work().get();
+
+        assertThat(refusalOf(quiet)).isEmpty();
+        var mark = jdbc.queryForObject(
+                "SELECT id FROM result_mark WHERE workspace_id=? AND result_id=?", UUID.class, ws, race.result());
+        markWriter.remove(ws, race.result(), Objects.requireNonNull(mark), developerId, "The claim is verified");
+
+        assertThat(current(quiet.id()))
+                .returns(FeedbackState.WITHHELD, Feedback::getState)
+                .returns(FeedbackStopReason.COMPOSER_WITHHELD, Feedback::getStopReason);
+    }
+
+    /** The card decided that each result stands, and has not committed. A fall now waits, so it meets the stored card. */
+    @ParameterizedTest
+    @MethodSource("falls")
+    void shouldKeepEachResultStandingUntilTheCardThatRestsOnItIsStored(Fall fall, Support support) {
+        var race = cardRace(fall, support);
+
+        var outcome = meetings.meet(
+                Tx.stopping(() -> refusalOf(race.card()), "update feedback f1_0 set checks="),
+                Tx.running(race.falling().work()));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(outcome.first()).isEmpty();
+        switch (fall) {
+            case MARK ->
+                assertThat(current(race.card().id()))
+                        .returns(FeedbackState.WITHHELD, Feedback::getState)
+                        .returns(FeedbackStopReason.RESULT_MARKED_INCORRECT, Feedback::getStopReason);
+            case END -> {
+                assertThat(current(race.card().id()).getState()).isEqualTo(FeedbackState.READY);
+                assertThat(results.findById(race.result()).orElseThrow().getEndReason())
+                        .isEqualTo(ResultEndReason.REPLACED);
+            }
+            case DELETION -> {
+                assertThat(feedback.findById(race.card().id())).isEmpty();
+                assertThat(results.findById(race.result())).isEmpty();
+            }
+        }
+    }
+
+    private record CardRace(FeedbackDraft card, UUID result, Tx<?> falling) {}
+
+    private CardRace cardRace(Fall fall, Support support) {
+        long ws = workspace.getId();
+        // The clock stands still here, and PostgreSQL would round a finer time of a mark up, past its removal.
+        var now = Instant.now().minusSeconds(5).truncatedTo(ChronoUnit.MICROS);
+        var scenario = pageScenario();
+        long thread = ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE);
+        // The erasure of one thread deletes the results of that thread alone, so the card's own review goes on.
+        var earlierWork = fall == Fall.DELETION
+                ? reviewData.onOtherWork(scenario, new ItemKind("chat.thread"), thread)
+                : reviewData.onOtherWork(scenario);
+        var earlier = reviewData.result(earlierWork, ResultOutcome.NOT_MET, now.minusSeconds(2));
+        var ownWork = reviewData.onOtherWork(scenario);
+        var own = reviewData.result(ownWork, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        // The fixture's own result is of the same person and practice, so preparation adds it to the card too.
+        configureCardReads(now, Set.of(supportingResult.getId(), earlier.getId(), own.getId()));
+        var card = draftFor(own, FeedbackPackageFixtures.pageCard(own.getId()));
+        if (support == Support.CITED) card = alsoCiting(card, earlier);
+
+        var result = support == Support.OWN ? own : earlier;
+        var work = support == Support.OWN ? ownWork : earlierWork;
+        return new CardRace(
+                card,
+                result.getId(),
+                switch (fall) {
+                    case MARK ->
+                        Tx.stopping(
+                                () -> markWriter.create(
+                                        ws,
+                                        result.getId(),
+                                        ResultMarkKind.INCORRECT,
+                                        developerId,
+                                        "The claim is incorrect"),
+                                "insert into result_mark");
+                    case END -> {
+                        var newer = admissions.pending(work, Instant.now(), developerId);
+                        yield Tx.stopping(
+                                () -> inTransaction(() -> claims.write(
+                                        ws,
+                                        newer.review(),
+                                        admissions.candidate(newer, ResultOutcome.NOT_MET),
+                                        Instant.now(),
+                                        CapturedTextProbe.NONE)),
+                                "insert into result (");
+                    }
+                    case DELETION ->
+                        Tx.stopping(
+                                () -> inTransaction(() -> {
+                                    conversationContext.exclude(List.of(ws));
+                                    return threadErasure.eraseForThreads(ws, List.of(thread));
+                                }),
+                                "DELETE FROM result WHERE workspace_id=");
+                });
+    }
+
+    /** The same card, whose composition also cites the earlier result. */
+    private static FeedbackDraft alsoCiting(FeedbackDraft card, Result earlier) {
+        var cited = new ArrayList<>(card.basis());
+        cited.add(new FeedbackBasisInput(earlier.getId(), null, cited.size()));
+        return new FeedbackDraft(
+                card.id(),
+                card.workspaceId(),
+                card.reviewId(),
+                card.itemId(),
+                card.developerId(),
+                card.destination(),
+                card.state(),
+                card.stopReason(),
+                card.body(),
+                cited,
+                card.copies(),
+                card.checks(),
+                card.composition(),
+                card.page(),
+                card.model(),
+                card.copiedPeople(),
+                card.edit());
+    }
+
+    private Optional<RuntimeException> refusalOf(FeedbackDraft card) {
+        try {
+            store.prepareAll(workspace.getId(), card.reviewId(), List.of(card));
+            return Optional.empty();
+        } catch (RuntimeException refused) {
+            return Optional.of(refused);
+        }
+    }
+
+    /** A preparation that comes late or twice, around a mark that is set, removed and set again. */
+    @Test
+    void shouldLeaveNoReadyTextOnAMarkedResultHoweverOftenItIsPrepared() {
+        long ws = workspace.getId();
+        // A comment on the work reaches the decision on the held results. A conversation is refused before it.
+        var piece = draft(false);
+        var mark = markSupport();
+        var receipt = store.prepareAll(ws, reviewId, List.of(piece));
+        assertThat(current())
+                .returns(FeedbackState.WITHHELD, Feedback::getState)
+                .returns(FeedbackStopReason.RESULT_MARKED_INCORRECT, Feedback::getStopReason);
+
+        markWriter.remove(ws, supportingResult.getId(), mark, developerId, "The claim is verified");
+        assertThat(store.prepareAll(ws, reviewId, List.of(piece))).isEqualTo(receipt);
+        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
+
+        markSupport();
+        assertThat(store.prepareAll(ws, reviewId, List.of(piece))).isEqualTo(receipt);
+        assertThat(current())
+                .returns(FeedbackState.WITHHELD, Feedback::getState)
+                .returns(FeedbackStopReason.RESULT_MARKED_INCORRECT, Feedback::getStopReason);
+    }
+
+    private UUID markSupport() {
+        return markWriter
+                .create(
+                        workspace.getId(),
+                        supportingResult.getId(),
+                        ResultMarkKind.INCORRECT,
+                        developerId,
+                        "The claim is incorrect")
+                .getId();
+    }
+
+    /** A mark between the composition and the preparation ends only the copies that rest on the marked result. */
+    @Test
+    void shouldPlanNoCopyOnAMarkedResultWhenAnotherCopyStands() {
+        long ws = workspace.getId();
+        var marked = negativeResult();
+        var concerns = Stream.of(supportingResult, marked)
+                .map(result -> problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, result.getId())
+                        .getFirst())
+                .toList();
+        markIncorrect(marked.getId());
+
+        store.prepareAll(ws, reviewId, List.of(twoNotes(feedbackId, concerns)));
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
+        assertThat(children())
+                .extracting(FeedbackCopy::getState, FeedbackCopy::getStopReason)
+                .containsExactly(
+                        tuple(FeedbackCopyState.PLANNED, null),
+                        tuple(FeedbackCopyState.WITHHELD, FeedbackStopReason.RESULT_MARKED_INCORRECT));
     }
 
     private ReviewIntegrationData.Scenario pageScenario() {
@@ -894,7 +1300,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(result.getReviewId());
         job.setInput(new ReviewJobInput(result.getItemId(), List.of()));
-        return FeedbackDraftBuilder.build(job, composition, List.of(snapshot(result)), List.of(), Map.of())
+        return FeedbackDraftBuilder.build(job, composition, List.of(snapshot(result)), Set.of(), List.of(), Map.of())
                 .getFirst();
     }
 
@@ -1095,7 +1501,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var next = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
         var cutoff = now.plusSeconds(120);
         configureCardReads(cutoff, all);
-        var first = readReplacement(oldCard, next, new PageAnswerWindow(cutoff, all), beforeAnswer, false);
+        var first = readReplacement(oldCard, next, new PageAnswerWindow(all), beforeAnswer, false);
         var originalAnswer =
                 responseWriter.respond(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
         var previous = previousCard
@@ -1107,11 +1513,11 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .map(Result::getId)
                 .collect(Collectors.toSet());
         assertThat(delivered).containsExactlyInAnyOrder(afterAnswer.getId(), newest.getId());
-        assertThat(leaves(readReplacement(oldCard, next, new PageAnswerWindow(cutoff, delivered), beforeAnswer, true)))
+        assertThat(leaves(readReplacement(oldCard, next, new PageAnswerWindow(delivered), beforeAnswer, true)))
                 .containsExactlyInAnyOrderEntriesOf(leaves(first));
         var answeredAt = Objects.requireNonNull(originalAnswer.createdAt());
         configureCardReads(answeredAt.plus(1, ChronoUnit.MICROS), all);
-        store.prepareAll(ws, next.reviewId(), List.of(next), new PageAnswerWindow(cutoff, delivered));
+        store.prepareAll(ws, next.reviewId(), List.of(next), new PageAnswerWindow(delivered));
         var edited = responseWriter.respond(
                 ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, "More context.");
         assertThat(edited.createdAt()).isAfter(current(next.id()).getCreatedAt());
@@ -1212,7 +1618,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         sender.send(workspace.getId(), draft.id());
         assertThat(current(draft.id()).getState()).isEqualTo(FeedbackState.DELIVERED);
         var delivered = staffReads.detail(workspace.getId(), draft.id());
-        assertThat(delivered.contentDigest()).isNull();
         assertThat(delivered.copies()).hasSize(1);
         var before = staffBytes(draft.id());
         for (var resolution : List.of(FeedbackResolution.DISAGREE, FeedbackResolution.NOT_APPLICABLE)) {
@@ -1228,13 +1633,10 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldHideTheDigestOfPreparedAndHistoricallyWithheldFeedback() {
+    void shouldShowStaffNoCopyOfHistoricallyWithheldFeedback() {
         permitStaffBasis();
         var awaiting = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
         store.prepareAll(workspace.getId(), reviewId, List.of(awaiting));
-        assertThat(staffReads.detail(workspace.getId(), awaiting.id()).contentDigest())
-                .isNull();
-
         // Recreate a historical stop on the prepared rows.
         inTransaction(() -> {
             copies.withholdPlanned(workspace.getId(), awaiting.id(), FeedbackStopReason.REACTED_DISAGREE.name());
@@ -1247,7 +1649,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         });
         var legacy = staffReads.detail(workspace.getId(), awaiting.id());
         assertThat(legacy.copies()).isEmpty();
-        assertThat(legacy.contentDigest()).isNull();
     }
 
     private byte[] firstStaffRead(FeedbackDraft draft) {
@@ -1258,8 +1659,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             if (draft.destination() == FeedbackDestination.CONVERSATION) {
                 return mapper.writeValueAsBytes(conversationNotFound(draft.id()));
             }
-            assertThat(staffReads.detail(workspace.getId(), draft.id()).contentDigest())
-                    .isNull();
             return staffBytes(draft.id());
         }));
     }
@@ -1312,7 +1711,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(reviewId);
         job.setInput(new ReviewJobInput(itemId, List.of()));
-        return FeedbackDraftBuilder.build(job, composition, admitted, List.of(), Map.of());
+        return FeedbackDraftBuilder.build(job, composition, admitted, Set.of(), List.of(), Map.of());
     }
 
     private Feedback current(UUID id) {
@@ -1370,12 +1769,16 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     /**
-     * RV3 V6 and follow-up 21: once a newer review of the same work has sealed, the older review's package is refused
-     * as superseded and nothing is stored. A newer review that is still running, or one that was cancelled, supersedes
-     * nothing.
+     * RV3 V6 and follow-up 21: once a newer review of the same work has sealed with the same practice, the older
+     * review's package is refused as superseded and nothing is stored. A newer review that is still running, one that was
+     * cancelled, one of other practices, or one that only reused the result supersedes nothing.
      */
     @Test
     void shouldRefuseTheMentorsPackageOnceANewerReviewOfTheWorkHasSealed() {
+        jdbc.update(
+                "UPDATE review_item i SET state = 'JUDGED', result_id = (SELECT r.id FROM result r"
+                        + " WHERE r.review_id = i.review_id AND r.practice_id = i.practice_id) WHERE i.review_id = ?",
+                reviewId);
         sealForMentor("MENTOR");
         UUID newer = UUID.randomUUID();
         jdbc.update(
@@ -1408,9 +1811,52 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         jdbc.update(
                 "UPDATE review SET sealed_at = now(), status = 'COMPLETE', completed_at = now() WHERE id = ?", newer);
 
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that did not measure this review's practice")
+                .isNotNull();
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(
+                    "INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,"
+                            + "capture_decision,level) SELECT ?,practice_id,workspace_id,practice_version_id,status,"
+                            + "method,capture_decision,level FROM review_practice WHERE review_id = ?",
+                    newer,
+                    reviewId);
+            jdbc.update(
+                    "INSERT INTO review_item(review_id,practice_id,item_id,workspace_id,item_version,state,result_id)"
+                            + " SELECT ?,practice_id,item_id,workspace_id,'v2','REUSED',result_id FROM review_item"
+                            + " WHERE review_id = ? AND state = 'JUDGED'",
+                    newer,
+                    reviewId);
+        });
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that reused this review's result and writes nothing about it")
+                .isNotNull();
+
+        judgeAgain(newer);
+
         assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
                 .isEqualTo(OnWorkFeedback.Reason.SUPERSEDED);
         assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /** The review measures the practice itself: its own result, now met, replaces the one that it reused. */
+    private void judgeAgain(UUID review) {
+        UUID judged = UUID.randomUUID();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(
+                    "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ?",
+                    supportingResult.getId());
+            jdbc.update("""
+                    INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
+                      'id', ?::uuid, 'review_id', ?::uuid, 'item_version', 'v2', 'outcome', 'MET', 'severity', NULL,
+                      'ended_at', NULL, 'end_reason', NULL))).* FROM result r WHERE r.id = ?
+                    """, judged, review, supportingResult.getId());
+            jdbc.update(
+                    "UPDATE review_item SET state = 'JUDGED', result_id = ? WHERE review_id = ? AND state = 'REUSED'",
+                    judged,
+                    review);
+        });
     }
 
     /** Follow-up 20: a recipient whose processing is suppressed refuses the mentor's package by that reason. */
@@ -1580,7 +2026,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                 FeedbackCopyKind.LINE_NOTE,
                                 position,
                                 List.of(new FeedbackCompositionTrace.Support(
-                                        supportingResult.getId(),
+                                        concerns.get(position).getResultId(),
                                         concerns.get(position).getId()))))
                         .toList(),
                 List.of(),
@@ -1613,7 +2059,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 null,
                 IntStream.range(0, 2)
                         .mapToObj(position -> new FeedbackBasisInput(
-                                supportingResult.getId(), concerns.get(position).getId(), position))
+                                concerns.get(position).getResultId(),
+                                concerns.get(position).getId(),
+                                position))
                         .toList(),
                 notes,
                 Map.of(),
@@ -1644,9 +2092,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .hasSize(1);
     }
 
-    /** The composer's page of the private history can end before an older queued piece, so it cannot name that piece. */
-    @Test
-    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName() {
+    /**
+     * The composer's page of the private history can end before an older queued piece, so it cannot name that piece. The
+     * mentor's note after the seal never names one.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName(boolean mentor) {
         UUID earlier = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
@@ -1659,7 +2111,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         jdbc.update("UPDATE feedback SET created_at=created_at+interval '1 minute' WHERE id=?", ofAnotherPractice);
         var next = conversationAboutThePractice(null);
 
-        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(next));
+        if (mentor) sealForMentor("MENTOR");
+        Supplier<PreparedPackage> prepare = () -> mentor
+                ? inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(next)))
+                : store.prepareAll(workspace.getId(), reviewId, List.of(next));
+
+        var receipt = prepare.get();
 
         assertThat(feedback.findById(queued).orElseThrow().getState()).isEqualTo(FeedbackState.REPLACED);
         assertThat(feedback.findById(next.id()).orElseThrow())
@@ -1667,7 +2124,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .returns(queued, Feedback::getReplacesId);
         assertThat(feedback.findById(ofAnotherPractice).orElseThrow().getState())
                 .isEqualTo(FeedbackState.READY);
-        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(next))).isEqualTo(receipt);
+        assertThat(prepare.get()).isEqualTo(receipt);
     }
 
     @Test
@@ -1901,9 +2358,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     /** Prepares the fixture's card for the developer and lets the developer read the page. */
     private UUID preparedCard(JsonNode fixture) {
         var composed = mapper.treeToValue(fixture.path("prepared"), ComposedFeedback.class);
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(supportingResult.getPracticeId());
         var job = new ReviewJob();
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(workspace.getId());
@@ -1913,7 +2367,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         job,
                         new FeedbackPackage(
                                 List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
-                        List.of(new AdmittedResultSnapshot(supportingResult.getId(), candidate, List.of())),
+                        List.of(snapshot(supportingResult)),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();
@@ -2008,6 +2463,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         false,
                         null),
                 admitted,
+                Set.of(),
                 List.of(),
                 Map.of());
         for (var draft : drafts) store.prepareAll(workspace.getId(), reviewId, List.of(draft));
@@ -2091,6 +2547,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         job,
                         new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
                         List.of(snapshot(supportingResult)),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();
@@ -2164,10 +2621,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private AdmittedResultSnapshot snapshot(Result result) {
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(result.getPracticeId());
-        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+        return ReviewIntegrationData.admitted(result, developerId);
     }
 
     private static List<FeedbackCompositionTrace.Support> support(Result... results) {

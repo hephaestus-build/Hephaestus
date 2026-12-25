@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The check that a catalog definition and a folder of the practice repository pass keeps a predecessor pin only while
+ * The check that a catalog definition passes keeps a predecessor pin only while
  * every source that the definition reads is unchanged. The save API keeps the strict check.
  */
 class PredecessorPinValidationTest extends BaseUnitTest {

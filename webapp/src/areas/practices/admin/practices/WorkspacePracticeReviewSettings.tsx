@@ -110,7 +110,7 @@ function ReviewStatusSection({
 					<FieldDescription>
 						{!workspace.enabled && modelUnavailable
 							? "This can be turned on once a review model is ready to run."
-							: "New work is reviewed while this is on. Turning it off stops new reviews. Any already running may finish."}
+							: "New work is reviewed while this is on. Turning it off stops new reviews and ends the ones that are running."}
 					</FieldDescription>
 				</FieldContent>
 				<Switch

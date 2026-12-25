@@ -117,6 +117,14 @@ overrides:
   "cross-spawn@>=7.0.0 <7.1.1": 7.1.2
   # CVE-2026-140009 (HIGH). Its consumers pin 8.21 and 8.22 releases.
   "ws@>=8.0.0 <8.23.0": 8.23.3
+  # @hey-api/shared and the Pi SDK pin 7.8.4 and 7.8.5 exactly.
+  "semver@>=7.0.0 <7.8.6": 7.8.6
+  # linkedom still requires htmlparser2 10, and svgo css-select 5 or 6, which both require
+  # domutils 3. domutils 4 drops `isTag`, which css-select 5 and 6 use, so these move with it.
+  "htmlparser2@<12.0.0": 12.0.0
+  "css-select@<7.0.0": 7.0.0
+  # svgo and css-select 5 and 6 still require css-what 6 or 7.
+  "css-what@<8.1.0": 8.1.0
 patchedDependencies:
   "@earendil-works/pi-ai@1.6.0": docker/agents/pi/patches/@earendil-works__pi-ai@1.6.0.patch
   "@earendil-works/pi-coding-agent@1.6.0": docker/agents/pi/patches/@earendil-works__pi-coding-agent@1.6.0.patch

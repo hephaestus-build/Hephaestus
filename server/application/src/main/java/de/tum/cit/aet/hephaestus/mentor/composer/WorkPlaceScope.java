@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -261,6 +262,25 @@ public final class WorkPlaceScope {
         return new Copy(
                 UUID.fromString(copy.path("copyId").asString()),
                 copy.path("attempt").asInt());
+    }
+
+    /** The handoff without the results that ended after the seal: feedback that cites one is withheld as a whole. */
+    static WorkPlaceHandoff without(WorkPlaceHandoff handoff, Set<UUID> ended) {
+        if (ended.isEmpty()) return handoff;
+        return new WorkPlaceHandoff(
+                handoff.files(),
+                handoff.results().stream()
+                        .filter(result -> !ended.contains(UUID.fromString(Evidence.text(result.path("resultId")))))
+                        .toList(),
+                handoff.notReached(),
+                handoff.onWorkCopyForms());
+    }
+
+    /** The results the handoff holds, each of which may speak on the work. */
+    static Set<UUID> resultIds(WorkPlaceHandoff handoff) {
+        return handoff.results().stream()
+                .map(result -> UUID.fromString(Evidence.text(result.path("resultId"))))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** The quotes the handoff's results and their problems cite: the only quotes that may supply a link on the work. */

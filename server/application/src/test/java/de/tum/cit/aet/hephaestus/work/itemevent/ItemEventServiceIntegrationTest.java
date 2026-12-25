@@ -267,6 +267,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 "RECORDED, -, PENDING_DEADLINE_EXCEEDED",
                 "WAITING, BUDGET_EXHAUSTED, PENDING_DEADLINE_EXCEEDED",
                 "WAITING, CONSENT_WITHHELD, CONSENT_WITHHELD",
+                "WAITING, COMMIT_AUTHOR_UNKNOWN, COMMIT_AUTHOR_UNKNOWN",
+                "WAITING, COMMITS_UNREADABLE, COMMITS_UNREADABLE",
             })
     void shouldExpireOnlyPendingEventsAndKeepTheirNativeFacts(
             ItemEventState pendingState,

@@ -1,4 +1,9 @@
 hephaestus:
+  auth:
+    rate-limit:
+      # The promise tests ask for reviews as one account, more often than a person does.
+      review-request:
+        capacity: 100
   agent:
     enabled: false
   integration:

@@ -2,15 +2,17 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.graphql.support.DocumentSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
@@ -30,6 +32,9 @@ public interface GitLabCalls {
      * @throws IllegalStateException if the workspace has no active GitLab connection or no stored token
      */
     Access ofWorkspace(long workspaceId);
+
+    /** As {@link #ofWorkspace(long)}, for a purpose that a workspace which is not active can also have. */
+    Access ofWorkspace(long workspaceId, ConnectionPurpose purpose);
 
     /**
      * As {@link #ofWorkspace(long)}, for the check after a restore, on the connection that the caller has read already.
@@ -98,14 +103,20 @@ public interface GitLabCalls {
          * cause into a {@code GraphQlTransportException}.
          *
          * @param longest for all attempts of one execution together, so the caller waits without a time of its own
-         * @param documents where the client finds the queries that the caller names
          */
-        HttpGraphQlClient graphQl(Duration longest, DocumentSource documents);
+        HttpGraphQlClient graphQl(Duration longest);
 
         /**
-         * As {@link #graphQl(Duration, DocumentSource)}, for a caller that writes: a mutation leaves once, and {@code guard} is asked as
-         * the last step before that. A limit means that GitLab wrote nothing.
+         * As {@link #graphQl(Duration)}. Before the caller gets an answer, {@code answeredAt} gets its time by the clock of
+         * GitLab, from the {@code Date} header, because no GraphQL field has it. An answer without a readable header gives
+         * no time.
          */
-        HttpGraphQlClient graphQl(Duration longest, DocumentSource documents, ProviderWriteGuard guard);
+        HttpGraphQlClient datedGraphQl(Duration longest, Consumer<Instant> answeredAt);
+
+        /**
+         * As {@link #graphQl(Duration)}, for a caller that writes: a mutation leaves once, and {@code guard} is asked as the
+         * last step before that. A limit means that GitLab wrote nothing.
+         */
+        HttpGraphQlClient graphQl(Duration longest, ProviderWriteGuard guard);
     }
 }

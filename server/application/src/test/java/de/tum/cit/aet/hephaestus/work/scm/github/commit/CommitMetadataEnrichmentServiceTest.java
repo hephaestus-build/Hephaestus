@@ -7,24 +7,27 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -35,9 +38,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
@@ -64,7 +69,10 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     private GitHubExceptionClassifier exceptionClassifier;
 
     @Mock
-    private PersonDataWriteFence fence;
+    private Removals removals;
+
+    @Mock
+    private CommitErasure erasure;
 
     private CommitMetadataEnrichmentService service;
 
@@ -77,7 +85,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                 graphQlSyncCoordinator,
                 exceptionClassifier,
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
-                new ErasedCommitActors(commitRepository, fence));
+                new ErasedCommitActors(commitRepository, removals, erasure));
     }
 
     @Nested
@@ -153,20 +161,20 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         }
     }
 
-    /** An erased person gets no contributor row, and their commit keeps the text the erasure cleared (#6189). */
+    /** An erased person gets no contributor row, and the commit loses their part (#6189, #6850). */
     @Nested
     class ErasedPeople {
         private static final String HEADLINE = "Pair on the erasure";
         private static final String BODY = "Co-authored-by: Erased <3001+erased@users.noreply.github.com>";
-        private static final String SIGNER = "live-signer";
 
         @Test
         @SuppressWarnings("unchecked")
-        void shouldStoreNoRowForAnErasedAuthorAndKeepTheCommitTextAsTheErasureLeftIt() {
+        void shouldStoreNoRowForAnErasedAuthorAndMarkTheirCommit() {
             String sha = "d".repeat(40);
             Long commitId = 45L;
             Commit commit = commitNeedingEnrichment(sha, commitId);
             when(commitRepository.nativeUserErased(commitId, 2001L)).thenReturn(true);
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,
@@ -184,8 +192,6 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             Map.of("hasNextPage", false)),
                     "committer",
                     actor("Committer", "committer@example.com", 2002L),
-                    "signature",
-                    Map.of("signer", Map.of("login", "erased-person")),
                     "associatedPullRequests",
                     Map.of("nodes", List.of()));
             respond(Map.of("repository.commit0", commitData));
@@ -197,6 +203,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(
                             commitId, 2002L, "COMMITTER", "Committer", "committer@example.com", 0);
+            verify(erasure).markActors(commitId, true, false, false);
+            verify(erasure).removeEmail(1L, "erased@example.com");
             verify(commitRepository)
                     .updateEnrichmentMetadata(
                             eq(commit.getId()),
@@ -214,10 +222,82 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            isNull(),
                             any(),
                             any(),
                             any());
+        }
+
+        /** A removal reads every commit of the provider, so many commits of one person must not repeat it. */
+        @Test
+        void shouldRemoveAnErasedPersonsEmailOnceWhenSeveralCommitsNameIt() {
+            List<String> shas = List.of("1".repeat(40), "2".repeat(40));
+            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(shas);
+            when(commitRepository.nativeUserErased(anyLong(), eq(2001L))).thenReturn(true);
+            when(commitRepository.providerIdOfCommit(anyLong())).thenReturn(1L);
+            Map<String, Map<String, Object>> answers = new HashMap<>();
+            for (int i = 0; i < shas.size(); i++) {
+                Commit commit = new Commit();
+                commit.setId(60L + i);
+                when(commitRepository.findByShaAndRepositoryId(shas.get(i), 1L)).thenReturn(Optional.of(commit));
+                answers.put(
+                        "repository.commit" + i,
+                        Map.of(
+                                "oid",
+                                shas.get(i),
+                                "authors",
+                                Map.of(
+                                        "nodes",
+                                        List.of(actor("Erased", "erased@example.com", 2001L)),
+                                        "pageInfo",
+                                        Map.of("hasNextPage", false))));
+            }
+            respond(answers);
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            verify(erasure).markActors(60L, true, false, false);
+            verify(erasure).markActors(61L, true, false, false);
+            verify(erasure).removeEmail(1L, "erased@example.com");
+        }
+
+        /** Beside an error, an author without a user can be somebody whose account GitHub could not read. */
+        @ParameterizedTest
+        @CsvSource({
+            "none, '', true",
+            "commit1, Could not resolve, true",
+            "commit1, API rate limit exceeded, false",
+            "commit0, Could not resolve, false",
+            "viewer, Could not resolve, false"
+        })
+        void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(
+                String failed, String message, boolean known) {
+            String sha = "9".repeat(40);
+            commitNeedingEnrichment(sha, 70L);
+            lenient().when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
+            lenient().when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
+            var withoutAuthor = new ArrayList<Long>();
+            lenient()
+                    .doAnswer(call -> {
+                        withoutAuthor.add(call.getArgument(0));
+                        return null;
+                    })
+                    .when(erasure)
+                    .markActors(70L, true, false, false);
+            var response = respond(Map.of(
+                    "repository.commit0",
+                    Map.of(
+                            "oid",
+                            sha,
+                            "authors",
+                            Map.of("nodes", List.of(Map.of("name", "Erased", "email", "erased@example.com"))))));
+            var error = mock(ResponseError.class);
+            lenient().when(error.getParsedPath()).thenReturn(List.of("repository", failed));
+            lenient().when(error.getMessage()).thenReturn(message);
+            when(response.getErrors()).thenReturn(failed.equals("none") ? List.of() : List.of(error));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            assertThat(withoutAuthor).isEqualTo(known ? List.of(70L) : List.of());
         }
 
         @Test
@@ -245,8 +325,6 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     // GitHub can omit an actor's email; the account alone names the erased person.
                     "committer",
                     Map.of("name", "Erased", "user", Map.of("id", "U_node", "databaseId", 2102L)),
-                    "signature",
-                    Map.of("signer", Map.of("login", SIGNER)),
                     "associatedPullRequests",
                     Map.of("nodes", List.of()));
             respond(Map.of("repository.commit0", commitData));
@@ -257,11 +335,13 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     .upsertContributorByNativeUserId(commitId, 2101L, "AUTHOR", "Author", "author@example.com", 0);
             verify(contributorRepository, never())
                     .upsertContributorByNativeUserId(anyLong(), eq(2102L), anyString(), any(), any(), anyInt());
-            verifyTextWrites(commitId, 1, null, null, null);
-            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+            verify(erasure).markActors(commitId, false, false, true);
+            verify(erasure, never()).removeEmail(anyLong(), any());
+            verifyTextWrites(commitId, 1, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY);
         }
 
-        /** GitHub can return a signature without its committer, who can be the erased signer. */
+        /** GitHub can return a commit without its committer, who can be an erased person. */
         @Test
         void shouldKeepTheStoredTextWhenGitHubReturnsNoCommitter() {
             String sha = "7".repeat(40);
@@ -282,8 +362,6 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                                     List.of(actor("Author", "author@example.com", 3002L)),
                                     "pageInfo",
                                     Map.of("hasNextPage", false)),
-                            "signature",
-                            Map.of("signer", Map.of("login", SIGNER)),
                             "associatedPullRequests",
                             Map.of("nodes", List.of()))));
 
@@ -291,8 +369,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
-            verifyTextWrites(commitId, 1, null, null, null);
-            verifyTextWrites(commitId, 0, HEADLINE, null, SIGNER);
+            verifyTextWrites(commitId, 1, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, null);
         }
 
         @Test
@@ -301,6 +379,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.nativeUserErased(commitId, 3002L)).thenReturn(false);
             when(commitRepository.nativeUserErased(commitId, 3004L)).thenReturn(false);
             when(commitRepository.nativeUserErased(commitId, 3001L)).thenReturn(true);
+            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
             // An actor without a GitHub account: only the noreply address names the erased person.
             Map<String, Object> remainingAuthors = Map.of(
                     "nodes",
@@ -320,9 +399,10 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(contributorRepository, never())
                     .upsertContributorByNativeUserId(
                             anyLong(), any(), anyString(), any(), eq("3001+erased@users.noreply.github.com"), anyInt());
-            // No write names a signer, so the update keeps a live signer that the erasure left.
-            verifyTextWrites(commitId, 1, null, null, null);
-            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+            verify(erasure).markActors(commitId, false, true, false);
+            verify(erasure).removeEmail(1L, "3001+erased@users.noreply.github.com");
+            verifyTextWrites(commitId, 1, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY);
         }
 
         @ParameterizedTest
@@ -332,7 +412,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long commitId = 49L;
             commitNeedingEnrichment(sha, commitId);
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(held);
+            when(removals.holdForWrite(any())).thenReturn(held);
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,
@@ -350,26 +430,26 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             Map.of("hasNextPage", false)),
                     "committer",
                     actor("Committer", "committer@example.com", 2202L),
-                    "signature",
-                    Map.of("signer", Map.of("login", SIGNER)),
                     "associatedPullRequests",
                     Map.of("nodes", List.of()));
             respond(Map.of("repository.commit0", commitData));
 
-            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+            int enriched = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            verify(fence)
+            verify(removals)
                     .holdForWrite(List.of(new PersonIdentity(1L, "2201", null), new PersonIdentity(1L, "2202", null)));
-            // A refused hold means that an erasure restricted one of them after the check: the text stays as stored.
-            verifyTextWrites(commitId, held ? 1 : 0, HEADLINE, BODY, SIGNER);
-            verifyTextWrites(commitId, held ? 0 : 1, null, null, null);
+            // A refused hold means that an erasure restricted one of them after the check. The failure takes back the
+            // contributor rows too, and the next run enriches the commit again.
+            assertThat(enriched).isEqualTo(held ? 1 : 0);
+            verifyTextWrites(commitId, held ? 1 : 0, HEADLINE, BODY);
+            verifyTextWrites(commitId, 0, null, null);
         }
 
         @Test
         void shouldWriteTheWithheldTextOnceTheLastAuthorPageNamesNoErasedPerson() {
             Long commitId = 48L;
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(true);
+            when(removals.holdForWrite(any())).thenReturn(true);
             Map<String, Object> remainingAuthors = Map.of(
                     "nodes",
                     List.of(actor("Co-author", "co-author@example.com", 3003L)),
@@ -391,10 +471,10 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             "Co-author",
                             "co-author@example.com",
                             CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE);
-            verifyTextWrites(commitId, 1, null, null, null);
-            verifyTextWrites(commitId, 1, HEADLINE, BODY, SIGNER);
+            verifyTextWrites(commitId, 1, null, null);
+            verifyTextWrites(commitId, 1, HEADLINE, BODY);
             // The hold covers the first-page author, the committer and the later co-author.
-            verify(fence)
+            verify(removals)
                     .holdForWrite(List.of(
                             new PersonIdentity(1L, "3002", null),
                             new PersonIdentity(1L, "3003", null),
@@ -413,8 +493,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
-            verifyTextWrites(commitId, 1, null, null, null);
-            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+            verifyTextWrites(commitId, 1, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY);
         }
 
         /** An erasure committed while the remaining pages were fetched: the hold refuses, and the text stays. */
@@ -422,7 +502,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldKeepTheStoredTextWhenAnActorIsErasedWhileTheRemainingPagesAreFetched() {
             Long commitId = 50L;
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(false);
+            when(removals.holdForWrite(any())).thenReturn(false);
             respond(Map.of(
                     "repository.commit0",
                     overflowingCommit("c".repeat(40), commitId),
@@ -435,8 +515,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            verifyTextWrites(commitId, 1, null, null, null);
-            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+            verifyTextWrites(commitId, 1, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY);
         }
 
         @Test
@@ -468,8 +548,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
-            verifyTextWrites(commitId, 1, null, null, null);
-            verifyTextWrites(commitId, 0, HEADLINE, BODY, null);
+            verifyTextWrites(commitId, 1, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY);
         }
 
         @Test
@@ -495,8 +575,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             "Co-author",
                             "co-author@example.com",
                             CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE);
-            verifyTextWrites(commitId, 1, null, null, null);
-            verifyTextWrites(commitId, 0, HEADLINE, BODY, SIGNER);
+            verifyTextWrites(commitId, 1, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, BODY);
         }
 
         /** A failed text write keeps the stored text and still lets the pull request follow-up link its pages. */
@@ -506,7 +586,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long commitId = 53L;
             commitNeedingEnrichment(sha, commitId);
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenThrow(new IllegalStateException("hold failed"));
+            when(removals.holdForWrite(any())).thenThrow(new IllegalStateException("hold failed"));
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,
@@ -544,7 +624,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            verifyTextWrites(commitId, 0, HEADLINE, null, null);
+            verifyTextWrites(commitId, 0, HEADLINE, null);
             verify(commitRepository).linkCommitToPullRequests(commitId, 1L, List.of(7));
         }
 
@@ -558,8 +638,6 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     HEADLINE,
                     "messageBody",
                     BODY,
-                    "signature",
-                    Map.of("signer", Map.of("login", SIGNER)),
                     "authors",
                     Map.of(
                             "totalCount",
@@ -574,9 +652,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     Map.of("nodes", List.of()));
         }
 
-        /** Verifies how often enrichment wrote the commit's metadata with this headline, body and signer. */
-        private void verifyTextWrites(
-                Long commitId, int writes, @Nullable String headline, @Nullable String body, @Nullable String signer) {
+        /** Verifies how often enrichment wrote the commit's metadata with this headline and body. */
+        private void verifyTextWrites(Long commitId, int writes, @Nullable String headline, @Nullable String body) {
             verify(commitRepository, times(writes))
                     .updateEnrichmentMetadata(
                             eq(commitId),
@@ -594,7 +671,6 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            text(signer),
                             any(),
                             any(),
                             any());
@@ -795,7 +871,6 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             eq(1),
                             eq(null), // signatureState (not in simple Map.of("isValid", true))
                             eq(null), // signatureWasSignedByGitHub
-                            eq(null), // signatureSignerLogin
                             eq(null), // parentShas (parents has no nodes)
                             eq(null), // statusCheckRollupState
                             eq(null) // onBehalfOfLogin
@@ -886,7 +961,6 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             eq(0),
                             eq(null), // signatureState
                             eq(null), // signatureWasSignedByGitHub
-                            eq(null), // signatureSignerLogin
                             eq(null), // parentShas
                             eq(null), // statusCheckRollupState
                             eq(null) // onBehalfOfLogin

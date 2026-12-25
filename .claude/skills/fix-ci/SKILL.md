@@ -24,7 +24,8 @@ Then push once.
 The queue tier holds the numbered integration shards, the database tests, the drills and the browser suites.
 A queue-tier failure first shows as a removal from the merge queue, with a comment that links the failed run.
 Read that run like a pull-request run.
-A same-repository PR leaves the numbered shards to its merge group, and also the database tests, unless it changes a migration.
+A same-repository PR leaves the numbered shards to its merge group.
+It also leaves the database tests there, unless it changes a Spring Data repository or a migration.
 To reproduce a queue-tier failure on the pull request, add the `ci:full` label, then push or re-run **all** jobs
 ([Two verification tiers](../../../docs/contributor/ci-cd.mdx#two-verification-tiers)).
 
@@ -80,7 +81,7 @@ This table adds only what the annotation cannot tell you.
 | Failure | What it actually means |
 |---|---|
 | `routeTree.gen.ts is stale` | A Vite build writes it. `vp run build:webapp`, then commit the file. |
-| `Brand assets are stale` | `Quality / Webapp stories` runs `export:assets` after `test:storybook`. Thus, the job fails after a clean pass line. Run `vp run --filter webapp export:assets`. Commit `webapp/brand`, `webapp/public`, `docs/images/readme` and `docs/public/img`. |
+| `Brand assets are stale` | `Quality / Webapp Storybook build` runs `export:assets` on its Storybook build. Run `vp run --filter webapp export:assets`. Commit `webapp/brand`, `webapp/public`, `docs/images/readme` and `docs/public/img`. |
 | `Build / Generated API` | OpenAPI out of sync → `vp run generate:api`. Schema drift → `vp run db:draft-changelog`. ERD outdated → `vp run db:generate-erd-docs`. |
 | `Changelog immutability guard` (Security → `Dependencies, secrets, and policy`) | A changelog that reached `main` was edited, renamed or deleted, or the baseline include changed, or a new timestamped file sorts before existing history. Fix forward with a new changeset. Never edit the released file. |
 | `Verify changesets` | The PR touches shipped code with no `.changeset/*.md`. `/land-pr` step 4 has the rules. |

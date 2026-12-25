@@ -19,9 +19,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -47,6 +48,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -123,18 +126,26 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 gitLabUserService,
                 eventPublisher,
                 diffBases,
-                mock(PersonProcessingSuppression.class));
+                mock(Removals.class));
         processor = new GitLabMergeRequestProcessor(
                 gitLabUserService,
                 pullRequestRepository,
                 new PullRequestWriter(pullRequestRepository),
                 readiness,
-                milestoneRepository,
+                new GitLabMilestoneProcessor(
+                        gitLabUserService,
+                        userRepository,
+                        labelRepository,
+                        () -> "https://gitlab.example.com",
+                        milestoneRepository,
+                        issueRepository,
+                        eventPublisher),
                 issueRepository,
                 userRepository,
                 labelRepository,
                 eventPublisher,
-                new GitLabItemIdentity(new SimpleMeterRegistry()));
+                new GitLabItemIdentity(new SimpleMeterRegistry()),
+                mock(DeletedItems.class));
 
         gitLabProvider = new IdentityProvider();
         gitLabProvider.setId(PROVIDER_ID);
@@ -1512,7 +1523,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null,
-                    3,
+                    milestoneOfItem(3),
                     GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
                     null // closingIssueNumbers
                     ,
@@ -1558,7 +1569,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         }
 
         @Test
-        void processFromSyncMilestoneNotFound() {
+        void shouldStoreAndLinkTheMilestoneOfTheAnswerWhenItIsNotKnownYet() {
             PullRequest pr = createPullRequestEntity();
             when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.empty());
@@ -1569,7 +1580,11 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             when(gitLabUserService.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
                     .thenReturn(author);
 
-            when(milestoneRepository.findByNumberAndRepositoryId(99, REPO_ID)).thenReturn(Optional.empty());
+            Milestone milestone = new Milestone();
+            milestone.setId(43L);
+            when(milestoneRepository.findByNumberAndRepositoryId(99, REPO_ID))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(milestone));
 
             var syncData = new GitLabMergeRequestProcessor.SyncMergeRequestData(
                     "gid://gitlab/MergeRequest/999555",
@@ -1616,7 +1631,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null,
-                    99,
+                    milestoneOfItem(99),
                     GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
                     null // closingIssueNumbers
                     ,
@@ -1641,7 +1656,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            eq((Long) null),
+                            eq(43L),
                             any(),
                             anyBoolean(),
                             anyBoolean(),
@@ -1659,10 +1674,26 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             anyBoolean());
+            verify(milestoneRepository)
+                    .insertIfAbsent(
+                            eq(7099L),
+                            eq(PROVIDER_ID),
+                            eq(99),
+                            eq("Sprint"),
+                            any(),
+                            eq("OPEN"),
+                            any(),
+                            any(),
+                            anyInt(),
+                            anyInt(),
+                            eq(REPO_ID),
+                            any(),
+                            any(),
+                            any());
         }
 
         @Test
-        void processFromSyncNullMilestoneIid() {
+        void processFromSyncWithoutMilestone() {
             PullRequest pr = createPullRequestEntity();
             when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.empty());
@@ -2483,6 +2514,11 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     })
     void shouldMapAPipelineStatusToOneCheckState(String status, CheckState expected) {
         assertThat(GitLabHeadPipeline.mapPipelineStatus(status)).isEqualTo(expected);
+    }
+
+    private static GitLabMilestoneDTO milestoneOfItem(int iid) {
+        return new GitLabMilestoneDTO(
+                7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null, null, null);
     }
 
     private PullRequest createPullRequestEntity() {

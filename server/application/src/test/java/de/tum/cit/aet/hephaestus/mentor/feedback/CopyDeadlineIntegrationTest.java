@@ -249,7 +249,9 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
 
         due();
         newSender().send(workspace.getId(), feedbackId);
-        assertThat(actionState()).as("readback looks again later").isEqualTo("ADMITTED");
+        assertThat(actionState())
+                .as("the write keeps its mark until a later readback")
+                .isEqualTo("EXECUTING");
         ActionTestSupport.endStale(context, newestAction());
         settledWrites();
         due();
@@ -273,7 +275,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
 
         due();
         newSender(provider, silenced).send(workspace.getId(), feedbackId);
-        assertThat(actionState()).as("Silent Mode defers the send").isEqualTo("ADMITTED");
+        assertThat(actionState()).as("Silent Mode defers the readback").isEqualTo("EXECUTING");
         ActionTestSupport.endStale(context, newestAction());
         due();
         newSender().send(workspace.getId(), feedbackId);
@@ -311,7 +313,9 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
         provider.head = LiveHead.READ_FAILED;
 
         newSender().send(workspace.getId(), feedbackId);
-        assertThat(actionState()).as("the send retries the head read").isEqualTo("ADMITTED");
+        assertThat(actionState())
+                .as("the send retries the head read and keeps the mark of its first write")
+                .isEqualTo("EXECUTING");
         ActionTestSupport.endStale(context, newestAction());
         provider.head = LiveHead.CURRENT;
         due();

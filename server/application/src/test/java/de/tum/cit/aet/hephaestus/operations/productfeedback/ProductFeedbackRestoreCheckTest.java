@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
@@ -178,6 +179,7 @@ class ProductFeedbackRestoreCheckTest {
                 null,
                 ActionKind.FILE_ISSUE,
                 "file_issue:" + reportId + ":" + filing.getAttempt(),
+                Wanted.PRESENT,
                 ActionState.DONE,
                 ActionStopReason.COMPLETED,
                 fileRef(PRIVATE),
@@ -1269,6 +1271,7 @@ class ProductFeedbackRestoreCheckTest {
                 2,
                 1,
                 writeStarted,
+                false,
                 null,
                 proof -> true,
                 null);
@@ -1359,6 +1362,7 @@ class ProductFeedbackRestoreCheckTest {
                                 mapper.valueToTree(new PublishReportAdapter.Payload(reportId)),
                                 attempt,
                                 1,
+                                false,
                                 false,
                                 null,
                                 proof -> true,

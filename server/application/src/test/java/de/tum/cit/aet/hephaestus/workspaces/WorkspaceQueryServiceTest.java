@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.addresses.PublicWorkspaceHostProperties;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
@@ -35,6 +38,9 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     private MembershipRepository workspaceMembershipRepository;
 
     @Mock
+    private AccountDirectory accounts;
+
+    @Mock
     private WorkspaceSourceConnection sourceConnection;
 
     @Mock
@@ -47,10 +53,10 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         return new WorkspaceQueryService(
                 workspaceRepository,
                 workspaceMembershipRepository,
+                accounts,
                 sourceConnection,
                 connectionSummaries,
-                new ModelLinkHosts(
-                        connectionSummaries, "http://localhost:4200", new PublicWorkspaceHostProperties(false, "")),
+                new ModelLinkHosts(connectionSummaries, "http://localhost:4200"),
                 publicActivityPolicy,
                 new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY),
                 "http://localhost:4200",
@@ -78,10 +84,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void messagesAndWorkspaceListingsAllowOnlyThisWorkspacesConnectionsAndTheInstance() {
-        var local = new ModelLinkHosts(
-                connectionSummaries,
-                "https://App.example.org:8443",
-                new PublicWorkspaceHostProperties(true, "app.example.org"));
+        var local = new ModelLinkHosts(connectionSummaries, "https://App.example.org:8443");
         var listing = new WorkspaceConnectionSummaries.Listing(null, Set.of("docs.example.org"));
         when(connectionSummaries.listings(Set.of(1L))).thenReturn(Map.of(1L, listing));
         when(connectionSummaries.listings(Set.of(2L)))
@@ -89,8 +92,8 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
         assertThat(local.forWorkspace(1L))
                 .isEqualTo(local.withInstanceHosts(listing.providerHosts()))
-                .containsExactlyInAnyOrder("app.example.org", ".app.example.org", "docs.example.org");
-        assertThat(local.forWorkspace(2L)).containsExactlyInAnyOrder("app.example.org", ".app.example.org");
+                .containsExactlyInAnyOrder("app.example.org", "docs.example.org");
+        assertThat(local.forWorkspace(2L)).containsExactly("app.example.org");
     }
 
     @Test
@@ -100,8 +103,10 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                         .header("alg", "none")
                         .subject("42")
                         .build()));
-        when(workspaceMembershipRepository.findListedWorkspaceIdsByAccountId(42L))
-                .thenReturn(List.of(1L, 2L));
+        when(workspaceMembershipRepository.findListedByAccountId(42L))
+                .thenReturn(List.of(
+                        new WorkspaceListData.Listed(1L, WorkspaceRole.OWNER, null),
+                        new WorkspaceListData.Listed(2L, WorkspaceRole.MEMBER, null)));
         when(workspaceRepository.findListDataByIds(List.of(1L, 2L)))
                 .thenReturn(
                         List.of(listData(workspace(1L, "a", "A", false)), listData(workspace(2L, "b", "B", false))));
@@ -113,15 +118,30 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                         new WorkspaceConnectionSummaries.Listing(null, Set.of())));
 
         assertThat(newService().findAccessibleWorkspaceListItems())
-                .extracting(WorkspaceListItemDTO::linkHosts)
-                .containsExactly(Set.of("localhost", "github.com"), Set.of("localhost"));
+                .extracting(WorkspaceListItemDTO::linkHosts, WorkspaceListItemDTO::onlyOwner)
+                .containsExactly(tuple(Set.of("localhost", "github.com"), true), tuple(Set.of("localhost"), false));
     }
 
     @Test
-    void disabledWorkspaceHostsDoNotAuthorizeSubdomains() {
-        var local = new ModelLinkHosts(
-                connectionSummaries, "https://app.example.org", new PublicWorkspaceHostProperties(false, ""));
-        assertThat(local.withInstanceHosts(Set.of())).containsExactly("app.example.org");
+    void shouldCountAWorkspaceWithoutAnActiveOwnerOnce() {
+        when(workspaceRepository.findOwnersOfOpenTeamWorkspaces())
+                .thenReturn(List.of(
+                        new WorkspaceOwner(1L, 10L),
+                        new WorkspaceOwner(1L, 11L),
+                        new WorkspaceOwner(2L, 11L),
+                        new WorkspaceOwner(2L, 12L),
+                        new WorkspaceOwner(3L, null)));
+        when(accounts.findAll(Set.of(10L, 11L, 12L)))
+                .thenReturn(Map.of(
+                        10L, account(10L, Account.Status.ACTIVE),
+                        11L, account(11L, Account.Status.BLOCKED),
+                        12L, account(12L, Account.Status.UNCLAIMED)));
+
+        assertThat(newService().countWithoutActiveOwner()).isEqualTo(2);
+    }
+
+    private static AccountDirectory.AccountView account(long id, Account.Status status) {
+        return new AccountDirectory.AccountView(id, status, "Account " + id, null, null, true);
     }
 
     @Test
@@ -172,7 +192,12 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     private boolean publishes(Workspace workspace, boolean instanceAllows) {
         return WorkspaceListItemDTO.from(
-                        listData(workspace), null, "/w/" + workspace.getWorkspaceSlug(), instanceAllows, Set.of())
+                        listData(workspace),
+                        null,
+                        "/w/" + workspace.getWorkspaceSlug(),
+                        instanceAllows,
+                        false,
+                        Set.of())
                 .publishesPublicActivity();
     }
 
@@ -184,6 +209,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 workspace.getStatus(),
                 workspace.getClosingAt(),
                 workspace.getEraseAfter(),
+                workspace.getDeletionRequestedAt(),
                 workspace.getAccountLogin(),
                 Instant.EPOCH,
                 workspace.getFeatures().getPracticesEnabled(),

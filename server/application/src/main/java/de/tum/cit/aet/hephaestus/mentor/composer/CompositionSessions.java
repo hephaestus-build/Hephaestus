@@ -115,8 +115,9 @@ public class CompositionSessions {
 
     // ------------------------------------------------------------ the wire records
 
+    // The parameters are a JSON Schema object. springdoc cannot describe an ObjectNode, so the type is wider.
     /** A tool the model may call. */
-    public record Tool(String name, String description, ObjectNode parameters) {}
+    public record Tool(String name, String description, JsonNode parameters) {}
 
     /** The model settings frozen on the attempt, and the window its requests must fit. */
     public record Model(
@@ -239,6 +240,7 @@ public class CompositionSessions {
                             : plan.request().open("ON_WORK"));
             if (due) return Optional.of(reviewing(job, () -> reviewSession(job, identity, plan, basis, reviewable)));
         }
+        plan.requirePrivateRead();
         var routes = PrivateFeedback.closeUnrouted(plan.request(), state, new ArrayList<>());
         if (PrivateFeedback.composable(state, routes).isEmpty()) return Optional.empty();
         for (String destination : plan.request().openPrivate()) {
@@ -285,7 +287,7 @@ public class CompositionSessions {
     private Session privateSession(
             ReviewJob job, CompositionPlans.Plan plan, CompositionPlans.Basis basis, Scoped scoped) {
         var state = plan.state();
-        PrivateFeedback.stageHistory(state.privateHistory(), basis.files());
+        PrivateFeedback.stageHistory(state, basis.files());
         var review = priorReview(job, state);
         String turn = ComposerTurns.privateTurn(
                 basis.files(), basis.captured(), scoped.request(), state, review, scoped.routes(), basis.notReached());
@@ -532,7 +534,7 @@ public class CompositionSessions {
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(
                     destination,
-                    "review refused, nothing was stored: " + textRefusal(refused) + "\nSend the whole review again.");
+                    "review refused, nothing was stored: " + refused.correction() + "\nSend the whole review again.");
         } catch (AdmissionConflictException refused) {
             return Answered.text(
                     destination,
@@ -572,6 +574,7 @@ public class CompositionSessions {
                     destination, "Unknown tool; use check_package, then publish_package with its draftId.");
         var plan = plans.found(job, identity);
         if (plan == null) throw new AdmissionConflictException();
+        plan.requirePrivateRead();
         if (call.name().equals("publish_package")) return publishPrivately(job, identity, call);
         var state = plan.state();
         // Each call reads the admission again, and routing narrows the request to what is still open: a destination
@@ -589,7 +592,7 @@ public class CompositionSessions {
                     "This destination has nothing left to compose. Stop this session; nothing was checked.");
         var basis = plans.basis(job, plan);
         var scoped = scoped(plan.request(), routes, destination.name());
-        PrivateFeedback.stageHistory(state.privateHistory(), basis.files());
+        PrivateFeedback.stageHistory(state, basis.files());
         var targets = PrivateFeedback.preparedTargets(basis.files(), mapper);
         var witnesses = PrivateFeedback.deliveredWitnesses(
                 basis.files(), mapper, CapturedWork.captureTime(basis.folderIndex()));
@@ -612,7 +615,7 @@ public class CompositionSessions {
                     ToolResult.text(checkedReceipt(id, List.of())),
                     new CompositionToolTrace.Decision(destination, id, mapper.valueToTree(proposal), false, null));
         } catch (FeedbackTextRefusedException refused) {
-            return Answered.text(destination, "Package check refused; nothing was accepted: " + textRefusal(refused));
+            return Answered.text(destination, "Package check refused; nothing was accepted: " + refused.correction());
         } catch (AdmissionConflictException refused) {
             return Answered.text(destination, "Package check refused; nothing was accepted. " + PRIVATE_CONFLICT);
         } catch (PublicationContextRefusedException | IllegalArgumentException | ResponseStatusException refused) {
@@ -630,6 +633,7 @@ public class CompositionSessions {
         // A checked package decides every practice the destination may carry, so a destination whose prepared rows
         // leave nothing to compose has accepted its package. Routing closes such a destination.
         var current = Objects.requireNonNull(plans.plan(job, identity));
+        current.requirePrivateRead();
         var routes = PrivateFeedback.closeUnrouted(current.request(), current.state(), new ArrayList<>());
         if (!current.request().open(destination.name())
                 || PrivateFeedback.composable(
@@ -655,7 +659,7 @@ public class CompositionSessions {
                             null),
                     new CompositionToolTrace.Decision(destination, id, null, true, null));
         } catch (FeedbackTextRefusedException refused) {
-            return Answered.text(destination, "Publication refused; nothing was accepted: " + textRefusal(refused));
+            return Answered.text(destination, "Publication refused; nothing was accepted: " + refused.correction());
         } catch (AdmissionConflictException refused) {
             return Answered.text(destination, "Publication refused; nothing was accepted. " + PRIVATE_CONFLICT);
         } catch (PublicationContextRefusedException | IllegalArgumentException | ResponseStatusException refused) {
@@ -801,30 +805,6 @@ public class CompositionSessions {
         return result.toString();
     }
 
-    /** What the model must rewrite: the server names the rule and the field, never the text. */
-    static String textRefusal(FeedbackTextRefusedException refused) {
-        String broken = switch (refused.rule()) {
-            case "LINK" -> "has a link that no cited quote supplies. Write no links: Hephaestus adds its own";
-            case "COUNT" ->
-                "states a number that no cited quote supplies. Leave the count out, or state only a number that a cited quote has";
-            case "MENTION" ->
-                "has an @-mention or Slack mention. Mention no one, and put code such as `@Override` in backticks";
-            case "HTML" -> "has raw HTML. Put code such as `List<String>` in backticks";
-            case "IMAGE" -> "has an image. Write no images";
-            case "HIDDEN_CHARACTER" -> "has a hidden or direction-changing character. Remove it";
-            case "ONLY_REVIEW_TERMS" ->
-                "has only sentences with internal review terms, such as a severity or a threshold, which Hephaestus removes. Say what to change in the work";
-            default -> "breaks the feedback text rules";
-        };
-        String field = refused.field();
-        String name;
-        if (field.equals("summary")) name = "The summary";
-        else if (field.startsWith("notes[") && field.endsWith("]"))
-            name = "Inline note " + (Integer.parseInt(field.substring(6, field.length() - 1)) + 1);
-        else name = "The card's " + (field.equals("page.nextStep") ? "next step" : field.replaceFirst("^page\\.", ""));
-        return name + " " + broken + ".";
-    }
-
     // ------------------------------------------------------------ what a session reads
 
     /** One private destination's request and routes. */
@@ -867,7 +847,6 @@ public class CompositionSessions {
                 plan.state(),
                 plan.request(),
                 read,
-                basis.notReached(),
                 PrimarySource.captured(
                         basis.files(), basis.folderIndex(), ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
     }

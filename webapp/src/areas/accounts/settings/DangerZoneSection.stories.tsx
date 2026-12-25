@@ -53,7 +53,13 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		dataExport: exportIn("idle"),
-		deletion: { available: true, deleting: false, onDelete: fn(), confirmation: noSignInAsked },
+		deletion: {
+			available: true,
+			deleting: false,
+			solelyOwned: { status: "ready", items: [] },
+			onDelete: fn(),
+			confirmation: noSignInAsked,
+		},
 	},
 });
 
@@ -142,10 +148,107 @@ export const ConfirmDeletion = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const confirm = dialog.getByRole("button", { name: "Delete account" });
-		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my acc");
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my acc");
 		await expect(confirm).toBeDisabled();
 		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "ount");
 		await userEvent.click(confirm);
+		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
+	},
+});
+
+/**
+ * The reader is the only owner of an active and of a suspended workspace. The confirmation says what the
+ * deletion leaves behind and links to the members who could take over, and it still deletes the account.
+ */
+export const DeleteAsTheOnlyOwner = meta.story({
+	args: {
+		deletion: {
+			available: true,
+			deleting: false,
+			solelyOwned: {
+				status: "ready",
+				items: [
+					{ slug: "aet", name: "AET", membersOpen: true },
+					{ slug: "spring-school", name: "Spring School", membersOpen: false },
+				],
+			},
+			onDelete: fn(),
+			confirmation: noSignInAsked,
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expectSettledVisible(dialog.getByText("You are the only owner of 2 workspaces"));
+		await expect(dialog.getByText(/nobody can delete them or change who owns them/u)).toBeVisible();
+		await expect(dialog.getByRole("link", { name: "Members of AET" })).toHaveAttribute(
+			"href",
+			"/w/aet/admin/members",
+		);
+		// A suspended workspace opens no Members page.
+		await expect(dialog.getByText("Spring School (suspended)")).toBeVisible();
+		await expect(dialog.getAllByRole("link")).toHaveLength(1);
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my account");
+		await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
+	},
+});
+
+/** The reader opened the confirmation before the workspaces are in. The check does not hold the deletion back. */
+export const DeleteWhileCheckingOwnership = meta.story({
+	args: {
+		deletion: {
+			available: true,
+			deleting: false,
+			solelyOwned: { status: "loading" },
+			onDelete: fn(),
+			confirmation: noSignInAsked,
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expectSettledVisible(dialog.getByText("Checking which workspaces only you own…"));
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my account");
+		await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
+	},
+});
+
+const retryOwnershipCheck = fn();
+
+/** The workspaces could not be read, so the confirmation says that it cannot name them. */
+export const DeleteWhenTheOwnershipCheckFailed = meta.story({
+	args: {
+		deletion: {
+			available: true,
+			deleting: false,
+			solelyOwned: {
+				status: "error",
+				error: new Error("Failed to fetch"),
+				onRetry: retryOwnershipCheck,
+				pending: false,
+			},
+			onDelete: fn(),
+			confirmation: noSignInAsked,
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expectSettledVisible(
+			dialog.getByText("We could not check which workspaces only you own"),
+		);
+		// The region waits in the page, so the notice after a successful retry is announced.
+		await expect(dialog.getByRole("status")).toBeEmptyDOMElement();
+		await userEvent.click(dialog.getByRole("button", { name: "Retry" }));
+		await expect(retryOwnershipCheck).toHaveBeenCalledOnce();
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my account");
+		await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
 		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
 	},
 });
@@ -199,7 +302,13 @@ export const DeleteByKeyboard = meta.story({
 /** Pending, not disabled: the button stays focusable and starts nothing. */
 export const Deleting = meta.story({
 	args: {
-		deletion: { available: true, deleting: true, onDelete: fn(), confirmation: noSignInAsked },
+		deletion: {
+			available: true,
+			deleting: true,
+			solelyOwned: { status: "ready", items: [] },
+			onDelete: fn(),
+			confirmation: noSignInAsked,
+		},
 	},
 	play: async ({ canvas }) => {
 		const deleting = canvas.getByRole("button", { name: "Deleting…" });
@@ -212,12 +321,19 @@ export const Deleting = meta.story({
 /** The signed-in account is not known yet, so the server could not confirm whose account to delete. */
 export const DeletionUnavailable = meta.story({
 	args: {
-		deletion: { available: false, deleting: false, onDelete: fn(), confirmation: noSignInAsked },
+		deletion: {
+			available: false,
+			deleting: false,
+			solelyOwned: { status: "ready", items: [] },
+			onDelete: fn(),
+			confirmation: noSignInAsked,
+		},
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
-		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my account");
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my account");
 		await expect(dialog.getByRole("button", { name: "Delete account" })).toBeDisabled();
 	},
 });
@@ -228,6 +344,7 @@ export const AsksForARecentSignIn = meta.story({
 		deletion: {
 			available: true,
 			deleting: false,
+			solelyOwned: { status: "ready", items: [] },
 			onDelete: fn(),
 			confirmation: { ...noSignInAsked, open: true, maxAgeSeconds: 300 },
 		},

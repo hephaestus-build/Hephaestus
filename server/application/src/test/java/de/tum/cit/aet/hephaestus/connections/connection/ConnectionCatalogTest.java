@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +55,10 @@ class ConnectionCatalogTest extends BaseUnitTest {
     private ConnectionErasures erasures;
 
     @Mock
-    private RepositoryMonitorSources monitors;
+    private ConnectedRepositories repositories;
+
+    @Mock
+    private EndingTokens endingTokens;
 
     @InjectMocks
     private ConnectionCatalog catalog;
@@ -360,6 +362,22 @@ class ConnectionCatalogTest extends BaseUnitTest {
         });
     }
 
+    @Test
+    void catalogLeavesNoStepAtTheProviderWhenTheDisconnectAlsoRevokesTheToken() {
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
+        var row = active(IntegrationKind.GITLAB, false);
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(row));
+        when(endingTokens.endsWith(row.id(), row.kind(), row.config())).thenReturn(true);
+        offer(IntegrationKind.GITLAB);
+
+        assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
+            assertThat(entry.disconnectEffects())
+                    .isEqualTo(new DisconnectEffectsDTO(
+                            List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+            assertThat(entry.connectionEtag()).isEqualTo("\"3-token-ends\"");
+        });
+    }
+
     /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */
     @Test
     void catalogOffersNothingForAnActiveConnectionThatIsTurnedOff() {
@@ -501,11 +519,11 @@ class ConnectionCatalogTest extends BaseUnitTest {
     /** This instance has the strategy of the integration, also when no admin can connect it now. */
     private void run(IntegrationKind kind) {
         lenient()
-                .when(erasures.effects(eq(kind), anyBoolean(), anyBoolean()))
+                .when(erasures.effects(eq(kind), anyBoolean(), anyBoolean(), anyBoolean()))
                 .thenAnswer(call -> Optional.of(new DisconnectEffects(
                         List.of(Erased.PRACTICE_RESULTS),
                         List.of(Kept.WORKSPACE),
-                        call.<Boolean>getArgument(1)
+                        call.<Boolean>getArgument(1) || call.<Boolean>getArgument(3)
                                 ? List.of()
                                 : List.copyOf(
                                         new FakeStrategy(kind).stepsAfterDisconnect(call.<Boolean>getArgument(2))))));
@@ -590,8 +608,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
     void shouldNameTheProjectsOfAProblemThatTheWorkspaceStillMonitors() {
         when(connectionRepository.findSummaryRows(eq(7L), anyCollection()))
                 .thenReturn(List.of(gitLabWithoutWebhooksOf(41L, 42L), gitLabWithoutWebhooksOf(43L)));
-        when(monitors.monitoredNames(7L, Set.of(41L, 42L))).thenReturn(List.of("team/api"));
-        when(monitors.monitoredNames(7L, Set.of(43L))).thenReturn(List.of());
+        when(repositories.names(7L, Set.of(41L, 42L))).thenReturn(List.of("team/api"));
+        when(repositories.names(7L, Set.of(43L))).thenReturn(List.of());
 
         assertThat(catalog.listForWorkspace(7L))
                 .extracting(ConnectionSummaryDTO::problem)

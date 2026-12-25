@@ -503,37 +503,3 @@ void test("both MCP request keys keep their exact values across the split", () =
 		}
 	}
 });
-
-void test("only a covered event_type comparison can follow ActivityFact in the privacy query", () => {
-	const file = `${main}activity/adapter/ActivityPersonDataCatalog.java`;
-	const eventFile = `${main}activity/ActivityFact.java`;
-	const listenerFile = `${main}activity/ActivityFactDelivery.java`;
-	const source = `import ${typeName(eventFile)};
-new JdbcPersonDataStore(jdbc, mapper, "activity_publication", "event_publication", "t.event_type='" + ActivityFact.class.getName() + "' AND (" + """
-t.serialized_event::jsonb
-""");`;
-	const files = new Map([
-		[file, source],
-		[eventFile, "record ActivityFact() {}"],
-		[
-			listenerFile,
-			"class ActivityFactDelivery { @ApplicationModuleListener void on(ActivityFact fact) {} }",
-		],
-	]);
-	const report = () => inventory(files, plan(files));
-	assert.deepEqual(report().blocked, []);
-	assert.ok(
-		report().registry.changes.some((row) => row.startsWith(`event_type\t${typeName(eventFile)}\t`)),
-	);
-	for (const body of [
-		source.replace("event_type", "job_class"),
-		source.replace("event_publication", "other"),
-		`${source}\nnode.put("job", ActivityFact.class.getName());`,
-	]) {
-		files.set(file, body);
-		assert.ok(report().blocked.length, body);
-	}
-	files.set(file, source);
-	files.delete(listenerFile);
-	assert.ok(report().blocked.length);
-});

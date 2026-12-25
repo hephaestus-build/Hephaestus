@@ -3,11 +3,16 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
@@ -18,14 +23,17 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.TeamObservationReads;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.TeamReviewRequestedDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
@@ -35,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -56,6 +65,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -64,6 +74,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -91,6 +102,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -150,6 +162,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** What the practice reads: the work and its discussion, or sources that leave the work record out. */
     enum Reads {
         THE_WORK,
+        /** The same sources, saved before the current source contract. */
+        THE_WORK_ON_CONTRACT_3_0_0,
         NOT_THE_RECORD
     }
 
@@ -199,7 +213,16 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PracticeRepository practices;
 
     @Autowired
+    private PracticeService practiceService;
+
+    @Autowired
     private ReviewService reviews;
+
+    @Autowired
+    private ReviewRequestPolicy requestPolicy;
+
+    @Autowired
+    private ReviewRequestService requests;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -263,6 +286,34 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldMeasureThePracticeWhenTheWorkDidNotChange() {
         assertMeasured(review(Between.NOTHING));
+    }
+
+    @Test
+    void shouldStillMeasureAPracticePinnedToContract300() {
+        assertMeasured(review(
+                IdentityProviderType.GITHUB, Asked.BY_REQUEST, Between.NOTHING, Reads.THE_WORK_ON_CONTRACT_3_0_0));
+    }
+
+    @Test
+    void shouldStillMeasureATeamPracticePinnedToContract310() {
+        var board = teamBoard();
+        pin(board.practice(), "3.1.0");
+        var version = submit(board, null, "Return cups at the counter");
+
+        assertThat(measure(board, request(board, version), version)).isNotNull();
+    }
+
+    /** The practice as an earlier release saved it: a version never changes, so only this fixture sets its pin. */
+    private void pin(long practice, String contract) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            assertThat(jdbc.update(
+                            "UPDATE practice_version SET definition = jsonb_set(definition, '{reads,contract}',"
+                                    + " to_jsonb(CAST(? AS text))) WHERE practice_id = ?",
+                            contract,
+                            practice))
+                    .isOne();
+        });
     }
 
     @Test
@@ -532,7 +583,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(TeamReviewRequestedDTO.class)
+                .expectBody(ReviewRequestedDTO.class)
                 .returnResult()
                 .getResponseBody();
         return Objects.requireNonNull(requested).reviewId();
@@ -841,6 +892,171 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertNoResultAndNoFeedback(work, reviewId);
     }
 
+    /**
+     * ADR 0125 decision 1: the answer is the same for In-house and No AI. The workspace has only a model that is not
+     * declared In-house. The author's choice also covers the practice that is about nobody.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = AiChoice.class,
+            names = {"NO_AI", "IN_HOUSE_ONLY"})
+    void shouldAnswerAnotherRequesterAlikeWhenTheAuthorChoseNoAiOrInHouse(AiChoice choice) {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        var nobody = practice(work.workspace(), "about-nobody", null, List.of(read("scm.pull-request.core")));
+        User requester = member(work, "requester", Membership.WorkspaceRole.ADMIN);
+        choose(work.developer(), choice);
+
+        UUID reviewId = requestedBy(requester, work, author, nobody);
+
+        assertThat(reviewRow(reviewId))
+                .containsEntry("status", "PARTIAL")
+                .containsEntry("stop_reason", "READINESS_REFUSED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state, reason, detail::text AS detail FROM review_item WHERE review_id = ?", reviewId))
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(row)
+                        .containsEntry("state", "WITHHELD")
+                        .containsEntry("reason", "ROLE_UNAVAILABLE")
+                        .containsEntry("detail", "{\"developerId\": null}"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, reviewId))
+                .isZero();
+        assertNoResultAndNoFeedback(work, reviewId);
+    }
+
+    /** An outage comes before anybody's choice, whichever kind of model is off and also when the budget is spent. */
+    @ParameterizedTest
+    @CsvSource({"NO_AI,UNDECLARED", "IN_HOUSE_ONLY,UNDECLARED", "NO_AI,IN_HOUSE", "IN_HOUSE_ONLY,IN_HOUSE"})
+    void shouldAnswerEverybodyAlikeWhenNoModelIsReady(AiChoice choice, String tier) {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        User requester = member(work, "requester", Membership.WorkspaceRole.ADMIN);
+        choose(work.developer(), choice);
+        spendTheBudget(work);
+        assertThat(jdbc.update(
+                        "UPDATE workspace_model_assignment SET enabled = false, data_handling_tier = ?"
+                                + " WHERE workspace_id = ?",
+                        tier,
+                        work.workspace().getId()))
+                .isPositive();
+
+        for (User asking : List.of(requester, work.developer()))
+            assertThatThrownBy(() -> requestedBy(asking, work, author))
+                    .isInstanceOfSatisfying(
+                            ReviewRequestRejected.class,
+                            rejected -> assertThat(rejected.reason())
+                                    .isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+    }
+
+    /** The reply to a comment is public, so what else would stop the review must not tell the two choices apart. */
+    @ParameterizedTest
+    @CsvSource({"NO_AI,true", "IN_HOUSE_ONLY,true", "NO_AI,false", "IN_HOUSE_ONLY,false"})
+    void shouldReplyToTheAuthorAlikeWhenTheBudgetIsSpentOrNoPracticeIsInUse(AiChoice choice, boolean budgetSpent) {
+        var work = work(IdentityProviderType.GITHUB);
+        if (budgetSpent) {
+            practice(work.workspace(), Reads.THE_WORK);
+            spendTheBudget(work);
+        }
+        choose(work.developer(), choice);
+        // Only a person who has signed in can ask by a comment.
+        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(work.developer()));
+        var replies = mock(ReviewCommandReplies.class);
+        var commands = new ReviewCommandListener(
+                requests, replies, mock(ReviewRepository.class), mock(ReviewItemRepository.class), mock());
+
+        commands.on(new BotCommandReceivedEvent(
+                IntegrationKind.GITHUB,
+                work.workspace().getId(),
+                work.item().itemId(),
+                work.developer().getProviderId(),
+                work.developer().getNativeId(),
+                44L,
+                "address"));
+
+        verify(replies)
+                .reply(
+                        IntegrationKind.GITHUB,
+                        "44",
+                        work.workspace().getId(),
+                        work.item().itemId(),
+                        "address",
+                        "Hephaestus did not start a review: an AI review is not available for this pull request now.");
+    }
+
+    private void spendTheBudget(Work work) {
+        assertThat(jdbc.update(
+                        "UPDATE workspace SET monthly_llm_budget_usd = 0, monthly_byo_llm_budget_usd = 0 WHERE id = ?",
+                        work.workspace().getId()))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldTellAnInHouseAuthorThatTheirChoiceKeepsTheModelFromTheirWork() {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        var assignee = practice(
+                work.workspace(), "about-its-assignee", AboutRole.ASSIGNEE, List.of(read("scm.pull-request.core")));
+        choose(work.developer(), AiChoice.IN_HOUSE_ONLY);
+
+        assertThatThrownBy(() -> requested(work, author, assignee))
+                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED);
+                    assertThat(refusal.getBody().getProperties())
+                            .containsEntry("label", ReviewRefusal.OWN_AI_CHOICE.label());
+                });
+    }
+
+    /** In-house limits the reviews of the person's own work. They can still ask for a review of a teammate's. */
+    @Test
+    void shouldReviewATeammatesWorkWhenThePersonWhoAsksChoseInHouse() {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        User requester = member(work, "requester", Membership.WorkspaceRole.ADMIN);
+        choose(requester, AiChoice.IN_HOUSE_ONLY);
+
+        UUID reviewId = requestedBy(requester, work, author);
+
+        assertThat(membership(reviewId, author)).containsEntry("state", "LISTED");
+    }
+
+    /** The choice of a person who only holds a role covers the practice about them, and not the author's review. */
+    @Test
+    void shouldReviewTheAuthorsWorkWhenOnlyTheAssigneeChoseInHouse() {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        var about = practice(
+                work.workspace(), "about-its-assignee", AboutRole.ASSIGNEE, List.of(read("scm.pull-request.core")));
+        User assignee = member(work, "assignee", Membership.WorkspaceRole.MEMBER);
+        jdbc.update(
+                "INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)",
+                work.pull().getId(),
+                assignee.getId());
+        choose(assignee, AiChoice.IN_HOUSE_ONLY);
+
+        UUID reviewId = requested(work, author, about);
+
+        assertThat(membership(reviewId, author)).containsEntry("state", "LISTED");
+        assertThat(membership(reviewId, about))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "ROLE_UNAVAILABLE");
+    }
+
+    private User member(Work work, String name, Membership.WorkspaceRole role) {
+        User saved = persistUser(name + "-" + UUID.randomUUID());
+        saved.setProviderId(work.developer().getProviderId());
+        User member = users.saveAndFlush(saved);
+        ensureMembership(work.workspace(), member, role);
+        return member;
+    }
+
+    private void choose(User user, AiChoice choice) {
+        assertThat(jdbc.update(
+                        "UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?",
+                        choice.name(),
+                        accountId(user)))
+                .isEqualTo(1);
+    }
+
     @Test
     void shouldRunOnlyTheReadyPracticesWhenSelectionWithholdsSome() {
         var work = work(IdentityProviderType.GITHUB);
@@ -879,6 +1095,107 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("a practice withheld on purpose is not a runtime that fell short")
                 .containsEntry("status", "PARTIAL")
                 .containsEntry("stop_reason", "READINESS_REFUSED");
+    }
+
+    /** An admin stops one practice while the review waits. The other one is measured, and the resume adds no review. */
+    @Test
+    void shouldMeasureOnlyTheActivePracticeWhenAnotherWasStoppedWhileTheReviewWaited() {
+        var work = work(IdentityProviderType.GITHUB);
+        var active = practice(work.workspace(), Reads.THE_WORK);
+        var stopped = practice(
+                work.workspace(), "stopped-meanwhile", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+        sandbox.prepare(() -> {});
+        UUID reviewId = requested(work, active, stopped);
+        assertThat(membership(reviewId, stopped)).containsEntry("state", "LISTED");
+
+        setState(work, stopped, PracticeState.STOPPED);
+        runtime.settle(reviewId);
+
+        assertThat(sandbox.calls)
+                .as("only the active practice starts")
+                .filteredOn(call -> call.path().equals("start-practice"))
+                .singleElement()
+                .satisfies(call -> assertThat(call.body()).contains(active.getSlug()));
+        assertThat(membership(reviewId, active)).containsEntry("state", "JUDGED");
+        assertThat(membership(reviewId, stopped))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "PRACTICE_STOPPED");
+        assertThat(practicesWithResults(work, reviewId)).containsExactly(active.getId());
+
+        setState(work, stopped, PracticeState.ACTIVE);
+        assertThat(reviewsOf(work)).containsExactly(reviewId);
+    }
+
+    /** The resume comes before the queued review starts, and the review still leaves the practice out. */
+    @Test
+    void shouldEndAQueuedReviewWithoutAModelCallWhenItsOnlyPracticeWasStoppedAndResumed() {
+        var work = work(IdentityProviderType.GITHUB);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {});
+        int providerRequests = runtime.modelRequests();
+        UUID reviewId = requested(work, practice);
+
+        setState(work, practice, PracticeState.STOPPED);
+        setState(work, practice, PracticeState.ACTIVE);
+        runtime.settle(reviewId);
+
+        assertCompletedWithoutMeasurement(reviewId, 0);
+        assertThat(runtime.modelRequests()).isEqualTo(providerRequests);
+        assertThat(membership(reviewId, practice))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "PRACTICE_STOPPED");
+        assertThat(reviewRow(reviewId)).containsEntry("status", "PARTIAL");
+        assertNoResultAndNoFeedback(work, reviewId);
+        assertThat(reviewsOf(work)).containsExactly(reviewId);
+    }
+
+    /** No review of the item waits, so the stopped practice alone decides the refusal. */
+    @Test
+    void shouldRefuseARequestWhileItsOnlyPracticeIsStoppedAndReviewItAfterTheResume() {
+        var work = work(IdentityProviderType.GITHUB);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {});
+
+        setState(work, practice, PracticeState.STOPPED);
+        assertThatThrownBy(() -> requested(work, practice))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal -> assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE));
+        assertThat(reviewsOf(work)).isEmpty();
+
+        setState(work, practice, PracticeState.ACTIVE);
+        UUID reviewId = requested(work, practice);
+        runtime.settle(reviewId);
+
+        assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
+        assertThat(reviewsOf(work)).containsExactly(reviewId);
+    }
+
+    /** The stop comes after the capture: the review finishes with its result. */
+    @Test
+    void shouldFinishARunningReviewWhenItsPracticeIsStopped() {
+        var work = work(IdentityProviderType.GITHUB);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> setState(work, practice, PracticeState.STOPPED));
+
+        UUID reviewId = requested(work, practice);
+        runtime.settle(reviewId);
+
+        assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
+        assertThat(practicesWithResults(work, reviewId)).containsExactly(practice.getId());
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+    }
+
+    private void setState(Work work, Practice practice, PracticeState state) {
+        practiceService.setState(
+                WorkspaceContext.fromWorkspace(work.workspace(), Set.of(), null), practice.getSlug(), state);
+    }
+
+    private List<@Nullable UUID> reviewsOf(Work work) {
+        return jdbc.queryForList(
+                "SELECT id FROM review WHERE workspace_id = ?",
+                UUID.class,
+                work.workspace().getId());
     }
 
     /** The mirror has not read the whole discussion, so a practice that requires it whole is not ready at capture. */
@@ -1326,6 +1643,99 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .noneSatisfy(call -> assertThat(call.path()).isIn("completions", "stage-result", "admit-results"));
     }
 
+    /**
+     * An admin starts a trial and loses the role while it runs. The workspace asked for the trial, so it runs to its end.
+     * Only an admin can read what it found, at the time of the read, and a trial sends no feedback.
+     */
+    @Test
+    void shouldFinishATrialAndShowNothingOfItToItsRequesterWhoIsNoAdminAnyMore() {
+        var work = work(IdentityProviderType.GITHUB);
+        long workspace = work.workspace().getId();
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        var admin = persistUser("trial-admin-" + UUID.randomUUID());
+        ensureMembership(work.workspace(), admin, Membership.WorkspaceRole.ADMIN);
+        long account = accountId(admin);
+        UUID trial = reviews.request(ReviewRequest.builder()
+                .workspaceId(workspace)
+                .itemId(work.item().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.TRIAL)
+                .requestedById(account)
+                .practiceIds(List.of(practice.getId()))
+                .build());
+        sandbox.prepare(() -> {
+            readTrial(work, trial, account).expectStatus().isOk().expectBody(Void.class);
+            jdbc.update(
+                    "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
+                    workspace,
+                    account);
+        });
+
+        runtime.settle(trial);
+
+        assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
+        readTrial(work, trial, account).expectStatus().isForbidden().expectBody(Void.class);
+        assertNoResultAndNoFeedback(work, trial);
+    }
+
+    private WebTestClient.ResponseSpec readTrial(Work work, UUID trial, long account) {
+        return client.get()
+                .uri(
+                        "/workspaces/{slug}/practice-trials/{trial}",
+                        work.workspace().getWorkspaceSlug(),
+                        trial)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account))
+                .exchange();
+    }
+
+    /**
+     * An admin turns practices off while the review runs, and on again later. The review ends with that reason, and the
+     * work does not count as reviewed: the next event reviews it, and so does the next request, also while the item's
+     * cooldown would hold back another one.
+     */
+    @ParameterizedTest
+    @EnumSource(Asked.class)
+    void shouldReviewTheSameWorkAgainWhenPracticesWereOffDuringItsReviewAndAreOnAgain(Asked next) {
+        var work = work(IdentityProviderType.GITHUB);
+        long workspace = work.workspace().getId();
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        jdbc.update("UPDATE workspace SET practice_cooldown_minutes = 60 WHERE id = ?", workspace);
+        jdbc.update(
+                "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                accountId(work.developer()));
+        sandbox.prepare(() -> jdbc.update("UPDATE workspace SET practices_enabled = false WHERE id = ?", workspace));
+
+        UUID stopped = requested(work, practice);
+        runtime.settle(stopped);
+
+        assertThat(reviewRow(stopped))
+                .containsEntry("status", "CANCELLED")
+                .containsEntry("stop_reason", "PRACTICES_DISABLED");
+        assertThat(membership(stopped, practice))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "NOT_RUN");
+        assertThat(practicesWithResults(work, stopped)).isEmpty();
+
+        jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", workspace);
+        sandbox.prepare(() -> {});
+        assertThat(requestPolicy.refusal(
+                        WorkspacePortFixtures.reviewWorkspace(
+                                workspaces.findById(workspace).orElseThrow()),
+                        work.item().itemId(),
+                        accountId(work.developer())))
+                .as("a review that practices off ended starts no cooldown")
+                .isEmpty();
+        UUID again = next == Asked.BY_EVENT
+                ? opened(work.workspace(), work.item(), work.pull(), IdentityProviderType.GITHUB, work.developer())
+                : requested(work, practice);
+        runtime.settle(again);
+
+        assertThat(reviewRow(again)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(membership(again, practice)).containsEntry("state", "JUDGED");
+        assertThat(practicesWithResults(work, again)).containsExactly(practice.getId());
+    }
+
     private Map<String, @Nullable Object> reviewRow(UUID reviewId) {
         return jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE id = ?", reviewId);
     }
@@ -1444,6 +1854,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         PullRequest pull = work.pull();
         User developer = work.developer();
         Practice practice = practice(workspace, reads);
+        if (reads == Reads.THE_WORK_ON_CONTRACT_3_0_0) pin(practice.getId(), "3.0.0");
         // A review can start while the discussion sync still runs: the mirror has not read the whole discussion yet.
         if (between == Between.THE_DISCUSSION_SYNC_FINISHES)
             jdbc.update("UPDATE issue SET discussion_read_whole=FALSE WHERE id=?", pull.getId());
@@ -1501,6 +1912,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID requested(Work work, Practice... practices) {
+        return requestedBy(work.developer(), work, practices);
+    }
+
+    private UUID requestedBy(User requester, Work work, Practice... practices) {
         var pinned = itemSources.stream()
                 .filter(source -> source.supports(work.item()))
                 .findFirst()
@@ -1513,7 +1928,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 pinned.version(),
                 ReviewOrigin.REQUEST,
                 null,
-                accountId(work.developer()),
+                accountId(requester),
                 null,
                 null,
                 null,
@@ -1676,14 +2091,15 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 new PracticeReadSource(PullRequestChecksRecord.KIND, ReadNeed.OPTIONAL)));
     }
 
-    private Practice practice(Workspace workspace, String slug, AboutRole about, List<PracticeReadSource> reads) {
+    private Practice practice(
+            Workspace workspace, String slug, @Nullable AboutRole about, List<PracticeReadSource> reads) {
         return practice(workspace, slug, about, reads, null);
     }
 
     private Practice practice(
             Workspace workspace,
             String slug,
-            AboutRole about,
+            @Nullable AboutRole about,
             List<PracticeReadSource> reads,
             @Nullable AppliesWhen appliesWhen) {
         var kind = new ItemKind("scm.pull_request");

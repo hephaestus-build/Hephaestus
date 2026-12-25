@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
@@ -13,9 +14,10 @@ public interface ScmCommentReplySink {
     /**
      * Read every page. An incomplete read must throw, because returning absence permits another write.
      *
+     * @param purpose {@link ConnectionPurpose#STARTED_WRITE} for the readback of an answer that may have left already
      * @throws ForeignAnswerException if only another account wrote the answer
      */
-    Target read(long workspaceId, String address, String command, String marker);
+    Target read(long workspaceId, ConnectionPurpose purpose, String address, String command, String marker);
 
     /** The immutable provider destination and, if already posted, the id of our answer. */
     record Target(
@@ -37,6 +39,9 @@ public interface ScmCommentReplySink {
         }
     }
 
-    /** Post to the target that was read and return the provider's id. A missing receipt is an unknown outcome. */
-    String reply(long workspaceId, long itemId, Target target, String text, String marker);
+    /**
+     * Post the body, which ends with the marker, to the target that was read and return the provider's id. A missing
+     * receipt is an unknown outcome.
+     */
+    String reply(long workspaceId, Target target, String body);
 }

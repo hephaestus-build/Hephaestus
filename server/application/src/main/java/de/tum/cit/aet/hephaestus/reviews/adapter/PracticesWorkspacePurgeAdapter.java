@@ -31,12 +31,11 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         // hold a review and wait for a result, a deadlock. The results come in the order of every redaction. The
         // feedback and its copies come after the results, as every eraser takes them. Then the redaction lock, right
         // before the first team guidance revision or team message lock. A deleted team review takes its discussion
-        // with it. Advice and team guidance go before the results they were written from (ADR 0160).
+        // with it. Team guidance goes before the results it was written from (ADR 0160).
         submitted.lockWorkspace(ws);
         rows.lockWorkspaceReviews(ws);
         rows.lockWorkspaceResults(ws);
         erasure.requireWorkspaceAcknowledged(ws);
-        rows.deleteWorkspaceAdvice(ws);
         if (rows.hasTeamGuidanceText(ws) || rows.hasTeamReview(ws)) {
             redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
         }

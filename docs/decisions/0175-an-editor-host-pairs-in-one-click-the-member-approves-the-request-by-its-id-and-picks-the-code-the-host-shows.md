@@ -8,7 +8,7 @@
 
 **Amends:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md)
 
-**Amended by:** [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) (Figma signs in; the code pick stays)
+**Amended by:** [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) (Figma signs in; the code pick stays). The [update of 2026-12-24](#update--2026-12-24-a-host-session-also-serves-a-workspace-without-a-team) adds routes without a team.
 
 **Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
@@ -245,7 +245,6 @@ Its cost was a second sign-in route for clients without a redirect. The pairing 
   `WorkspaceHostTeamControllerTest.shouldAnswerAnUnknownTeamWhenTheTeamWentAwayAfterTheCheck` proves that a team that goes during a call answers like an unknown team.
 - `WorkspaceContextFilterHostTest` proves that a renamed, suspended or left workspace answers the unknown-team `404` and never a redirect.
 - `HostClientSessionIntegrationTest.shouldRefuseAnApprovedPairingRequestWhenTheMemberSignsOneEditorOutInTheSettings` covers rule 8 for the Settings revoke.
-- `HostGrantRemovalMigrationTest` proves that the migration drops `host_grant` and removes its store from an `ERASING` or `FAILED` erasure without changing its state.
 - `HostSessionStoreIntegrationTest` covers the schema after the change, the export and the erasure.
 - `HostPairingRateLimitIntegrationTest` covers the limits over HTTP.
 
@@ -262,3 +261,27 @@ Team selection, previews, submissions and review requests require the submission
 The team lists the status of the latest review so the person can choose work.
 Only the review read returns observations. It requires the feedback scope.
 HEAD follows GET. Pairing, redemption, refresh and logout require no host access token.
+
+## Update — 2026-12-23: a migration test goes with the upgrade floor
+
+`HostGrantRemovalMigrationTest` was removed with the upgrade floor of 1.0.0-rc.31.
+It covered only the one-time removal of `host_grant`. No other decision or confirmation changes.
+
+## Update — 2026-12-24: a host session also serves a workspace without a team
+
+This update changes rules 3 and 5 of the update of 2026-12-09, and one sentence of the update of 2026-12-16.
+A member can now ask for a private review of their own captured work (ADR 0165, amendment of 2026-12-24).
+
+- **A route can name a workspace and no team.** The routes are `/api/workspaces/{workspaceSlug}/host/practices`, `previews`, `submissions`, `reviews`, `reviews/{reviewId}` and `latest-review`.
+  `GET /api/host/workspaces` lists the member's workspaces.
+- **One route names neither.** `DELETE /api/host/captures/{sourceKey}` deletes the member's own captured work. It requires the submission scope.
+  A member who left the workspace can still use it. It answers 204 also for an unknown key and for another member's key.
+- **The session does not change.** It keeps its scopes, its lifetime and its limits, and a session from an earlier pairing can call the new routes.
+  The lists, previews, submissions and review requests require the submission scope. The two review reads require the feedback scope.
+- **Each call on a workspace checks the same things without the team.** The session is live, the account is active, the workspace is active, and the account is a current member.
+  A failed workspace or membership check answers 404 with `unknown-workspace`. The team routes keep `unknown-team`.
+- **A private review answers its member only.** The review of another member and an unknown review get the same answer.
+  The latest review of a source key answers no review in both cases.
+- **The approval page names both ways.** It says who can see work that the member sends for a team, and who can see work that they send for a private review.
+
+`HostPrivateReviewControllerIntegrationTest` covers these rules. The tests of the team routes stay unchanged.

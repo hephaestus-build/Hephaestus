@@ -43,6 +43,9 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
             """)
     List<IdentityProviderLookup.Provider> findViewsByType(IdentityProviderType type);
 
+    @Query("SELECT p.id FROM IdentityProvider p WHERE p.type = :type")
+    List<Long> findIdsByType(IdentityProviderType type);
+
     Optional<IdentityProvider> findByTypeAndServerUrl(IdentityProviderType type, String serverUrl);
 
     default void registerSourceInstance(String type, String serverUrl) {

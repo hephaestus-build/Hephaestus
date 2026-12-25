@@ -15,7 +15,7 @@ public interface WorkspaceMemberships {
     /** The workspaces where the account has a membership row, also one it left, and its personal space. */
     List<Long> workspaceIds(long accountId);
 
-    /** Whether the account has a membership row in the workspace, also one it left. */
+    /** Whether the account is or was a member of the workspace. A contributor who only was hidden never was one. */
     boolean hasMembership(long workspaceId, long accountId);
 
     /** The caller holds its capture and account-write fences before this command takes the workspace row lock. */

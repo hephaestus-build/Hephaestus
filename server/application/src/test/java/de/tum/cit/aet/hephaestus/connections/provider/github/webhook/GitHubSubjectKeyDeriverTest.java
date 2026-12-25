@@ -6,12 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -140,6 +143,63 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
                         "{\"repository\":{\"name\":\"a.b\",\"owner\":{\"login\":\"acme\"}},\"installation\":"
                                 + installation + "}"),
                 Map.of("X-GitHub-Event", "issues"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            issues                      | issues.deleted.json                      | issue:3578523639
+            issue_comment               | issue_comment.deleted.json               | issue:3578496080,issue-comment:3476883532
+            pull_request_review_comment | pull_request_review_comment.deleted.json | review-comment:2471121562
+            repository                  | repository.deleted.json                  |
+            """)
+    void shouldMarkOnlyTheDeletionThatErasesAnItem(String event, String file, @Nullable String items) throws Exception {
+        ObjectNode payload = (ObjectNode) fixture(file);
+
+        var deletion = deriver.read(payload, Map.of("X-GitHub-Event", event));
+        assertThat(deletion.onlyRemoves()).isTrue();
+        // GitHub can restore a repository, so a deletion does not name it.
+        assertThat(deletion.headers().get(GitHubEventHeaders.ITEMS)).isEqualTo(items);
+
+        var edit = deriver.read(payload.put("action", "edited"), Map.of("X-GitHub-Event", event));
+        assertThat(edit.onlyRemoves()).isFalse();
+        assertThat(edit.headers())
+                .containsEntry(GitHubEventHeaders.ITEMS, "repository:998279771" + (items == null ? "" : "," + items));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"label,label.deleted.json", "milestone,milestone.deleted.json", "team,team.org.deleted.json"})
+    void shouldLeaveOtherDeletionsInTheOrderOfTheirWork(String event, String file) throws Exception {
+        assertThat(deriver.read(fixture(file), Map.of("X-GitHub-Event", event)).onlyRemoves())
+                .isFalse();
+    }
+
+    /** Each of these events can store the words of every item that it names. */
+    @Test
+    void shouldNameEveryItemWhoseWordsTheEventHas() throws Exception {
+        var relation = deriver.read(fixture("sub_issues.sub_issue_added.json"), Map.of("X-GitHub-Event", "sub_issues"));
+        var thread = objectMapper.readTree(
+                "{\"repository\":{\"id\":1},\"thread\":{\"comments\":[{\"id\":2},{\"id\":3},{\"id\":\"x\"}]}}");
+
+        assertThat(relation.headers())
+                .containsEntry(GitHubEventHeaders.ITEMS, "repository:998279771,issue:3578496597,issue:3578496080");
+        assertThat(deriver.read(thread, Map.of("X-GitHub-Event", "pull_request_review_thread"))
+                        .headers())
+                .containsEntry(GitHubEventHeaders.ITEMS, "repository:1,review-comment:2,review-comment:3");
+    }
+
+    /** The deletion of a pinned comment must not end the deletion of its issue, or of another comment there. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            labeled | repository:1,issue-comment:3,issue:2
+            deleted | issue:2
+            """)
+    void shouldNameThePinnedCommentOfAnIssueUnlessTheEventIsADeletion(String action, String items) {
+        var payload = objectMapper.readTree("""
+                {"action":"%s","repository":{"id":1},"issue":{"id":2,"pinned_comment":{"id":3,"body":"words"}}}
+                """.formatted(action));
+
+        assertThat(deriver.read(payload, Map.of("X-GitHub-Event", "issues")).headers())
+                .containsEntry(GitHubEventHeaders.ITEMS, items);
     }
 
     @Test

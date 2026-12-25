@@ -66,6 +66,11 @@ public class SharedTestDoubles {
     }
 
     @Bean
+    static MeetingTransactions meetingTransactions() {
+        return new MeetingTransactions();
+    }
+
+    @Bean
     SqlReadMeasurement sqlReadMeasurement(SqlStatementCounter statements, PlatformTransactionManager manager) {
         return new SqlReadMeasurement(statements, manager);
     }

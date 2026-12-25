@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ class ConversationToolResultCopyMergeTest {
             mock(ConversationContextFence.class),
             sandboxes,
             mock(WorkspaceMemberships.class),
+            mock(PersonChannelWorkspaces.class),
             Optional.empty(),
             mock(ConversationBasis.class));
 

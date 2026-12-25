@@ -14,12 +14,16 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -28,7 +32,9 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,10 +51,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class FeedbackPreparationService {
     private final ReviewSnapshotQuery reviews;
     private final ResultRepository results;
+    private final ResultFactsQuery facts;
+    private final Results holds;
     private final FeedbackBasisRepository basis;
     private final ItemDescriptorRegistry catalog;
     private final Clock clock;
-    private final PracticeVersionRepository versions;
+    private final PracticeVersions practices;
     private final RepeatedSummaryCheck repeated;
     private final FeedbackSupersession replacements;
     private final PracticePageSupportReader pageSupport;
@@ -66,11 +74,17 @@ public class FeedbackPreparationService {
 
     public Preparation prepare(
             FeedbackDraft draft, Optional<Feedback> existing, boolean repair, @Nullable PageAnswerWindow window) {
-        return prepare(new Proposal(draft, Optional.empty()), existing, repair, window);
+        var card = existing.isPresent() ? Optional.<Card>empty() : card(draft);
+        return prepare(new Proposal(draft, Optional.empty(), card), Map.of(), existing, repair, window);
     }
 
+    /** @param held what {@link #hold} answered. Empty for a check, which holds nothing and stores nothing. */
     public Preparation prepare(
-            Proposal proposal, Optional<Feedback> existing, boolean repair, @Nullable PageAnswerWindow window) {
+            Proposal proposal,
+            Map<UUID, Results.Held> held,
+            Optional<Feedback> existing,
+            boolean repair,
+            @Nullable PageAnswerWindow window) {
         var draft = proposal.draft();
         var page = draft.page();
         String rendered = page == null
@@ -92,11 +106,11 @@ public class FeedbackPreparationService {
                 .distinct()
                 .toList();
         var support = results.findByWorkspaceIdAndIdIn(draft.workspaceId(), ids);
-        if (support.size() != ids.size()
-                || support.stream()
-                        .anyMatch(row -> !Objects.equals(row.getDeveloperId(), draft.developerId())
-                                || (draft.destination() != FeedbackDestination.PRACTICE_PAGE
-                                        && !row.getReviewId().equals(draft.reviewId()))))
+        if (support.size() != ids.size()) throw conflict("A result that this feedback rests on does not exist.");
+        if (support.stream()
+                .anyMatch(row -> !Objects.equals(row.getDeveloperId(), draft.developerId())
+                        || (draft.destination() != FeedbackDestination.PRACTICE_PAGE
+                                && !row.getReviewId().equals(draft.reviewId()))))
             throw conflict("Composition must use this review's admitted results for one developer.");
         var primary = support.stream()
                 .filter(row -> row.getReviewId().equals(draft.reviewId()))
@@ -144,21 +158,28 @@ public class FeedbackPreparationService {
                         .filter(Objects::nonNull)
                         .toList();
             } else {
-                var now = clock.instant();
-                var selection = pageSupport.select(
-                        draft.workspaceId(), draft.developerId(), primary.getPracticeId(), draft.reviewId(), now, null);
-                var selectedIds =
-                        selection.evidence().stream().map(Result::getId).toList();
-                if (support.stream()
-                        .anyMatch(row ->
-                                !row.getReviewId().equals(draft.reviewId()) && !selectedIds.contains(row.getId())))
+                var card = proposal.card().orElseThrow();
+                var selection = card.selection();
+                var leftOut = card.leftOut();
+                if (leftOut.stream()
+                        .anyMatch(row -> !row.reviewId().equals(draft.reviewId()) && fall(held.get(row.id())) == null))
                     throw conflict("Historical support must come from the selected practice-page window.");
                 support = selection.evidence();
                 var prior = selection.previous();
-                var decision = composition.pageDecision(primary, support, selection, now);
-                if (decision.stopReason() != null) reason = decision.stopReason();
-                else if (ids.stream().anyMatch(id -> !selectedIds.contains(id)))
-                    reason = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
+                // The selection takes no result from before the previous card, whether it stands or not.
+                var fallen = leftOut.stream()
+                        .filter(row -> prior.isEmpty()
+                                || row.recordedAt().isAfter(prior.get().nextEvidenceSince(Instant.EPOCH)))
+                        .map(row -> fall(held.get(row.id())))
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                var decision = composition.pageDecision(primary, support, selection, card.at());
+                if (!fallen.isEmpty() && lacksSupport(decision.decision(), support))
+                    reason = fallen.contains(FeedbackStopReason.RESULT_MARKED_INCORRECT)
+                            ? FeedbackStopReason.RESULT_MARKED_INCORRECT
+                            : FeedbackStopReason.REVIEWED_VERSION_CHANGED;
+                else if (decision.stopReason() != null) reason = decision.stopReason();
+                else if (!leftOut.isEmpty()) reason = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
                 if (prior.isPresent() && !prior.get().id().equals(draft.id())) {
                     if (prior.get().isOpen()) replacesId = prior.get().id();
                     else if (reason == null
@@ -193,16 +214,19 @@ public class FeedbackPreparationService {
                 && reviews.requestedByComment(
                         draft.workspaceId(), draft.reviewId(), snapshot.item().itemId());
         if (draft.destination() == FeedbackDestination.ON_WORK) {
-            if (support.stream()
-                    .anyMatch(row -> row.getPracticeVersionId() == null
-                            || row.isMigratedHistory()
-                            || versions.findByIdAndWorkspaceId(row.getPracticeVersionId(), draft.workspaceId())
-                                    .filter(version -> AboutRole.AUTHOR
-                                            .name()
-                                            .equals(version.getDefinition()
-                                                    .path("about")
-                                                    .asString()))
-                                    .isEmpty())) reason = FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE;
+            var checked = practices.versions(
+                    draft.workspaceId(),
+                    support.stream()
+                            .map(Result::getPracticeVersionId)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet()));
+            if (support.stream().anyMatch(row -> {
+                Long versionId = row.getPracticeVersionId();
+                var version = versionId == null ? null : checked.get(versionId);
+                return version == null
+                        || row.isMigratedHistory()
+                        || !AboutRole.AUTHOR.name().equals(version.about());
+            })) reason = FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE;
             if (!repair
                     && body != null
                     && !notesReply
@@ -240,6 +264,10 @@ public class FeedbackPreparationService {
                     copy.side(),
                     copy.writeKey()));
         }
+        // The removal of a mark makes the feedback ready that names the mark, also without a text. So feedback that
+        // was withheld before keeps its own reason here. Every other reason of the server replaces it.
+        if (draft.state() == FeedbackState.WITHHELD && reason == FeedbackStopReason.RESULT_MARKED_INCORRECT)
+            reason = draft.stopReason();
         if (reason == null && (body == null || notesReply) && planned.stream().noneMatch(copy -> copy.body() != null))
             reason = FeedbackStopReason.EMPTY_AFTER_SANITIZE;
         var omitted = window != null
@@ -277,8 +305,44 @@ public class FeedbackPreparationService {
                 omitted);
     }
 
-    /** Select a queued piece once, before the store locks the results of both pieces. */
-    public record Proposal(FeedbackDraft draft, Optional<FeedbackSupersession.Queued> queued) {
+    /** What a mark or an end of a result gives as the reason, or null when the result has neither. */
+    private static @Nullable FeedbackStopReason fall(Results.@Nullable Held held) {
+        return switch (held) {
+            case Results.Held.MarkedIncorrect _ -> FeedbackStopReason.RESULT_MARKED_INCORRECT;
+            case Results.Held.Ended _ -> FeedbackStopReason.REVIEWED_VERSION_CHANGED;
+            case null, default -> null;
+        };
+    }
+
+    /**
+     * Whether the decision has no other reason than the support that the selection found. A cited result that fell is
+     * missing there, so its fall is the reason, and not the support.
+     */
+    private static boolean lacksSupport(PracticePageDecision decision, List<Result> support) {
+        return switch (decision) {
+            case ADMIT, NO_EVIDENCE, UNCORROBORATED -> true;
+            // With support, it says that the previous card is too recent.
+            case RECENTLY_SURFACED -> support.isEmpty();
+            case FEEDBACK_OFF, GATE_REFUSED, BACKFILL_HELD, UNATTRIBUTABLE_SUBJECT -> false;
+        };
+    }
+
+    /**
+     * The support of a new practice-page piece, as {@link PracticePageSupportReader} selected it {@code at} that time.
+     *
+     * @param leftOut the results that the draft cites and the selection does not have
+     */
+    public record Card(
+            PracticePageSupportReader.Selection selection,
+            List<UUID> resultIds,
+            List<ResultFacts> leftOut,
+            Instant at) {}
+
+    /**
+     * A draft with what its preparation adds to it: the queued piece that it replaces, and the support of a new
+     * practice-page piece. Each is selected once, before the store holds the results of all of them in one statement.
+     */
+    public record Proposal(FeedbackDraft draft, Optional<FeedbackSupersession.Queued> queued, Optional<Card> card) {
         public Optional<UUID> replaced() {
             var trace = draft.composition();
             return trace != null && trace.replacesId() != null
@@ -287,8 +351,59 @@ public class FeedbackPreparationService {
         }
     }
 
-    public Proposal proposal(FeedbackDraft draft) {
-        return new Proposal(draft, queued(draft));
+    /** The proposal of {@code draft}. A {@code stored} piece keeps the support that it was stored with. */
+    public Proposal proposal(FeedbackDraft draft, boolean stored) {
+        return new Proposal(draft, queued(draft), stored ? Optional.empty() : card(draft));
+    }
+
+    /**
+     * Holds, in one statement, every result that the drafts cite, that preparation adds to a practice-page piece, and
+     * that a replaced conversation piece cites. A mark and an end wait for the hold, or it answers for them. It leaves
+     * out what only a replaced practice-page piece cites.
+     */
+    public Map<UUID, Results.Held> hold(long workspaceId, List<Proposal> proposals) {
+        var cited = new HashSet<UUID>();
+        for (var proposal : proposals) {
+            proposal.draft().basis().forEach(input -> cited.add(input.resultId()));
+            proposal.card().ifPresent(card -> cited.addAll(card.resultIds()));
+            proposal.replaced()
+                    .ifPresent(replaced -> basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
+                                    workspaceId, replaced)
+                            .forEach(edge -> cited.add(edge.getResultId())));
+        }
+        return holds.hold(workspaceId, cited);
+    }
+
+    /** Empty when the draft cites no result of its own review, which {@link #prepare} then refuses. */
+    private Optional<Card> card(FeedbackDraft draft) {
+        if (draft.destination() != FeedbackDestination.PRACTICE_PAGE) return Optional.empty();
+        var cited = draft.basis().stream()
+                .map(FeedbackBasisInput::resultId)
+                .distinct()
+                .toList();
+        var citedFacts = facts.facts(draft.workspaceId(), cited);
+        return citedFacts.stream()
+                .filter(result -> result.reviewId().equals(draft.reviewId()))
+                .findFirst()
+                .map(primary -> {
+                    var now = clock.instant();
+                    var selection = pageSupport.select(
+                            draft.workspaceId(),
+                            draft.developerId(),
+                            primary.practiceId(),
+                            draft.reviewId(),
+                            now,
+                            null);
+                    var selectedIds =
+                            selection.evidence().stream().map(Result::getId).toList();
+                    return new Card(
+                            selection,
+                            selectedIds,
+                            citedFacts.stream()
+                                    .filter(result -> !selectedIds.contains(result.id()))
+                                    .toList(),
+                            now);
+                });
     }
 
     /**

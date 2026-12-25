@@ -7,6 +7,7 @@ import { ciToolPin } from "./lib/ci-tool-catalog.ts";
 import { resolveCiTool } from "./lib/ci-tool-resolver.ts";
 import { requiredEnv } from "./lib/env.ts";
 import { asRecord, parseJson } from "./lib/json.ts";
+import { run } from "./lib/process.ts";
 
 export async function installReleaseSecurityTools(): Promise<void> {
 	const arch = process.env.RUNNER_ARCH;
@@ -36,9 +37,9 @@ export async function installReleaseSecurityTools(): Promise<void> {
 	await save("cosign", "public.key", "key");
 	await save("cosign", "keyless.sigstore.json", `${platform}-keyless`);
 	await save("cosign", "kms.sigstore.json", `${platform}-kms`);
-	const run = (program: string, args: string[]) =>
+	const runTool = (program: string, args: string[]) =>
 		execFileSync(program, args, { cwd: directory, stdio: "inherit" });
-	run(bootstrapPath, [
+	runTool(bootstrapPath, [
 		"verify-blob",
 		"--certificate-identity=keyless@projectsigstore.iam.gserviceaccount.com",
 		"--certificate-oidc-issuer=https://accounts.google.com",
@@ -46,7 +47,7 @@ export async function installReleaseSecurityTools(): Promise<void> {
 		"keyless.sigstore.json",
 		"cosign-candidate",
 	]);
-	run(bootstrapPath, [
+	runTool(bootstrapPath, [
 		"verify-blob",
 		"--key",
 		"public.key",
@@ -56,7 +57,7 @@ export async function installReleaseSecurityTools(): Promise<void> {
 	]);
 	await chmod(path.join(directory, "cosign-candidate"), 0o700);
 	await rename(path.join(directory, "cosign-candidate"), path.join(bin, "cosign"));
-	run(path.join(bin, "cosign"), ["version"]);
+	runTool(path.join(bin, "cosign"), ["version"]);
 	if (onlyCosign) {
 		await appendFile(githubPath, `${bin}\n`);
 		return;
@@ -69,14 +70,15 @@ export async function installReleaseSecurityTools(): Promise<void> {
 		// The resolver verifies the archive against its pinned SHA-256.
 		const pin = await ciToolPin(tool);
 		await save(tool, pin.name);
-		run("tar", ["-xzf", path.join(directory, pin.name), "-C", bin, tool]);
-		run(path.join(bin, tool), [tool === "trivy" ? "--version" : "version"]);
+		runTool("tar", ["-xzf", path.join(directory, pin.name), "-C", bin, tool]);
+		runTool(path.join(bin, tool), [tool === "trivy" ? "--version" : "version"]);
 	}
 	if (process.env.INSTALL_SYFT === "true") {
-		await downloadGrypeDatabase(
-			path.join(bin, "grype"),
-			requiredEnv(process.env, "ADVISORY_DATABASE"),
-		);
+		const database = requiredEnv(process.env, "ADVISORY_DATABASE");
+		// With "separate", the job downloads the database itself: download-scan-databases.ts.
+		if (database !== "separate") {
+			await downloadGrypeDatabase(path.join(bin, "grype"), database);
+		}
 	}
 	await appendFile(githubPath, `${bin}\n`);
 }
@@ -114,10 +116,7 @@ export async function downloadGrypeDatabase(grype: string, database: string): Pr
 	}
 	for (let attempt = 1; ; attempt += 1) {
 		try {
-			execFileSync(grype, args, {
-				env: { ...process.env, GRYPE_CHECK_FOR_APP_UPDATE: "false" },
-				stdio: "inherit",
-			});
+			await run(grype, args, { env: { GRYPE_CHECK_FOR_APP_UPDATE: "false" } });
 			return;
 		} catch (error) {
 			if (attempt === 3) {

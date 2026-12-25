@@ -5,6 +5,7 @@ import { toast } from "@/lib/toast";
 import {
 	getDataExportStatusOptions,
 	listPersonDataDeliveriesOptions,
+	listWorkspacesOptions,
 	requestDataExportMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { deleteCurrentUser, downloadDataExport, downloadPersonDataDelivery } from "@/api/sdk.gen";
@@ -13,6 +14,7 @@ import type {
 	DataExportState,
 	DeliveredRecordsState,
 } from "@/areas/accounts/settings/DangerZoneSection";
+import { panelState } from "@/components/common/panel-state";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { attachmentFilename, saveBlobFile } from "@/lib/download";
 import {
@@ -156,14 +158,9 @@ async function saveDeliveredRecords(id: string): Promise<void> {
 		parseAs: "blob",
 		throwOnError: true,
 	});
-	// The SDK types this response as a string, although parseAs returns a Blob.
-	const payload: unknown = data;
-	if (!(payload instanceof Blob)) {
-		throw new Error("The delivered records response is not a file.");
-	}
 	// The server names the file. The fallback serves only a proxy that drops the header.
 	saveBlobFile(
-		payload,
+		data,
 		attachmentFilename(response.headers.get("Content-Disposition")) ?? "hephaestus-records.json",
 	);
 }
@@ -174,14 +171,9 @@ async function saveDataExport(exportId: number): Promise<void> {
 		parseAs: "blob",
 		throwOnError: true,
 	});
-	// The SDK types this response as a string, although parseAs returns a Blob.
-	const payload: unknown = data;
-	if (!(payload instanceof Blob)) {
-		throw new Error("The data export response is not a file.");
-	}
 	// The server names the file. The fallback serves only a proxy that drops the header.
 	saveBlobFile(
-		payload,
+		data,
 		attachmentFilename(response.headers.get("Content-Disposition")) ?? "hephaestus-export.json",
 	);
 }
@@ -191,15 +183,17 @@ async function saveDataExport(exportId: number): Promise<void> {
 // The sign-in page notice is recorded only when the server accepts the deletion.
 async function deleteOwnAccount(accountId: string): Promise<void> {
 	try {
-		await deleteCurrentUser({ headers: { "X-Confirm-Delete": accountId }, throwOnError: true });
-		recordAccountDeleted(accountId, "account-erasure-pending");
+		const { response } = await deleteCurrentUser({
+			headers: { "X-Confirm-Delete": accountId },
+			throwOnError: true,
+		});
+		recordAccountDeleted(
+			accountId,
+			// 202: the server accepted the deletion, and an instance admin must finish it.
+			response.status === 202 ? "account-erasure-needs-admin" : "account-erasure-pending",
+		);
 	} catch (error) {
-		if (isProblemType(error, "account-erasure-accepted")) {
-			recordAccountDeleted(
-				accountId,
-				problemStatusOf(error) === 409 ? "account-erasure-needs-admin" : "account-erasure-pending",
-			);
-		} else if (isProblemType(error, "journal-pending")) {
+		if (isProblemType(error, "journal-pending")) {
 			recordAccountDeleted(accountId, "account-erasure-pending");
 		} else {
 			throw error;
@@ -216,6 +210,7 @@ function useAccountDeletion(
 	// Deleting an account cannot be undone, so the server asks for a recent sign-in instead of deleting.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
+	const workspaces = useQuery(listWorkspacesOptions());
 	const deleteAccount = useMutation({
 		mutationFn: deleteOwnAccount,
 		onSuccess: async () => {
@@ -233,6 +228,16 @@ function useAccountDeletion(
 	return {
 		available: hasText(accountId),
 		deleting: deleteAccount.isPending,
+		solelyOwned: panelState(workspaces, (listed) => ({
+			status: "ready" as const,
+			items: listed
+				.filter((workspace) => workspace.onlyOwner)
+				.map((workspace) => ({
+					slug: workspace.workspaceSlug,
+					name: workspace.displayName,
+					membersOpen: workspace.status === "ACTIVE",
+				})),
+		})),
 		onDelete: () => {
 			if (hasText(accountId)) {
 				deleteAccount.mutate(accountId);

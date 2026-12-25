@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
+import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
@@ -34,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.CompositionEndFixture;
+import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobClaimService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -50,7 +53,6 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -67,6 +69,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -240,10 +243,7 @@ class CompositionClosedDestinationTest {
 
         assertThat(server.accepted).containsExactlyElementsOf(prepared);
         if (cause != null) {
-            assertThat(Objects.requireNonNull(server.job.getOutput())
-                            .path("outcome")
-                            .asString())
-                    .isEqualTo("PROVIDER_UNAVAILABLE");
+            assertThat(server.job.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
             verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "PROVIDER");
         }
     }
@@ -467,7 +467,8 @@ class CompositionClosedDestinationTest {
                                 .flatMap(row -> row.problems().stream())
                                 .map(problem -> problem.id())
                                 .collect(Collectors.toSet()),
-                        pending));
+                        pending,
+                        null));
         return server;
     }
 
@@ -567,7 +568,7 @@ class CompositionClosedDestinationTest {
         when(server.compositionAdmissions.privateProgress(server.job))
                 .thenReturn(new PrivateFeedbackProgress(ids, 0, 0, settled));
         when(server.compositionAdmissions.compositionAdmission(server.job))
-                .thenReturn(new CompositionAdmissions.CompositionAdmission(read, exclude, pending));
+                .thenReturn(new CompositionAdmissions.CompositionAdmission(read, exclude, pending, null));
         if (kind.published) pendingRepair(server);
 
         RuntimeException refused = limit == PackageLimit.AUTHORED_PIECES
@@ -800,7 +801,8 @@ class CompositionClosedDestinationTest {
                 .thenReturn(new CompositionAdmissions.CompositionAdmission(
                         read.response(),
                         Set.of(answered.problems().getFirst().id()),
-                        Map.of(destination, List.of(answered.resultId()))));
+                        Map.of(destination, List.of(answered.resultId())),
+                        null));
         var identity = new ResultAdmissionService.AdmissionIdentity(
                 server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
         assertThat(server.closing().close(server.job, identity, Map.of(destination, CompositionStop.DEADLINE)))
@@ -893,7 +895,8 @@ class CompositionClosedDestinationTest {
                                 destination,
                                 pending.stream()
                                         .map(result -> result.resultId())
-                                        .toList())));
+                                        .toList()),
+                        null));
 
         var sessions = server.sessions();
         var identity = identity(server);
@@ -997,5 +1000,86 @@ class CompositionClosedDestinationTest {
         assertThat(answer.published()).isFalse();
         assertThat(answer.ending()).isEqualTo(CompositionSessions.Ending.STOPPED);
         assertThat(answer.stop()).isEqualTo(CompositionStop.UNEXPECTED);
+    }
+
+    @Test
+    void shouldComposeTheReviewOnTheWorkButStopBeforeAPrivateSessionWhileThePrivateReadFails() throws Exception {
+        var server = new ComposerReplay.Server(ComposerReplay.basis(ComposerReplay.load("pull-request-published")));
+        var failure = new IllegalStateException("The earlier feedback cannot be read");
+        var failed = withoutPrivateRead(server, failure);
+        when(server.compositionAdmissions.compositionAdmission(server.job)).thenReturn(failed);
+        var sessions = server.sessions();
+
+        assertThat(sessions.next(server.job, identity(server), Set.of()))
+                .get()
+                .isInstanceOfSatisfying(
+                        CompositionSessions.Session.class,
+                        session -> assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK));
+        assertThatThrownBy(() -> sessions.next(server.job, identity(server), Set.of(FeedbackDestination.ON_WORK)))
+                .isSameAs(failure);
+    }
+
+    @Test
+    void shouldHandThePrivateFeedbackOnWhenItsReadFailsForTheSessionAndWorksForTheClosing() throws Exception {
+        var server = new ComposerReplay.Server(ComposerReplay.basis(ComposerReplay.load("resumed-private")));
+        var readable = server.compositionAdmissions.compositionAdmission(server.job);
+        var failed = withoutPrivateRead(server, new IllegalStateException("The earlier feedback cannot be read"));
+        when(server.compositionAdmissions.compositionAdmission(server.job)).thenReturn(failed, readable);
+
+        var outcome = ComposerReplay.node(server, request -> new ModelAnswer(503, new byte[0], null), false);
+
+        assertThat(outcome.calls().isEmpty()).isTrue();
+        assertThat(outcome.handedOn()).isEqualTo("UNEXPECTED");
+        assertThat(server.accepted).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"check_package", "publish_package"})
+    void shouldAnswerAPrivateToolWithUnexpectedWhenThePrivateReadFails(String tool) throws Exception {
+        var server = new ComposerReplay.Server(ComposerReplay.basis(ComposerReplay.load("resumed-private")));
+        var sessions = server.sessions();
+        var session = (CompositionSessions.Session)
+                sessions.next(server.job, identity(server), Set.of()).orElseThrow();
+        assertThat(session.destination()).isNotEqualTo(FeedbackDestination.ON_WORK);
+        var failed = withoutPrivateRead(server, new IllegalStateException("The earlier feedback cannot be read"));
+        when(server.compositionAdmissions.compositionAdmission(server.job)).thenReturn(failed);
+
+        var answer = sessions.tool(
+                server.job,
+                identity(server),
+                new CompositionSessions.ToolCall(
+                        session.destination(),
+                        "call-1",
+                        tool,
+                        JsonNodeFactory.instance.objectNode(),
+                        session.publicationContext(),
+                        Instant.now().plusSeconds(60)));
+
+        assertThat(answer.published()).isFalse();
+        assertThat(answer.ending()).isEqualTo(CompositionSessions.Ending.STOPPED);
+        assertThat(answer.stop()).isEqualTo(CompositionStop.UNEXPECTED);
+    }
+
+    /** What the server answers while the developer's private feedback cannot be read: only the public results. */
+    private static CompositionAdmissions.CompositionAdmission withoutPrivateRead(
+            ComposerReplay.Server server, RuntimeException failure) {
+        var read = server.compositionAdmissions.compositionAdmission(server.job).response();
+        return new CompositionAdmissions.CompositionAdmission(
+                new AdmissionResponseDTO(
+                        read.contractVersion(),
+                        read.reviewId(),
+                        read.jobId(),
+                        read.attempt(),
+                        read.admissionDigest(),
+                        read.admitted(),
+                        read.withheld(),
+                        null,
+                        null,
+                        null,
+                        read.publicReviewed(),
+                        read.privateProgress()),
+                Set.of(),
+                Map.of(),
+                failure);
     }
 }

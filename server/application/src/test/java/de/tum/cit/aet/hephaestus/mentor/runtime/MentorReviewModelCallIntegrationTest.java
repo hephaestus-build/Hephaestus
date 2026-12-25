@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,6 +53,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import mockwebserver3.SocketEffect;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -137,6 +140,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ReviewEndings endings;
+
+    @Autowired
     private MentorReviewRepository reviewRows;
 
     @Autowired
@@ -158,7 +164,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private OnWorkFeedback onWork;
@@ -198,7 +204,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 context, owner, seeds.workspace(), upstream.url("/").toString());
         route = MentorModelProxy.route(seeds.workspace(), routed);
 
-        exhausted = new ExhaustedClaims(usage, meters);
+        exhausted = new ExhaustedClaims(usage);
         attempts = transactional(new ReviewKindRules(
                 reviewRows,
                 placeRows,
@@ -225,6 +231,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);
         when(pages.vouches(any())).thenAnswer(call -> realPages.vouches(call.getArgument(0)));
+        when(pages.maySend(any(), anyLong()))
+                .thenAnswer(call -> realPages.maySend(call.getArgument(0), call.getArgument(1)));
         var gateway = MentorModelProxy.gateway(
                 context,
                 new MentorReviewDispatch(
@@ -294,10 +302,12 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     /**
      * An answer that the work place refuses settles the request as {@code CHECK_REFUSED}, and the request stores the
-     * step that refused it beside that outcome: a stop must keep its own reason.
+     * step that refused it beside that outcome: a stop must keep its own reason. A changed public history starts the
+     * session once more, so the provider answers twice.
      */
     @Test
     void shouldStoreTheStepThatRefusedTheAnswer() throws Exception {
+        upstream.enqueue(answer());
         upstream.enqueue(answer());
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Refused(
@@ -338,6 +348,19 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(refusals()).isEmpty();
     }
 
+    /** The page's prompt was built, and its condition on the person's AI choice no longer holds: the call never leaves. */
+    @Test
+    void shouldSendNoPracticePageCallThatThePersonsChoiceNoLongerAllows() {
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        doReturn(false).when(pages).maySend(any(), anyLong());
+        seeds.receipt(review.job(), List.of());
+
+        runner.run(seeds.account());
+
+        assertThat(upstream.getRequestCount()).isZero();
+    }
+
     /**
      * The provider refuses the practice page's call after it answered the work's: the review is still decided on this
      * claim with the work's outcome, and the page's outcome and the refusal counter name the provider's refusal.
@@ -366,11 +389,12 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The provider answers the practice page's call with a 200 and an empty body. No answer can be read from it: the page's
-     * outcome and the refusal counter say so, and the work's outcome stays.
+     * The provider answers the practice page's call of the last claim with a 200 and an empty body. No answer can be read
+     * from it: the page's outcome and the refusal counter say so, and the work's outcome stays.
      */
     @Test
     void shouldCountAnEmptyAnswerToThePracticePagesCallAsUnreadable() {
+        spendEveryClaimButTheLast();
         when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
         seeds.receipt(review.job(), List.of());
         upstream.enqueue(answer());
@@ -439,6 +463,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(upstream.getRequestCount()).isZero();
         var held = attempt();
         assertThat(held).containsEntry("state", "LEASED").containsEntry("end_reason", null);
+        assertThat(number(held, "claims")).isZero();
         assertThat(calls(id(held))).isEmpty();
         owner.update(
                 "UPDATE llm_usage_event SET call_state = 'ENDED', pricing_state = 'NO_CHARGE', cost_usd = 0"
@@ -620,36 +645,116 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A provider that fails each claim's call is bounded by the claims: after the last lapsed lease, the control pass
-     * ends the request and names the provider, and no later run claims or calls again.
+     * An outage spends no claim: the request stays live through more failed claims than it has, and the first claim that
+     * the provider answers decides the review. A server error is not one of these cases: a few of them pause the
+     * connection, so a later claim makes no call.
      */
     @ParameterizedTest
-    @ValueSource(ints = {503, 429, 408})
-    void shouldNameTheProviderWhenItFailsTheLastClaimToo(int status) {
-        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
+    @ValueSource(ints = {429, 408})
+    void shouldWaitOutAnOutageThatIsLongerThanItsClaims(int status) {
+        int outage = MentorAttempt.MAX_CLAIMS + 1;
+        for (int claim = 1; claim <= outage; claim++) {
             upstream.enqueue(failure(status));
             assertThat(runner.run(seeds.account())).isZero();
             var leased = attempt();
+            // The lease stays, so the next try waits until it lapses.
             assertThat(leased).containsEntry("state", "LEASED");
+            assertThat(number(leased, "claims")).isZero();
+            assertThat(runner.run(seeds.account())).isZero();
+            assertThat(upstream.getRequestCount()).isEqualTo(claim);
+            lapse(leased);
+            assertThat(control()).isZero();
+        }
+        upstream.enqueue(answer());
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "NOTHING_TO_SAY");
+        assertThat(refusals()).containsExactly(Map.entry("passing", (double) outage));
+        assertThat(providerFailures()).isEqualTo(outage);
+    }
+
+    /**
+     * A provider that accepts no connection bills nothing: the request waits, and none of its calls keeps a cost bound
+     * that the workspace's monthly budget would count. After three failures the connection pauses, so the later claim
+     * makes no call at all.
+     */
+    @Test
+    void shouldHoldNoBudgetWhileTheProviderCannotBeReached() throws Exception {
+        upstream.close();
+        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS + 1; claim++) {
+            assertThat(runner.run(seeds.account())).isZero();
+            var leased = attempt();
+            assertThat(leased).containsEntry("state", "LEASED");
+            assertThat(number(leased, "claims")).isZero();
+            lapse(leased);
+            assertThat(control()).isZero();
+        }
+
+        assertThat(calls(id(attempt()))).hasSize(MentorAttempt.MAX_CLAIMS).allSatisfy(call -> {
+            assertThat(call).containsEntry("call_state", "ENDED").containsEntry("pricing_state", "PRICED");
+            assertThat((BigDecimal) call.get("cost_usd")).isZero();
+        });
+        assertThat(providerFailures()).isEqualTo(MentorAttempt.MAX_CLAIMS + 1);
+    }
+
+    /**
+     * The provider took each call and closed the connection without an answer, so it can bill the calls. They keep their
+     * cost bound and spend the claims: a long outage of that kind does not pay again and again.
+     */
+    @Test
+    void shouldSpendTheClaimOfACallThatTheProviderTookAndDidNotAnswer() {
+        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
+            upstream.enqueue(answer().newBuilder()
+                    .onResponseStart(new SocketEffect.CloseSocket())
+                    .build());
+            assertThat(runner.run(seeds.account())).isZero();
+            var leased = attempt();
             assertThat(number(leased, "claims")).isEqualTo(claim);
             lapse(leased);
         }
-        upstream.enqueue(answer());
+
+        assertThat(control()).isOne();
+
+        assertThat(calls(id(attempt()))).hasSize(MentorAttempt.MAX_CLAIMS).allSatisfy(call -> {
+            assertThat(call).containsEntry("pricing_state", "UNPRICED");
+            assertThat((BigDecimal) call.get("cost_bound_usd")).isPositive();
+        });
+        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
+    }
+
+    /**
+     * An operator hears of an outage while the request still waits for the provider. One that lasts until the request's
+     * deadline ends the request, which names the provider.
+     */
+    @Test
+    void shouldNameTheProviderWhenItsOutageLastsUntilTheDeadline() {
+        upstream.enqueue(failure(503));
+        assertThat(runner.run(seeds.account())).isZero();
+        assertThat(request()).containsEntry("state", "RUNNING");
+        assertThat(providerFailures()).isOne();
+        var leased = attempt();
+        lapse(leased);
+        assertThat(control()).isZero();
+        owner.update(
+                "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?",
+                leased.get("request_id"));
+        owner.update("UPDATE mentor_attempt SET deadline = now() - interval '1 second' WHERE id = ?", id(leased));
 
         assertThat(control()).isOne();
         assertThat(runner.run(seeds.account())).isZero();
 
-        assertThat(upstream.getRequestCount()).isEqualTo(MentorAttempt.MAX_CLAIMS);
-        var attempt = attempt();
-        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
-        assertThat(number(attempt, "claims")).isEqualTo(MentorAttempt.MAX_CLAIMS);
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
         assertThat(request())
                 .containsEntry("state", "FAILED")
                 .containsEntry("end_reason", "PROVIDER_UNAVAILABLE")
                 .containsEntry("work_outcome", "NOT_RUN");
-        assertThat(calls(id(attempt))).hasSize(MentorAttempt.MAX_CLAIMS);
-        assertThat(refusals()).containsExactly(Map.entry("passing", (double) MentorAttempt.MAX_CLAIMS));
-        assertThat(providerEndings()).isOne();
+        assertThat(providerFailures()).isOne();
     }
 
     /**
@@ -676,7 +781,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "ATTEMPTS_EXHAUSTED")
                 .containsEntry("work_outcome", "NOT_RUN");
         assertThat(refusals()).containsExactly(Map.entry("passing", (double) MentorAttempt.MAX_CLAIMS));
-        assertThat(providerEndings()).isZero();
+        assertThat(providerFailures()).isZero();
     }
 
     /** A wait for capacity can leave only seconds for the call. Our deadline alone says nothing about the provider. */
@@ -692,7 +797,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(control()).isOne();
         assertThat(upstream.getRequestCount()).isOne();
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(providerEndings()).isZero();
     }
 
     /**
@@ -716,24 +820,21 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(control()).isOne();
         assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(providerEndings()).isZero();
     }
 
-    /** The provider failed the claim before the last one, and the last one made no call: its server was lost. */
+    /** The provider failed one claim, and each claim after it made no call: its server was lost. */
     @Test
     void shouldNotNameTheProviderWhenTheLastClaimMadeNoCall() {
         upstream.enqueue(failure(503));
         assertThat(runner.run(seeds.account())).isZero();
         lapse(attempt());
-        claim();
-        lapse(attempt());
+        spendEveryClaimButTheLast();
         claim();
         lapse(attempt());
 
         assertThat(control()).isOne();
         assertThat(upstream.getRequestCount()).isOne();
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(providerEndings()).isZero();
     }
 
     /** An empty answer with status 200 is an answer: the provider was there, so no ending says that it was not. */
@@ -751,7 +852,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         assertThat(control()).isOne();
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(providerEndings()).isZero();
     }
 
     private void spendEveryClaimButTheLast() {
@@ -793,8 +893,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 steps().execute(status -> attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20)));
     }
 
-    /** The requests of a person that ended because the provider was unavailable. */
-    private double providerEndings() {
+    /** The review calls of a person that the provider failed. The tests that ask without the runner count none. */
+    private double providerFailures() {
         return meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
                 .tag("owner", "person")
                 .counter()
@@ -855,13 +955,14 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 attemptRows,
                 copies,
                 workspaceLocks,
-                fence,
+                removals,
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
                 List.of(rules),
                 signals,
-                exhausted) {
+                exhausted,
+                endings) {
             @Override
             public List<AttemptLease> claim(
                     long account, MentorRequest.Kind kind, WorkClass workClass, int limit, Duration lease) {
@@ -884,6 +985,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             @Override
             public CommitResult commit(AttemptLease lease, Outcome outcome) {
                 return Objects.requireNonNull(steps.execute(status -> super.commit(lease, outcome)));
+            }
+
+            @Override
+            public void returnClaim(AttemptLease lease) {
+                steps.executeWithoutResult(status -> super.returnClaim(lease));
             }
         };
     }

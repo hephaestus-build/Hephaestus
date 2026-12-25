@@ -54,6 +54,7 @@ public class GitLabManifest implements IntegrationManifest {
                                 ScmItemEvents.PULL_REQUEST_CLOSED),
                         ScmItemEvents.ISSUE,
                         Set.of(ScmItemEvents.ISSUE_OPENED, ScmItemEvents.ISSUE_UPDATED, ScmItemEvents.ISSUE_CLOSED),
+                        // Only a comment on a diff line has a version: GitLab does not name the commit of an approval.
                         ScmItemEvents.PULL_REQUEST_REVIEW,
                         Set.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)),
                 Map.of(

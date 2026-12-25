@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelVisibility;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -93,7 +94,8 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
-    @DisplayName("the review binding serves every member, and a conversation binding the members within its tier")
+    @DisplayName(
+            "an in-house review binding serves every member, and a conversation binding the members within its tier")
     void shouldNameTheMembersEachBindingServesWhenBindingsHaveDifferentTiers() {
         Workspace workspace = setupWorkspace("binding-served");
         LlmModel review = seedInstanceModel("binding-served-review");
@@ -212,6 +214,30 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    @DisplayName("a model that the instance does not share with the workspace gets the answer for an unknown one")
+    void shouldAnswerNotFoundWhenTheInstanceDoesNotShareTheModelWithTheWorkspace() {
+        Workspace workspace = setupWorkspace("binding-unshared");
+        LlmModel model = seedInstanceModel("binding-unshared");
+        model.setVisibility(ModelVisibility.GRANTED);
+        llmModelRepository.save(model);
+
+        webTestClient
+                .put()
+                .uri(
+                        "/workspaces/{slug}/model-assignments/{purpose}?dataHandlingTier=CLOUD",
+                        workspace.getWorkspaceSlug(),
+                        "PRACTICE_REVIEW")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("instanceModelId", model.getId(), "enabled", true))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
                 .expectBody(Void.class);
     }
 

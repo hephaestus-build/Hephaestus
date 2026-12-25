@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +50,7 @@ class TeamSealRead {
     private final TeamDecisionReads decisions;
     private final TeamGuidanceReads guidance;
     private final FeedbackModeQuery feedbackModes;
+    private final StoppedPractices stoppedPractices;
     private final TeamChoicePoints choices;
     private final AccountSummaryQuery accounts;
     private final AccountIdentityQuery identities;
@@ -124,7 +127,10 @@ class TeamSealRead {
                 previous,
                 decisions.current(workspace, team.teamId(), teamItem),
                 guidance.currentForTeam(workspace, team.teamId()));
-        var postable = postable(read, feedbackModes.effectiveModes(workspace, read.practiceIds()));
+        var postable = postable(
+                read,
+                feedbackModes.effectivePlaces(workspace, read.practiceIds()),
+                stoppedPractices.ofReview(workspace, reviewId));
         if (postable.results().isEmpty()) return new Silent(ReviewOutcome.NOT_ENABLED);
         var current = postable.decisions();
         var ended = reads.endedVersions(
@@ -181,12 +187,15 @@ class TeamSealRead {
 
     /**
      * Only practices whose feedback may appear in a message that Hephaestus starts. An {@code ON_REQUEST} practice
-     * keeps its results with the people who ask, and an {@code OFF} one shows nothing, so a seal post holds none of
-     * their results, earlier results, decisions or guidance. A practice without a mode is off.
+     * keeps its results with the people who ask, and an {@code OFF} or stopped one shows nothing, so a seal post holds
+     * none of their results, earlier results, decisions or guidance. A practice without places is off.
+     *
+     * @param stopped the practices that an admin stopped after the review was asked for, also when they were resumed
      */
-    static Postable postable(Postable read, Map<Long, FeedbackMode> modes) {
-        Predicate<Long> posted = practice -> FeedbackPlaces.of(modes.getOrDefault(practice, FeedbackMode.OFF))
-                .allowsUnasked(FeedbackDestination.CONVERSATION);
+    static Postable postable(Postable read, Map<Long, FeedbackPlaces> places, Set<Long> stopped) {
+        Predicate<Long> posted = practice -> !stopped.contains(practice)
+                && places.getOrDefault(practice, FeedbackPlaces.of(FeedbackMode.OFF))
+                        .allowsUnasked(FeedbackDestination.CONVERSATION);
         var previous = read.previous();
         @Nullable PreviousTeamReview earlier = null;
         if (previous != null) {

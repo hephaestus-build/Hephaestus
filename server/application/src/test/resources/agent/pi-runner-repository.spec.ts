@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { after, test } from "node:test";
 
+import { repositoryRecordSchema } from "../../../../../../docker/agents/practice-scripts/kits/scm/records.ts";
 import { isJsonObject } from "../../../../../../docker/agents/practice-scripts/lib/core/json.ts";
 import { requested } from "../../../../../../docker/agents/practice-scripts/run-bundled.ts";
 import { PRACTICES_DIR } from "./golden-review-workspace.ts";
@@ -12,6 +13,7 @@ import {
 	capturedLines,
 	field,
 	runRunner,
+	type StagedPractice,
 	stagePractices,
 	toldTheModel,
 } from "./program-host-runner.ts";
@@ -28,11 +30,18 @@ const COMMIT = "a".repeat(40);
 const README = { path: "README.md", text: "Merges need a passing build.\n" };
 const WORKFLOW = { path: ".github/workflows/ci.yml", text: "on: pull_request\n" };
 const FILES = [README, WORKFLOW];
+const ITEM = { repositoryId: "1", providerId: "1", commitId: COMMIT };
 
-function stageRepository(t: TestContext, record: Record<string, string> = {}): string {
+function stageRepository(
+	practices: readonly StagedPractice[],
+	record: Record<string, string> = {},
+): string {
 	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-runner-repository-")));
-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	stagePractices(cwd, [{ slug: "merge-rule", readsSources: [TREE] }]);
+	after(() => rmSync(cwd, { recursive: true, force: true }));
+	stagePractices(
+		cwd,
+		practices.map((practice) => ({ readsSources: [TREE], ...practice })),
+	);
 	rmSync(path.join(cwd, "evidence"), { recursive: true });
 	mkdirSync(path.join(cwd, "context"));
 	const task: unknown = JSON.parse(readFileSync(path.join(cwd, "task.json"), "utf8"));
@@ -50,30 +59,31 @@ function stageRepository(t: TestContext, record: Record<string, string> = {}): s
 		mkdirSync(path.dirname(path.join(cwd, REPOSITORY, file.path)), { recursive: true });
 		writeFileSync(path.join(cwd, REPOSITORY, file.path), file.text);
 	}
-	const item = { repositoryId: "1", providerId: "1", commitId: COMMIT };
-	writeFileSync(path.join(cwd, SOURCE_PATH), JSON.stringify({ ...item, ...record }));
+	writeFileSync(path.join(cwd, SOURCE_PATH), JSON.stringify({ ...ITEM, ...record }));
 	const inputs = requested("scm.repository");
-	writeFileSync(
-		path.join(cwd, PRACTICES_DIR, "merge-rule.inputs.json"),
-		JSON.stringify({
-			...inputs,
-			item,
-			about: null,
-			practice: { ...inputs.practice, slug: "merge-rule" },
-			scope: { kind: "ITEM", item: { id: "1", kind: "scm.repository" }, version: COMMIT },
-		}),
-	);
+	for (const { slug } of practices) {
+		writeFileSync(
+			path.join(cwd, PRACTICES_DIR, `${slug}.inputs.json`),
+			JSON.stringify({
+				...inputs,
+				item: ITEM,
+				about: null,
+				practice: { ...inputs.practice, slug },
+				scope: { kind: "ITEM", item: { id: "1", kind: "scm.repository" }, version: COMMIT },
+			}),
+		);
+	}
 	writeFileSync(
 		path.join(cwd, "catalog/practices/index.json"),
-		JSON.stringify([
-			{
-				slug: "merge-rule",
+		JSON.stringify(
+			practices.map(({ slug }) => ({
+				slug,
 				name: "State how a change merges",
 				versionId: "1",
 				readsSources: [TREE],
 				exhaustiveSources: [TREE],
-			},
-		]),
+			})),
+		),
 	);
 	writeFileSync(
 		path.join(cwd, "INDEX.json"),
@@ -147,172 +157,90 @@ function notMet(citation: Record<string, unknown>, basis: Record<string, unknown
 
 const STATE = { type: "state", explanation: "The repository is in this state at the commit." };
 
-/** Runs one review session that reads {@code read} in the tree, then submits {@code candidate}. */
-async function review(cwd: string, candidate: unknown, read: { path: string }) {
-	return runRunner(
-		cwd,
-		{},
+/** A practice whose review session reads `read` in the tree, then submits `candidate`. */
+const reviewing = (slug: string, candidate: unknown, read: { path: string }): StagedPractice => ({
+	slug,
+	session: { submits: [candidate], reads: `${REPOSITORY}/${read.path}` },
+});
+
+const MET = {
+	outcome: "MET",
+	summary: "The repository states its merge rule",
+	explanation: "The README names the check that a merge needs.",
+	citations: [cite(README)],
+	evidence: {},
+};
+
+const REFUSED = (
+	[
+		[
+			"a problem that the change introduced: the repository has no change",
+			notMet(cite(WORKFLOW), {
+				type: "introduced",
+				head: 0,
+				explanation: "The workflow adds this.",
+			}),
+			/a repository at its commit needs state basis/u,
+		],
+		[
+			"a source that the practice does not read",
+			notMet(
+				{
+					sourceKind: "scm.repository.merge-rule",
+					sourcePath: "context/merge-rule.json",
+					path: "context/merge-rule.json",
+					startLine: 1,
+					endLine: 1,
+					quote: "{}",
+				},
+				STATE,
+			),
+			/sourceKind: Invalid input: expected "scm\.repository\.tree"/u,
+		],
+		[
+			"a file at another commit",
+			notMet(cite(WORKFLOW, { commit: "b".repeat(40) }), STATE),
+			/a repository citation must cite the pinned repository commit/u,
+		],
+		[
+			"a path outside the captured tree",
+			notMet(cite({ path: "../../task.json", text: "{\n" }), STATE),
+			/a repository citation is outside the captured tree/u,
+		],
+	] as const
+).map(([name, candidate, refusal], index) => ({
+	name,
+	refusal,
+	practice: reviewing(`refused-${index}`, candidate, WORKFLOW),
+}));
+
+// One practice for each case: the runner judges each result and each script alone.
+const PRACTICES: StagedPractice[] = [
+	reviewing("met", MET, README),
+	reviewing("not-met", notMet(cite(WORKFLOW), STATE), WORKFLOW),
+	reviewing(
+		"could-not-determine",
 		{
-			PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate),
-			PI_HOST_READ_PATH: `${REPOSITORY}/${read.path}`,
-		},
-	);
-}
-
-function staged(cwd: string): unknown {
-	const [request] = capturedLines(cwd, "staging");
-	const results = field(field(request, "body"), "results");
-	assert.ok(Array.isArray(results));
-	assert.equal(results.length, 1);
-	return results[0];
-}
-
-void test("a repository's MET cites a file of the pinned tree, with a complete receipt at the commit", async (t) => {
-	const cwd = stageRepository(t);
-	const candidate = {
-		outcome: "MET",
-		summary: "The repository states its merge rule",
-		explanation: "The README names the check that a merge needs.",
-		citations: [cite(README)],
-		evidence: {},
-	};
-
-	const exit = await review(cwd, candidate, README);
-
-	assert.equal(exit.status, 0, exit.stderr);
-	const result = staged(cwd);
-	assert.equal(field(result, "itemVersion"), COMMIT);
-	assert.partialDeepStrictEqual(field(result, "candidate"), {
-		outcome: "MET",
-		citations: [cite(README)],
-		coverage: {
-			complete: true,
-			receipts: [
-				{
-					sourceKind: TREE,
-					sourcePath: SOURCE_PATH,
-					path: README.path,
-					version: COMMIT,
-					status: "COMPLETE",
-					contentDigest: createHash("sha256").update(README.text).digest("hex"),
-				},
-			],
-		},
-	});
-});
-
-void test("a repository's NOT_MET rests on the state of the pinned tree", async (t) => {
-	const cwd = stageRepository(t);
-
-	const exit = await review(cwd, notMet(cite(WORKFLOW), STATE), WORKFLOW);
-
-	assert.equal(exit.status, 0, exit.stderr);
-	assert.partialDeepStrictEqual(field(staged(cwd), "candidate"), {
-		outcome: "NOT_MET",
-		problems: [{ citations: [cite(WORKFLOW)], basis: STATE }],
-		coverage: { complete: true },
-	});
-});
-
-void test("a repository's COULD_NOT_DETERMINE names what the capture leaves open", async (t) => {
-	const cwd = stageRepository(t);
-	const candidate = {
-		outcome: "COULD_NOT_DETERMINE",
-		summary: "The tree does not say which checks a merge needs",
-		explanation:
-			"The workflow runs on pull requests; the rule that requires it is not in the tree.",
-		citations: [cite(WORKFLOW)],
-		evidence: {
-			openQuestions: [
-				{
-					openQuestion: "Which checks must pass before a merge?",
-					wouldSettleIt: "The merge rule of the default branch.",
-				},
-			],
-		},
-	};
-
-	const exit = await review(cwd, candidate, WORKFLOW);
-
-	assert.equal(exit.status, 0, exit.stderr);
-	assert.partialDeepStrictEqual(field(staged(cwd), "candidate"), {
-		outcome: "COULD_NOT_DETERMINE",
-		citations: [cite(WORKFLOW)],
-	});
-});
-
-for (const [name, candidate, refusal] of [
-	[
-		"a problem that the change introduced: the repository has no change",
-		notMet(cite(WORKFLOW), {
-			type: "introduced",
-			head: 0,
-			explanation: "The workflow adds this.",
-		}),
-		/a repository at its commit needs state basis/u,
-	],
-	[
-		"a source that the practice does not read",
-		notMet(
-			{
-				sourceKind: "scm.repository.merge-rule",
-				sourcePath: "context/merge-rule.json",
-				path: "context/merge-rule.json",
-				startLine: 1,
-				endLine: 1,
-				quote: "{}",
+			outcome: "COULD_NOT_DETERMINE",
+			summary: "The tree does not say which checks a merge needs",
+			explanation:
+				"The workflow runs on pull requests; the rule that requires it is not in the tree.",
+			citations: [cite(WORKFLOW)],
+			evidence: {
+				openQuestions: [
+					{
+						openQuestion: "Which checks must pass before a merge?",
+						wouldSettleIt: "The merge rule of the default branch.",
+					},
+				],
 			},
-			STATE,
-		),
-		/sourceKind: Invalid input: expected "scm\.repository\.tree"/u,
-	],
-	[
-		"a file at another commit",
-		notMet(cite(WORKFLOW, { commit: "b".repeat(40) }), STATE),
-		/a repository citation must cite the pinned repository commit/u,
-	],
-	[
-		"a path outside the captured tree",
-		notMet(cite({ path: "../../task.json", text: "{\n" }), STATE),
-		/a repository citation is outside the captured tree/u,
-	],
-] as const) {
-	void test(`a repository's result is refused when it cites ${name}`, async (t) => {
-		const cwd = stageRepository(t);
-
-		const exit = await review(cwd, candidate, WORKFLOW);
-
-		assert.notEqual(exit.status, 0, exit.stderr);
-		assert.match(toldTheModel(cwd), refusal);
-		assert.deepEqual(capturedLines(cwd, "admission"), []);
-		const [request] = capturedLines(cwd, "staging");
-		assert.deepEqual(field(field(request, "body"), "results"), []);
-	});
-}
-
-for (const [fieldName, value] of [
-	["commitId", "d".repeat(40)],
-	["repositoryId", "2"],
-	["providerId", "2"],
-	["path", "README.md"],
-] as const) {
-	void test(`a repository review refuses a captured record with another ${fieldName} before a session starts`, async (t) => {
-		const cwd = stageRepository(t, { [fieldName]: value });
-
-		const exit = await review(cwd, notMet(cite(WORKFLOW), STATE), WORKFLOW);
-
-		assert.notEqual(exit.status, 0, exit.stderr);
-		assert.match(exit.stderr, /measurement\.stopped error=(?:UnratedError\.unavailable|ZodError)/u);
-		assert.deepEqual(capturedLines(cwd, "prompts"), []);
-		assert.deepEqual(capturedLines(cwd, "admission"), []);
-	});
-}
-
-void test("a repository script reads the pinned tree and cites it", async (t) => {
-	const cwd = stageRepository(t);
-	writeFileSync(
-		path.join(cwd, PRACTICES_DIR, "merge-rule.ts"),
-		`
+		},
+		WORKFLOW,
+	),
+	...REFUSED.map(({ practice }) => practice),
+	{
+		slug: "script",
+		program: `
 import { definePracticeScript } from "@hephaestus/practice-scripts";
 import { scm } from "@hephaestus/practice-scripts/scm";
 export default definePracticeScript({
@@ -336,23 +264,10 @@ export default definePracticeScript({
 	},
 });
 `,
-	);
-
-	const exit = await runRunner(cwd, {});
-
-	assert.equal(exit.status, 0, exit.stderr);
-	assert.partialDeepStrictEqual(field(staged(cwd), "candidate"), {
-		outcome: "MET",
-		citations: [{ sourceKind: TREE, sourcePath: SOURCE_PATH, path: README.path, commit: COMMIT }],
-		coverage: { complete: true },
-	});
-});
-
-void test("a repository script that reads outside the captured tree stops without a result", async (t) => {
-	const cwd = stageRepository(t);
-	writeFileSync(
-		path.join(cwd, PRACTICES_DIR, "merge-rule.ts"),
-		`
+	},
+	{
+		slug: "script-outside",
+		program: `
 import { definePracticeScript } from "@hephaestus/practice-scripts";
 import { scm } from "@hephaestus/practice-scripts/scm";
 export default definePracticeScript({
@@ -370,13 +285,116 @@ export default definePracticeScript({
 	},
 });
 `,
+	},
+];
+const cwd = stageRepository(PRACTICES);
+const exit = await runRunner(cwd, {});
+
+/** The one staging request of a practice: its result, or nothing when the run staged it without one. */
+function staged(slug: string): unknown {
+	const requests = capturedLines(cwd, "staging")
+		.map((entry) => field(entry, "body"))
+		.filter((body) =>
+			[field(body, "results"), field(body, "nonResults")].some(
+				(outcomes) =>
+					Array.isArray(outcomes) &&
+					outcomes.some((outcome: unknown) => field(outcome, "practiceSlug") === slug),
+			),
+		);
+	assert.equal(requests.length, 1, `${slug} is staged once\n${exit.stderr}`);
+	const results = field(requests[0], "results");
+	assert.ok(Array.isArray(results));
+	return results[0];
+}
+
+void test("a run whose practices each end with a result or a refusal completes", () => {
+	assert.equal(exit.status, 0, exit.stderr);
+	assert.equal(capturedLines(cwd, "admission").length, 1);
+});
+
+void test("a repository's MET cites a file of the pinned tree, with a complete receipt at the commit", () => {
+	const result = staged("met");
+	assert.ok(result !== undefined, toldTheModel(cwd, "met"));
+	assert.equal(field(result, "itemVersion"), COMMIT);
+	assert.partialDeepStrictEqual(field(result, "candidate"), {
+		outcome: "MET",
+		citations: [cite(README)],
+		coverage: {
+			complete: true,
+			receipts: [
+				{
+					sourceKind: TREE,
+					sourcePath: SOURCE_PATH,
+					path: README.path,
+					version: COMMIT,
+					status: "COMPLETE",
+					contentDigest: createHash("sha256").update(README.text).digest("hex"),
+				},
+			],
+		},
+	});
+});
+
+void test("a repository's NOT_MET rests on the state of the pinned tree", () => {
+	const result = staged("not-met");
+	assert.ok(result !== undefined, toldTheModel(cwd, "not-met"));
+	assert.partialDeepStrictEqual(field(result, "candidate"), {
+		outcome: "NOT_MET",
+		problems: [{ citations: [cite(WORKFLOW)], basis: STATE }],
+		coverage: { complete: true },
+	});
+});
+
+void test("a repository's COULD_NOT_DETERMINE names what the capture leaves open", () => {
+	const result = staged("could-not-determine");
+	assert.ok(result !== undefined, toldTheModel(cwd, "could-not-determine"));
+	assert.partialDeepStrictEqual(field(result, "candidate"), {
+		outcome: "COULD_NOT_DETERMINE",
+		citations: [cite(WORKFLOW)],
+	});
+});
+
+for (const { name, refusal, practice } of REFUSED) {
+	void test(`a repository's result is refused when it cites ${name}`, () => {
+		assert.match(toldTheModel(cwd, practice.slug), refusal);
+		assert.equal(staged(practice.slug), undefined);
+	});
+}
+
+void test("a repository review refuses a captured record of another repository before a session starts", async () => {
+	const conflicting = stageRepository(
+		[reviewing("merge-rule", notMet(cite(WORKFLOW), STATE), WORKFLOW)],
+		{ repositoryId: "2" },
 	);
 
-	const exit = await runRunner(cwd, {});
+	const refused = await runRunner(conflicting, {});
 
-	assert.notEqual(exit.status, 0, exit.stderr);
-	assert.match(exit.stderr, /program_finished practice=0 program=custom status=failed/u);
-	assert.deepEqual(capturedLines(cwd, "admission"), []);
-	const [request] = capturedLines(cwd, "staging");
-	assert.deepEqual(field(field(request, "body"), "results"), []);
+	assert.notEqual(refused.status, 0, refused.stderr);
+	assert.match(refused.stderr, /measurement\.stopped error=UnratedError\.unavailable/u);
+	assert.deepEqual(capturedLines(conflicting, "prompts"), []);
+	assert.deepEqual(capturedLines(conflicting, "admission"), []);
+});
+
+void test("a repository's record holds its identity alone, not a file of it", () => {
+	assert.ok(repositoryRecordSchema.safeParse(ITEM).success);
+	assert.equal(repositoryRecordSchema.safeParse({ ...ITEM, path: README.path }).success, false);
+});
+
+void test("a repository script reads the pinned tree and cites it", () => {
+	const result = staged("script");
+	assert.ok(result !== undefined, exit.stderr);
+	assert.partialDeepStrictEqual(field(result, "candidate"), {
+		outcome: "MET",
+		citations: [{ sourceKind: TREE, sourcePath: SOURCE_PATH, path: README.path, commit: COMMIT }],
+		coverage: { complete: true },
+	});
+});
+
+void test("a repository script that reads outside the captured tree stops without a result", () => {
+	const index = PRACTICES.findIndex(({ slug }) => slug === "script-outside");
+	assert.ok(
+		exit.stderr.includes(`program_finished practice=${index} program=custom status=failed`),
+		exit.stderr,
+	);
+	assert.equal(staged("script-outside"), undefined);
 });

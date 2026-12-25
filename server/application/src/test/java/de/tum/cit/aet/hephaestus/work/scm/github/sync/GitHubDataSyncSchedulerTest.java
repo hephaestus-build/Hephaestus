@@ -34,7 +34,9 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDepe
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
@@ -52,6 +54,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider.SyncContext;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -62,6 +65,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 
 class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
@@ -73,6 +77,9 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
     @Mock
     private SyncContextProvider syncContextProvider;
+
+    @Mock
+    private WorkspaceRepositoryMonitorService repositoryMonitors;
 
     @Mock
     private GitHubDataSyncService dataSyncService;
@@ -115,6 +122,9 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
     void setUp() {
         // The fan-out starts no workspace sync once the job service is stopping.
         lenient().when(syncJobService.isRunning()).thenReturn(true);
+        lenient()
+                .when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                .thenReturn(true);
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
                 true,
                 7,
@@ -126,6 +136,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
         scopeSync = new GitHubScopeSync(
                 syncTargetProvider,
                 syncContextProvider,
+                repositoryMonitors,
                 dataSyncService,
                 deletionSweepService,
                 subIssueSyncService,
@@ -352,6 +363,52 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldSyncTheRepositoriesThatTheInstallationHasAfterTheComparison() {
+            SyncTarget lost = target(1L, "acme/lost");
+            SyncTarget added = target(2L, "acme/added");
+            stubSession("", List.of(lost));
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                    .thenAnswer(ignored -> {
+                        stubSession("", List.of(added));
+                        return true;
+                    });
+            when(dataSyncService.syncSyncTarget(added)).thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(dataSyncService).syncSyncTarget(added);
+            verify(dataSyncService, never()).syncSyncTarget(lost);
+        }
+
+        @Test
+        void shouldSyncTheKnownRepositoriesWithAWarningWhenTheComparisonDidNotFinish() {
+            SyncTarget known = target(1L, "acme/known");
+            stubSession("", List.of(known));
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                    .thenReturn(false);
+            when(dataSyncService.syncSyncTarget(known)).thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(handle).reportWarnings(any(SyncProgress.class));
+            verify(dataSyncService).syncSyncTarget(known);
+        }
+
+        @Test
+        void shouldSyncTheKnownRepositoriesWithAWarningWhenTheComparisonFails() {
+            SyncTarget known = target(1L, "acme/known");
+            stubSession("", List.of(known));
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                    .thenThrow(new CannotAcquireLockException("workspace"));
+            when(dataSyncService.syncSyncTarget(known)).thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(handle).reportWarnings(any(SyncProgress.class));
+            verify(dataSyncService).syncSyncTarget(known);
+        }
+
+        @Test
         void shouldLeaveTheFinishedRunUnreportedWhenTheCancelArrivesAfterTheLastCheckpoint() {
             stubSession("", List.of());
             when(deletionSweepService.sweepScope(WORKSPACE_ID, handle)).thenAnswer(ignored -> {
@@ -382,12 +439,28 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
             verify(handle, atLeastOnce()).reportCancelled();
         }
 
+        /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
+        @Test
+        void shouldRecordTheTeamSyncOnlyWhenGitHubListedEveryTeam() {
+            stubSession("acme", List.of());
+            when(deletionSweepService.sweepScope(WORKSPACE_ID, handle))
+                    .thenReturn(new GitHubDeletionSweepService.SweepOutcome(0, 0, false, 0));
+            when(teamSyncService.syncTeamsForOrganization(WORKSPACE_ID, "acme"))
+                    .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+            verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any());
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+            verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), any());
+        }
+
         @Test
         void shouldRecordTheCancelAndSkipTheSweepWhenItArrivesDuringTheTeams() {
             stubSession("acme", List.of());
             when(teamSyncService.syncTeamsForOrganization(WORKSPACE_ID, "acme")).thenAnswer(ignored -> {
                 requested.set(true);
-                return 0;
+                return OptionalInt.of(0);
             });
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);

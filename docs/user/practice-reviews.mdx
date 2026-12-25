@@ -1,6 +1,6 @@
 ---
 title: Practice reviews and feedback mode
-description: Turn on practice reviews, choose the work they cover and how feedback is sent, and correct or withdraw feedback.
+description: Turn on practice reviews, choose the work they cover and how feedback is sent, and correct observations.
 page_type: feature
 ---
 
@@ -22,23 +22,60 @@ A withheld practice says nothing about the work.
 **Practice reviews** has five tabs: **Overview**, **Reviews**, **Observations**, **Problems**, and **Feedback**.
 **Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
 
-**Observations** and **Problems** show findings from operational reviews, such as scans.
+**Observations** and **Problems** show findings from operational reviews, such as repository reviews.
 They also show findings from team reviews while you belong to the team.
 They leave out personal reviews, even when you own the workspace.
 Open your [Practice profile](./practice-profile.mdx) to see your own observations.
 
 The review trace also leaves out personal reviews and the links from their observations to feedback.
-Personal reviews still show in **Reviews** and in the details of a piece of work, with counts by outcome.
-They also count in the **Overview** figures.
+Personal reviews still show in **Reviews** and in the details of a piece of work, but not how their observations came out.
+If Hephaestus withheld an observation of a personal review because it failed a check, you do not see which check.
+You also do not see the error of a practice script there.
+[Overview figures](#overview-figures) says where they count.
 
 **Feedback** lists feedback from personal reviews, but its details leave out the observations behind it.
 When you filter **Feedback** by one practice or group, feedback from personal reviews stays off the list.
+
+## Read one review
+
+Open a review from **Reviews**.
+**Every practice** lists each practice that the review planned, grouped by its status.
+Practices that failed or were withheld come first, and finished ones come last.
+
+A finished practice shows its outcome.
+If it recorded one observation, you also read what the observation says and whether it led to feedback on the work.
+Select the sentence to open the observation, or the outcome to open it in the list of observations.
+Select **View problems** to open its problems, and **Open the comment** to read the comment on the work.
+If the practice recorded several observations, it shows how many had each outcome.
+
+A practice without an observation says why it has none.
+If nothing that the practice reads had changed, it says that this review kept what an earlier review observed.
+If a review ended early and nobody knows how the practice ran, the practice says that the review has no record of its run.
+If something known ended the review, such as a cancellation, the practice gives that reason instead.
+
+These two words look alike but mean different things:
+
+- A **Withheld** practice was not reviewed, for example because Hephaestus could not read a source that it needs.
+- **Feedback on the work: withheld** means that Hephaestus wrote feedback and did not send it.
+
+The list also shows how many model calls each practice needed, how long it took, and when it ran within the review.
+Practices run side by side, so their times overlap.
+These values appear when the review saves them, not while a practice runs.
+An empty cell means that the practice has not run, or that the value is not stored.
+In a personal review, it can also mean that Hephaestus does not show the value.
+In a [repository review](./repository-reviews.mdx), a practice that reads many files shows how many it covered instead.
+
+For a personal review, the list says that the observations stay private.
 
 ## Overview figures
 
 **Overview** counts the reviews, observations, and feedback of the range you choose, and shows how long the reviews took.
 The figures count whole days in UTC.
 **Today** starts at 00:00 UTC, which can differ from the day on your clock.
+
+Personal reviews count in the reviews, the feedback totals, and the review times.
+They do not count in the observations or in the rows of the **Practices** table, because their observations stay private.
+If a workspace has only personal reviews, **Overview** shows no observations and no practice rows.
 
 The overview withholds figures based on 1 to 4 reviews.
 This applies to counts, chart values, practice rows, and review times.
@@ -106,7 +143,8 @@ A new workspace starts with practice reviews off.
 Before you turn them on, tell the members of the workspace:
 
 - Reviews use the model that the workspace chose. Name the provider that runs it, and its terms.
-- Their AI choice does not select the review model. It covers their own questions to Hephaestus.
+- Their AI choice covers their own questions to Hephaestus.
+- **In-house** also covers the reviews of their work. If the review model is not **In-house**, their work gets no review.
 - **No AI** stops new reviews and feedback about them.
 
 1. Assign a review model on the **AI models** page, as [AI models and spending](./ai-models.mdx#assign-models) describes.
@@ -117,8 +155,16 @@ Before you turn them on, tell the members of the workspace:
 6. Select **Review changes**.
 7. If the change widens the scope, select **Widen review scope**.
 
+Turning **Start practice reviews** off also ends the reviews that are running.
+A review that ends this way does not count as a review of the work, and the observations it already recorded stay.
+Once practice reviews are on again, the next event on the work or the next request reviews it.
+
+If you take a repository, a branch or a person out of the scope, unsent feedback about their work stops. Automatic reviews of that work that still wait stop too.
+Other reviews and feedback go on.
+
 The banner at the top of **Review settings** says **Reviews can start** when a review can run.
 No review runs for a developer who chose **No AI**.
+No review runs for a developer who chose **In-house** when the review model is not **In-house**.
 **Review scope** does not show what a developer chose.
 Thus, the work of a person in scope can get no review.
 
@@ -143,13 +189,15 @@ Older reviews can show skips with no recorded reason.
 3. Select **Request review**.
 
 Members can also request a review of their own work, as [Activity](./activity.mdx#request-a-review) describes.
-A request follows the review scope and the workspace budget. Hephaestus refuses it for a developer who chose **No AI**.
+A request follows the review scope and the workspace budget. Hephaestus refuses it if the person who asks chose **No AI**.
+It also refuses it if that person chose **In-house** for their own work and the workspace has no in-house review model.
 
 ## Feedback that waited for approval
 
 Approve first has ended. No feedback waits for approval.
 Hephaestus closed each draft that still waited when this release started, and never posted it.
-Past approval decisions stay in the history of the feedback.
+Feedback that an admin rejected stays rejected, and nobody receives it.
+The history no longer names who approved or rejected feedback, or when.
 
 ## Control when feedback reaches the work
 
@@ -170,22 +218,30 @@ A comment that Hephaestus began to write can show **Delivery unconfirmed**.
 The comment can already be on the work.
 
 1. Open the feedback.
-2. Select **Check delivery**.
+2. If it shows **Check delivery**, select it.
 
 The check asks GitHub or GitLab again and posts nothing.
-While a comment is unconfirmed, later reviews post no new feedback for that developer on that work.
+While a check is possible, later reviews post no new feedback for that developer on that work.
 Hephaestus never posts a confirmed comment again.
 
-After you [withdraw feedback](#withdraw-feedback), a copy can stay on the work when GitHub or GitLab did not confirm its removal.
-The feedback then shows **Retraction incomplete**.
-If it also shows **Retry withdrawal**, select it to remove the copy again.
+If a check did not find the comment, the feedback shows **Not found** for it and keeps **Delivery unconfirmed**.
+A person may have removed the comment, so Hephaestus does not post it again.
+There is nothing left to check, and later reviews can post new feedback.
+
+After you [mark an observation incorrect](#correct-an-observation), Hephaestus tries for a few minutes to take the comment back.
+Until GitHub or GitLab confirms it, the feedback says that the comment can still be on the work.
+If it still says so later, open the feedback and select **Retry removal**.
+Hephaestus then tries again to take back the comments that rest on the incorrect observation, and changes no other comment.
+
+Feedback that someone withdrew in an earlier version can still show **Retraction incomplete**.
+If it also shows **Retry removal**, select it to remove the copy again.
+The developer cannot remove the comments of such feedback with **Disagree**.
 
 A copy can also stay when the workspace now uses another GitHub or GitLab account than the one that wrote it.
-The feedback then says that another account wrote the comment, and Hephaestus could not remove it.
 You have two ways to remove the comment:
 
 - Ask someone who can delete other people's comments in that repository or project to delete it on the work.
-- Connect the earlier account to the workspace again, then select **Retry withdrawal**.
+- Connect the earlier account to the workspace again. Then select **Retry removal**.
 
 For the same reason, Hephaestus can withhold an edit of a comment. The earlier words then stay on the work.
 
@@ -195,7 +251,6 @@ On **Overview**, the **Partly delivered** row counts feedback where one copy arr
 ## Correct an observation
 
 You can mark observations from operational reviews.
-For a personal review, [withdraw the feedback](#withdraw-feedback) instead.
 Open the observation from the **Observations** or **Problems** tab.
 
 - Select **Mark incorrect** when the observation was wrong when it was made, and give a reason.
@@ -214,17 +269,16 @@ The web app cannot remove an older mark from a personal observation. You can sti
 A developer's answers to feedback, a disagreement included, are theirs. You do not see them.
 [Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
 
-## Withdraw feedback
+### When you cannot mark the observation
 
-Withdraw feedback when correct observations led to wrong words.
+You cannot mark an observation from a personal review.
+A mark also does not fit when the observation is right but the words of the feedback are wrong.
+In both cases you cannot take the feedback back in Hephaestus, but there are two other ways:
 
-1. Open the feedback.
-2. Select **Withdraw feedback**, add a note, and confirm.
+- The developer can select [**Disagree**](./practice-profile.mdx#disagree-with-feedback) on their card and also remove the comment from their work.
+- Someone who can delete other people's comments in that repository or project can delete the comment on the work.
 
-Copies on the work are retracted, and the feedback leaves the developer's practice pages.
-The observations behind it stay unchanged.
-To reverse it, select **Restore feedback**.
-Restored feedback returns to the practice pages if its observations can still be shown, and nothing is sent again.
+Feedback that was withdrawn in an earlier version stays withdrawn, and you cannot restore it.
 
 ## Unavailable evidence
 
@@ -271,16 +325,14 @@ When you delete a practice, Hephaestus removes it from each review setup that of
 If it was the last practice of a setup, Hephaestus withdraws the setup.
 The configuration audit shows each team's set of practices before and after the change.
 
-When you stop a practice, its setups keep it.
-To stop a practice, set its **Reviewed by** to **People** or **Nobody** in **Practice setup**, and to start it again, set it to **Hephaestus**.
-For a practice edited in the practice repository, change or restore its folder there and sync the repository.
-Or choose **Edit in Hephaestus** on the practice first.
+When you [stop a practice](practices.mdx#stop-a-practice), its setups keep it.
+They also keep a practice whose **Reviewed by** you set to **People** or **Nobody**.
 
 A review checks only the practices of the setup that Hephaestus reviews.
-The team shows a note on each practice that People or Nobody review: Hephaestus gives no review for it.
-If Hephaestus reviews none of them, the request is refused, and the answer names the stopped practices.
-After you start a practice again, the next request includes it, unless you replaced the setup in between.
-A new offer holds only practices that Hephaestus reviews, so the dialog names a stopped practice that leaves.
+The team shows a note on each practice that is stopped, or that People or Nobody review: Hephaestus gives no review for it.
+If Hephaestus reviews none of them, the request is refused, and the answer names them.
+After you resume a practice, or set its **Reviewed by** to **Hephaestus** again, the next request includes it, unless you replaced the setup in between.
+A new offer holds only practices that Hephaestus reviews, so the dialog names each other practice that leaves.
 
 A member of the team asks for the review of a version that the team submitted.
 They do it in the Figma plugin with **Get feedback**, which sends the selected work as a version and asks for its review.
@@ -373,6 +425,9 @@ Hephaestus sends your question to the AI model that the workspace uses, even if 
 A question can have up to 4,000 characters.
 
 Hephaestus answers in the same discussion.
+It answers from the observations of the team's reviews, the team's decisions and guidance, and this discussion.
+It does not read the submitted work itself or repositories.
+
 Until the answer is there, your question says that Hephaestus has not answered yet.
 If no answer comes, the question says so.
 Hephaestus answers only a few of your questions at a time.
@@ -398,7 +453,7 @@ Your own conversations with Hephaestus stay private.
 
 Turning off AI in your settings applies to your own conversations only.
 To stop taking part, [leave the team](#open-or-leave-your-team).
-What you contributed before you leave stays in the team's reviews.
+What you contributed before you leave stays with the team, except the notes that you added to versions.
 
 If the page says **We could not confirm that you joined**, select **Join** again.
 You may be a member already, and joining again changes nothing.
@@ -437,10 +492,11 @@ If Hephaestus refuses, the page says why.
 
 To leave, select **Leave team**, and confirm.
 You can no longer read the team's reviews, discussions and decisions.
-What you contributed stays with the team.
+What you contributed stays with the team, except the notes that you added to versions. Hephaestus deletes these notes.
 To come back, you need a working join link, or a workspace admin who adds you again.
 
-If the workspace turned its team mentor off, the page and the list are not available.
+If the workspace turned its team mentor off, you cannot open the team.
+You can still leave it: **Teams** lists each of your teams with its own leave button, such as **Leave Team Wayfinding**.
 
 ## Troubleshooting
 
@@ -465,4 +521,4 @@ Check these causes in order:
 3. **Send feedback** is off.
 4. The work is a draft, or it is merged or closed. The feedback appears under **The work moved on**.
 5. The developer turned off **Comments on your work**.
-6. The feedback shows **Delivery unconfirmed**. Select **Check delivery**.
+6. The feedback shows **Delivery unconfirmed**. See [Check delivery](#check-delivery).

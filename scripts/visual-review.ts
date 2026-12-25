@@ -26,7 +26,6 @@ import {
 	type OpenContext,
 } from "./check-story-plays.ts";
 import { asArray, asRecord, asString, asStringArray, readJsonFileSync } from "./lib/json.ts";
-import { inAreaPaths } from "./lib/webapp-area-paths.ts";
 
 const STORY_LIMIT = 150;
 const FIXED_TIME = new Date("2026-12-02T10:00:00Z");
@@ -47,8 +46,6 @@ interface Story {
 
 interface SelectedStory extends Story {
 	presence: Presence;
-	/** The id in the base build, when the story has moved to its area. */
-	baseId?: string;
 }
 
 interface Selection {
@@ -88,22 +85,6 @@ function catalog(index: unknown) {
 				files.push(webappPath(asString(entry.componentPath, `Story ${id} componentPath`)));
 			}
 			return [[id, { story: storyIdentity(entry, id), files }]] as const;
-		}),
-	);
-}
-
-/** A story keeps its export, so its id keeps the part after the title. */
-const place = (file: string, id: string) => `${file}${id.slice(id.lastIndexOf("--"))}`;
-
-/** The base build's stories by the id that each one has after its file moved to its area. */
-function inHeadIds(before: ReturnType<typeof catalog>, after: ReturnType<typeof catalog>) {
-	const heads = new Map([...after].map(([id, { files }]) => [place(files[0] ?? "", id), id]));
-	return new Map(
-		[...before].map(([id, entry]) => {
-			const [file = ""] = entry.files;
-			const moved = inAreaPaths(file);
-			const head = moved === file ? undefined : heads.get(place(moved, id));
-			return [head ?? id, { ...entry, baseId: id }];
 		}),
 	);
 }
@@ -187,8 +168,8 @@ export function selectStories(
 	const baseGraph = moduleGraph(base.stats);
 	const headGraph = moduleGraph(head.stats);
 	const global = globalInputs([baseGraph, headGraph], files);
+	const before = catalog(base.index);
 	const after = catalog(head.index);
-	const before = inHeadIds(catalog(base.index), after);
 	const beforeDistance = distances(baseGraph.importers, files);
 	const afterDistance = distances(headGraph.importers, files);
 	const ranked = [...new Set([...before.keys(), ...after.keys()])].flatMap((id) => {
@@ -210,31 +191,14 @@ export function selectStories(
 			presence === "paired" ? Infinity : 0,
 		);
 		return distance < Infinity || global.length > 0
-			? [
-					{
-						story: {
-							...entry.story,
-							presence,
-							...(old === undefined || old.baseId === id ? {} : { baseId: old.baseId }),
-						},
-						distance,
-					},
-				]
+			? [{ story: { ...entry.story, presence }, distance }]
 			: [];
 	});
 	const ordered = ranked.toSorted(
 		(a, b) => a.distance - b.distance || a.story.id.localeCompare(b.story.id, "en"),
 	);
 	return {
-		// A move of every area changes all stories alike, so take them evenly from all areas, not the first by name.
-		stories: (ordered.length > STORY_LIMIT &&
-		ordered.some(({ story }) => story.baseId !== undefined)
-			? Array.from(
-					{ length: STORY_LIMIT },
-					(_, index) => ordered.slice(Math.floor((index * ordered.length) / STORY_LIMIT))[0],
-				).filter((entry) => entry !== undefined)
-			: ordered.slice(0, STORY_LIMIT)
-		).map(({ story }) => story),
+		stories: ordered.slice(0, STORY_LIMIT).map(({ story }) => story),
 		cap: {
 			limit: STORY_LIMIT,
 			omitted: Math.max(0, ranked.length - STORY_LIMIT),
@@ -424,7 +388,6 @@ async function openFrame(page: Page, url: string): Promise<void> {
 
 interface Target {
 	id: string;
-	baseId?: string;
 	variant: Variant;
 }
 
@@ -494,20 +457,19 @@ async function capture(
 	file: string,
 	checkedDark: Set<Build>,
 ): Promise<string | undefined> {
-	const id = shot.build === "base" ? (shot.baseId ?? shot.id) : shot.id;
 	const dark = shot.variant.endsWith("-dark");
 	const context = await openCaptureContext(browser, dark);
 	try {
 		const page = await context.newPage();
 		const query = new URLSearchParams({
-			id,
+			id: shot.id,
 			viewMode: "story",
 			globals: dark ? "theme:dark" : "theme:light",
 		});
 		const play = async () => {
 			await openFrame(page, `${url}/iframe.html?${query}`);
 			return renderFailure(
-				id,
+				shot.id,
 				async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
 			);
 		};
@@ -580,9 +542,8 @@ export async function checkRenders(
 		stories.map(({ id }) => id),
 		concurrency,
 	);
-	const blocking = failed.filter((failure) => failure.blocking);
-	if (blocking.length > 0) {
-		throw new Error(blocking.map(describeResult).join("\n"));
+	if (failed.length > 0) {
+		throw new Error(failed.map(describeResult).join("\n"));
 	}
 }
 
@@ -667,11 +628,7 @@ function readSelection(directory: string): Selection {
 		if (presence !== "paired" && presence !== "added" && presence !== "removed") {
 			throw new TypeError("Selected story must be paired, added or removed");
 		}
-		return {
-			...storyIdentity(entry, asString(entry.id, "Story ID")),
-			presence,
-			...(entry.baseId === undefined ? {} : { baseId: asString(entry.baseId, "Base story ID") }),
-		};
+		return { ...storyIdentity(entry, asString(entry.id, "Story ID")), presence };
 	});
 	const cap = asRecord(value.cap, "Selection cap");
 	return {
@@ -728,10 +685,10 @@ function pairShots(target: Target): Shot[] {
 
 async function shoot(base: string, head: string, directory: string, concurrency: number) {
 	const { stories } = readSelection(directory);
-	const shots = stories.flatMap(({ id, baseId, presence }) =>
+	const shots = stories.flatMap(({ id, presence }) =>
 		VARIANTS.flatMap((variant) => {
 			if (presence === "paired") {
-				return pairShots({ id, baseId, variant });
+				return pairShots({ id, variant });
 			}
 			return [{ id, variant, build: presence === "added" ? "head" : "base" } satisfies Shot];
 		}),
@@ -768,9 +725,9 @@ async function stable(baseDir: string, headDir: string, directory: string, concu
 		({ id, presence }) => presence === "paired" && results.get(id)?.failures.length === 0,
 	);
 	const png = paired.length === 0 ? undefined : pngCodec();
-	const different = paired.flatMap(({ id, baseId }) =>
+	const different = paired.flatMap(({ id }) =>
 		VARIANTS.flatMap((variant) => {
-			const target = { id, baseId, variant };
+			const target = { id, variant };
 			const before = shotPath(firstDir, { ...target, build: "base" });
 			const after = shotPath(firstDir, { ...target, build: "head" });
 			const a = readFileSync(before);
@@ -897,7 +854,9 @@ export function reviewRow(row: ReviewRow): string {
 		)
 		.join("");
 	const errors =
-		failures === "" ? "" : `<ul>${failures}</ul><p>Check this story in the Webapp stories job.</p>`;
+		failures === ""
+			? ""
+			: `<ul>${failures}</ul><p>Check this story in the Webapp Storybook build job.</p>`;
 	return `<section id="${html(row.id)}"><h3>${title}</h3>${changes}${instability}${errors}</section>`;
 }
 

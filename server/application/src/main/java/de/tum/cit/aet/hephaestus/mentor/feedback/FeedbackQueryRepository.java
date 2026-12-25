@@ -198,23 +198,6 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("summaryKind") String summaryKind,
             @Param("states") List<String> states);
 
-    @WorkspaceAgnostic("Provider-ingest provenance for a repository's issues across its monitoring workspaces;"
-            + " the caller's workspace must monitor the repository")
-    @Query(value = ISSUE_RECEIPTS + """
-        AND parent.source_id=:repositoryId
-        AND EXISTS (
-          SELECT 1 FROM item permitted
-          WHERE permitted.workspace_id=:workspaceId AND permitted.kind=parent.kind
-            AND permitted.source_id=parent.source_id
-        )
-        """, nativeQuery = true)
-    List<IssueReceipt> repositoryReceipts(
-            @Param("workspaceId") long workspaceId,
-            @Param("repositoryId") long repositoryId,
-            @Param("issueKind") String issueKind,
-            @Param("summaryKind") String summaryKind,
-            @Param("states") List<String> states);
-
     interface IssueReceipt {
         long getIssueId();
 

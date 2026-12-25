@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -70,7 +71,9 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         channel.setWorkspaceId(WORKSPACE);
         channel.setSlackChannelId(CHANNEL);
         channel.setSlackTeamId("T1");
-        when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL)).thenReturn(Optional.of(channel));
+        lenient()
+                .when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL))
+                .thenReturn(Optional.of(channel));
         lenient().when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackJoinAdapter(
@@ -88,6 +91,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 1L,
                 started,
+                false,
                 null,
                 proof -> fence && proof.getAsBoolean(),
                 null);
@@ -114,10 +118,15 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRetryOnlyAfterReadbackProvesTheAppIsNotAMember() {
+    void shouldJoinAgainOnlyAfterReadbackProvesTheAppIsNotAMember() {
         membership(false);
-        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Retry(Duration.ZERO));
+        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Absent(Duration.ZERO, true));
         verify(client, never()).joinPublicChannel(WORKSPACE, CHANNEL);
+
+        assertThat(adapter.execute(attempt(false, true)))
+                .as("the attempt after the proof")
+                .isEqualTo(new ActionResult.Done(CHANNEL));
+        verify(client).joinPublicChannel(WORKSPACE, CHANNEL);
     }
 
     @Test
@@ -134,6 +143,22 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false, true)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
         verifyNoInteractions(client);
+    }
+
+    @Test
+    void shouldStartAJoinOnlyForTheChannelSetupThatIsLockedAndCurrent() {
+        var join = mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L));
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false))
+                .as("the channel row is gone")
+                .isFalse();
+
+        when(channels.findForUpdate(WORKSPACE, CHANNEL)).thenReturn(Optional.of(new SlackMonitoredChannel()));
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false)).isTrue();
+
+        when(events.findLatestSetupRevision(WORKSPACE, CHANNEL)).thenReturn(1L);
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false))
+                .as("the channel was set up again")
+                .isFalse();
     }
 
     @Test
@@ -167,7 +192,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         doThrow(new SlackSendException(WORKSPACE, CHANNEL, "ratelimited", 120_000))
                 .when(client)
                 .joinPublicChannel(WORKSPACE, CHANNEL);
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
     }
 
     private ActionCheck restoreCheck() {
@@ -331,16 +356,10 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false, true))).isInstanceOf(ActionResult.Reread.class);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldWaitWithTheJoinUntilTheWorkspaceResumes(boolean started) {
-        WorkspaceSummaryFixtures.suspend(workspaces, WORKSPACE);
-        assertThat(adapter.execute(attempt(started, true))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
-        verifyNoInteractions(client);
-
-        WorkspaceSummaryFixtures.resume(workspaces, WORKSPACE);
-        membership(false);
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Done(CHANNEL));
+    @Test
+    void shouldWaitWithTheJoinUntilTheWorkspaceResumes() {
+        assertThat(adapter.whileInactive("join", attempt(false, true).payload()))
+                .isEqualTo(InactiveWorkspace.WAITS);
     }
 
     @Test
@@ -353,6 +372,6 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 .when(client)
                 .joinPublicChannel(WORKSPACE, CHANNEL);
 
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(5)));
     }
 }

@@ -10,7 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
@@ -91,7 +91,7 @@ class PracticesAcrossWorkspaceServiceTest {
     private final CurrentDeveloperLookup currentDeveloper = mock(CurrentDeveloperLookup.class);
     private final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
-    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final Removals removals = mock(Removals.class);
     private final ProfileFeedbackFacts feedback = mock(ProfileFeedbackFacts.class);
     private final EvidenceAuthorization evidence = mock(EvidenceAuthorization.class);
     private final PracticeTrendService trends = new PracticeTrendService(new TrendProperties(), clock);
@@ -104,7 +104,7 @@ class PracticesAcrossWorkspaceServiceTest {
             groupStandings,
             practices,
             results,
-            suppression,
+            removals,
             currentDeveloper,
             feedback,
             evidence,
@@ -153,7 +153,7 @@ class PracticesAcrossWorkspaceServiceTest {
         when(visibility.permitsStandingAt(eq(1L), anyCollection(), any())).thenAnswer(i -> ids(i.getArgument(1)));
         when(visibility.permitsAt(eq(1L), anyCollection(), any(), any())).thenAnswer(i -> ids(i.getArgument(1)));
         when(visibility.permitsHistory(eq(1L), anyCollection(), any())).thenAnswer(i -> ids(i.getArgument(1)));
-        when(suppression.suppressedAccountIds(anyCollection())).thenReturn(Set.of());
+        when(removals.removedAccounts(anyCollection())).thenReturn(Set.of());
         when(feedback.countOpen(eq(1L), anyCollection())).thenReturn(Map.of(READER, 2, QUIET, 1));
         when(evidence.asOneRead(anyLong(), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
@@ -402,6 +402,6 @@ class PracticesAcrossWorkspaceServiceTest {
                         definition.lineNotes(),
                         definition.guidance(),
                         null));
-        return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current());
+        return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current(), false, null);
     }
 }

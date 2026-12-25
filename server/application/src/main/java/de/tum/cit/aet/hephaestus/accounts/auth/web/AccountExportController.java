@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.dto.ExportCreatedDTO;
@@ -8,6 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.net.URI;
@@ -49,6 +54,7 @@ public class AccountExportController {
         this.publicApiUrls = publicApiUrls;
     }
 
+    @RateLimited(RateLimit.EXPORT)
     @PostMapping
     @Operation(summary = "Request a data export (async)", operationId = "requestDataExport")
     @ApiResponse(responseCode = "202", description = "Export requested; status URL in the Location header")
@@ -71,8 +77,16 @@ public class AccountExportController {
         return ResponseEntity.ok(status);
     }
 
+    @RateLimitExempt(reason = "reads one stored file of the account, and the export that built it has a budget")
     @GetMapping("/{id}/download")
     @Operation(summary = "Download the data-export bundle", operationId = "downloadDataExport")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The data export as a JSON file",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(type = "string", format = "binary")))
     public ResponseEntity<byte[]> download(@PathVariable Long id) {
         byte[] payload = exportService
                 .downloadPayload(id, PersonAct.fromPrincipal())

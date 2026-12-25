@@ -100,6 +100,10 @@ function causeOf(failure: Failure): Stop {
 		case "AI_CHOICE": {
 			return "NO_AI";
 		}
+		// The server confirms it when the composition closes.
+		case "INPUTS_GONE": {
+			return "INPUTS_GONE";
+		}
 		case "BUDGET": {
 			return "BUDGET";
 		}

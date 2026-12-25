@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
@@ -46,6 +47,7 @@ public class FeedbackRepairService implements FeedbackRepair, ReviewFeedbackRepa
     private final FeedbackDeliveryPolicy policy;
     private final ReviewRepository reviews;
     private final ResultRepository results;
+    private final Results holds;
     private final FeedbackReadbackRepeats repeats;
     private final FeedbackCopiedIdentities copiedIdentities;
 
@@ -171,11 +173,14 @@ public class FeedbackRepairService implements FeedbackRepair, ReviewFeedbackRepa
     @Override
     public PreparedPackage prepare(FeedbackDraft proposal, UUID targetId, String draftId) {
         UUID rootId = FeedbackIds.onWork(proposal.workspaceId(), proposal.reviewId(), proposal.developerId());
-        // The review, then the cited results' keys in id order, then the feedback, as an eraser takes them.
+        // The review, then the cited results in id order, then the feedback, as an eraser takes them.
         reviews.lockByIdAndWorkspaceId(proposal.reviewId(), proposal.workspaceId());
-        results.shareKeysInIdOrder(
+        var held = holds.hold(
                 proposal.workspaceId(),
-                proposal.basis().stream().map(FeedbackBasisInput::resultId).toArray(UUID[]::new));
+                proposal.basis().stream()
+                        .map(FeedbackBasisInput::resultId)
+                        .distinct()
+                        .toList());
         feedback.lockAllByIdInAndWorkspaceId(
                 List.of(rootId, targetId, FeedbackIds.correction(rootId, draftId)).stream()
                         .distinct()
@@ -201,7 +206,7 @@ public class FeedbackRepairService implements FeedbackRepair, ReviewFeedbackRepa
             rootState.put("edits", edits + 1).put("latest", draft.id().toString());
             feedback.updateComposition(draft.workspaceId(), rootId, rootState);
         }
-        policy.prepared(row, null);
+        policy.prepared(row, null, held.values());
         return receipt;
     }
 
@@ -321,8 +326,7 @@ public class FeedbackRepairService implements FeedbackRepair, ReviewFeedbackRepa
     public boolean pending(long workspaceId, UUID reviewId) {
         var state = readStatus(workspaceId, reviewId);
         if (state.feedbackId() == null || state.state() == FeedbackRepairStatus.State.STOPPED) return false;
-        // A revision that awaits approval shows as such, but a repair that recorded its stop waits for nothing more:
-        // no composition resumes it.
+        // A repair that recorded its stop waits for nothing more: no composition resumes it.
         return feedback.findByIdAndWorkspaceId(state.feedbackId(), workspaceId)
                 .map(row -> !row.getComposition().hasNonNull("stop"))
                 .orElse(false);

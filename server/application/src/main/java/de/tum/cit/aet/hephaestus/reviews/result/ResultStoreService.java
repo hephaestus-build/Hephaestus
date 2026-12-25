@@ -62,6 +62,7 @@ public class ResultStoreService implements ResultStore {
     public int endCurrent(long workspaceId, long itemId, ResultEndReason reason, Instant at) {
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
             itemLocks.lock(workspaceId, itemId);
+            results.lockOpenInIdOrder(workspaceId, itemId);
             return results.endCurrent(workspaceId, itemId, reason, at);
         }));
     }

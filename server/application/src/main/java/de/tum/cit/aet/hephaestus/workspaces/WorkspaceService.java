@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDT
 import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -35,6 +37,7 @@ public class WorkspaceService {
     private final WorkspaceSettingsService workspaceSettingsService;
     private final MembershipService workspaceMembershipService;
     private final ApplicationEventPublisher events;
+    private final NewWorkspaceBudgets newWorkspaceBudgets;
 
     public WorkspaceService(
             WorkspaceRepository workspaceRepository,
@@ -42,13 +45,15 @@ public class WorkspaceService {
             WorkspaceSlugService workspaceSlugService,
             WorkspaceSettingsService workspaceSettingsService,
             MembershipService workspaceMembershipService,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            NewWorkspaceBudgets newWorkspaceBudgets) {
         this.workspaceRepository = workspaceRepository;
         this.repositoryToMonitorRepository = repositoryToMonitorRepository;
         this.workspaceSlugService = workspaceSlugService;
         this.workspaceSettingsService = workspaceSettingsService;
         this.workspaceMembershipService = workspaceMembershipService;
         this.events = events;
+        this.newWorkspaceBudgets = newWorkspaceBudgets;
     }
 
     public Optional<Workspace> getWorkspaceBySlug(String slug) {
@@ -90,12 +95,17 @@ public class WorkspaceService {
             AccountType accountType,
             Supplier<@Nullable Long> ownerAccount) {
         workspaceSlugService.validate(slug);
+        if (accountLogin.length() > Workspace.ACCOUNT_LOGIN_MAX_LENGTH) {
+            throw new InvalidInputException("The path of this group or organization is longer than "
+                    + Workspace.ACCOUNT_LOGIN_MAX_LENGTH + " characters. Choose one with a shorter path.");
+        }
 
         if (!workspaceSlugService.isAvailable(slug)) {
             throw new WorkspaceSlugConflictException(slug);
         }
 
-        Workspace workspace = Workspace.create(slug, displayName, accountLogin, accountType);
+        Workspace workspace =
+                Workspace.create(slug, displayName, accountLogin, accountType, newWorkspaceBudgets.sharedModelBudget());
 
         try {
             Workspace saved = workspaceRepository.saveAndFlush(workspace);
@@ -106,8 +116,13 @@ public class WorkspaceService {
             events.publishEvent(new WorkspaceCreatedEvent(saved.getId()));
             return saved;
         } catch (DataIntegrityViolationException e) {
-            // Unique constraint violation on slug
-            throw new WorkspaceSlugConflictException(slug, e);
+            // Another workspace can take the slug between the check and the save. The database reserves the slug before
+            // it inserts the row. Any other refusal keeps its own cause.
+            if (DataIntegrityViolationConstraints.hasName(e, "workspace_slug_reservationPK")
+                    || DataIntegrityViolationConstraints.hasName(e, "uc_workspaceslug_col")) {
+                throw new WorkspaceSlugConflictException(slug, e);
+            }
+            throw e;
         }
     }
 

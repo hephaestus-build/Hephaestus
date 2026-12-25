@@ -21,9 +21,6 @@ class FeedbackPlacesTest {
         "ON_REQUEST,ON_WORK,false",
         "ON_REQUEST,PRACTICE_PAGE,false",
         "ON_REQUEST,CONVERSATION,false",
-        "APPROVE_FIRST,ON_WORK,true",
-        "APPROVE_FIRST,PRACTICE_PAGE,true",
-        "APPROVE_FIRST,CONVERSATION,true",
         "AUTOMATIC,ON_WORK,true",
         "AUTOMATIC,PRACTICE_PAGE,true",
         "AUTOMATIC,CONVERSATION,true"
@@ -44,13 +41,13 @@ class FeedbackPlacesTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"OFF,false", "ON_REQUEST,false", "APPROVE_FIRST,true", "AUTOMATIC,true"})
+    @CsvSource({"OFF,false", "ON_REQUEST,false", "AUTOMATIC,true"})
     void shouldCountOnlyASealThatReachesPeopleUnasked(FeedbackMode mode, boolean counts) {
         assertThat(FeedbackPlaces.of(mode).countsForGrowth()).isEqualTo(counts);
     }
 
     @ParameterizedTest
-    @CsvSource({"OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"})
+    @CsvSource({"OFF", "ON_REQUEST", "AUTOMATIC"})
     void shouldDropOnlyTheWorkWhenTheWorkCopyIsOff(FeedbackMode mode) {
         var on = FeedbackPlaces.of(mode, true);
         var off = FeedbackPlaces.of(mode, false);
@@ -69,7 +66,7 @@ class FeedbackPlacesTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"OFF,false", "ON_REQUEST,false", "APPROVE_FIRST,true", "AUTOMATIC,true"})
+    @CsvSource({"OFF,false", "ON_REQUEST,false", "AUTOMATIC,true"})
     void shouldCountAResultTheSameWhetherOrNotTheWorkCopyIsOff(FeedbackMode mode, boolean counts) {
         assertThat(FeedbackPlaces.of(mode, false).countsForGrowth()).isEqualTo(counts);
     }

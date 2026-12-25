@@ -132,6 +132,7 @@ void test("a refusal of the proxy ends the call with its rule, and a lost lease 
 	for (const [refusal, failure] of [
 		["BUDGET", "BUDGET"],
 		["AI_CHOICE", "AI_CHOICE"],
+		["INPUTS_GONE", "INPUTS_GONE"],
 		["WORK_TIME", "WORK_TIME"],
 		["CAPACITY", "CAPACITY"],
 		["ATTEMPT_ENDED", "OWNERSHIP_LOST"],

@@ -37,16 +37,17 @@ An MCP client with permission to change practices can try a folder on one pull r
    While the team mentor is off, you cannot start a trial on a board, and a trial that already started ends before a model reads the board.
    When the version is withdrawn or expires, the trial no longer shows what it found.
 3. `get_practice_trial` reads a trial that is still running.
-4. `list_practice_drafts` lists the draft practices of the workspace, so you can find a draft again.
-5. After a trial of the current version returns a result, `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
+4. `list_practice_proposals` lists the draft practices of the workspace, so you can find a draft again.
+   It also lists the versions that you saved beside a practice in use.
+5. `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
+   If no trial gave an answer, the answer of the tool has a warning.
    It refuses a version that you saved beside a practice in use.
    A practice in use cannot become a draft again.
 
 A trial always gives its status.
 For a team's board, you can read the outcome, problems and cited lines only while you belong to the team and the team mentor is on.
-For a pull request, merge request or issue, the trial gives its outcome.
-It gives each problem and the cited lines only if every person whose work it read chose **Cloud**.
-When the work is one person's, it gives them only to that person.
+For a pull request, merge request or issue, you can read the full result, also when the work is another person's.
+It has the outcome, the problems, the reasons and the cited lines.
 `remove_practice_draft` deletes a draft practice and its trials.
 
 ## Review a draft in the web app
@@ -54,98 +55,29 @@ When the work is one person's, it gives them only to that person.
 1. Open **Practice setup** and select **Review drafts**.
 2. Select **Review version** for the draft or proposed change.
    Check the criteria and the other fields. Open **Complete definition** to see all settings.
-   If you ran a trial on this version, you can see your latest result while it is available.
-   You can also approve a version without a trial.
-3. For a new practice, select **Put in use**. Feedback starts off.
-   For a practice in use, select **Make current**. Future reviews use the whole definition.
+   The page says whether this was tried on real work:
+
+   | Label | What it means |
+   | --- | --- |
+   | **Not tried** | Nobody has tried it yet. |
+   | **Trial running** | A trial is running, and no other trial has ended. |
+   | **Tried, no answer** | Each trial that ended was refused, stopped or failed. |
+   | **Tried, with an answer** | A trial gave an answer. If you ran it, you can see your latest result while it is available. If another admin ran it, you see only that it gave an answer. |
+
+   A trial still counts after a change that does not touch what Hephaestus checks, such as another text for **What good looks like**.
+   The label counts trials on every kind of work, also a team's work, and shows nothing about the work.
+   You can put a version in use whatever the label says.
+3. Select **Put in use**. For a new practice, feedback starts off.
+   For a practice in use, future reviews use the whole definition.
+
+To delete a new practice that you no longer want, select **Delete draft** and confirm.
+This deletes the draft with all its versions and trials. You cannot undo it.
 
 You can leave a proposed change in the list without changing the practice.
 To take it out of the list for every admin, select **Dismiss**.
 To bring it back, an MCP client saves the same definition again with `save_practice_draft`.
 Open **Earlier versions** to reuse a saved definition after another edit.
-Compare it with the current version before you select **Restore this definition**. This replaces newer edits.
-
-## Keep practices in a repository
-
-A workspace can keep its practices as folders in one monitored repository, its **practice repository**.
-The folders live on the default branch, under `.hephaestus/practices/` unless you name another directory.
-
-1. Open **Practice setup**. In **Practice repository**, choose **Set practice repository**.
-   Choose a repository that the workspace monitors.
-   Optionally, name the directory of the practice folders, as a path from the repository root.
-2. Commit the folder of a practice on the default branch. **Download as files** gives it.
-3. Open the practice in **Practice setup**, choose **Move to repository**, and confirm.
-   Hephaestus reads the folder at the head of the default branch.
-   When it refuses the move, it shows the reason.
-   For a folder that is not valid, it also lists each problem with its file and, where known, its line and column.
-   When the folder's definition differs from the current version, it becomes the next version.
-
-**Change** and **Unset** in **Practice repository** first ask you to confirm.
-Changing the repository or the directory, or unsetting the practice repository, makes every practice edited in the old one editable in Hephaestus again.
-Nothing is deleted.
-Automation calls `PUT /api/workspaces/<slug>/practice-repository` to set or change the repository.
-It calls `DELETE /api/workspaces/<slug>/practice-repository` to unset it.
-
-A practice edited in the repository is read-only in Hephaestus, except for its feedback mode and position.
-In **Practice setup**, it shows **Edited in the practice repository**.
-Its panel names the repository and, when its current version was read from there, the commit.
-You cannot edit it, delete it, move it to another group, or reset it to the catalog.
-You also cannot accept a catalog update for it, or delete the group that it is in: its folder names that group.
-In **Practice reviews**, the history of the practice shows the commit of each version from the repository.
-If someone moves a practice to the repository while you edit it, the editor keeps your changes on screen to copy, says why, and turns off saving.
-
-To change the practice in Hephaestus again, open it in **Practice setup** and choose **Edit in Hephaestus**.
-The practice keeps its current version.
-Later changes to its folder no longer reach the practice.
-
-Anyone who can merge into the default branch of the practice repository changes what reviews judge, and the practice scripts that run in review sandboxes.
-Protect that branch as you protect your code: require a review before a merge.
-Setting or unsetting the practice repository, and moving a practice to it or back, each need a recent sign-in.
-
-## Sync from the default branch
-
-A sync reads every folder in the practice directory at the head of the default branch, and applies each one to your practices.
-Hephaestus syncs when you ask it to:
-
-- In **Practice setup**, choose **Sync now** in **Practice repository**.
-- An MCP client with permission to change practices uses the tool `sync_practice_repository`.
-- Automation calls `POST /api/workspaces/<slug>/practice-repository/sync`.
-
-A sync needs no recent sign-in, because it applies only what the default branch already holds.
-Syncing the same commit again changes nothing.
-Each change is in the configuration history, with the commit that it came from.
-When Hephaestus refuses a sync, you see the reason.
-If another sync finished while it read the folders, sync again.
-If the sync ends without a usable answer, it may still have run. Check **Last sync**, or sync again.
-
-**Practice repository** shows when the last sync ran and the commit that it read, and counts the folders by status.
-Choose **Report by folder** to see each folder under its status.
-The slug of a practice in the workspace links to that practice.
-
-The sync report gives a status for each folder, and for each practice whose folder is gone.
-For a created, taken-over or updated practice, it also says when no trial ran the new version to the end.
-The new version is then in use without a trial:
-
-| Status | What happened |
-| --- | --- |
-| Created | The folder became a new practice, edited in the repository. It starts with feedback mode **Off**, so nobody sees its feedback until you choose a mode. |
-| Taken over | A draft practice had the folder's name. It is now in use, with the folder as its next version, feedback mode **Off**, and edited in the repository. |
-| Updated | The folder changed a practice edited in the repository. The practice has a new version, and keeps its feedback mode. |
-| Unchanged | The folder holds what the practice already has. |
-| Edited in Hephaestus | The practice is edited in Hephaestus, so the folder changed nothing. To use the folder, choose **Move to repository**. |
-| Invalid | The folder is not valid, so it changed nothing. The report lists each problem with its file and, where known, its line and column. |
-| Retired | The folder of a practice edited in the repository is gone. The practice now has a version that nobody reviews. Its history and observations stay. Each later sync says Retired again while the folder stays gone, and adds no version. If the folder comes back, the next sync makes it a version again. |
-| Not retired | The folder of a practice edited in the repository is gone, but its current version no longer passes the checks of a save, for example because it reads an older source contract. The practice stays as it is, and keeps its reviews. Restore the folder, or choose **Edit in Hephaestus** and change the practice there. |
-| Changed during sync | The practice changed after the sync began to read the folders, so the sync left it as it is. The next sync decides from a fresh read. |
-
-A folder that names another kind of work than its practice, or a group that the workspace does not have, is invalid.
-If the default branch has no practice directory, or holds more than 200 folders, the sync changes nothing and the report says why.
-Git keeps no empty directories.
-If you remove the last folder, the directory is gone too, and the sync changes nothing.
-To retire the last practice, keep another file in the directory, such as a README.
-A folder whose name changes, even only in case, is a new folder: its old practice is retired.
-Files beside the folders, such as a README, are not practices, and a sync skips them.
-`get_practice_repository` returns the last sync report.
+Compare it with the current version before you select **Put in use**. This replaces newer edits.
 
 ## The folder
 
@@ -230,7 +162,7 @@ The first answer that is not yes decides the outcome:
 | The first question shows that the work lacks what the criteria require before the practice applies | Does not apply. The answer must quote those words of the criteria. Otherwise, the outcome is Could not determine. |
 
 When an answer fails its check, Hephaestus asks again once for the whole practice.
-When a second answer fails, the review ends without a result for the practice, and shows **Answer failed its check**.
+When a second answer fails, the review ends without a result for the practice, and says that an answer to a practice question failed its check.
 Every source that the practice reads must fit whole in the review. If one does not, the review ends without a result.
 A practice that scans files cannot ask questions, and neither can a practice with its own `script.ts` or one that reads the repository files.
 

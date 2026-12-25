@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ReviewAttribu
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
 import java.util.Objects;
@@ -49,17 +50,17 @@ public class GitLabReviewReconciler {
     private final PullRequestRepository pullRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
 
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     public GitLabReviewReconciler(
             PullRequestReviewRepository reviewRepository,
             PullRequestRepository pullRequestRepository,
             ApplicationEventPublisher eventPublisher,
-            PersonProcessingSuppression suppression) {
+            Removals removals) {
         this.reviewRepository = reviewRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.eventPublisher = eventPublisher;
-        this.suppression = suppression;
+        this.removals = removals;
     }
 
     /**
@@ -67,8 +68,21 @@ public class GitLabReviewReconciler {
      * a replay would write a new row that names them again; it writes none (#6209).
      */
     private boolean erased(long providerId, long nativeId) {
-        return suppression.isSuppressed(providerId, Long.toString(nativeId), null);
+        return removals.isRemoved(providerId, Long.toString(nativeId), null);
     }
+
+    /**
+     * The discussion on a diff line that one COMMENTED review stands for.
+     *
+     * @param globalId the GitLab Discussion GID (hex-hash string)
+     * @param startedAt when its first note was created
+     * @param reviewedCommit the head commit that the first note was written on, or {@code null} where it is unknown or
+     *     the stored merge request is at another head than the event states: the review then has no version
+     */
+    public record Discussion(
+            String globalId,
+            @Nullable Instant startedAt,
+            @Nullable String reviewedCommit) {}
 
     /**
      * Returns a {@link PullRequestReview} with state COMMENTED for the given
@@ -77,27 +91,21 @@ public class GitLabReviewReconciler {
      *
      * @param pr the parent pull request
      * @param author the note author (must have a non-null native ID)
-     * @param discussionGlobalId the GitLab Discussion GID (hex-hash string)
-     * @param earliestNoteCreatedAt earliest non-system note createdAt for this author in the discussion
+     * @param discussion the discussion that the author started
      * @param providerId the GitLab provider
      * @param ctx processing context for event emission (may be null during webhook paths)
      * @return the reconciled review, or {@code null} when inputs are invalid
      */
     @Transactional(propagation = Propagation.REQUIRED)
     public @Nullable PullRequestReview findOrCreateCommentedReview(
-            PullRequest pr,
-            User author,
-            String discussionGlobalId,
-            @Nullable Instant earliestNoteCreatedAt,
-            Long providerId,
-            @Nullable ProcessingContext ctx) {
-        if (pr == null || author == null || author.getNativeId() == null || discussionGlobalId == null) {
+            PullRequest pr, User author, Discussion discussion, Long providerId, @Nullable ProcessingContext ctx) {
+        if (pr == null || author == null || author.getNativeId() == null || discussion.globalId() == null) {
             log.warn(
                     "Skipped COMMENTED review synthesis: prId={}, authorPresent={}, authorNativeIdPresent={}, discussionPresent={}",
                     pr != null ? pr.getId() : null,
                     author != null,
                     author != null && author.getNativeId() != null,
-                    discussionGlobalId != null);
+                    discussion.globalId() != null);
             return null;
         }
 
@@ -112,20 +120,20 @@ public class GitLabReviewReconciler {
 
         long authorId = author.getNativeId();
         if (erased(providerId, authorId)) return null;
-        long reviewNativeId = generateCommentedReviewNativeId(discussionGlobalId, authorId);
+        long reviewNativeId = generateCommentedReviewNativeId(discussion.globalId(), authorId);
 
         PullRequestReview existing = reviewRepository
                 .findByNativeIdAndProviderId(reviewNativeId, providerId)
                 .orElse(null);
         if (existing == null)
-            return createReview(reviewNativeId, managedParent(pr), author, providerId, earliestNoteCreatedAt, ctx);
+            return createReview(reviewNativeId, managedParent(pr), author, providerId, discussion, ctx);
         // A row under this key that is not this author's review of this merge request is a foreign key hit: no
         // update and no event, and no new row, whose key would collide (#6209).
         if (!ReviewAttribution.reviewOf(existing, author, pr, PullRequestReview.State.COMMENTED)) {
-            log.warn("Skipped COMMENTED review: reason=foreignKeyHit, discussion={}", discussionGlobalId);
+            log.warn("Skipped COMMENTED review: reason=foreignKeyHit, discussion={}", discussion.globalId());
             return null;
         }
-        return updateReview(existing, earliestNoteCreatedAt, ctx);
+        return updateReview(existing, discussion.startedAt(), ctx);
     }
 
     public static final String APPROVED_SYSTEM_NOTE = "approved this merge request";
@@ -241,16 +249,20 @@ public class GitLabReviewReconciler {
             }
         }
 
-        // Re-publish ReviewSubmitted during re-sync so that COMMENTED reviews synced
-        // before the event emission was fixed still get an activity_event row. The
-        // activity_event unique constraint on (workspace_id, event_key) dedupes, so
-        // replaying is safe.
-        if (ctx != null) {
-            ScmEventPayload.ReviewData.from(existing)
-                    .ifPresent(reviewData -> eventPublisher.publishEvent(
-                            new ScmDomainEvent.ReviewSubmitted(reviewData, EventContext.from(ctx))));
-        }
+        // Each workspace that monitors the project reports the review for its own activity.
+        publishSubmitted(existing, ctx, true);
         return existing;
+    }
+
+    /**
+     * One review is one submission: an edit of its note, a redelivery and each later sync report it again, also at a
+     * newer head of the merge request.
+     */
+    private void publishSubmitted(PullRequestReview review, @Nullable ProcessingContext ctx, boolean repeated) {
+        if (ctx == null) return;
+        ScmEventPayload.ReviewData.from(review)
+                .ifPresent(data -> eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(
+                        data, EventContext.from(ctx).withSourceKey(ScmEventIdentity.submission(data.id())), repeated)));
     }
 
     private PullRequestReview createReview(
@@ -258,10 +270,10 @@ public class GitLabReviewReconciler {
             PullRequest pr,
             User author,
             Long providerId,
-            @Nullable Instant earliestNoteCreatedAt,
+            Discussion discussion,
             @Nullable ProcessingContext ctx) {
-        Instant submittedAt = earliestNoteCreatedAt != null
-                ? earliestNoteCreatedAt
+        Instant submittedAt = discussion.startedAt() != null
+                ? discussion.startedAt()
                 : (pr.getUpdatedAt() != null ? pr.getUpdatedAt() : Instant.now());
 
         PullRequestReview review = new PullRequestReview();
@@ -274,15 +286,12 @@ public class GitLabReviewReconciler {
         review.setUpdatedAt(Instant.now());
         review.setAuthor(author);
         review.setPullRequest(pr);
+        review.setCommitId(discussion.reviewedCommit());
 
         PullRequestReview saved = reviewRepository.save(review);
         pr.addReview(saved);
 
-        if (ctx != null) {
-            ScmEventPayload.ReviewData.from(saved)
-                    .ifPresent(reviewData -> eventPublisher.publishEvent(
-                            new ScmDomainEvent.ReviewSubmitted(reviewData, EventContext.from(ctx))));
-        }
+        publishSubmitted(saved, ctx, false);
 
         log.debug(
                 "Created COMMENTED review from discussion: prId={}, authorId={}, nativeId={}",

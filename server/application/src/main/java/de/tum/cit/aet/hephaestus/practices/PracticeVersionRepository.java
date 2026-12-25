@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -19,21 +18,20 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     Optional<PracticeVersion> findByIdAndWorkspaceId(Long id, Long workspaceId);
 
-    List<PracticeVersion> findByWorkspaceIdAndIdIn(long workspaceId, Collection<Long> ids);
-
+    /** The named versions with their practices, draft practices too: a review keeps the versions that it was given. */
     @Query("""
         SELECT v FROM PracticeVersion v JOIN FETCH v.practice p
         WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
         """)
-    List<PracticeVersion> findWithPractices(long workspaceId, Collection<Long> ids);
+    List<PracticeVersion> findWithPracticesAndDrafts(long workspaceId, Collection<Long> ids);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$DigestAt(v.id, v.practice.id, v.reviewDigest)
         FROM PracticeVersion v
-        WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds AND v.createdAt <= :at AND v.tried = false
+        WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds AND v.createdAt <= :at AND v.proposed = false
         AND NOT EXISTS (SELECT newer.id FROM PracticeVersion newer
             WHERE newer.workspaceId = :workspaceId AND newer.practice.id = v.practice.id
-            AND newer.createdAt <= :at AND newer.number > v.number AND newer.tried = false)
+            AND newer.createdAt <= :at AND newer.number > v.number AND newer.proposed = false)
         """)
     List<DigestAt> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
 
@@ -53,13 +51,24 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         String getItemKind();
     }
 
-    List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(
+    List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(
             Long workspaceId, Long practiceId);
 
-    List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(Long workspaceId, Long practiceId);
+    List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
+            Long workspaceId, Long practiceId);
 
-    List<PracticeVersion> findByWorkspaceIdAndPracticeIdInAndTriedFalseOrderByNumberAsc(
-            long workspaceId, Collection<Long> practiceIds);
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$VersionQuestion(
+            v.id, v.practice.id, v.number, v.reviewDigest, v.createdAt, v.proposed)
+        FROM PracticeVersion v
+        WHERE v.workspaceId = :workspaceId AND v.practice.id IN (
+            SELECT named.practice.id FROM PracticeVersion named
+            WHERE named.workspaceId = :workspaceId AND named.id IN :versionIds)
+        """)
+    List<VersionQuestion> questionsOfOwners(long workspaceId, Collection<Long> versionIds);
+
+    record VersionQuestion(
+            long id, long practiceId, int number, String reviewDigest, Instant createdAt, boolean proposed) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$PreviousDefinition(
@@ -69,7 +78,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         WHERE current.workspaceId = :workspaceId AND current.id IN :currentVersionIds
           AND previous.number = (SELECT MAX(older.number) FROM PracticeVersion older
             WHERE older.workspaceId = :workspaceId AND older.practice.id = current.practice.id
-              AND older.number < current.number AND older.tried = false)
+              AND older.number < current.number AND older.proposed = false)
         """)
     List<PreviousDefinition> previousDefinitions(long workspaceId, Collection<Long> currentVersionIds);
 
@@ -86,11 +95,21 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     record ReviewDigestRow(
             long versionId, long practiceId, @Nullable String reviewDigest) {}
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$Question(
+            v.id, v.practice.id, v.definition)
+        FROM PracticeVersion v
+        WHERE v.workspaceId = :workspaceId AND v.id IN :ids
+        """)
+    List<Question> findQuestions(long workspaceId, Collection<Long> ids);
+
+    record Question(long versionId, long practiceId, JsonNode definition) {}
+
     @Modifying
     @Query(value = "DELETE FROM practice_version WHERE workspace_id = :workspaceId", nativeQuery = true)
     void deleteAllByWorkspaceId(Long workspaceId);
 
-    /** Takes a tried version out of {@link #proposals}. Returns 0 when it is out already. */
+    /** Takes a proposed version out of {@link #proposals}. Returns 0 when it is out already. */
     @Modifying
     @Query(value = """
             UPDATE practice_version SET dismissed_at = CURRENT_TIMESTAMP
@@ -105,18 +124,13 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             """, nativeQuery = true)
     void bringBackProposal(long workspaceId, long versionId);
 
-    String FINISHED_TRIAL = """
-            FROM review r JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
-            WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND r.status = 'COMPLETE' AND rp.status = 'DONE'
-            """;
-
-    @Query(
-            value = "SELECT EXISTS (SELECT 1 " + FINISHED_TRIAL + " AND rp.practice_version_id = :versionId)",
-            nativeQuery = true)
-    boolean hasFinishedTrial(long workspaceId, long versionId);
-
     interface Proposal {
         String getSlug();
+
+        String getKind();
+
+        @Nullable
+        String getGroupSlug();
 
         String getState();
 
@@ -129,51 +143,23 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         int getNumber();
 
         long getCurrentId();
-
-        boolean getTried();
-
-        @Nullable
-        UUID getOwnTrialId();
     }
 
     /**
-     * Drafts, and tried versions of practices in use whose stored definition differs from the current one. The caller
-     * drops the ones that differ only in a pin that publishing keeps ({@link SourceContractPins#forEdit}). Only the
-     * requester can open a trial. Other admins can see that the version ran.
+     * Drafts, and proposed versions of practices in use whose stored definition differs from the current one. The caller
+     * drops the ones that differ only in a pin that publishing keeps ({@link SourceContractPins#forEdit}).
      */
     @Query(value = """
-            SELECT p.slug, p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
-                CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId",
-                trial.id IS NOT NULL AS tried,
-                CASE WHEN trial.requested_by_id = :accountId THEN trial.id END AS "ownTrialId"
+            SELECT p.slug, p.kind, g.slug AS "groupSlug", p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
+                CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
-            LEFT JOIN LATERAL (
-                SELECT r.id, r.requested_by_id
-            """ + FINISHED_TRIAL + """
-                AND rp.practice_version_id = v.id
-                ORDER BY (r.requested_by_id = :accountId) DESC NULLS LAST, r.completed_at DESC, r.id DESC LIMIT 1
-            ) trial ON true
-            WHERE p.workspace_id = :workspaceId AND p.edited_in = 'HEPHAESTUS'
+            LEFT JOIN practice_group g ON g.workspace_id = p.workspace_id AND g.id = p.group_id
+            WHERE p.workspace_id = :workspaceId
               AND ((p.state = 'DRAFT' AND v.id = p.current_version_id)
-                OR (p.state = 'ACTIVE' AND v.tried AND v.dismissed_at IS NULL
+                OR (p.state <> 'DRAFT' AND v.tried AND v.dismissed_at IS NULL
                     AND v.definition <> live.definition))
             ORDER BY p.slug, v.number DESC
             """, nativeQuery = true)
-    List<Proposal> proposals(long workspaceId, long accountId);
-
-    /**
-     * Whether a trial of the practice ran a version with one of these review digests to the end (ADR 0118 decision 5).
-     * A trial whose run produced a candidate is done and counts, also when admission refused that candidate. A trial
-     * that is still running, failed, or was withheld before it produced a candidate tried nothing.
-     */
-    @Query(value = """
-                    SELECT EXISTS (
-                        SELECT 1 FROM review r
-                        JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
-                        JOIN practice_version v ON v.workspace_id = rp.workspace_id AND v.id = rp.practice_version_id
-                        WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND rp.practice_id = :practiceId
-                          AND rp.status = 'DONE' AND v.review_digest IN (:reviewDigests))
-                    """, nativeQuery = true)
-    boolean existsTrialWithDigest(long workspaceId, long practiceId, Collection<String> reviewDigests);
+    List<Proposal> proposals(long workspaceId);
 }

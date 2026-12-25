@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
@@ -47,16 +46,16 @@ public class ReviewScanStoreService implements ReviewScanStore {
     private final ItemIndexService writer;
     private final ProductItemRepository itemRows;
     private final Clock clock;
-    private final ReviewSnapshotQuery snapshots;
+    private final ReviewSnapshotQueryService snapshots;
     private final ReviewRuntimeQuery runtime;
     private final ReviewItemCustody custodies;
 
     @Override
     @Transactional(readOnly = true)
-    public List<ScanExecutionSnapshot> active(int limit) {
+    public List<ActiveScan> active(int limit) {
         limit(limit);
         return reviews.activeScans(PageRequest.of(0, limit)).stream()
-                .map(this::snapshot)
+                .map(row -> new ActiveScan(row.getWorkspaceId(), row.getReviewId()))
                 .toList();
     }
 
@@ -94,11 +93,14 @@ public class ReviewScanStoreService implements ReviewScanStore {
                         .map(p -> p.getPracticeId())
                         .collect(Collectors.toUnmodifiableSet());
         return new ScanExecutionSnapshot(
-                snapshots.find(review.getWorkspaceId(), review.getId()).orElseThrow(),
+                snapshots
+                        .findAlsoRemoved(review.getWorkspaceId(), review.getId())
+                        .orElseThrow(),
                 review.getStatus(),
                 Objects.requireNonNull(review.getBudgetUsd(), "A scan must have a budget."),
                 review.getCreatedAt(),
                 review.isCancelRequested(),
+                itemRows.activeItem(review.getWorkspaceId(), review.getItemId()).isEmpty(),
                 review.getInventoryReceipt() != null,
                 review.inventoryComplete(),
                 listedPractices,
@@ -140,11 +142,12 @@ public class ReviewScanStoreService implements ReviewScanStore {
                 .put("removalGuard", guard.name());
         review.setInventoryReceipt(receipt);
         if (complete) for (var id : present.stream().sorted().toList()) writer.restore(workspaceId, id);
-        if (guard == RemovalGuardState.APPLIED)
-            for (var id : missing) {
-                writer.remove(workspaceId, id, clock.instant());
-                results.endCurrent(workspaceId, id, ResultEndReason.REMOVED, clock.instant());
-            }
+        if (guard == RemovalGuardState.APPLIED) {
+            for (var id : missing) writer.remove(workspaceId, id, clock.instant());
+            // The results of all the items in one statement: item by item, they come in no id order.
+            results.lockOpenInIdOrder(workspaceId, missing.toArray(Long[]::new));
+            for (var id : missing) results.endCurrent(workspaceId, id, ResultEndReason.REMOVED, clock.instant());
+        }
     }
 
     @Override

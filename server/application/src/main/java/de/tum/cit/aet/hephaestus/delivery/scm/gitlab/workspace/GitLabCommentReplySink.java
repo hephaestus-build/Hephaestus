@@ -1,15 +1,14 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import java.time.Duration;
@@ -18,33 +17,25 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** {@link ScmCommentReplySink} for GitLab: a note in the request comment's discussion on the merge request. */
 @Component
 @OutboundEgressGateway
-@ConditionalOnBean(GitLabGraphQlClientProvider.class)
+@ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabCommentReplySink implements ScmCommentReplySink {
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(10);
     private static final Pattern ADDRESS =
             Pattern.compile("(gid://gitlab/MergeRequest/\\d+) (gid://gitlab/Discussion/[0-9a-f]+)");
 
-    private final GitLabCalls calls;
-    private final GitLabGraphQlClientProvider gitLab;
+    private final GitLabCalls gitlab;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackFormatter formatter;
 
-    public GitLabCommentReplySink(
-            GitLabCalls calls,
-            GitLabGraphQlClientProvider gitLab,
-            OutboundEgressGuard egressGuard,
-            ScmFeedbackFormatter formatter) {
-        this.calls = calls;
-        this.gitLab = gitLab;
+    public GitLabCommentReplySink(GitLabCalls gitlab, OutboundEgressGuard egressGuard) {
+        this.gitlab = gitlab;
         this.egressGuard = egressGuard;
-        this.formatter = formatter;
     }
 
     /** The reply address of a note in a merge request's discussion, or null without both. */
@@ -72,10 +63,10 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
             """;
 
     @Override
-    public Target read(long workspaceId, String address, String command, String marker) {
+    public Target read(long workspaceId, ConnectionPurpose purpose, String address, String command, String marker) {
         var parts = ADDRESS.matcher(address);
         if (!parts.matches()) throw new IllegalArgumentException("Invalid merge request discussion");
-        var client = gitLab.forScope(workspaceId, READ_TIMEOUT);
+        var client = gitlab.ofWorkspace(workspaceId, purpose).graphQl(READ_TIMEOUT);
         String subject = parts.group(1);
         String thread = parts.group(2);
         long commandId = Long.parseLong(command);
@@ -107,11 +98,11 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
     }
 
     @Override
-    public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
-        String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
+    public String reply(long workspaceId, Target target, String body) {
         egressGuard.requireDeliveryAllowed("gitlab.answer-request-comment");
         var write = new GraphQlWrite(egressGuard);
-        var request = gitLab.forWrites(calls.ofWorkspace(workspaceId), GRAPHQL_TIMEOUT, write)
+        var request = gitlab.ofWorkspace(workspaceId)
+                .graphQl(GRAPHQL_TIMEOUT, write)
                 .documentName("CreateMergeRequestDiscussionReply")
                 .variable("noteableId", target.subject())
                 .variable("discussionId", Objects.requireNonNull(target.thread()))

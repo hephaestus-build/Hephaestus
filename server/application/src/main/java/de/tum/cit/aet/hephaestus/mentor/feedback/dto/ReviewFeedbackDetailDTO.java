@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.mentor.feedback.MarkedCommentState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -55,6 +56,14 @@ public record ReviewFeedbackDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackCopyCountsDTO copyCounts,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn,
 
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description =
+                        "Where the comments stand that rest on a result marked as incorrect. Null without one, and"
+                                + " for withdrawn feedback")
+        @Nullable
+        MarkedCommentState markedComment,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String body,
 
@@ -63,10 +72,7 @@ public record ReviewFeedbackDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackSendDTO> sends,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackDecisionDTO> decisions,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCheckDTO> checks,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String contentDigest) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCheckDTO> checks) {
     public ReviewFeedbackDetailDTO {
         basis = List.copyOf(basis);
         copies = List.copyOf(copies);

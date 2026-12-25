@@ -80,7 +80,12 @@ public final class ResultTestFixtures {
 
     /** {@code facts} as a history read loads a row that recorded no source kinds. */
     public static ResultFacts withoutSourceKinds(ResultFacts f) {
-        return copy(f, f.itemId(), f.practiceVersionId(), f.migratedHistory(), f.endedAt(), f.endReason(), null);
+        return withSourceKinds(f, null);
+    }
+
+    /** {@code facts} of the same result that consulted {@code sourceKinds}. */
+    public static ResultFacts withSourceKinds(ResultFacts f, @Nullable List<String> sourceKinds) {
+        return copy(f, f.itemId(), f.practiceVersionId(), f.migratedHistory(), f.endedAt(), f.endReason(), sourceKinds);
     }
 
     private static ResultFacts copy(

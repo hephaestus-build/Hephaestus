@@ -279,7 +279,8 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         var source = new WorkCopyDelivery(workspaceId, "github:123#31", developerId);
         workCopies.raiseFloor(workspaceId, developerId, source.lane(), 2);
 
-        data.eraseAccount(developerId);
+        // As the purge of an account calls it, in its transaction.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> data.eraseAccount(developerId));
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM work_copy_generation WHERE workspace_id = ? AND copy_lane = ?",

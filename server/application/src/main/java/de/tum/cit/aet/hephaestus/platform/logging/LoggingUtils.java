@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.logging;
 
 import org.jspecify.annotations.Nullable;
+import org.slf4j.MDC;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -39,6 +40,18 @@ public final class LoggingUtils {
                 .replaceAll("\u001B\\[[0-9;]*[A-Za-z]", "_")
                 // Then strip remaining control characters
                 .replaceAll("[\\p{Cc}\\u061C\\u200E\\u200F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]", "_");
+    }
+
+    /**
+     * The task with the workspace in the log context of its records. For a thread that no request or run gave one, such
+     * as the writer of a live stream.
+     */
+    public static Runnable inWorkspace(long workspaceId, Runnable task) {
+        return () -> {
+            try (var _ = MDC.putCloseable(StructuredLogKeys.WORKSPACE_ID, Long.toString(workspaceId))) {
+                task.run();
+            }
+        };
     }
 
     /** Truncate {@code value} to {@code limit} chars with an ellipsis when longer. */

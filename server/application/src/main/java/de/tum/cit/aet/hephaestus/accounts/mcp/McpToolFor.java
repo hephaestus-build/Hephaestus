@@ -21,16 +21,15 @@ public @interface McpToolFor {
     String method();
 
     /**
+     * The one scope that a call needs (ADR 0110 decision 14). A tool that changes something names a scope that changes.
+     * A tool that reads can name one too, as trial output does (update of 2026-11-16).
+     */
+    McpScope scope();
+
+    /**
      * Whether the handler is a POST only because it takes a request body, and saves nothing, as a check does. The
-     * handler is then {@code @AuditExempt}, and the tool reads: it needs only {@code practices:read} and repeats the
+     * handler is then {@code @AuditExempt}, and the tool reads: it can name a scope that only reads, and repeats the
      * handler's {@code @AuditExempt}.
      */
     boolean savesNothing() default false;
-
-    /**
-     * Whether the tool reads, but returns what only {@code practices:write} may read, as trial output is (ADR 0110, update
-     * of 2026-11-16). The tool then declares that it writes, so its call needs that scope, and repeats no audit
-     * annotation, as a read does.
-     */
-    boolean needsWriteScope() default false;
 }

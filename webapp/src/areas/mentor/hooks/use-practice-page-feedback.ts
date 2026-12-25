@@ -1,7 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getOwnPracticePageFeedbackOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getOwnFeedbackResponseOptions,
+	getOwnPracticePageFeedbackOptions,
+} from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
@@ -15,6 +18,8 @@ import type {
 	ResolvingAnswer,
 	ResponseControl,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { problemDetailOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
 
 export interface PracticePageFeedbackRequest {
 	workspaceSlug: string;
@@ -31,6 +36,8 @@ export interface PracticePageFeedbackCards {
 	cards: PracticeFeedbackCardEntry[];
 	/** The cards whose words the page cannot show: only their work and their copy on the work. */
 	copyOnlyCards: CopyOnlyFeedbackCardEntry[];
+	/** How a card that shows only its copy is answered: a disagreement with the feedback on the work. */
+	removalProps: (feedbackId: string) => Pick<FeedbackRatingProps, "pending" | "onRemoveComments">;
 	ratingProps: (feedbackId: string) => FeedbackRatingProps;
 	state: LoadState;
 }
@@ -91,11 +98,13 @@ export function withComment(
 export function withDisagreement(
 	current: FeedbackResponseRequest | undefined,
 	comment: string,
+	removeComment = false,
 ): FeedbackResponseRequest {
 	return {
 		usefulness: current?.usefulness,
 		resolution: "DISAGREE",
 		comment: comment.trim() || undefined,
+		...(removeComment ? { removeComment } : {}),
 	};
 }
 
@@ -135,6 +144,7 @@ export function usePracticePageFeedback({
 	});
 	const pageCards = feedbackQuery.data ?? [];
 	const feedback = pageCards.filter((card) => card.kind !== "COPY_ONLY");
+	const queryClient = useQueryClient();
 	const responses = useFeedbackResponseWrite(workspaceSlug);
 	const { pendingResponses } = responses;
 	const recordedOf = (feedbackId: string): FeedbackResponse | undefined =>
@@ -180,8 +190,23 @@ export function usePracticePageFeedback({
 		}
 		setOpenBand(feedbackId, openBands[feedbackId] === "disagreement" ? undefined : "disagreement");
 	};
-	const sendDisagreement = (feedbackId: string, comment: string) => {
-		void sendNote(feedbackId, withDisagreement(responseOf(feedbackId), comment));
+	const sendDisagreement = (feedbackId: string, comment: string, removeComment: boolean) => {
+		void sendNote(feedbackId, withDisagreement(responseOf(feedbackId), comment, removeComment));
+	};
+
+	// The page does not carry the answer to the feedback on the work, and a write replaces all of it.
+	const removeComments = async (onWork: string) => {
+		let recorded: FeedbackResponse;
+		try {
+			recorded = await queryClient.query({
+				...getOwnFeedbackResponseOptions({ path: { workspaceSlug, feedbackId: onWork } }),
+				staleTime: 0,
+			});
+		} catch (error) {
+			toast.error(problemDetailOf(error, "We could not save your response. Try again."));
+			return;
+		}
+		await responses.write(onWork, recorded, { resolution: "DISAGREE", removeComment: true });
 	};
 
 	return {
@@ -189,6 +214,18 @@ export function usePracticePageFeedback({
 		copyOnlyCards: pageCards.flatMap((card) =>
 			card.kind === "COPY_ONLY" ? [toCopyOnlyCard(card)] : [],
 		),
+		removalProps: (feedbackId) => {
+			const card = pageCards.find((item) => item.id === feedbackId);
+			const onWork = card?.kind === "COPY_ONLY" ? card.disagreeWith : null;
+			return typeof onWork === "string"
+				? {
+						pending: pendingResponses.has(onWork),
+						onRemoveComments: () => {
+							void removeComments(onWork);
+						},
+					}
+				: {};
+		},
 		ratingProps: (feedbackId) => ({
 			usefulness: responseOf(feedbackId).usefulness,
 			resolution: responseOf(feedbackId).resolution,
@@ -203,7 +240,8 @@ export function usePracticePageFeedback({
 						onSendComment: (comment: string) => send(feedbackId, comment),
 						onSkipComment: () => setOpenBand(feedbackId, undefined),
 						onDisagree: () => disagree(feedbackId),
-						onSendDisagreement: (comment: string) => sendDisagreement(feedbackId, comment),
+						onSendDisagreement: (comment: string, removeComment: boolean) =>
+							sendDisagreement(feedbackId, comment, removeComment),
 						onResolve: (answer: ResolvingAnswer) => resolve(feedbackId, answer),
 					}),
 		}),

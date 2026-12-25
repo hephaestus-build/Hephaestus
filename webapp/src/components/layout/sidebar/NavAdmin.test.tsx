@@ -18,6 +18,8 @@ const PATHS = [
 	"w/$workspaceSlug/admin/members",
 	"w/$workspaceSlug/admin/teams",
 	"w/$workspaceSlug/admin/team-projects",
+	"w/$workspaceSlug/admin/mentoring-plans",
+	"w/$workspaceSlug/admin/mentoring-plans/$planId",
 	"w/$workspaceSlug/admin/onboarding",
 	"w/$workspaceSlug/admin/practices",
 	"w/$workspaceSlug/admin/practices/releases",
@@ -27,8 +29,7 @@ const PATHS = [
 	"w/$workspaceSlug/admin/practices/reviews/feedback",
 	"w/$workspaceSlug/admin/practices/reviews/problems",
 	"w/$workspaceSlug/admin/practices/reviews/results",
-	"w/$workspaceSlug/admin/practices/scans",
-	"w/$workspaceSlug/admin/practices/scans/$scanId",
+	"w/$workspaceSlug/admin/practices/reviews/$reviewId/report",
 	"w/$workspaceSlug/admin/integrations",
 	"w/$workspaceSlug/admin/integrations/scm",
 	"w/$workspaceSlug/admin/integrations/slack",
@@ -46,6 +47,8 @@ const DESTINATIONS: [path: string, entry: string, section?: string][] = [
 	["/w/acme/admin/teams", "Team setup"],
 	// "teams" and "team-projects" share a prefix, so each must light up only its own entry.
 	["/w/acme/admin/team-projects", "Team projects"],
+	["/w/acme/admin/mentoring-plans", "Mentoring Plans"],
+	["/w/acme/admin/mentoring-plans/6f1c2a7e-0d4b-4a8e-9b51-1a2b3c4d5e6f", "Mentoring Plans"],
 	["/w/acme/admin/onboarding", "Member onboarding"],
 	["/w/acme/admin/practices", "Practice setup", "Practices"],
 	["/w/acme/admin/practices/releases", "Practice setup", "Practices"],
@@ -57,8 +60,11 @@ const DESTINATIONS: [path: string, entry: string, section?: string][] = [
 	["/w/acme/admin/practices/reviews/feedback", "Practice reviews", "Practices"],
 	["/w/acme/admin/practices/reviews/problems", "Practice reviews", "Practices"],
 	["/w/acme/admin/practices/reviews/results", "Practice reviews", "Practices"],
-	["/w/acme/admin/practices/scans", "Scans", "Practices"],
-	["/w/acme/admin/practices/scans/6f1c2a7e-0d4b-4a8e-9b51-1a2b3c4d5e6f", "Scans", "Practices"],
+	[
+		"/w/acme/admin/practices/reviews/6f1c2a7e-0d4b-4a8e-9b51-1a2b3c4d5e6f/report",
+		"Practice reviews",
+		"Practices",
+	],
 	["/w/acme/admin/integrations", "Overview", "Integrations"],
 	["/w/acme/admin/integrations/scm", "GitHub", "Integrations"],
 	["/w/acme/admin/integrations/slack", "Slack", "Integrations"],
@@ -181,18 +187,16 @@ describe("NavAdmin", () => {
 		expect(Object.hasOwn(practices.dataset, "active")).toBe(true);
 	});
 
-	it("offers four destinations under Practices", async () => {
+	it("offers three destinations under Practices", async () => {
 		renderNavigation("/w/acme/admin/practices");
 		await screen.findByRole("link", { name: "Practice setup" });
 		const submenu = within(screen.getByRole("list", { name: "Practices" }));
 
-		// Operations first: what the reviews need from an admin is the visit that recurs. Scans are a
-		// periodic report, so they come after the setup and the settings.
+		// Operations first: what the reviews need from an admin is the visit that recurs.
 		expect(submenu.getAllByRole("link").map((link) => link.textContent)).toStrictEqual([
 			"Practice reviews",
 			"Practice setup",
 			"Review settings",
-			"Scans",
 		]);
 	});
 

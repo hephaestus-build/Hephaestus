@@ -62,10 +62,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      * Listener ({@code Type.method(Parameter)}) to the domain exceptions that escape it today, and why. Each name is
      * qualified below {@code BASE_PACKAGE}, so two types with one simple name cannot share an entry. It may only
      * shrink: settle a failure in its listener and remove it here.
-     *
-     * <p>The walk cannot see this remainder (#5196): {@code ConversationTurnCompletion.settle}, through {@code
-     * FeedbackStoreService.lock}, can still retry on a feedback deleted after its claim was read ({@code
-     * EntityNotFoundException}), or on one already gone ({@code NoSuchElementException}, which it does not track).
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
@@ -107,18 +103,25 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "platform.security.EncryptionException"),
                             "#5196: the stored credential cannot be read when the removal is recorded")),
             Map.entry(
+                    "connections.cleanup.ProviderResourceCleanupDispatcher.on(connections.cleanup.ProviderResourceCleanupRequested)",
+                    new Escape(
+                            Set.of("connections.connection.CredentialUnreadableException"),
+                            "The walk sees only catches in this class. ConnectionResources.retainedCredential turns"
+                                    + " a token that nobody can read into an absent one, and the claim then records"
+                                    + " that a person has to revoke it")),
+            Map.entry(
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.connection.CredentialUnreadableException",
-                                    "delivery.spi.FeedbackDeliveryException",
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "connections.provider.github.InstallationNotFoundException",
-                                    "connections.provider.github.InstallationSuspendedException",
-                                    "delivery.egress.OutboundEgressSuppressedException",
                                     "work.scm.domain.workdir.RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
-                            "#5196: the reply or the requested review cannot proceed")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The"
+                                    + " listener only queues the reply: ActionExecutor retries, reads back or ends a send"
+                                    + " that fails. ReviewRequestService turns ReviewRequestRefused into an answer."
+                                    + " RepositoryFetchException comes from the repository and file items that the walk"
+                                    + " follows, and a comment never asks for those. Not settled yet:"
+                                    + " GitOperationException, when the server cannot read its local mirror")),
             Map.entry(
                     "mentor.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentor.slack.events.SlackPersonErasureService$OptOutResultErasure)",
                     new Escape(
@@ -141,8 +144,13 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "platform.errors.JournalPendingException",
                                     "delivery.egress.OutboundEgressSuppressedException",
                                     "delivery.spi.FeedbackDeliveryException"),
-                            "#5196: the privacy journal is not ready, or the confirmation cannot be sent; the"
-                                    + " try-with-resources of the copy fence passes these on")));
+                            "#5196: kept on purpose. JournalPendingException says that the copy of the"
+                                    + " withdrawal is not stored yet, and the person gets the confirmation only after"
+                                    + " it is. The walk sees only catches in this class: ConversationAdmission.refusal"
+                                    + " settles a refused person. SlackMessageService turns a suppressed send into"
+                                    + " SlackSendException, which this listener catches. The walk also counts the"
+                                    + " FeedbackDeliveryException constructor that OutboundEgressSuppressedException"
+                                    + " calls. An account deleted between two reads is absent in the next attempt")));
 
     private record Escape(Set<String> exceptions, String reason) {}
 

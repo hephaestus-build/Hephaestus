@@ -5,13 +5,22 @@
 import { Blob as FetchBlob } from "node:buffer";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	renderHook,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { problemType } from "@/lib/problem-detail";
 import { currentUser, exportReady } from "@/mocks/fixtures/auth";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {
 	clearAccountDeletedNotice,
@@ -39,6 +48,11 @@ function renderWithClient(node: ReactNode) {
 		</QueryClientProvider>,
 	);
 }
+
+// The hook always reads which workspaces only the reader owns.
+beforeEach(() => {
+	server.use(http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("aet")])));
+});
 
 function captureExportDownloads() {
 	const createObjectURL = vi.fn<typeof URL.createObjectURL>(() => "blob:account-export");
@@ -210,17 +224,17 @@ function openDeleteDialog() {
 	fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 }
 
-async function submitDeleteWithResponse(status: number, type: string) {
+function problem(status: number, type: string) {
+	return HttpResponse.json(
+		{ status, type },
+		{ status, headers: { "Content-Type": "application/problem+json" } },
+	);
+}
+
+async function submitDelete(answer: () => Response) {
 	clearAccountDeletedNotice();
 	const onAccountDeleted = vi.fn();
-	server.use(
-		http.delete("*/user", () =>
-			HttpResponse.json(
-				{ status, type },
-				{ status, headers: { "Content-Type": "application/problem+json" } },
-			),
-		),
-	);
+	server.use(http.delete("*/user", answer));
 
 	renderWithClient(
 		<>
@@ -243,6 +257,58 @@ async function submitDeleteWithResponse(status: number, type: string) {
 
 describe("useAccountDangerZone — account deletion", () => {
 	afterEach(clearAccountDeletedNotice);
+
+	it("names the workspaces that only the reader owns, and which of them open their members", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("aet", { onlyOwner: true }),
+					workspaceListItem("closed", { id: 2, onlyOwner: true, status: "SUSPENDED" }),
+					workspaceListItem("shared", { id: 3 }),
+				]),
+			),
+		);
+		const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const { result } = renderHook(() => useAccountDangerZone({ onAccountDeleted: vi.fn() }), {
+			wrapper: ({ children }) => (
+				<QueryClientProvider client={queryClient}>
+					<AuthProvider>{children}</AuthProvider>
+				</QueryClientProvider>
+			),
+		});
+
+		await waitFor(() =>
+			expect(result.current.deletion.solelyOwned).toStrictEqual({
+				status: "ready",
+				items: [
+					{ slug: "aet", name: "aet", membersOpen: true },
+					{ slug: "closed", name: "closed", membersOpen: false },
+				],
+			}),
+		);
+	});
+
+	it("says that it could not check the workspaces, and still deletes the account", async () => {
+		const deletions: string[] = [];
+		server.use(
+			http.get("*/workspaces", () => new HttpResponse(null, { status: 500 })),
+			http.delete("*/user", () => {
+				deletions.push("user");
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderWithClient(<DangerZone onAccountDeleted={vi.fn()} />);
+		openDeleteDialog();
+
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await dialog.findByText("We could not check which workspaces only you own");
+		fireEvent.change(dialog.getByLabelText("Confirmation phrase"), {
+			target: { value: "delete my account" },
+		});
+		fireEvent.click(dialog.getByRole("button", { name: "Delete account" }));
+
+		await waitFor(() => expect(deletions).toStrictEqual(["user"]));
+	});
 
 	it("keeps deletion disabled until the exact confirmation phrase is typed", async () => {
 		renderWithClient(<DangerZone onAccountDeleted={vi.fn()} />);
@@ -294,29 +360,30 @@ describe("useAccountDangerZone — account deletion", () => {
 	});
 
 	it.each([
-		{
-			status: 409,
-			type: problemType("account-erasure-accepted"),
-			notice: "account-erasure-needs-admin",
-		},
-		{
-			status: 503,
-			type: problemType("account-erasure-accepted"),
-			notice: "account-erasure-pending",
-		},
-		{ status: 503, type: problemType("journal-pending"), notice: "account-erasure-pending" },
-	])(
-		"signs out after account erasure is accepted by $type with status $status",
-		async ({ status, type, notice }) => {
-			const onAccountDeleted = await submitDeleteWithResponse(status, type);
-			await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledOnce());
-			expect(screen.queryByText("We could not delete your account. Try again.")).toBeNull();
-			expect(recentAccountDeletionNotice()).toBe(notice);
-		},
-	);
+		{ status: 202, notice: "account-erasure-needs-admin" },
+		{ status: 204, notice: "account-erasure-pending" },
+	])("signs out after the server accepts the deletion with $status", async ({ status, notice }) => {
+		const onAccountDeleted = await submitDelete(() => new HttpResponse(null, { status }));
+		await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledOnce());
+		expect(recentAccountDeletionNotice()).toBe(notice);
+	});
+
+	it("signs out when only the recovery copy of the accepted deletion is pending", async () => {
+		const onAccountDeleted = await submitDelete(() => problem(503, problemType("journal-pending")));
+		await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledOnce());
+		expect(screen.queryByText("We could not delete your account. Try again.")).toBeNull();
+		expect(recentAccountDeletionNotice()).toBe("account-erasure-pending");
+	});
+
+	it("keeps the session when the server refuses because a copy is in progress", async () => {
+		const onAccountDeleted = await submitDelete(() => problem(409, "about:blank"));
+		await screen.findByText("We could not delete your account. Try again.");
+		expect(onAccountDeleted).not.toHaveBeenCalled();
+		expect(recentAccountDeletionNotice()).toBeUndefined();
+	});
 
 	it("keeps the session when the server returns an unrelated 503", async () => {
-		const onAccountDeleted = await submitDeleteWithResponse(503, "about:blank");
+		const onAccountDeleted = await submitDelete(() => problem(503, "about:blank"));
 		await screen.findByText("We could not delete your account. Try again.");
 		expect(onAccountDeleted).not.toHaveBeenCalled();
 		expect(recentAccountDeletionNotice()).toBeUndefined();

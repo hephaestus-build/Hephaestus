@@ -13,9 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageStatus;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandState;
+import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolutionState;
-import de.tum.cit.aet.hephaestus.mentor.review.TeamFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
@@ -44,9 +43,9 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
     private static List<Contract<?>> contracts() {
         return List.of(
                 new Contract<>(
-                        TeamFeedbackState.class,
-                        Set.of(TeamFeedbackState.DELIVERED, TeamFeedbackState.WITHHELD),
-                        Set.of(TeamFeedbackState.DELIVERED, TeamFeedbackState.WITHHELD)),
+                        ReviewFeedbackState.class,
+                        Set.of(ReviewFeedbackState.OPEN),
+                        Set.of(ReviewFeedbackState.FEEDBACK)),
                 new Contract<>(
                         TeamMessageStatus.class,
                         Set.of(TeamMessageStatus.COMPOSED, TeamMessageStatus.NOT_COMPOSED),
@@ -58,12 +57,8 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(LlmCallPermitState.CLOSED)),
                 new Contract<>(
                         ActionState.class,
-                        Set.of(ActionState.PROPOSED),
+                        Set.of(ActionState.ADMITTED),
                         Set.of(ActionState.DONE, ActionState.UNCERTAIN, ActionState.FAILED, ActionState.CANCELLED)),
-                new Contract<>(
-                        CardCommandState.class,
-                        Set.of(CardCommandState.PENDING),
-                        Set.of(CardCommandState.DONE, CardCommandState.REFUSED)),
                 new Contract<>(
                         Account.Status.class,
                         Set.of(Account.Status.UNCLAIMED, Account.Status.ACTIVE),
@@ -122,10 +117,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ReviewPracticeStatus.class,
                         Set.of(ReviewPracticeStatus.QUEUED),
                         Set.of(ReviewPracticeStatus.DONE, ReviewPracticeStatus.WITHHELD, ReviewPracticeStatus.FAILED)),
-                new Contract<>(
-                        PracticeState.class,
-                        Set.of(PracticeState.DRAFT, PracticeState.ACTIVE),
-                        Set.of(PracticeState.ACTIVE)),
+                new Contract<>(PracticeState.class, Set.of(PracticeState.DRAFT, PracticeState.ACTIVE), Set.of()),
                 new Contract<>(
                         FeedbackThreadResolutionState.class, Set.of(FeedbackThreadResolutionState.PENDING), Set.of()),
                 new Contract<>(AdviceState.class, Set.of(AdviceState.CURRENT), Set.of()),

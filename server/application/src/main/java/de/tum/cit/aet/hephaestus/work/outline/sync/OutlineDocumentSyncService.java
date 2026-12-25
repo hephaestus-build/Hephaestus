@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -77,9 +78,6 @@ import org.springframework.stereotype.Service;
 public class OutlineDocumentSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineDocumentSyncService.class);
-
-    /** Events that mean "the mirrored body must go away" — no API round-trip needed. */
-    private static final Set<String> TOMBSTONE_EVENTS = Set.of("documents.delete", "documents.permanent_delete");
 
     /** Archive is soft: it stamps {@code archivedAt} and never wipes body/hash/authors. */
     private static final String ARCHIVE_EVENT = "documents.archive";
@@ -369,45 +367,24 @@ public class OutlineDocumentSyncService {
     }
 
     /**
-     * Webhook targeted refresh of one document (≤2 API calls) — no pre-fetched metadata available.
-     * Equivalent to {@link #refreshDocument(Grant, String, String, OutlineDocumentModel, EventAttempt)}
-     * with a {@code null} {@code prefetchedMeta}.
-     */
-    public void refreshDocument(Grant grant, String eventName, String documentId, EventAttempt attempt) {
-        refreshDocument(grant, eventName, documentId, null, attempt);
-    }
-
-    /**
-     * Webhook targeted refresh of one document. Delete-shaped events tombstone and {@link #ARCHIVE_EVENT}
-     * stamps {@code archivedAt}, both without an API call; anything else upserts if the document's
-     * collection is mirrored, and a vanished document tombstones.
-     *
-     * <p>{@code prefetchedMeta} is the payload's own {@code model}, authenticated by the envelope's HMAC, so
-     * a usable one is trusted and the {@code documents.info} round-trip is skipped. The body still exports
-     * if the mirror needs it, since the payload never carries content.
+     * Webhook targeted refresh of one document. A dated {@link #ARCHIVE_EVENT} stamps {@code archivedAt} without an API
+     * call. A deletion here proves none, so it reads the document first. Anything else reads the document from Outline and
+     * upserts it if its collection is mirrored, and a vanished document tombstones. A notice from another collection, or
+     * about a new document in none, asks Outline nothing.
      */
     public void refreshDocument(
-            Grant grant,
-            String eventName,
-            String documentId,
-            @Nullable OutlineDocumentModel prefetchedMeta,
-            EventAttempt attempt) {
+            Grant grant, String eventName, String documentId, OutlineDocumentNotice notice, EventAttempt attempt) {
         var ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) return;
         refreshDocument(
-                ctx,
-                eventName,
-                documentId,
-                prefetchedMeta,
-                UPDATE_EVENT.equals(eventName) && attempt.isEvent(),
-                attempt);
+                ctx, eventName, documentId, notice, UPDATE_EVENT.equals(eventName) && attempt.isEvent(), attempt);
     }
 
     private void refreshDocument(
             SyncContext ctx,
             String eventName,
             String documentId,
-            @Nullable OutlineDocumentModel prefetchedMeta,
+            OutlineDocumentNotice notice,
             boolean recordReconciledUpdate,
             EventAttempt attempt) {
         long workspaceId = ctx.workspaceId();
@@ -416,11 +393,14 @@ public class OutlineDocumentSyncService {
         }
         Optional<OutlineDocumentSnapshot> mirrored =
                 documentRepository.findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId);
-        if (mirrored.isEmpty() && (TOMBSTONE_EVENTS.contains(eventName) || ARCHIVE_EVENT.equals(eventName))) return;
+        boolean archives = ARCHIVE_EVENT.equals(eventName);
+        // OutlineMirrorRetentionService#applyDeletion takes each deletion that OutlineDeletion#in can read. One that
+        // arrives here has no time, or does not show the document as deleted.
+        boolean deletes = OutlineDeletion.isOfDocument(eventName);
+        if (mirrored.isEmpty() && (deletes || archives)) return;
         // An undated lifecycle event cannot prove deletion or archival of the current document.
         // Read the provider now instead of applying a replayed event name to newer state.
-        if ((TOMBSTONE_EVENTS.contains(eventName) || ARCHIVE_EVENT.equals(eventName))
-                && (prefetchedMeta == null || prefetchedMeta.getUpdatedAt() == null)) {
+        if (deletes || (archives && notice.updatedAt() == null)) {
             // A failed confirmation must reach the consumer retry before deletion can be applied.
             Optional<OutlineDocumentModel> current =
                     ctx.limitWaits().read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId));
@@ -435,14 +415,17 @@ public class OutlineDocumentSyncService {
                     ctx,
                     current.get().getArchivedAt() == null ? UPDATE_EVENT : ARCHIVE_EVENT,
                     documentId,
-                    current.get(),
+                    new OutlineDocumentNotice(
+                            current.get().getCollectionId(),
+                            current.get().getUpdatedAt(),
+                            current.get().getArchivedAt()),
                     false,
                     attempt);
             return;
         }
         // Reject older payloads before resuming a committed step, but let a tied retry finish its event.
-        Instant payloadUpdatedAt = prefetchedMeta == null ? null : prefetchedMeta.getUpdatedAt();
-        if (prefetchedMeta != null
+        Instant payloadUpdatedAt = notice.updatedAt();
+        if (payloadUpdatedAt != null
                 && mirrored.isPresent()
                 && ProviderStateVersion.isOlder(payloadUpdatedAt, mirrored.get().outlineUpdatedAt())) {
             log.debug("Skipped stale Outline delivery: workspaceId={}, event={}", workspaceId, eventName);
@@ -460,23 +443,16 @@ public class OutlineDocumentSyncService {
             });
             return;
         }
-        if (prefetchedMeta != null
+        if (payloadUpdatedAt != null
                 && mirrored.isPresent()
                 && ProviderStateVersion.cannotReplace(
                         payloadUpdatedAt, mirrored.get().outlineUpdatedAt())
-                && (mirrored.get().hasBody()
-                        || TOMBSTONE_EVENTS.contains(eventName)
-                        || ARCHIVE_EVENT.equals(eventName))) {
+                && (mirrored.get().hasBody() || archives)) {
             // Older versions have already returned. Reconciliation can store this version without its occasion.
             var document = mirrored.get();
             if (recordReconciledUpdate
-                    && documentId.equals(prefetchedMeta.getId())
-                    && document.collectionId().equals(prefetchedMeta.getCollectionId())
-                    && collectionRepository
-                            .findByWorkspaceIdAndConnectionIdAndCollectionId(
-                                    workspaceId, ctx.connectionId(), document.collectionId())
-                            .filter(OutlineCollection::isEnabled)
-                            .isPresent()) {
+                    && document.collectionId().equals(notice.collectionId())
+                    && mirroredCollection(ctx, document.collectionId()).isPresent()) {
                 eventRecorder.record(
                         ctx.grant(),
                         document,
@@ -489,16 +465,8 @@ public class OutlineDocumentSyncService {
             log.debug("Skipped stale Outline delivery: workspaceId={}, event={}", workspaceId, eventName);
             return;
         }
-        if (TOMBSTONE_EVENTS.contains(eventName)) {
-            mirrored.filter(d -> !d.isDeleted())
-                    .ifPresent(d -> retention.tombstone(
-                            ctx.grant(), documentId, Instant.now(), null, payloadUpdatedAt, attempt));
-            return;
-        }
-        if (ARCHIVE_EVENT.equals(eventName)) {
-            Instant archivedAt = prefetchedMeta != null && prefetchedMeta.getArchivedAt() != null
-                    ? prefetchedMeta.getArchivedAt()
-                    : Instant.now();
+        if (archives) {
+            Instant archivedAt = notice.archivedAt() != null ? notice.archivedAt() : Instant.now();
             if (payloadUpdatedAt == null) return;
             mirrored.filter(d -> !d.isDeleted()).ifPresent(d -> {
                 var archived = mirrorWriter.updateDocument(
@@ -514,27 +482,29 @@ public class OutlineDocumentSyncService {
             });
             return;
         }
-        OutlineDocumentModel meta;
-        if (prefetchedMeta != null && prefetchedMeta.getId() != null && prefetchedMeta.getCollectionId() != null) {
-            meta = prefetchedMeta;
-        } else {
-            Optional<OutlineDocumentModel> info =
-                    ctx.limitWaits().read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId));
-            if (info.isEmpty()) {
-                mirrored.filter(d -> !d.isDeleted())
-                        .ifPresent(
-                                d -> retention.tombstone(ctx.grant(), documentId, Instant.now(), null, null, attempt));
-                return;
-            }
-            meta = info.get();
+        String noticedCollectionId = notice.collectionId();
+        // Not ours to ingest: the document is in a collection that nobody selected, or, as a draft, in none.
+        if (noticedCollectionId == null
+                ? payloadUpdatedAt != null && mirrored.isEmpty()
+                : mirroredCollection(ctx, noticedCollectionId).isEmpty()) {
+            return;
+        }
+        OutlineDocumentModel meta = ctx.limitWaits()
+                .read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId))
+                .filter(current -> current.getDeletedAt() == null)
+                .orElse(null);
+        if (meta == null) {
+            mirrored.filter(d -> !d.isDeleted())
+                    .ifPresent(d -> retention.tombstone(
+                            ctx.grant(), documentId, Instant.now(), null, d.outlineUpdatedAt(), attempt));
+            return;
         }
         if (meta.getCollectionId() == null) {
             return;
         }
-        Optional<OutlineCollection> collection = collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
-                workspaceId, ctx.connectionId(), meta.getCollectionId());
-        if (collection.isEmpty() || !collection.get().isEnabled()) {
-            return; // the document lives outside the mirrored collections — not ours to ingest
+        Optional<OutlineCollection> collection = mirroredCollection(ctx, meta.getCollectionId());
+        if (collection.isEmpty()) {
+            return; // it moved out of the mirrored collections after the event
         }
         Map<String, OutlineDocumentSnapshot> existing = new HashMap<>();
         mirrored.ifPresent(d -> existing.put(documentId, d));
@@ -550,41 +520,26 @@ public class OutlineDocumentSyncService {
                         eventRecorder.record(ctx.grant(), refreshed, eventName, now, FoundBy.WEBHOOK, attempt));
     }
 
+    private Optional<OutlineCollection> mirroredCollection(SyncContext ctx, String collectionId) {
+        return collectionRepository
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(ctx.workspaceId(), ctx.connectionId(), collectionId)
+                .filter(OutlineCollection::isEnabled);
+    }
+
     /**
-     * Webhook collection-event refresh. {@code collections.delete} tombstones the mirrored collection's
-     * documents and records the deletion on the row (the row itself stays — removing it is the admin's
-     * call); create/update refresh the mirrored rows' catalog fields with one {@code collections.list}.
+     * Webhook collection-event refresh: one {@code collections.list} refreshes the catalog fields of the mirrored rows.
+     * {@link OutlineMirrorRetentionService#applyDeletion} takes the deletion of a collection.
      */
-    public void refreshCollectionCatalog(
-            Grant grant, String eventName, @Nullable String collectionId, EventAttempt attempt) {
-        long workspaceId = grant.workspaceId();
+    public void refreshCollectionCatalog(Grant grant, EventAttempt attempt) {
         SyncContext ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) {
-            return;
-        }
-        if ("collections.delete".equals(eventName)) {
-            if (collectionId == null || collectionId.isBlank()) {
-                return;
-            }
-            collectionRepository
-                    .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, ctx.connectionId(), collectionId)
-                    .ifPresent(collection -> {
-                        Instant now = Instant.now();
-                        for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
-                                workspaceId, ctx.connectionId(), collection.getCollectionId())) {
-                            if (!doc.isDeleted()) {
-                                retention.tombstone(ctx.grant(), doc.documentId(), now, null, null, attempt);
-                            }
-                        }
-                        recordCollectionError(ctx, collection, "Collection was deleted in Outline", attempt);
-                    });
             return;
         }
         try {
             refreshCatalog(ctx, attempt);
         } catch (OutlineApiException e) {
             // Catalog fields are cosmetic; the periodic reconcile refreshes them anyway.
-            log.warn("outline.sync: catalog refresh failed for workspaceId={}: {}", workspaceId, e.toString());
+            log.warn("outline.sync: catalog refresh failed for workspaceId={}: {}", grant.workspaceId(), e.toString());
         }
     }
 

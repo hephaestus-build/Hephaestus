@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -209,6 +209,19 @@ async function replay(candidate: (reference: Review) => Review, options: Replay 
 	return { ...outcome, lines, store };
 }
 
+let sharedReplay: ReturnType<typeof replay> | undefined;
+
+/** The replay of an unchanged candidate with the shipped suite. Do not change its store: take `unchangedStore`. */
+const replayUnchanged = async () => (sharedReplay ??= replay((review) => review));
+
+/** A copy of that replay's store, for a test that rewrites the decision. */
+async function unchangedStore(): Promise<string> {
+	const { store } = await replayUnchanged();
+	const copy = path.join(mkdtempSync(path.join(tmpdir(), "feedback-eval-store-")), "store");
+	cpSync(store, copy, { recursive: true });
+	return copy;
+}
+
 /** The shipped suite with every margin a placeholder, as a suite has it before its owner registers the margins. */
 const placeholders = (suite: Record<string, unknown>): Record<string, unknown> => ({
 	...suite,
@@ -288,7 +301,7 @@ void test("with registered margins, a candidate that raises every result is a RE
 });
 
 void test("with registered margins, an unchanged candidate is INCONCLUSIVE until the margin floor is set, as expected", async () => {
-	const { codes, summary, lines, verdict } = await replay((review) => review);
+	const { codes, summary, lines, verdict } = await replayUnchanged();
 	// INCONCLUSIVE reports and never blocks.
 	assert.deepEqual(codes, [0, 0, 0], lines.join("\n"));
 	assert.ok(verdict);
@@ -499,7 +512,7 @@ function rewriteDecision(store: string, change: (record: Record<string, unknown>
 }
 
 void test("the verdict follows the record's mode, and a record without a known mode stops the step", async () => {
-	const { store } = await replay((review) => review);
+	const store = await unchangedStore();
 	assert.equal(readVerdict(store, "replay")?.verdict, "INCONCLUSIVE");
 	// Estimate-only mode: no verdict is ESTIMATE-ONLY, and INVALID stays INVALID.
 	rewriteDecision(store, (record) => ({ ...record, mode: "estimate-only", verdict: null }));
@@ -521,7 +534,7 @@ void test("the verdict follows the record's mode, and a record without a known m
 });
 
 void test("the scope is the record's, kept on one line: a newline in a value never starts another output", async () => {
-	const { store } = await replay((review) => review);
+	const store = await unchangedStore();
 	rewriteDecision(store, (record) => ({
 		...record,
 		scope: "on these 17 cases,\nbeyond run-to-run noise\r\nverdict=PASS",
@@ -690,7 +703,7 @@ void test("a ready record covers the trial design the suite still has, and every
 	assert.equal(readiness.scope.concurrency, 1);
 	const summary = jobSummary("report", null, { build: "0".repeat(40), source: "1".repeat(40) });
 	for (const key of ["ready", "noiseRecord", "simulatedFalseRegression", "p4"]) {
-		const line = readiness.card[key];
+		const line: unknown = readiness.card[key];
 		assert.ok(typeof line === "string" && summary.includes(line), key);
 	}
 });

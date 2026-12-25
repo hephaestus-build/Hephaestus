@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { fn } from "storybook/test";
+import { expect, fn, type screen, type userEvent as storyUserEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/stories/activity-drawer-reflow";
 import { ada, hephaestusRepo, spanOf, TALLY, WORK_LOG } from "@/stories/activity-story-data";
 import { withPageBehind } from "@/stories/decorators";
+import { settledDrawerPanel } from "@/stories/overlay";
 
 import { parsePublicActivityStack } from "./activity-search";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
@@ -97,11 +98,45 @@ const meta = preview.meta({
 	render: (args) => <PublicPersonDrawerStory {...args} />,
 });
 
+/** Opens the person over the page. */
+async function openPerson(
+	canvas: Pick<typeof screen, "getByRole">,
+	userEvent: Pick<typeof storyUserEvent, "click">,
+) {
+	await userEvent.click(canvas.getByRole("link", { name: "Ada Lovelace" }));
+	return within(await settledDrawerPanel());
+}
+
 export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320] } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("link", { name: "Ada Lovelace" }));
 		await expectActivityDrawerReflow(userEvent);
+	},
+});
+
+/** The page already published this person's name, so the drawer shows it while their activity loads. */
+export const Loading = meta.story({
+	args: { person: { status: "loading" }, seed: ada },
+	play: async ({ canvas, userEvent }) => {
+		const panel = await openPerson(canvas, userEvent);
+		await expect(panel.getByRole("heading", { level: 2, name: "Ada Lovelace" })).toBeVisible();
+		panel.getByText("Loading this person’s activity…");
+		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
+	},
+});
+
+/** Without the person's own read, only their login shows, also when their timeline did load. */
+export const Failed = meta.story({
+	args: {
+		person: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
+		workLog: { ...workLog, items: WORK_LOG },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const panel = await openPerson(canvas, userEvent);
+		await expect(panel.getByText("We could not load this person’s activity")).toBeVisible();
+		await expect(panel.getByText("We could not load activity")).toBeVisible();
+		await expect(panel.queryByRole("link", { name: /opens in a new tab/u })).toBeNull();
 	},
 });

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
+import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -8,11 +9,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 0125 decision 14).
  */
 @Schema(
-        description = "What this read shows of the review's content. HIDDEN: an administrator outside the team sees"
-                + " the review's setup, status, cost, and coverage by process state. Each of its times is the start"
+        description = "What this read shows of the review's content. HIDDEN: an administrator sees"
+                + " a review of a team they are not in, or another member's private review, only by its"
+                + " setup, status, cost, and coverage by process state. Each of its times is the start"
                 + " of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted"
                 + " version that the review read is no longer available, so no evidence, outcome or count is shown."
                 + " In both, practices is empty and results is null.")
+@OpenWireCode
 public enum ReviewContentState {
     SHOWN,
     HIDDEN,

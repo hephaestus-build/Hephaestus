@@ -22,6 +22,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -33,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlFixture;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
@@ -58,6 +60,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
@@ -186,7 +189,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.abortedError(0));
         assertThat(scriptedResponses).hasSize(1);
@@ -208,7 +211,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.backfillMergeRequests(SCOPE_ID, repository, null, 1))
                 .isEqualTo(BackfillBatchResult.abortedWithError());
@@ -231,7 +234,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();
@@ -287,6 +290,53 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                         GitLabMergeRequestProcessor.SyncReviewerData::reviewState)
                 .startsWith(tuple("user100", "APPROVED"))
                 .endsWith(tuple("user3", null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {LISTING, "GetProjectMergeRequestsHistorical"})
+    void shouldHandOnTheMilestoneAsTheMergeRequestNamesIt(String document) {
+        List<Map<String, Object>> nodes = List.of(Map.of(
+                "id",
+                "gid://gitlab/MergeRequest/3003",
+                "iid",
+                "3",
+                "title",
+                "Add reviewers",
+                "state",
+                "opened",
+                "milestone",
+                Map.of(
+                        "id", "gid://gitlab/Milestone/801",
+                        "iid", "4",
+                        "title", "Sprint",
+                        "state", "closed",
+                        "webPath", "/groups/course/-/milestones/4",
+                        "groupMilestone", true)));
+        assertVendorCouldReturn(GITLAB, document, "project.mergeRequests.nodes", nodes);
+        scriptedResponses.add(response(nodes));
+
+        if (document.endsWith("Historical")) {
+            service.backfillMergeRequests(SCOPE_ID, repository(), null, 10);
+        } else {
+            service.syncMergeRequests(SCOPE_ID, repository(), null);
+        }
+
+        assertThat(synced())
+                .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::milestone)
+                .containsExactly(new GitLabMilestoneDTO(
+                        801L,
+                        4,
+                        "Sprint",
+                        null,
+                        "closed",
+                        null,
+                        "/groups/course/-/milestones/4",
+                        null,
+                        true,
+                        null,
+                        null,
+                        null,
+                        null));
     }
 
     @Test
@@ -911,7 +961,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 }));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(failed)
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
                 .isEqualTo(new RecentSyncResult(SyncResult.abortedError(1), null));

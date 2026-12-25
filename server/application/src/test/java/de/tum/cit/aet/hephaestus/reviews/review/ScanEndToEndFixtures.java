@@ -30,12 +30,15 @@ import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportItemsService;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanRequestService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
-import de.tum.cit.aet.hephaestus.reviews.scan.dto.StartScanRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -88,6 +91,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -127,7 +132,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     /** A repository that a workspace monitors, on a local upstream at {@code source}, and the admin who scans it. */
     protected record Upstream(Workspace workspace, User admin, ItemRef repository, Path source, String commit) {}
 
-    /** A scan that {@link ScanRequestService} started. */
+    /** A scan that {@link ReviewService} started. */
     protected record Scan(long workspaceId, UUID id) {}
 
     @Autowired
@@ -146,7 +151,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     private GitCredentials credentials;
 
     @Autowired
-    private ScanRequestService scans;
+    private ReviewService reviewService;
 
     @Autowired
     private SetupReviewRequests setupReviews;
@@ -156,6 +161,9 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ScanExportService exports;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private ScanDriver driver;
@@ -320,7 +328,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     /** A file-scope practice that scans the files that {@code include} matches and {@code exclude} does not. */
     protected Practice practice(Workspace workspace, String slug, List<String> include, List<String> exclude) {
         var reads = new PracticeReads(
-                "3.1.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
+                "3.2.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
         var definition = new PracticeDefinition(
                 "Keep each file clear",
                 new ReviewOn(List.of(), Map.of()),
@@ -341,12 +349,12 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * A practice of the repository itself, which a scan reviews once, on the repository at the scanned commit, when a
-     * setup names it. It reads the repository's tree.
+     * A practice of the repository itself, which a scan reviews once, on the repository at the scanned commit. It reads
+     * the repository's tree.
      */
     protected Practice repositoryPractice(Workspace workspace, String slug) {
         var reads = new PracticeReads(
-                "3.1.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
+                "3.2.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
         var definition = new PracticeDefinition(
                 "State how a change merges",
                 new ReviewOn(List.of(), Map.of()),
@@ -367,8 +375,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * Requests a scan of the default branch through today's {@link ScanRequestService}, as an admin does: of the
-     * {@code selected} practices, or of every scan practice when none is selected.
+     * Requests a scan of the default branch as an admin does: of the {@code selected} practices, or of
+     * every scan practice when none is selected. Without {@code reuse} the sandbox judges every file again.
      */
     protected Scan scan(Upstream upstream, boolean reuse, Practice... selected) {
         return scan(upstream, reuse, new BigDecimal("10"), selected);
@@ -376,20 +384,20 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** As {@link #scan(Upstream, boolean, Practice...)}, with the budget {@code budgetUsd}. */
     protected Scan scan(Upstream upstream, boolean reuse, BigDecimal budgetUsd, Practice... selected) {
-        var summary = scans.start(
-                upstream.workspace().getId(),
-                accountId(upstream.admin()),
-                UUID.randomUUID(),
-                new StartScanRequestDTO(
-                        Long.toString(upstream.repository().itemId()),
-                        null,
-                        null,
-                        selected.length == 0
-                                ? null
-                                : Arrays.stream(selected).map(Practice::getSlug).toList(),
-                        budgetUsd,
-                        reuse));
-        return new Scan(upstream.workspace().getId(), summary.id());
+        long workspace = upstream.workspace().getId();
+        var id = reviewService.request(ReviewRequest.builder()
+                .workspaceId(workspace)
+                .itemId(upstream.repository().itemId())
+                .kind(ReviewKind.SCAN)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(accountId(upstream.admin()))
+                .budgetUsd(budgetUsd)
+                .requestKey(UUID.randomUUID())
+                .requestDigest("a".repeat(64))
+                .practiceIds(Arrays.stream(selected).map(Practice::getId).toList())
+                .reuse(reuse)
+                .build());
+        return new Scan(workspace, id);
     }
 
     /**
@@ -528,6 +536,52 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 .content();
     }
 
+    /**
+     * Adds {@code count} files to the closed {@code scan}, each a copy of the scanned file at {@code path} with its own
+     * path, pair and result, and with the file's one problem {@code problems} times. The copies keep the job of the
+     * original, so they rest on the same custody. No scan driver runs for them.
+     */
+    protected void copyJudgedFile(Scan scan, String path, int count, int problems) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            // The guards of a review's rows admit a result from its running job only.
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            // One statement, because the application role may not create a temporary table for the new ids.
+            jdbc.update("""
+                    WITH copied AS MATERIALIZED (
+                      SELECT m.workspace_id, m.review_id, m.item_id AS source_item, m.result_id AS source_result,
+                        i.path AS source_path, nextval(pg_get_serial_sequence('item', 'id')) AS item_id,
+                        gen_random_uuid() AS result_id, 'copies/' || lpad(g::text, 5, '0') || '.java' AS path
+                      FROM review_item m JOIN item i ON i.id = m.item_id AND i.workspace_id = m.workspace_id
+                      CROSS JOIN generate_series(1, ?) g
+                      WHERE m.workspace_id = ? AND m.review_id = ? AND i.path = ?
+                    ), items AS (
+                      INSERT INTO item SELECT n.* FROM copied c
+                      JOIN item i ON i.id = c.source_item AND i.workspace_id = c.workspace_id
+                      CROSS JOIN LATERAL jsonb_populate_record(i, jsonb_build_object('id', c.item_id, 'path', c.path)) n
+                    ), results AS (
+                      INSERT INTO result SELECT n.* FROM copied c
+                      JOIN result r ON r.id = c.source_result AND r.workspace_id = c.workspace_id
+                      CROSS JOIN LATERAL jsonb_populate_record(r, jsonb_build_object('id', c.result_id,
+                        'item_id', c.item_id, 'evidence', replace(r.evidence::text, c.source_path, c.path)::jsonb)) n
+                    ), problems AS (
+                      INSERT INTO problem SELECT n.* FROM copied c
+                      JOIN problem p ON p.result_id = c.source_result AND p.workspace_id = c.workspace_id
+                      CROSS JOIN generate_series(0, ? - 1) g
+                      CROSS JOIN LATERAL jsonb_populate_record(p, jsonb_build_object('id', gen_random_uuid(),
+                        'result_id', c.result_id, 'position', g, 'key', p.key || '-' || g,
+                        'citations', replace(p.citations::text, c.source_path, c.path)::jsonb)) n
+                    )
+                    INSERT INTO review_item SELECT n.* FROM copied c
+                    JOIN review_item m ON m.review_id = c.review_id AND m.item_id = c.source_item
+                      AND m.workspace_id = c.workspace_id
+                    CROSS JOIN LATERAL jsonb_populate_record(m,
+                      jsonb_build_object('item_id', c.item_id, 'result_id', c.result_id)) n
+                    """, count, scan.workspaceId(), scan.id(), path, problems);
+        });
+        // Only the owner of a table may analyze it.
+        PostgreSQLTestContainer.ownerJdbc().execute("ANALYZE item, result, problem, review_item");
+    }
+
     /** The scan's SARIF as the export writes it. */
     protected byte[] rawSarif(Scan scan) {
         return exports.sarif(scan.workspaceId(), scan.id());
@@ -541,7 +595,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         var sarif = (ObjectNode) mapper.readTree(rawSarif(scan));
         for (var run : sarif.path("runs")) {
             var facts = run.path("properties").path("hephaestus");
-            if (facts instanceof ObjectNode hephaestus && hephaestus.has("scanId")) hephaestus.put("scanId", "scanId");
+            if (facts instanceof ObjectNode hephaestus && hephaestus.has("reviewId"))
+                hephaestus.put("reviewId", "reviewId");
             if (run instanceof ObjectNode node && node.has("baselineGuid")) node.put("baselineGuid", "baselineGuid");
             for (var result : run.path("results")) {
                 if (result instanceof ObjectNode node && node.has("baselineState"))

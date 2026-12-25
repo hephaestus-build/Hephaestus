@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -55,6 +56,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -84,7 +86,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private final ProblemRepository problems;
     private final ReviewRepository reviews;
     private final Clock clock;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final FeedbackPreparationService preparation;
     private final FeedbackLedgerRecorder ledger;
     private final FeedbackContentDigest digests;
@@ -159,16 +161,22 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     /**
      * The mentor's package for a review that its seal closed (ADR 0160): the review must be an item review pinned to the
-     * mentor or to its work place, whose decision the mentor also makes, sealed, and complete or partial, and no newer review of its item may have sealed. Everything else is as
+     * mentor or to its work place, whose decision the mentor also makes, sealed, and complete or partial, and not {@link #superseded}. Everything else is as
      * for a running review, the copy deadline counted from the seal included. The same package replays its receipt.
      */
     public PreparedPackage prepareSealed(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepare(workspaceId, reviewId, drafts, Mode.SEALED, null);
+        // The cards of one package come from one read of the support.
+        var window = drafts.stream()
+                .flatMap(draft -> Stream.ofNullable(draft.page()))
+                .findFirst()
+                .map(page -> new PageAnswerWindow(page.occurrences()))
+                .orElse(null);
+        return prepare(workspaceId, reviewId, drafts, Mode.SEALED, window);
     }
 
-    /** Whether a newer review of the review's item, not a trial, has sealed (RV3 V6). */
+    /** Whether newer sealed reviews of the review's item, not trials, measured each of its practices (RV3 V6). */
     public boolean superseded(long workspaceId, UUID reviewId) {
-        return reviews.existsNewerSealedReview(workspaceId, reviewId);
+        return reviews.existNewerSealedReviewsOfEveryPractice(workspaceId, reviewId);
     }
 
     /** The review's status, read without a lock; empty when the review is gone. */
@@ -195,25 +203,21 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                     "Only a sealed review that the mentor decides takes this package.");
         if (sealed && superseded(workspaceId, reviewId))
             throw new FeedbackPreparationRefusal(
-                    FeedbackPreparationRefusal.Reason.SUPERSEDED, "A newer review of this work has sealed.");
+                    FeedbackPreparationRefusal.Reason.SUPERSEDED,
+                    "Newer reviews of this work have sealed with each of its practices.");
         if (mode == Mode.RUNNING
                 && review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
                                 .isEmpty())) throw conflict("This review is no longer running.");
-        // Share the key of every result that the package cites, and that the feedback it replaces cites, in one
-        // statement in id order. An eraser locks the review, then these results in id order, then their feedback: this
-        // composer meets it at the review or at a result, before either side holds a feedback row that the other wants.
-        var cited = new HashSet<UUID>();
-        var proposals = drafts.stream().map(preparation::proposal).toList();
-        for (var proposal : proposals) {
-            proposal.draft().basis().forEach(input -> cited.add(input.resultId()));
-            proposal.replaced()
-                    .ifPresent(replaced -> basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
-                                    workspaceId, replaced)
-                            .forEach(edge -> cited.add(edge.getResultId())));
-        }
-        if (!cited.isEmpty()) results.shareKeysInIdOrder(workspaceId, cited.toArray(UUID[]::new));
+        var proposals = drafts.stream()
+                .map(draft -> preparation.proposal(
+                        draft,
+                        feedback.findByIdAndWorkspaceId(draft.id(), workspaceId).isPresent()))
+                .toList();
+        // An eraser locks the review, then the results in id order, then their feedback. This composer meets it at the
+        // review or at a result, before either side holds a feedback row that the other wants.
+        var held = preparation.hold(workspaceId, proposals);
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         // Before any piece holds the recipient's identity: the receipt read waits for an erasure that owns the copies,
         // and that erasure may wait for the identity. The proposal's basis is what its composition read. Support that a
@@ -231,7 +235,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .toList();
         var pieces = IntStream.range(0, drafts.size())
                 .mapToObj(index ->
-                        preparePiece(review, proposals.get(index), copied.get(index), acceptedAt, repair, window))
+                        preparePiece(review, proposals.get(index), held, copied.get(index), acceptedAt, repair, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
@@ -241,6 +245,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             review.setChecks(checks);
             reviews.saveAndFlush(review);
         }
+        // Last, after every feedback row and after the delivery policy, which can withhold a new row.
+        ledger.recordForReview(workspaceId, reviewId, drafts);
         return new PreparedPackage(
                 packageDigest,
                 preparedAt,
@@ -349,6 +355,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private PreparedFeedback preparePiece(
             Review review,
             FeedbackPreparationService.Proposal selected,
+            Map<UUID, Results.Held> held,
             FeedbackCopiedIdentities.CopiedPeople copied,
             Instant preparedAt,
             boolean repair,
@@ -371,7 +378,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
             throw new IllegalArgumentException("Withheld feedback needs a reason.");
         if (proposal.basis().isEmpty()) throw new IllegalArgumentException("Feedback needs an admitted result basis.");
-        var prepared = preparation.prepare(selected, existing, repair, window);
+        var prepared = preparation.prepare(selected, held, existing, repair, window);
         var draft = prepared.draft();
         if (draft.state() != FeedbackState.WITHHELD
                 && (draft.body() == null && draft.copies().isEmpty()))
@@ -386,7 +393,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var edges = draft.basis().stream()
                 .map(input -> {
                     var result = byId.get(input.resultId());
-                    if (result == null || !Objects.equals(result.getDeveloperId(), draft.developerId()))
+                    if (result == null) throw conflict("A result that this feedback rests on does not exist.");
+                    if (!Objects.equals(result.getDeveloperId(), draft.developerId()))
                         throw conflict("Feedback basis belongs to another developer.");
                     UUID problemId = input.problemId();
                     if (problemId != null
@@ -443,7 +451,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .composition(composition)
                 .createdAt(preparedAt)
                 .build();
-        if (!privacy.holdForAccountWrite(draft.developerId()))
+        if (!removals.holdForAccount(draft.developerId(), Removals.AccountWrite.CONTENT))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.RECIPIENT_UNAVAILABLE, "Recipient processing is suppressed.");
         if (existing.isPresent()) {
@@ -460,8 +468,14 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             return preparedReceipt(existing.get(), preparedAt);
         }
         ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
-        // The repair service binds the original copies and approval before the policy queues its one edit.
-        if (!repair) policy.prepared(row, copyDeadline(review, preparedAt));
+        // The repair service binds the original copies before the policy queues its one edit.
+        if (!repair)
+            policy.prepared(
+                    row,
+                    copyDeadline(review, preparedAt),
+                    edges.stream()
+                            .map(edge -> Objects.requireNonNull(held.get(edge.getResultId())))
+                            .toList());
         preparation.recorded(
                 prepared,
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());

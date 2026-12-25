@@ -73,7 +73,7 @@ These are the guarantees:
 - Feedback describes your work and how to improve it, without scores, grades or ranks.
 - AI writes the feedback and can make mistakes. Check it against your work, and decide what to do.
 - Workspace admins see practice results without names. Each result links to the work, and that link can identify you.
-- Your conversation reaches an instance admin only when you share one of your questions with support.
+- No admin can open your conversation.
 - You can turn off use of your Slack channel messages.
 
 **Audience lines**
@@ -88,7 +88,7 @@ These are the guarantees:
 
 Check the release's access controls before you make a privacy claim.
 Do not write that an instance admin cannot download your data.
-An instance admin can export the security log, a scan report and, for people who allowed research use, a research dataset.
+An instance admin can export the security log, the report of a repository review and, for people who allowed research use, a research dataset.
 The [user guide](/user/privacy) describes the access controls in the current release.
 
 Display text keeps the full stop of the headline.
@@ -179,9 +179,8 @@ For unsolicited contact, write unprompted update.
 Use these names only on a page that says that they are gone.
 
 *Habit* is retired for a practice or a repeated pattern in someone's work.
-*Leaderboard*, *league*, *league points*, *XP*, *level*, *score*, *rank* and *streak* are retired for activity.
-[ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) owns that decision.
-Use Position when Workspace activity sorts a count.
+*Leaderboard*, *league*, *league points*, *XP*, *level*, *score*, *rank*, *position* and *streak* are retired for activity.
+[ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) owns that decision, and [ADR 0201](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) adds *position*.
 
 ### Words for one setting
 
@@ -218,7 +217,7 @@ This table records only their retired names.
 | --- | --- | --- |
 | **Item** | [Review glossary](./practice-review-glossary.mdx#review-terms) | artifact, unit, part, target, subject. A [subject](./practice-review-glossary.mdx#runtime-terms) is what a sandbox serves, never an item. |
 | **Event** | [Review glossary](./practice-review-glossary.mdx#review-terms) | signal, occasion, trigger, moment |
-| **Scan** | [Review glossary](./practice-review-glossary.mdx#review-terms) | population review |
+| **Scan** | [Review glossary](./practice-review-glossary.mdx#review-terms) | population review. In the product, write **repository review**. |
 | **Origin** | [Review glossary](./practice-review-glossary.mdx#review-terms) | door, trigger mode |
 | **Send** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | dispatch |
 | **Feedback mode** | [Review glossary](./practice-review-glossary.mdx#review-terms) | autonomy |
@@ -243,10 +242,8 @@ This table records only their retired names.
 | **Practice version** | One fixed definition of a practice. A definition change creates a new version. | revision |
 | **Draft practice** | A practice that exists to be tried. No event, schedule, scan or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
 | **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no observation and sends no feedback. | dry run, test run, preview |
-| **Tried version** | A version of a practice in use that is saved beside its current version to be tried. It never becomes current, and the version history leaves it out. | candidate version, shadow version |
-| **Practice repository** | The one monitored repository of a workspace whose default branch holds the folders of the practices that are edited there. | practices repo, config repository |
-| **Practice repository sync** | Hephaestus reads every practice folder at the head of the practice repository's default branch, and applies each folder to the workspace's practices. **Sync now** in Practice setup, the REST operation `POST …/practice-repository/sync` and the MCP tool `sync_practice_repository` start one. Its report gives the status of each folder. | practice import, repository pull |
-| **Edited in** | Where a practice's definition and group are changed: in Hephaestus, or in the practice repository. **Move to repository** and **Edit in Hephaestus** change it. A practice edited in the repository is read-only in the consoles and the MCP write tools, except for its feedback mode and position. | source of truth, managed by |
+| **Proposed version** | A version of a practice in use that is saved beside its current version. Its trial state says if it was tried. It never becomes current, and the version history leaves it out. | tried version, candidate version, shadow version |
+| **Trial state** | What the trials of a practice gave for one question. The question is what the review digest covers. The states are **Not tried**, **Trial running**, **Tried, no answer** and **Tried, with an answer**. | tried (as a yes or no) |
 | **Catalog** | The practices that an instance offers to its workspaces. Hephaestus supplies a catalog. | curated catalog |
 | **Workspace practices** | The independent practices that one workspace uses for reviews. | workspace catalog |
 | **Unassigned** | A practice that belongs to no practice group. | ungrouped, unbound |
@@ -314,7 +311,7 @@ Does not apply requires the fact that excludes the practice.
 The server can withhold a candidate observation at admission.
 A withheld candidate creates no observation row.
 It never becomes Met because its problems were refused.
-A withheld attempt is shown separately from Not reviewed in a scan report.
+A withheld attempt is shown separately from Not reviewed in the report of a repository review.
 
 Missing capture, a failed read, a timeout, a spent budget and a script error are operational failures.
 They create no observation.
@@ -374,12 +371,12 @@ Hephaestus never sends an open question as feedback.
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
 | **Destination** | Where feedback is intended to appear: on the work, on the practice page, or in conversation. | channel, location, surface |
 | **Delivery** | Whether feedback is ready, delivered, withheld, replaced, failed or unconfirmed. Feedback stored under Approve first can also read awaiting approval or rejected. | surface |
-| **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed yet. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
+| **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
-| **Decision** | An admin action on feedback: withdraw or restore. A stored approve or reject decision stays as history. |  |
+| **Decision** | An admin action on feedback in an earlier release: withdraw or restore. Nothing records a new one. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
 | **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
-| **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
+| **Withdrawn** | Feedback that an admin removed in an earlier release because its words were wrong. It stays withdrawn. The words that replace a comment after an incorrect mark also say that the feedback was withdrawn. | deleted, retracted, invalidated |
 
 ### Destinations
 
@@ -401,10 +398,17 @@ Unconfirmed means a write began and its visibility is unknown.
 A confirmed copy can retain its delivery time while another copy stays unknown.
 Unknown visibility never permits an automatic repeat write.
 
-A decision to withdraw feedback does not change its observations.
-Restore reverses the withdrawal if the feedback remains eligible.
+A decision to withdraw feedback did not change its observations.
+
 A disagreement does not change an observation or a standing by itself.
-No staff surface shows it, its note or its existence (ADR 0164, amendment of 2026-12-05).
+It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
+The next review, the standings, the trends and the list of profile changes do not read this closure. Only the developer's own number of open cards leaves the card out.
+
+With a disagreement, the developer can also remove the copies on the reviewed work that rest on a problem of the card.
+A **removal** is no withdrawal: it records no feedback decision, and nobody can restore the copy.
+Staff see at most that a comment is no longer on the work.
+
+No staff surface shows a disagreement, its note or its existence (ADR 0197).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces
@@ -422,13 +426,15 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Team placement** | Planned: a workspace admin's entry that places one person in one team project before the person joins. It names a login provider and the identifier that this provider gives the person, such as a university ID. When the person signs in with that provider, Hephaestus adds them to the team once. Assign means to choose a model, so this is not an assignment. | team assignment, roster entry |
 | **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |
+| **Captured board** | A FigJam board or a part of it that one member captured for a private review. Hephaestus stores each version as the member captured it, for 90 days or until the member deletes the board. Only this member can see it. | design.board, personal board |
+| **Private review** | A review that a member asks for on their own captured board, with practices that they choose. Only this member reads its observations. These name no person and count in no standing, trend or total. The review itself is in the number of reviews that admins see. | personal review, individual assessment |
 | **Connector end** | Where a connector of a team board ends. It is at an element of the board, **free** (attached to nothing), or **outside**. Outside is at something that the submitted board does not hold. An end that the submitted board does not name as free is outside. | dangling end, loose end |
 | **Unplaced note** | A note that lies over a table of a team board but in no one cell. No one knows its row and column, so no cell of that table counts as empty while the table has one. | loose note |
 | **Team model** | An Apollon class diagram that a team project submits. Hephaestus stores it as a submitted version. | team.model |
 | **Team decision** | Proposed (ADR 0165, ADR 0167): a team project's record about one problem from a review. It is open, acted on or dismissed, and has a note in the member's words. A current member records it by an explicit act, and the record names that member. Hephaestus can propose a decision but never records one. A later record supersedes the earlier one. | team agreement, team goal, team commitment |
 | **Choice for the team** | Two or three options that Hephaestus offers in its feedback where a review leaves the team a real choice on one problem. The options are proposals and record nothing. A current member records the team decision, with a note in their own words. The UI says **A choice for the team**. | team vote, recommendation, suggestion |
 | **Workspace** | One team's tenant, with its connected repositories, members, practices and feedback. |  |
-| **Closed workspace** | A suspended workspace whose GitHub App installation was uninstalled. It keeps its data. A new installation on the same GitHub organization reopens it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
+| **Closed workspace** | A suspended workspace whose GitHub App installation was uninstalled. It keeps its data. A new installation on the same GitHub organization or personal account reopens it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
 | **Instance** | One running deployment that hosts workspaces. |  |
 | **Integration** | The support of Hephaestus for one provider: GitHub, GitLab, Slack, Outline or Figma. |  |
 | **Connection** | One workspace connected to one account at a provider. It stays when the workspace disconnects, and connecting the same account again uses it again. | integration (for one workspace), binding, installation (except for a GitHub App on an account) |
@@ -451,11 +457,11 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Workspace activity** | Counts and lists of work for workspace developers or one team. | leaderboard, ranking, standings |
 | **Hidden people** | The Workspace settings list of people without a membership whom an admin hid from workspace activity, where an admin shows them again. Members are shown again under Members, and teams under Team setup. | hidden contributors, blocked people |
 | **Contributions** | Requests opened, other people's requests reviewed, and issues opened in a period. Each reviewed request counts once. | score, points, GitHub-style contributions, activity score |
-| **Position** | A developer's place when Workspace activity sorts a count. Equal counts share a place. | rank, placing, standing |
+| **Moved last** | The pull requests and issues with the newest activity of a person in the range, one row for each. | recent events, activity feed |
+| **Last work** | The pull request or issue that a person worked on last in the range. | last seen, last active |
 | **Automation** | Provider bots and machine users that a workspace admin excludes from people counts. | bots (for machine users), service account |
 | **Public activity page** | Work counts and links from public repositories, available without sign-in. It has no practice observations or feedback. | public leaderboard, public profile, public workspace |
-| **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. | vanity URL, tenant URL |
-| **Public workspace host** | A host name that an operator can give each workspace under the instance host. It redirects to the workspace address. | subdomain |
+| **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. A workspace has no host name of its own. | vanity URL, tenant URL, subdomain |
 | **Short name** | The part of a workspace's URL after `/w/`, such as `/w/my-team`. Use slug only in contributor documentation, code and API contracts. | slug, URL slug |
 | **Open work** | Open requests and assigned issues that need the developer or another person. | backlog, inbox, to-do |
 | **Needs you** | The Activity section of open work that waits for the developer: review requests, and the developer's pull requests that reviewers returned or approved. | inbox, to-do, action items |
@@ -508,7 +514,6 @@ A destination matches a delivery strategy only by the place where feedback appea
 | **Message** (conversation) | One contribution to a conversation. It can be a question or an answer. Older conversations can also hold a retired weekly digest. It never counts feedback. | chat message, entry (in UI), turn (in UI) |
 | **Weekly digest** | A message that Hephaestus wrote into a developer's conversation at most once a week, until it retired the digest on 2026-12-09. Older conversations keep the digests as history. It was not a destination and delivered no feedback. | summary, report, newsletter, recap |
 | **What Hephaestus used** | The list under an answer of what it cited, what it read and what it could not check. The server renders it from rows and counts sources without naming a repository or a path. **Shaped by** follows with the typed read of ADR 0157. | sources, citations, context, reasoning |
-| **Support share** | One question of a person's conversation, with Hephaestus's answers and the state of the turn. The person shares it with one instance admin for 7 days. The person sees an exact preview, can revoke the share, and sees each read. The share copies no text, so a deleted message leaves it. UI and user docs say **Share with support** and **Support shares**. | support snapshot, support access, view as user, impersonation |
 
 The [review glossary](./practice-review-glossary.mdx#runtime-terms) defines the turn, the conversation sandbox, the context folder, the context document and the context loader.
 [ADR 0131](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md) owns the decisions behind these terms.
@@ -529,8 +534,10 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Item card** | The projection of rows about one item, for its owner. It shows the problems with their cited lines, the delivery state of each copy, the task status and "Could not check". No model writes it. | live card, result card, PR card | ADR 0150 |
 | **Mark card done** | The person's action that closes an item card. Its reverse opens it again. A review of a newer version that finds a new or changed problem also opens it. A duplicate seal does not. | Done (alone), dismiss | ADR 0150 |
 | **Mute card notifications** | The person's action that stops messages and notifications about one item card | Mute (alone) | ADR 0150 |
-| **Request a new copy** | The item card's action after the copy on the work was withheld. It starts a new composition with a new deadline. | retry, fallback | ADR 0122 |
 | **Task status card** | The state of one task, with its estimate and **Cancel** | progress line, job line | ADR 0120, superseded by ADR 0158 |
+| **Mentoring Plan** | What people of a workspace work toward, with milestones and moments. An admin publishes it, or a person makes one for themself. UI: **Plan** on a page about plans. | course plan, curriculum, program, workflow | ADR 0196 |
+| **Milestone** (plan) | Something to reach in a Mentoring Plan, on a date or some days after a person joined. A person can mark it as done, leave it out or move it later for themself. | checkpoint, deadline, task | ADR 0196 |
+| **Moment** (plan) | A good time to help, around a milestone or each week. At a moment, Hephaestus writes first only after the person's yes. | trigger, automation, reminder (as a noun for the feature) | ADR 0196 |
 | **Message from Hephaestus** | A message that Hephaestus writes without a person's question: a requested result, a check-in or an unprompted update. It is written complete and never streamed. | proactive message | ADR 0131 |
 | **Private check** | A task that checks the person's own draft against its practices and returns a private check outcome, which only that person reads. It writes no observation and no copy on the work. | rehearsal, pre-review | ADR 0120, superseded by ADR 0158 |
 | **Private check outcome** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | private observation, rehearsal result | ADR 0124 |
@@ -559,21 +566,20 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Slack detail level** | **Full** or **Notice** for what Slack shows. Neither level is built. [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states what **Full** also lets a Slack answer read. | Slack privacy mode | ADR 0123 |
 | **Delivery experiment** | A comparison of a delivery rule by random assignment, for each enrolled person and each unprompted decision | A/B test, study, trial (for the experiment), micro-randomized trial (in product text) | ADR 0149 |
 | **Experiment enrollment** | A person's own choice to take part in one delivery experiment, apart from research use. **Enroll** and **Withdraw** change it. | study consent | ADR 0149 |
-| **Page proposal** | Values that Hephaestus fills in on the page that the person is on, when the person asks, and the control that saves them. The person keeps or reverts the values, and presses that control. Hephaestus never presses it. | action proposal (a provider write of ADR 0148), autofill, suggestion | ADR 0170 |
-| **Attach this page** | The composer control that sends a page snapshot with one question. Without it, Hephaestus never reads the page. A person who chose No AI does not see it. | share screen, page context | ADR 0170 |
 | **Browser assistant** | The assistant built into the person's browser. The setting of that name lets it use the page tools in this browser only. It is off by default. A person who chose No AI does not see it. | AI agent, WebMCP (in product text) | ADR 0170 |
 
 ### Member onboarding and AI choices
 
 An account's AI choice applies in every workspace.
 It covers personal scope: the person's own questions to Hephaestus, and reviews in a personal workspace.
+In-house also covers the team reviews about the person.
 A practice review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 A connected identity does not grant membership or permission for AI processing.
 [AI models and spending](/user/ai-models#data-handling-and-ai-choices) describes model tiers and their enforcement.
 
 | Choice | Meaning |
 | --- | --- |
-| In-house | In personal scope, allow new AI requests only to models declared In-house. |
+| In-house | In personal scope and in team reviews about the person, allow new AI requests only to models declared In-house. |
 | Cloud | In personal scope, also allow new AI requests to models declared Cloud. |
 | No AI | Refuse new AI requests and feedback delivery about the developer, in every workspace. |
 
@@ -591,7 +597,7 @@ An account without a choice gets no processing in personal scope.
 | **Member onboarding** | The first-visit setup for a person who already belongs to a workspace. |  |
 | **Get started** | The list of a member's setup steps, such as the AI choice and the first practice review. It also lists ways to learn, such as the example of feedback. On a wide window, a button in the sidebar opens it. On a narrow window, a line at the top of the page leads to it. A step is done only when the server's facts say so. It goes when every step is done. | onboarding checklist, setup wizard, getting started guide |
 | **Cannot start yet** | A Get started step that waits for a step above it. | blocked, locked |
-| **AI choice** | The account-wide ceiling on where new AI requests in personal scope may process the person's data. No AI also stops team reviews about them. |  |
+| **AI choice** | The account-wide ceiling on where new AI requests in personal scope may process the person's data. In-house also applies to team reviews about them. No AI stops those reviews. |  |
 | **Operated by** | The admin declaration of who operates a model: Your organization or A provider. |  |
 | **In-house** | A model declared as operated by the member's organization. |  |
 | **Cloud** | A model declared as operated by a provider. |  |

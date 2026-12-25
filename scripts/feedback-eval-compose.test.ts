@@ -56,19 +56,17 @@ function stubArm(parent: string, name: string, failure: string | null = null): s
 	const gradlew = path.join(root, "server", "gradlew");
 	writeFileSync(
 		gradlew,
-		[
-			"#!/usr/bin/env node",
-			'const fs = require("node:fs");',
-			"const file = process.env.COMPOSITION_EVAL_CHECKED;",
-			"const id = process.env.COMPOSITION_EVAL_CASES;",
-			'const run = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { version: 1, cases: [] };',
-			`run.cases.push({ id, failure: ${JSON.stringify(failure)}, requests: 1 });`,
-			"fs.writeFileSync(file, JSON.stringify(run));",
-			"",
-		].join("\n"),
+		`#!/bin/sh
+run='{"version":1,"cases":[]}'
+# The file has no line end, so \`read\` fills the variable and reports the end of the file.
+if [ -f "$COMPOSITION_EVAL_CHECKED" ]; then read -r run < "$COMPOSITION_EVAL_CHECKED" || :; fi
+run=\${run%"]}"}
+case $run in *'[') ;; *) run=$run, ;; esac
+printf '%s{"id":"%s","failure":%s,"requests":1}]}' "$run" "$COMPOSITION_EVAL_CASES" '${JSON.stringify(failure)}' > "$COMPOSITION_EVAL_CHECKED"
+`,
 	);
 	chmodSync(gradlew, 0o755);
-	writeFileSync(`${gradlew}.bat`, `@"${process.execPath}" "%~dp0gradlew" %*\r\n`);
+	writeFileSync(`${gradlew}.bat`, '@sh "%~dp0gradlew" %*\r\n');
 	return root;
 }
 

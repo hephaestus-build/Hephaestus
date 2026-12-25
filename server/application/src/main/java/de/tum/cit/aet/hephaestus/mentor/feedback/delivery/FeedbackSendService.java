@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.time.Clock;
@@ -83,7 +84,10 @@ public class FeedbackSendService {
         boolean syncSources = action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT;
         // The fence checks the sources against this server's mirror under its locks. A reconciling send checks
         // Silent Mode before it contacts the provider, including when it refreshes that mirror.
-        if (syncSources && !reconciling) gate.syncSources(workspaceId, feedbackId);
+        // The send of a repeated check has no copy to write, and it names no earlier send when the outbox deleted that
+        // one.
+        boolean readsBack = owner.writeStarted() || !owner.payload().hasNonNull(FeedbackSendQueue.COPY_LANE);
+        if (syncSources && !reconciling) syncSources(workspaceId, feedbackId, readsBack);
         var attempt = transactions.claim(workspaceId, feedbackId, owner);
         if (attempt == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         if (reconciling)
@@ -99,10 +103,10 @@ public class FeedbackSendService {
         if (attempt.action() != FeedbackSendAction.RETRACT
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
-        if (syncSources && reconciling) gate.syncSources(workspaceId, feedbackId);
+        if (syncSources && reconciling) syncSources(workspaceId, feedbackId, true);
         boolean issueCopyUnconfirmed = false;
         try {
-            var target = attempt.action() == FeedbackSendAction.RETRACT || attempt.wroteBefore()
+            var target = attempt.actsOnTheWork()
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
             // A readback only reads the provider back, below.
@@ -111,6 +115,11 @@ public class FeedbackSendService {
                 case READBACK -> {}
                 case EDIT -> {
                     var limit = editor.edit(attempt, target, owner, writes);
+                    if (writes.busy()) {
+                        if (!writes.started()) return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
+                        if (owner.attempt() < FeedbackSendQueue.MAX_ATTEMPTS) return new ActionResult.Reread(LIMITED);
+                        // As below, the finish of the last attempt fails the rest.
+                    }
                     if (limit != null) {
                         log.info(
                                 "Feedback edit waits for a limit of the provider: workspaceId={}, feedbackId={}",
@@ -139,9 +148,11 @@ public class FeedbackSendService {
             // If the connection ends while the rest of an edit waits, nobody decided against the rest: it fails, and an
             // admin can retry it. Withheld, it would read as delivered with old words on the work. The copies tell it,
             // because the action of a retry has started no write yet.
-            if (attempt.action() == FeedbackSendAction.EDIT
-                    && attempt.wroteBefore()
-                    && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE)
+            // A correction that cannot reach the work records that on its copies. Otherwise its end queues it again.
+            if (attempt.action() == FeedbackSendAction.RETRACT
+                    || (attempt.action() == FeedbackSendAction.EDIT
+                            && attempt.triedBefore()
+                            && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE))
                 transactions.error(workspaceId, feedbackId, owner);
             else transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
         } catch (OutboundEgressSuppressedException held) {
@@ -169,6 +180,23 @@ public class FeedbackSendService {
         return issueCopyUnconfirmed && result instanceof ActionResult.Reread
                 ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
                 : result;
+    }
+
+    /**
+     * A started write is read back also when the sources of its feedback cannot be fetched, for example because the
+     * workspace is suspended: their age decides nothing about a copy that may be on the work.
+     */
+    private void syncSources(long workspaceId, UUID feedbackId, boolean readsBack) {
+        try {
+            gate.syncSources(workspaceId, feedbackId);
+        } catch (ItemCaptureException unavailable) {
+            if (!readsBack) throw unavailable;
+            log.info(
+                    "Feedback readback goes on without fresh sources: workspaceId={}, feedbackId={}, cause={}",
+                    workspaceId,
+                    feedbackId,
+                    unavailable.code());
+        }
     }
 
     /**
@@ -316,6 +344,8 @@ public class FeedbackSendService {
         var publication = publication(attempt, planned);
         var result = writer.postPackage(
                 target, publication, new PackageFence(transactions, workspaceId, feedbackId, owner, writes));
+        // The hold comes with the first write, so no copy started: each stays planned.
+        if (writes.busy()) return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
         transactions.receipt(workspaceId, feedbackId, owner, result.receipts());
         // The copies that the refused write did not send stay planned: the outbox ends the action, and its end decides.
         if (writes.refusedByAction()) return new ActionResult.Abandoned();

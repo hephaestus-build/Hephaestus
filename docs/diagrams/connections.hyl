@@ -1,0 +1,213 @@
+// Connections from the inside: its five parts.
+// Left border: the other modules and the web app. Right border: the providers.
+// The interfaces are in server/application/src/test/resources/architecture/connections-interfaces.tsv.
+// The view leaves out Workspace Setup and Webhook Paths, and the page Connections says so.
+umlDiagram(showComponentKeyword = false) {
+    // @shared-style
+    // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at 836 px.
+    styles {
+        vars {
+            providedInterfaceSize = 21
+            requiredInterfaceSize = 41
+            strokeWidth = 1.5
+            componentIconSize = 13
+        }
+        type("span") {
+            fontSize = 17
+        }
+        cls("label-element") {
+            vAlign = "center"
+            hAlign = "center"
+        }
+        cls("provided-interface") {
+            width = 21
+            height = 21
+        }
+        cls("required-interface") {
+            width = 41
+            height = 41
+        }
+        cls("port-element") {
+            width = 12
+            height = 12
+        }
+        cls("component-icon") {
+            vAlign = "top"
+            height = 13
+        }
+        cls("frame") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 7
+                }
+            }
+        }
+        // The top margin puts the name in the middle of its box.
+        cls("connectionBox") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 161
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("inboxBox") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 86
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("adapterBox") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 251
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("receiverBox") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 30
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("cleanupBox") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 17
+                    marginBottom = 0
+                }
+            }
+        }
+    }
+
+    module = component("Connections") styles {
+        class += "frame"
+    } layout {
+        pos = apos(535, 393)
+        width = 790
+        height = 786
+    }
+    apos(140, 36) -- apos(930, 36)
+    connection = component("Connection") styles {
+        class += "connectionBox"
+    } layout {
+        pos = apos(277, 306)
+        width = 194
+        height = 348
+    }
+    inbox = component("Event Inbox") styles {
+        class += "inboxBox"
+    } layout {
+        pos = apos(277, 651)
+        width = 194
+        height = 198
+    }
+    adapter = component("Provider Adapter") styles {
+        class += "adapterBox"
+    } layout {
+        pos = apos(793, 326)
+        width = 194
+        height = 528
+    }
+    receiver = component("Webhook Receiver") styles {
+        class += "receiverBox"
+    } layout {
+        pos = apos(793, 707)
+        width = 194
+        height = 86
+    }
+    cleanup = component("Provider\nResource\nCleanup") styles {
+        class += "cleanupBox"
+    } layout {
+        pos = apos(535, 424)
+        width = 134
+        height = 100
+    }
+
+    // Inside, from top to bottom. The part that offers has the full circle, the part that uses has the half circle.
+    stored = connection.provides("Stored Credentials", 0.909483, dist = 161, namePos = [0, -31])
+    storedUse = adapter.requires(0.569129, stored) with {
+        over = start(0).line(end(0))
+    }
+    setup = adapter.provides("Connection Setup", 0.533144, dist = 161, namePos = [0, -31])
+    setupUse = connection.requires(0.96408, setup) with {
+        over = start(0).line(end(0))
+    }
+    changes = connection.provides("Access Changes", 0.018678, dist = 161, namePos = [0, -31])
+    changesUse = adapter.requires(0.497159, changes) with {
+        over = start(0).line(end(0))
+    }
+    requests = cleanup.provides("Cleanup\nRequests", 0.5, dist = 47, namePos = [0, -43])
+    requestsUse = connection.requires(0.08477, requests) with {
+        over = start(0).line(end(0))
+    }
+    deletion = adapter.provides("Resource\nDeletion", 0.453598, dist = 47, namePos = [0, -43])
+    deletionUse = cleanup.requires(0, deletion) with {
+        over = start(0).line(end(0))
+    }
+    adapterEvents = adapter.provides("Event Handling", 0.386364, dist = 161, namePos = [0, -31])
+    adapterEventsUse = inbox.requires(0.892677, adapterEvents) with {
+        over = start(0).line(end(0))
+    }
+    intake = inbox.provides("Event Intake", 0.070707, dist = 161, namePos = [0, -31])
+    intakeUse = receiver.requires(0.5, intake) with {
+        over = start(0).line(end(0))
+    }
+    verification = adapter.provides("Webhook\nVerification", 0.25, dist = 37, namePos = [73, 0])
+    verificationUse = receiver.requires(0.75, verification) with {
+        over = start(0).line(end(0))
+    }
+    inboxConnections = connection.provides("Active\nConnections", 0.25, dist = 36, namePos = [77, 0])
+    inboxConnectionsUse = inbox.requires(0.75, inboxConnections) with {
+        over = start(0).line(end(0))
+    }
+
+    // The left border: what the other modules use, and what they implement.
+    calls = module.port(0.595738)
+    module.provides("Provider\nCalls", 0.595738, dist = 32, namePos = [-56, 0])
+    calls -- adapter with {
+        over = start(0).line(end(0.610795))
+    }
+    api = module.port(0.567748)
+    module.provides("Connections\nAPI", 0.567748, dist = 32, namePos = [-68, 0])
+    api -- connection with {
+        over = start(0).line(end(0.590517))
+    }
+    events = module.port(0.543575)
+    module.provides("Connection\nEvents", 0.543575, dist = 32, namePos = [-64, 0])
+    events -- connection with {
+        over = start(0).line(end(0.53592))
+    }
+    active = module.port(0.519402)
+    module.provides("Active\nConnections", 0.519402, dist = 32, namePos = [-68, 0])
+    active -- connection with {
+        over = start(0).line(end(0.481322))
+    }
+    erasure = module.port(0.49014)
+    module.requires("Data\nErasure", 0.49014, dist = 32, namePos = [-49, 0])
+    erasure -- connection with {
+        over = start(0).line(end(0.41523))
+    }
+    out = module.port(0.42271)
+    module.requires("Event\nHandling", 0.42271, dist = 32, namePos = [-54, 0])
+    out -- inbox with {
+        over = start(0).line(end(0.518939))
+    }
+
+    // The right border: the providers.
+    papi = module.port(0.956425)
+    module.requires("Provider\nAPI", 0.956425, dist = 32, namePos = [48, 0])
+    papi -- adapter with {
+        over = start(0.5).line(end(0.966856))
+    }
+    hooks = module.port(0.099873)
+    module.provides("Provider\nWebhooks", 0.099873, dist = 32, namePos = [60, 0])
+    hooks -- receiver with {
+        over = start(0.5).line(end(0))
+    }
+}

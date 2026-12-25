@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -24,9 +24,9 @@ class AccountReferenceServiceTest extends BaseUnitTest {
     private final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
     private final AccountDirectory accounts = mock(AccountDirectory.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
-    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final Removals removals = mock(Removals.class);
     private final AccountReferenceService references =
-            new AccountReferenceService(identities, accounts, providers, suppression);
+            new AccountReferenceService(identities, accounts, providers, removals);
 
     @Test
     void shouldExposeOnlyIdentityProfilesVisibleInTheRequestedWorkspace() {
@@ -99,7 +99,7 @@ class AccountReferenceServiceTest extends BaseUnitTest {
         when(accounts.find(42L))
                 .thenReturn(Optional.of(
                         new AccountDirectory.AccountView(42L, Account.Status.ACTIVE, "Developer", null, null, true)));
-        when(suppression.suppressedAccountIds(List.of(42L))).thenReturn(Set.of(42L));
+        when(removals.removedAccounts(List.of(42L))).thenReturn(Set.of(42L));
 
         var reference = references.reference(7L, 42L);
 

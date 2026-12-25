@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -19,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.Inst
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
@@ -27,14 +31,22 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationServic
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -49,6 +61,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriBuilder;
 
 @TestPropertySource(properties = "hephaestus.workspace.creation-policy=ADMIN_ONLY")
@@ -87,6 +100,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private long installationId;
     private long organization;
@@ -278,6 +294,156 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEqualTo(firstId);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAnotherAccountInAWorkspaceThatWasConnectedBefore(boolean accountIdRecorded) {
+        User admin = accountHolder("another-account");
+        Workspace workspace = workspaceOwnedBy(admin, "Acme");
+        Connection earlier = connectInstallation(workspace, ConnectionState.DISCONNECTED);
+        if (accountIdRecorded) recordAccountOf(workspace);
+        installationId++;
+        organization++;
+        // With a stored ID, the other account has the login that the account of the workspace had.
+        login = accountIdRecorded ? workspace.getAccountLogin() : "other-" + organization;
+        givenOwnedByTheAuthorizingPerson();
+
+        ProblemDetail problem = jsonCallback(workspace, admin, 400);
+
+        assertThat(problem.getProperties()).containsEntry("callbackError", "other_account");
+        assertThat(problem.getDetail()).contains(workspace.getAccountLogin(), login);
+        var unchanged = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(unchanged.getAccountLogin()).isEqualTo(workspace.getAccountLogin());
+        assertThat(unchanged.getOrganizationId()).isNull();
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .singleElement()
+                .satisfies(connection -> {
+                    assertThat(connection.getId()).isEqualTo(earlier.getId());
+                    assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
+                });
+        assertThat(recordedWorkspace()).isEmpty();
+    }
+
+    @Test
+    void shouldConnectOnlyOneAccountWhenTwoAdminsConnectTwoAccountsAtTheSameTime() throws Exception {
+        User admin = accountHolder("first-of-two");
+        User other = accountHolder("second-of-two");
+        Workspace workspace = workspaceOwnedBy(admin, "Acme");
+        ensureMembership(workspace, other, Membership.WorkspaceRole.ADMIN);
+        givenOwnedByTheAuthorizingPerson();
+        long firstInstallation = installationId;
+        String firstState = state(workspace, admin);
+        String firstLogin = login;
+        installationId++;
+        organization++;
+        login = "other-" + organization;
+        givenOwnedByTheAuthorizingPerson();
+        long secondInstallation = installationId;
+        String secondState = state(workspace, other);
+        var verified = new CountDownLatch(2);
+        var held = new CountDownLatch(1);
+        when(userAuthorization.ownsOrganization(eq("ghu_user"), anyString())).thenAnswer(call -> {
+            verified.countDown();
+            return held.await(30, TimeUnit.SECONDS);
+        });
+
+        List<URI> landings;
+        try (ExecutorService people = Executors.newFixedThreadPool(2)) {
+            var first = CompletableFuture.supplyAsync(() -> installed(firstState, firstInstallation), people);
+            var second = CompletableFuture.supplyAsync(() -> installed(secondState, secondInstallation), people);
+            try {
+                assertThat(verified.await(30, TimeUnit.SECONDS)).isTrue();
+                // Both wait for the workspace, so whatever they compared before that is the same for both.
+                transactions.executeWithoutResult(status -> {
+                    jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspace.getId());
+                    Integer holder = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                    held.countDown();
+                    await().atMost(Duration.ofSeconds(30))
+                            .pollInSameThread()
+                            .until(() -> Objects.equals(2, sessionsWaitingFor(holder)));
+                });
+            } finally {
+                held.countDown();
+            }
+            landings = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
+        }
+
+        assertThat(landings)
+                .satisfiesOnlyOnce(landing -> assertThat(landing).hasParameter("status", "success"))
+                .satisfiesOnlyOnce(landing -> assertThat(landing).hasParameter("reason", "other_account"));
+        boolean firstWon = landings.getFirst().getQuery().contains("status=success");
+        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getAccountLogin())
+                .isEqualTo(firstWon ? firstLogin : login);
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .singleElement()
+                .extracting(Connection::getProviderAccountId)
+                .isEqualTo(Long.toString(firstWon ? firstInstallation : secondInstallation));
+    }
+
+    @Test
+    void shouldFollowTheAccountToItsNewLoginWhenTheAppIsInstalledAgain() {
+        User admin = accountHolder("renamed-account");
+        Workspace workspace = workspaceOwnedBy(admin, "Acme");
+        connectInstallation(workspace, ConnectionState.DISCONNECTED);
+        recordAccountOf(workspace);
+        installationId++;
+        login = "renamed-" + organization;
+        givenOwnedByTheAuthorizingPerson();
+
+        URI location = browserCallback(
+                state(workspace, admin),
+                uri -> uri.queryParam("code", "code-1")
+                        .queryParam("installation_id", installationId)
+                        .queryParam("setup_action", "install"));
+
+        assertThat(location).hasParameter("status", "success");
+        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getAccountLogin())
+                .isEqualTo(login);
+        assertThat(recordedWorkspace()).containsExactly(workspace.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFindTheAccountByTheIdThatItsTokenConnectionStored(boolean newerConnectionWithoutId) {
+        User admin = accountHolder("token-before");
+        Workspace workspace = workspaceOwnedBy(admin, "Acme");
+        Connection token =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null, organization));
+        ConnectionFixtures.reachState(token, ConnectionState.DISCONNECTED);
+        connectionRepository.save(token);
+        if (newerConnectionWithoutId) {
+            connectInstallation(workspace, ConnectionState.DISCONNECTED);
+            installationId++;
+        }
+        givenOwnedByTheAuthorizingPerson();
+
+        URI location = browserCallback(
+                state(workspace, admin),
+                uri -> uri.queryParam("code", "code-1")
+                        .queryParam("installation_id", installationId)
+                        .queryParam("setup_action", "install"));
+
+        assertThat(login).isNotEqualTo(workspace.getAccountLogin());
+        assertThat(location).hasParameter("status", "success");
+    }
+
+    @Test
+    void shouldFindTheAccountByItsLoginWhenNoConnectionStoredItsId() {
+        User admin = accountHolder("no-account-id");
+        Workspace workspace = workspaceOwnedBy(admin, "Acme");
+        connectInstallation(workspace, ConnectionState.DISCONNECTED);
+        installationId++;
+        login = workspace.getAccountLogin().toUpperCase(Locale.ROOT);
+        givenOwnedByTheAuthorizingPerson();
+
+        URI location = browserCallback(
+                state(workspace, admin),
+                uri -> uri.queryParam("code", "code-1")
+                        .queryParam("installation_id", installationId)
+                        .queryParam("setup_action", "install"));
+
+        assertThat(location).hasParameter("status", "success");
+    }
+
     @Test
     void shouldSendSomeoneWhoInstalledFromGitHubToTheSetupPageWithoutConnectingAnything() {
         URI location = browserCallback(uri -> uri.queryParam("code", "code-1")
@@ -331,6 +497,34 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         null))
                 .when(appTokens)
                 .installation(installationId);
+    }
+
+    private URI installed(String state, long installation) {
+        return browserCallback(
+                state,
+                uri -> uri.queryParam("code", "code-1")
+                        .queryParam("installation_id", installation)
+                        .queryParam("setup_action", "install"));
+    }
+
+    /** The sessions that wait for {@code holder}, also behind another one that waits for it. */
+    private @Nullable Integer sessionsWaitingFor(@Nullable Integer holder) {
+        return jdbc.queryForObject("""
+                WITH direct AS (SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))
+                SELECT count(*) FROM pg_stat_activity
+                WHERE pid IN (SELECT pid FROM direct)
+                   OR pg_blocking_pids(pid) && ARRAY(SELECT pid FROM direct)
+                """, Integer.class, holder);
+    }
+
+    /** What a bound installation leaves after its disconnect. */
+    private void recordAccountOf(Workspace workspace) {
+        jdbc.update(
+                "INSERT INTO github_installation(installation_id, account_id, account_type, status, received_at, workspace_id)"
+                        + " VALUES (?, ?, 'ORGANIZATION', 'ADOPTED', now(), ?)",
+                installationId,
+                organization,
+                workspace.getId());
     }
 
     private void bindOrganization(Workspace workspace) {

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
@@ -47,12 +48,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -117,6 +120,18 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         return runtime.getIfAvailable() == null ? ActionVariants.none() : ActionVariants.one(Payload.class);
     }
 
+    /** Every write passes its proof to the fence ({@link MentorSlackWire}), which checks more than a payload holds. */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
+    }
+
+    /** A retraction for an erasure still reaches Slack. Only the effect itself tells it from an answer. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.ADAPTER_DECIDES;
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         var proof = runtime.getIfAvailable();
@@ -127,7 +142,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         try {
             target = proof.observationTarget(ref).orElse(null);
         } catch (PessimisticLockingFailureException contention) {
-            return MentorSlackWire.contention(attempt);
+            return MentorSlackWire.contention();
         }
         // An effect that ended or is gone, such as an answer that a Stop withdrew, ends its action now. Abandoning it
         // would keep the person's shared lane claimed until the lease runs out.
@@ -257,10 +272,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             return wire.unreadable(attempt, intent.deadline(), unavailable);
         }
         if (attempt.writeStarted()) {
-            // The complete history proves that the post is absent. A deferral refunds this readback and clears the
-            // write marker, so the next send passes admission again.
+            // The complete history proves that the post is absent. That clears the write marker and refunds this
+            // readback, so the next send passes admission again.
             return wire.canWait(intent.deadline(), MentorSlackWire.RETRY_DELAY)
-                    ? new ActionResult.Defer(MentorSlackWire.RETRY_DELAY)
+                    ? new ActionResult.Absent(MentorSlackWire.RETRY_DELAY, false)
                     : new ActionResult.Cancelled(ActionStopReason.ABSENT);
         }
         if (allowed.render().kind() != intent.kind())
@@ -377,7 +392,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             var receipt = send.apply(fence);
             return new ActionResult.Done(receipt);
         } catch (SlackSendException failure) {
-            if (fence.contended) return MentorSlackWire.contention(attempt);
+            if (fence.contended) return MentorSlackWire.contention();
             if (fence.refusal != null) return MentorSlackWire.refused(attempt, fence.refusal);
             var deadline = fence.deadline();
             if (stopped(attempt, failure)) return new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);

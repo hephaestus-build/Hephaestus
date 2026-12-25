@@ -11,50 +11,67 @@
 		"messages": {
 			"type": "array",
 			"items": {
-				"type": "object",
-				"properties": {
-					"ts": {
-						"type": "string"
-					},
-					"author": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"accountId": {
-						"anyOf": [
-							{
-								"type": "string",
-								"pattern": "^[1-9][0-9]*$"
+				"anyOf": [
+					{
+						"type": "object",
+						"properties": {
+							"ts": {
+								"type": "string"
 							},
-							{
-								"type": "null"
+							"author": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"accountId": {
+								"anyOf": [
+									{
+										"type": "string",
+										"pattern": "^[1-9][0-9]*$"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"authorLogin": {
+								"type": "string"
+							},
+							"authorName": {
+								"type": "string"
+							},
+							"text": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"edited": {
+								"type": "boolean",
+								"const": true
 							}
+						},
+						"required": [
+							"ts",
+							"author",
+							"accountId",
+							"text"
 						]
 					},
-					"authorLogin": {
-						"type": "string"
-					},
-					"authorName": {
-						"type": "string"
-					},
-					"text": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"edited": {
-						"type": "boolean",
-						"const": true
+					{
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "string",
+								"const": "A message that Hephaestus may not read."
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
 					}
-				},
-				"required": [
-					"ts",
-					"author",
-					"accountId",
-					"text"
 				]
 			}
 		},

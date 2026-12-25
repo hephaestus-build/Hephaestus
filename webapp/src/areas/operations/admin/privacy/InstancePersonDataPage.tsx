@@ -1,5 +1,5 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -86,8 +86,26 @@ const REQUEST_STATE_TITLES = {
 	EXPIRED: "Preview expired",
 } satisfies Record<PersonDataRequest["state"], string>;
 
+const STORE_STATE_LABELS = {
+	NOT_DONE: "Not done yet",
+	DONE: "Done",
+	NOT_CONFIRMED: "Not confirmed",
+} satisfies Record<PersonDataRequest["stores"][number]["state"], string>;
+
 function providerLabel(provider: PersonDataProvider): string {
 	return `${provider.type} · ${provider.serverUrl}`;
+}
+
+/** The name of the account and the login of each identity, as far as Hephaestus knows them. */
+function namesOf(
+	scope: NonNullable<PersonDataRequest["scope"]>,
+	providerById: Map<number, PersonDataProvider>,
+): string[] {
+	const logins = scope.identities.flatMap(({ login, providerId }) => {
+		const provider = providerById.get(providerId);
+		return login === undefined ? [] : [provider ? `${login} (${providerLabel(provider)})` : login];
+	});
+	return [...new Set(scope.accountName === undefined ? logins : [scope.accountName, ...logins])];
 }
 
 function isWebAddress(locator: string): boolean {
@@ -114,6 +132,21 @@ function UnconfirmedAnswers({ locator }: { locator: string }) {
 			</time>
 			.{" "}
 		</>
+	);
+}
+
+/** The locator of a feedback copy that Hephaestus could not check, with the work that it may be on. */
+const UNCHECKED_COPY = /^feedback-copy:(?<copy>[^?]+)(?:\?on=(?<work>https?:\/\/.+))?$/u;
+
+function CopyLocator({ locator }: { locator: string }) {
+	const unchecked = UNCHECKED_COPY.exec(locator)?.groups;
+	const address = isWebAddress(locator) ? locator : unchecked?.work;
+	return address === undefined ? (
+		<code>{unchecked?.copy ?? locator}</code>
+	) : (
+		<InlineLink href={address} external>
+			{address}
+		</InlineLink>
 	);
 }
 
@@ -308,6 +341,57 @@ export function InstancePersonDataPage({
 	);
 }
 
+/** Who the request is about: the IDs, with the name and the logins that Hephaestus knows for them. */
+function ResolvedPerson({
+	scope,
+	providerById,
+	check,
+}: {
+	scope: NonNullable<PersonDataRequest["scope"]>;
+	providerById: Map<number, PersonDataProvider>;
+	/** Asks the admin to check the person, while an erasure can still start. */
+	check: boolean;
+}) {
+	const id = useId();
+	return (
+		<section aria-labelledby={id} className="space-y-2">
+			<h3 id={id} className="text-sm font-medium">
+				Identities
+			</h3>
+			<ul className="space-y-1 text-sm">
+				{scope.accountId !== undefined && (
+					<li>
+						Account <code>{scope.accountId}</code>: {scope.accountName ?? "name not known"}
+					</li>
+				)}
+				{scope.identities.map((identity) => {
+					const provider = providerById.get(identity.providerId);
+					return (
+						<li key={`${identity.providerId}:${identity.subject}:${identity.providerTeamId ?? ""}`}>
+							{provider ? providerLabel(provider) : `Provider ${identity.providerId}`}: user{" "}
+							<code>{identity.subject}</code>
+							{identity.providerTeamId !== undefined && (
+								<>
+									{" "}
+									in Slack workspace <code>{identity.providerTeamId}</code>
+								</>
+							)}
+							, {identity.login === undefined ? "login not known" : `login ${identity.login}`}
+						</li>
+					);
+				})}
+			</ul>
+			{check && (
+				<p className="text-sm text-muted-foreground">
+					{scope.identities.some(({ login }) => login === undefined)
+						? "Check that this is the person of the request. Hephaestus does not know every login, so compare those IDs with the ones in the request."
+						: "Check that this is the person of the request."}
+				</p>
+			)}
+		</section>
+	);
+}
+
 function RequestCard({
 	state,
 	providers,
@@ -323,12 +407,8 @@ function RequestCard({
 			<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
 		);
 	const processed = request.state !== "PREVIEW" && request.state !== "EXPIRED";
-	const stores = Object.entries(request.counts).sort(([a], [b]) => a.localeCompare(b));
-	const holds = ([store, count]: [string, number]) =>
-		count > 0 || (request.completed[store] ?? 0) > 0;
-	const heldStores = stores.filter(holds);
-	const emptyStores = stores.filter((entry) => !holds(entry)).map(([store]) => store);
-	const rowCount = stores.reduce((sum, [, count]) => sum + count, 0);
+	const doneStores = request.stores.filter((store) => store.state === "DONE").length;
+	const storeCount = `${request.stores.length} ${request.stores.length === 1 ? "store" : "stores"}`;
 	const canErase = request.state === "PREVIEW" || request.state === "FAILED";
 	const waitingForWrites = request.state === "ERASING" && request.waitingFor === "OPEN_WRITES";
 	// The other waits are for Slack to delete Hephaestus's own messages: its replies, or the mentor's posts.
@@ -351,12 +431,15 @@ function RequestCard({
 					{!waitingForWrites && !waitingForSlack && REQUEST_STATE_TITLES[request.state]}
 				</CardTitle>
 				<CardDescription>
-					{rowCount} {rowCount === 1 ? "row" : "rows"} in {heldStores.length} of {stores.length}{" "}
-					{stores.length === 1 ? "store" : "stores"}.{" "}
+					{processed
+						? `Done in ${doneStores} of ${storeCount}. `
+						: `An erasure covers ${storeCount}. `}
 					{request.state === "PREVIEW" && (
 						<>
-							Delivery and erasure use exactly these rows. If the data changes, preview again. This
-							preview expires <RelativeTime value={request.expiresAt} upcoming />.
+							A delivery covers only records that this preview found. An erasure searches for the
+							data again. The page does not show how much each store holds, because that would tell
+							you how the person uses Hephaestus. This preview expires{" "}
+							<RelativeTime value={request.expiresAt} upcoming />.
 						</>
 					)}
 					{waitingForWrites &&
@@ -367,7 +450,7 @@ function RequestCard({
 					{request.state === "FAILED" &&
 						`Stores already erased stay erased. Resume to finish the rest (failure code ${request.failureCode ?? "unknown"}).`}
 					{request.state === "COMPLETE" &&
-						"The audit record keeps store counts and the acting admin, not erased content or identities. Provider records that still exist upstream can be mirrored again, but Hephaestus does not process them."}
+						"Some stores keep a limited record on purpose, for example the provider user ID, which marks the person as erased. The audit record keeps the request and the acting admin, not erased content or identities. Provider records that still exist upstream can be mirrored again, but Hephaestus does not process them."}
 					{request.state === "EXPIRED" && "Preview again to deliver or erase."}
 				</CardDescription>
 			</CardHeader>
@@ -388,35 +471,16 @@ function RequestCard({
 					)}
 				</AlertRegion>
 				{request.scope && (
-					<section aria-labelledby={`${request.id}-scope`} className="space-y-2">
-						<h3 id={`${request.id}-scope`} className="text-sm font-medium">
-							Identities
-						</h3>
-						<ul className="space-y-1 text-sm">
-							{request.scope.accountId !== undefined && (
-								<li>
-									Account <code>{request.scope.accountId}</code>
-								</li>
-							)}
-							{request.scope.identities.map((identity) => {
-								const provider = providerById.get(identity.providerId);
-								return (
-									<li
-										key={`${identity.providerId}:${identity.subject}:${identity.providerTeamId ?? ""}`}
-									>
-										{provider ? providerLabel(provider) : `Provider ${identity.providerId}`}: user{" "}
-										<code>{identity.subject}</code>
-										{identity.providerTeamId !== undefined && (
-											<>
-												{" "}
-												in Slack workspace <code>{identity.providerTeamId}</code>
-											</>
-										)}
-									</li>
-								);
-							})}
-						</ul>
-					</section>
+					<ResolvedPerson scope={request.scope} providerById={providerById} check={canErase} />
+				)}
+				{request.state === "PREVIEW" && !request.dataFound && (
+					<Alert variant="warning">
+						<AlertTitle>No data found</AlertTitle>
+						<AlertDescription>
+							Hephaestus holds no data for these identities. Check the provider instance and the
+							provider user ID, then preview again.
+						</AlertDescription>
+					</Alert>
 				)}
 				{canErase && adminCopies.length > 0 && (
 					<Alert variant="warning">
@@ -427,9 +491,9 @@ function RequestCard({
 								un-delivering external feedback explains how.
 							</p>
 							<p className="mt-2">
-								If a line says that a provider write is unresolved, remove nothing for it yet. Open
-								that feedback and select <strong>Check delivery</strong>. A copy that the check
-								confirms then appears here as a comment to remove.
+								If a line says that a provider write is unresolved, remove nothing for it yet.
+								Hephaestus checks it after you start the erasure. When the check has ended, select{" "}
+								<strong>Resume erasure…</strong> to see its result.
 							</p>
 							<ul className="mt-2 space-y-1">
 								{adminCopies.map((delivery) => (
@@ -437,14 +501,9 @@ function RequestCard({
 										{delivery.handler === "DELETE_FAILED" &&
 											"Hephaestus could not delete this reply. "}
 										<UnconfirmedAnswers locator={delivery.locator} />
-										Workspace {delivery.workspaceId}:{" "}
-										{isWebAddress(delivery.locator) ? (
-											<InlineLink href={delivery.locator} external>
-												{delivery.locator}
-											</InlineLink>
-										) : (
-											<code>{delivery.locator}</code>
-										)}
+										{UNCHECKED_COPY.test(delivery.locator) &&
+											"Hephaestus could not check this work. A comment from it may still be there. "}
+										Workspace {delivery.workspaceId}: <CopyLocator locator={delivery.locator} />
 									</li>
 								))}
 							</ul>
@@ -471,48 +530,32 @@ function RequestCard({
 						</ul>
 					</section>
 				)}
-				<Table aria-label="Data stores">
-					<TableHeader>
-						<TableRow>
-							<TableHead>Store</TableHead>
-							<TableHead className="text-right">Rows</TableHead>
-							{processed && <TableHead className="text-right">Erased</TableHead>}
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{heldStores.map(([store, count]) => (
-							<TableRow key={store}>
-								<TableCell>
-									<code>{store}</code>
-								</TableCell>
-								<TableCell className="text-right tabular-nums">{count}</TableCell>
-								{processed && (
-									<TableCell className="text-right tabular-nums">
-										{request.completed[store] ?? "—"}
-									</TableCell>
-								)}
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-				{emptyStores.length > 0 && (
-					<Collapsible>
-						<CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
-							<ChevronDownIcon aria-hidden />
-							{emptyStores.length === 1 ? "1 store holds" : `${emptyStores.length} stores hold`} no
-							rows
-						</CollapsibleTrigger>
-						<CollapsibleContent>
-							<ul className="mt-2 columns-1 text-sm text-muted-foreground sm:columns-2 lg:columns-3">
-								{emptyStores.map((store) => (
-									<li key={store}>
-										<code>{store}</code>
-									</li>
+				<Collapsible>
+					<CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+						<ChevronDownIcon aria-hidden />
+						Show {storeCount}
+					</CollapsibleTrigger>
+					<CollapsibleContent>
+						<Table aria-label="Data stores">
+							<TableHeader>
+								<TableRow>
+									<TableHead>Store</TableHead>
+									{processed && <TableHead>State</TableHead>}
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{request.stores.map((store) => (
+									<TableRow key={store.name}>
+										<TableCell>
+											<code>{store.name}</code>
+										</TableCell>
+										{processed && <TableCell>{STORE_STATE_LABELS[store.state]}</TableCell>}
+									</TableRow>
 								))}
-							</ul>
-						</CollapsibleContent>
-					</Collapsible>
-				)}
+							</TableBody>
+						</Table>
+					</CollapsibleContent>
+				</Collapsible>
 				{canErase && (
 					<div className="flex flex-wrap items-center gap-2">
 						{request.state === "PREVIEW" && <DeliverButton state={state} />}
@@ -532,8 +575,7 @@ function RequestCard({
 					open={eraseOpen}
 					onOpenChange={setEraseOpen}
 					resume={request.state === "FAILED"}
-					rowCount={rowCount}
-					storeCount={heldStores.length}
+					names={request.scope ? namesOf(request.scope, providerById) : []}
 					externalDeliveryCount={adminCopies.length}
 					onConfirm={state.onErase}
 				/>

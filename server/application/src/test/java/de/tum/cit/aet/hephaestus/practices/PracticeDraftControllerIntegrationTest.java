@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
@@ -111,16 +112,11 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody());
     }
 
-    List<PracticeDraftDTO> listDrafts() {
-        return Objects.requireNonNull(http.get()
-                .uri(root() + "/practice-drafts")
-                .headers(h -> h.setBearerAuth(token()))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(new ParameterizedTypeReference<List<PracticeDraftDTO>>() {})
-                .returnResult()
-                .getResponseBody());
+    List<String> draftSlugs() {
+        return proposals().stream()
+                .filter(proposal -> proposal.state() == PracticeState.DRAFT)
+                .map(PracticeProposalDTO::slug)
+                .toList();
     }
 
     @Test
@@ -129,8 +125,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(draft.state()).isEqualTo(PracticeState.DRAFT);
         assertThat(draft.current()).isTrue();
-        assertThat(listDrafts()).extracting(PracticeDraftDTO::slug).containsExactly("explain-the-change");
-        // The framework filter hides the draft from every entity query that selection and members use.
+        assertThat(draftSlugs()).containsExactly("explain-the-change");
+        // The query that selection uses names the state, so it leaves the draft out.
         assertThat(practices.findByWorkspaceIdAndKind(scenario.workspace().getId(), new ItemKind("scm.pull_request")))
                 .extracting(practice -> practice.getSlug())
                 .doesNotContain("explain-the-change");
@@ -157,7 +153,30 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(active.getState()).isEqualTo(PracticeState.ACTIVE);
         assertThat(active.getFeedbackMode()).isEqualTo(FeedbackMode.OFF);
-        assertThat(listDrafts()).isEmpty();
+        assertThat(draftSlugs()).isEmpty();
+    }
+
+    @Test
+    void shouldPlaceAnActivatedDraftAfterTheOtherDraftsOfItsGroup() {
+        save("explain-the-change", folder("Explain why the change is needed."));
+        save("name-the-risk", folder("Name the risk of the change."));
+        long workspace = scenario.workspace().getId();
+        jdbc.update("UPDATE practice SET position = 9 WHERE workspace_id = ? AND slug = 'name-the-risk'", workspace);
+
+        http.patch()
+                .uri(root() + "/practice-drafts/explain-the-change/state")
+                .headers(h -> h.setBearerAuth(token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("state", "ACTIVE"))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace, "explain-the-change"))
+                .get()
+                .extracting(Practice::getPosition)
+                .isEqualTo(10);
     }
 
     @Test
@@ -166,12 +185,12 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var currentId =
                 Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
 
-        var tried = save(slug, folder("A stricter criterion to try first."));
+        var proposed = save(slug, folder("A stricter criterion to try first."));
         var again = save(slug, folder("A stricter criterion to try first."));
 
-        assertThat(tried.state()).isEqualTo(PracticeState.ACTIVE);
-        assertThat(tried.current()).isFalse();
-        assertThat(again.versionId()).isEqualTo(tried.versionId());
+        assertThat(proposed.state()).isEqualTo(PracticeState.ACTIVE);
+        assertThat(proposed.current()).isFalse();
+        assertThat(again.versionId()).isEqualTo(proposed.versionId());
         assertThat(practices
                         .findByWorkspaceIdAndSlug(scenario.workspace().getId(), slug)
                         .orElseThrow()
@@ -187,7 +206,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody(new ParameterizedTypeReference<List<PracticeVersionDTO>>() {})
                 .returnResult()
                 .getResponseBody();
-        assertThat(history).extracting(PracticeVersionDTO::id).doesNotContain(tried.versionId());
+        assertThat(history).extracting(PracticeVersionDTO::id).doesNotContain(proposed.versionId());
     }
 
     @Test
@@ -213,8 +232,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$[*].versionId")
                 .value(ids -> assertThat(ids.toString()).contains(draft.versionId(), proposed.versionId()))
-                .jsonPath("$[0].tried")
-                .isEqualTo(false);
+                .jsonPath("$[*].trialState")
+                .isEqualTo(List.of("NOT_TRIED", "NOT_TRIED"));
         save(draft.slug(), folder("Describe the alternative."));
         http.patch()
                 .uri(root() + "/practice-drafts/" + draft.slug() + "/state")
@@ -225,7 +244,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody(Void.class);
-        assertThat(listDrafts()).hasSize(1);
+        assertThat(draftSlugs()).containsExactly(draft.slug());
     }
 
     @Test
@@ -274,7 +293,6 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 mapper.valueToTree(otherPin),
                 null,
                 true,
-                null,
                 Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
                 Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
         var storedId = Objects.requireNonNull(stored.getId()).toString();
@@ -302,15 +320,38 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 spaced,
                 null,
                 false,
-                null,
                 Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
                 Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass()))));
         practices.saveAndFlush(practice);
 
-        var tried = versions.tryOut(practice, definition, null);
+        var proposed = versions.propose(practice, definition, null);
 
         assertThat(proposalIds())
-                .containsExactly(Objects.requireNonNull(tried.getId()).toString());
+                .containsExactly(Objects.requireNonNull(proposed.getId()).toString());
+    }
+
+    /** A stopped practice is in use, so its proposals follow the same rules: another accepted pin alone is none. */
+    @Test
+    void shouldListAndDismissTheProposalsOfAStoppedPractice() {
+        var practice = scenario.practice();
+        var current = versions.definitionOf(practice.getCurrentVersion());
+        var otherPin = DefinitionTestFixtures.onPredecessorContract(current);
+        assertThat(otherPin).isNotEqualTo(current);
+        versionRows.saveAndFlush(new PracticeVersion(
+                practice,
+                2,
+                mapper.valueToTree(otherPin),
+                null,
+                true,
+                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
+                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
+        var proposed = save(practice.getSlug(), folder("Explain the risk."));
+
+        jdbc.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice.getId());
+
+        assertThat(proposalIds()).containsExactly(proposed.versionId());
+        assertThat(dismiss(proposed.versionId())).isEqualTo(204);
+        assertThat(proposalIds()).isEmpty();
     }
 
     @Test
@@ -334,19 +375,20 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(proposalIds()).containsExactly(foreign.versionId());
     }
 
-    List<String> proposalIds() {
+    List<PracticeProposalDTO> proposals() {
         return Objects.requireNonNull(http.get()
-                        .uri(root() + "/practice-drafts/proposals")
-                        .headers(h -> h.setBearerAuth(token()))
-                        .exchange()
-                        .expectStatus()
-                        .isOk()
-                        .expectBody(new ParameterizedTypeReference<List<PracticeProposalDTO>>() {})
-                        .returnResult()
-                        .getResponseBody())
-                .stream()
-                .map(PracticeProposalDTO::versionId)
-                .toList();
+                .uri(root() + "/practice-drafts/proposals")
+                .headers(h -> h.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<List<PracticeProposalDTO>>() {})
+                .returnResult()
+                .getResponseBody());
+    }
+
+    List<String> proposalIds() {
+        return proposals().stream().map(PracticeProposalDTO::versionId).toList();
     }
 
     int dismiss(String versionId) {
@@ -421,9 +463,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.content[0].practices[0].practiceName")
                 .isEqualTo(draft.name())
                 .jsonPath("$.content[0].practices[0].practiceVersionId")
-                .isEqualTo(draft.versionId())
-                .jsonPath("$.content[0].practices[0].editedIn")
-                .isEqualTo(practice.getEditedIn().name());
+                .isEqualTo(draft.versionId());
     }
 
     @Test
@@ -449,7 +489,9 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isEqualTo(409)
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PRACTICE_NOT_A_DRAFT.uri().toString());
     }
 
     @Test
@@ -465,7 +507,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.problems[0].file")
                 .isEqualTo("practice.md");
-        assertThat(listDrafts()).isEmpty();
+        assertThat(draftSlugs()).isEmpty();
     }
 
     /** Reads a draft practice by its id, which no state filter hides. */

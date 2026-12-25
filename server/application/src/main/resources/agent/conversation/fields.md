@@ -49,6 +49,7 @@ The developer's own pull requests and issues, most recently active first. `pullR
 repository, url, state, `createdAt`, `updatedAt`, `mergedAt`, `closedAt`, additions and deletions, branch, and the
 `resource` of its stored detail (the same one `merge_readiness.json` gives). `issues[]` gives the same dates, labels
 and the `resource` of the issue's detail: body, comments, sub-issues, blockers and the pull requests that close it.
+Absent additions and deletions are not known, not zero.
 This is metadata, not the code: use it to match "my X change" to a real pull request or issue and to name and date it.
 
 An issue detail's `commentsStatus` is `COMPLETE` when the stored comments cover a known provider count,
@@ -65,6 +66,7 @@ The detail gives `requestedReviewers` (with `awaitingVerdict`), `requestedTeams`
 and up to 50 changed `files` with their line counts, but no code. `filesCoverage` says whether the file list can be
 complete; `NOT_CAPTURED` means the files are unknown, not that none changed. A thread's `diffHunk` is the code its
 first comment was written on. `state`, `isMerged`, `mergedAt` and `mergedBy` are the stored record.
+An absent `isMerged`, `commitsOnProvider` or `changedFilesOnProvider` is not known: do not read it as `false` or zero.
 
 Each carries the provider's merge state (`mergeable`, `mergeStateStatus`), its approval state (`reviewDecision`),
 head checks (`checks`; `checksFor` only says whether they ran on the current head), and each reviewer's latest
@@ -127,6 +129,9 @@ with `resultId` and `problemId`. It is not a list of only current observations o
 `resource` for the captured evidence, criteria, example, open questions and explanation. An entry with
 `wordsUnavailable` has no `summary` and no `problems`: its words cannot be used here, so say that you cannot show
 what it recorded, never that it recorded nothing. `omittedForSize` counts rows left out.
+A problem with `developerResponse.resolution` is one that the developer answered with `DISAGREE` or `NOT_APPLICABLE`: it has
+only its `problemId`, and its entry has no `summary`. The other problems of the entry keep their words. The answer changes
+no `outcome`. The `resource` has all the words, for when they ask about that problem themselves.
 
 `recordedAt` is when that one observation was recorded. It is not when the review, its other practices or its
 feedback finished: a review can go on for a long time after it. Only `reviewStatus` and the run timestamps in
@@ -177,12 +182,16 @@ piece's `reviewId`, `practiceSlugs`, `resultIds` and `problemIds`. No other stat
 them, and one copy can have a receipt while another stays uncertain. `destination` is `ON_WORK` (on the reviewed
 work), `PRACTICE_PAGE` (their practice page) or `CONVERSATION` (a conversation with you). When a piece has no words
 available, do not guess what it said. A piece missing from the sample is only not visible here.
+`developerResponse.resolution` is the developer's answer to the piece. A row whose answer is `DISAGREE` or
+`NOT_APPLICABLE`, or that has `answeredProblemIds` (the problems of the piece that they gave such an answer to), has no
+`body`: its `resource` has the words, for when they ask about it themselves.
 A `FAILED` or `UNCONFIRMED` piece with a `deliveredAt` receipt is partly delivered: say that part of it appeared.
 
 ## inputs/context/prepared_conversation_feedback.json
 
 Feedback prepared for this conversation. `preparedConversationFeedback` has each piece's `feedbackId`, private
 `body`, `resultIds` and `problemIds`. The body is a brief for you, not a line to read out and not proof of evidence.
+A piece about a problem that they answered with Disagree or Not applicable is not listed.
 
 ## inputs/context/slack_conversations.json
 
@@ -190,6 +199,9 @@ The newest Slack threads they took part in, in channels whose consent lets Hepha
 messages of each. Each message has `sentAt` and `byYou`; a thread's `truncated` means older messages were left out,
 and the file's `truncated` means older threads were. Treat it as collaboration context, not something to quote back
 casually or police in public.
+
+A message that reads `A message that Hephaestus may not read.` has no `sentAt` and no `byYou`. Do not quote it, and do not
+guess who wrote it or what it said. Do not say that a reply is missing from a thread that has one.
 
 ## inputs/context/outline_docs.json
 

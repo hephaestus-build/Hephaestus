@@ -26,8 +26,7 @@ public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
         for (var row : queries.monitored(
                 workspaceId, ScmItemEvents.REPOSITORY.value(), source.kind().name())) {
             if (!source.isAt(row.getServerUrl())) continue;
-            var ref = new MonitoredRepositoryRef(
-                    row.getItemId(), row.getMonitorId(), row.getNameWithOwner(), row.getDefaultBranch());
+            var ref = new MonitoredRepositoryRef(row.getItemId(), row.getMonitorId(), row.getNameWithOwner());
             if (found.putIfAbsent(ref.repositoryItemId(), ref) != null)
                 throw new IllegalStateException("Repository item has ambiguous monitor identity");
         }

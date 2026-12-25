@@ -8,5 +8,7 @@ public interface AccountAiChoiceExport {
     @Nullable
     Choice choice(long accountId);
 
-    record Choice(String aiChoice, Instant updatedAt) {}
+    /** @param wordingVersion the version of the wording that the person saw; {@code null} when it was not recorded */
+    record Choice(
+            String aiChoice, Instant updatedAt, @Nullable String wordingVersion) {}
 }

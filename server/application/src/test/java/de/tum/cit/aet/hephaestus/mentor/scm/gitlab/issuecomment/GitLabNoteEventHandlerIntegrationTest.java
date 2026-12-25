@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -30,6 +31,10 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -73,6 +78,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -221,6 +227,15 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DeletedItems deletedItems;
+
+    @Autowired
+    private DeletedIssues deletedIssues;
+
+    @Autowired
+    private MeterRegistry meters;
 
     private long workspaceId;
     private Repository savedRepo;
@@ -378,6 +393,10 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(stub.getBody()).isEqualTo(words);
                 assertNotNull(stub.getAuthor());
                 assertThat(stub.getAuthor().getLogin()).isEqualTo(PARENT_AUTHOR_LOGIN);
+                if (stub instanceof PullRequest mergeRequest)
+                    assertThat(mergeRequest.countsKnown())
+                            .as("a note says nothing about the size of the change")
+                            .isFalse();
             });
             assertThat(storedNoteAuthor(path)).isEqualTo(FIXTURE_AUTHOR_LOGIN);
         }
@@ -679,6 +698,52 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
             assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentAuthorCorrected.class, repositoryId))
                     .isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"issue", "mergeRequest", "diff"})
+        void shouldNotStoreANoteAgainThatGitLabDeleted(String path) throws Exception {
+            deleteOnGitLab("issue".equals(path) ? NATIVE_NOTE_ID : NATIVE_MR_NOTE_ID);
+
+            receive(payload(path, false));
+            receive(payload(path, true));
+
+            assertThat(rowsOf("issue_comment", "issue_id", savedIssue)).isZero();
+            assertThat(rowsOf("issue_comment", "issue_id", savedPr)).isZero();
+            assertThat(rowsOf("pull_request_review_comment", "pull_request_id", savedPr))
+                    .isZero();
+            assertThat(rowsOf("pull_request_review_thread", "pull_request_id", savedPr))
+                    .isZero();
+            assertThat(rowsOf("pull_request_review", "pull_request_id", savedPr))
+                    .isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"issue", "mergeRequest", "diff"})
+        void shouldNotStoreTheErasedParentOfALateNoteAgain(String path) throws Exception {
+            boolean onIssue = "issue".equals(path);
+            Issue parent = onIssue ? savedIssue : savedPr;
+            var erased = DeletedIssuesFixture.found(parent);
+            transactionTemplate.executeWithoutResult(status -> deletedIssues.erase(
+                    workspaceId,
+                    savedRepo,
+                    IdentityProviderType.GITLAB,
+                    onIssue ? DeletedItemKind.ISSUE : DeletedItemKind.MERGE_REQUEST,
+                    erased));
+
+            receive(payload(path, false));
+
+            assertThat(jdbcTemplate.queryForList(
+                            "SELECT native_id FROM issue WHERE repository_id = ?", Long.class, savedRepo.getId()))
+                    .containsExactly((onIssue ? savedPr : savedIssue).getNativeId());
+            for (String table : List.of("issue_comment", "pull_request_review_comment")) {
+                assertThat(jdbcTemplate.queryForList(
+                                "SELECT native_id FROM " + table + " WHERE native_id IN (?, ?)",
+                                Long.class,
+                                NATIVE_NOTE_ID,
+                                NATIVE_MR_NOTE_ID))
+                        .isEmpty();
+            }
         }
 
         /** The issue note as a sync reads it, under its author, in the transaction a sync page runs in. */
@@ -1248,6 +1313,154 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         private static final String OTHER_GID = "gid://gitlab/Discussion/" + "0".repeat(40);
         private static final Instant RESOLVED_AT = Instant.parse("2026-02-01T10:00:00Z");
         private static final long NATIVE_TUTOR_ID = 99_001L;
+        /** The last commit of the merge request in the recorded note events. */
+        private static final String HOOK_HEAD = "11499a581bf88090fa5e0abbf6d73e10e6fb56a7";
+
+        @Test
+        void shouldRecordNoSubmittedReviewForAPlainNote() throws Exception {
+            setHead(HOOK_HEAD);
+
+            handleOnRoute(loadPayload("note.mergerequest.create"));
+
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, savedRepo.getId()))
+                    .hasSize(1);
+            assertThat(submittedReviews()).isEmpty();
+        }
+
+        @Test
+        void shouldRecordTheReviewOfADiffNoteOnceAtTheCommitItWasWrittenOn() throws Exception {
+            setHead(HOOK_HEAD);
+
+            receiveDiffNote(
+                    attributes -> attributes.putObject("original_position").put("head_sha", "c".repeat(40)));
+
+            var recorded = submittedReviews();
+            assertThat(recorded)
+                    .singleElement()
+                    .satisfies(event -> assertThat((String) event.get("item_version"))
+                            .startsWith("scm.pull_request_review:v1:" + "a".repeat(40) + ":" + HOOK_HEAD + ":"
+                                    + "c".repeat(40) + ":"));
+
+            // The note is edited and read again after a push. It is still the review of its first commit.
+            setHead("d".repeat(40));
+            receiveDiffNote(attributes -> attributes.put("action", "update"));
+            sync(false);
+            sync(false);
+
+            assertThat(submittedReviews()).isEqualTo(recorded);
+        }
+
+        @Test
+        void shouldGiveAReviewNoVersionWhileTheStoredHeadIsNotTheHeadOfItsEvent() throws Exception {
+            setHead("d".repeat(40));
+            var refused = meters.counter(
+                    CoreMetrics.PRACTICE_REVIEW_REFUSED, "phase", "submission", "reason", "EVENT_HEAD_NOT_STORED");
+            double before = refused.count();
+
+            receiveDiffNote(
+                    attributes -> attributes.putObject("original_position").put("head_sha", HOOK_HEAD));
+            receiveDiffNote(attributes -> attributes.put("action", "update"));
+
+            assertWithheldOnce();
+            assertThat(refused.count() - before).isEqualTo(1);
+        }
+
+        @Test
+        void shouldGiveAReviewNoVersionFromAPositionThatMovedWithTheDiff() throws Exception {
+            setHead(HOOK_HEAD);
+
+            receiveDiffNote();
+
+            assertWithheldOnce();
+        }
+
+        /** An empty value is an event without the field. */
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "",
+                    "null",
+                    "\"11499a581bf88090fa5e0abbf6d73e10e6fb56a7\"",
+                    "[]",
+                    "{}",
+                    "{\"head_sha\": null}",
+                    "{\"head_sha\": {\"id\": \"11499a581bf88090fa5e0abbf6d73e10e6fb56a7\"}}",
+                    "{\"head_sha\": \"main\"}",
+                })
+        void shouldStoreTheCommentAndGiveItsReviewNoVersionWhenTheEventNamesNoFirstCommit(String originalPosition)
+                throws Exception {
+            setHead(HOOK_HEAD);
+
+            receiveDiffNote(attributes -> {
+                if (originalPosition.isEmpty()) attributes.remove("original_position");
+                else attributes.set("original_position", objectMapper.readTree(originalPosition));
+            });
+
+            assertThat(comment().getReview()).isNotNull();
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT count(commit_id) FROM pull_request_review WHERE pull_request_id = ?",
+                            Long.class,
+                            savedPr.getId()))
+                    .isZero();
+            assertWithheldOnce();
+        }
+
+        @Test
+        void shouldRecordAReviewThatOnlyTheSyncReadOnceAndWithoutAVersion() {
+            sync(false);
+            sync(false);
+
+            assertWithheldOnce();
+        }
+
+        /** Retention deletes an event that no review names. A workspace that monitors the project later has none. */
+        @Test
+        void shouldGiveALaterReportOfAReviewNoVersionWhenTheWorkspaceHasNoEventOfIt() throws Exception {
+            setHead(HOOK_HEAD);
+            receiveDiffNote(
+                    attributes -> attributes.putObject("original_position").put("head_sha", HOOK_HEAD));
+            assertThat(submittedReviews())
+                    .singleElement()
+                    .satisfies(event -> assertThat(event.get("item_version")).isNotNull());
+
+            deleteSubmittedReviews();
+            sync(false);
+            assertWithheldOnce();
+
+            deleteSubmittedReviews();
+            receiveDiffNote(attributes -> attributes.put("action", "update"));
+            assertWithheldOnce();
+        }
+
+        private void deleteSubmittedReviews() {
+            assertThat(jdbcTemplate.update(
+                            "DELETE FROM item_event"
+                                    + " WHERE name = 'scm.pull_request_review.submitted' AND workspace_id = ?",
+                            workspaceId))
+                    .isOne();
+        }
+
+        private void assertWithheldOnce() {
+            assertThat(submittedReviews()).singleElement().satisfies(event -> {
+                assertThat(event.get("item_version")).isNull();
+                assertThat(event.get("state")).isEqualTo("WITHHELD");
+                assertThat(event.get("reason")).isEqualTo("OCCASION_EVIDENCE_UNAVAILABLE");
+            });
+        }
+
+        private void setHead(String head) {
+            transactionTemplate.executeWithoutResult(status -> pullRequestRepository
+                    .findById(savedPr.getId())
+                    .orElseThrow()
+                    .setHeadRefOid(head));
+        }
+
+        private List<Map<String, @Nullable Object>> submittedReviews() {
+            return jdbcTemplate.queryForList(
+                    "SELECT id, item_version, state, reason FROM item_event"
+                            + " WHERE name = 'scm.pull_request_review.submitted' AND workspace_id = ?",
+                    workspaceId);
+        }
 
         @Test
         void shouldResolveAndReopenTheThreadItsDiffNoteWebhookStoredWhenTheDiscussionIsRead() throws Exception {
@@ -1494,7 +1707,53 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
         }
 
+        @Test
+        void shouldStoreTheReplyWithoutItsRootWhenGitLabDeletedTheRoot() {
+            long reply = NATIVE_MR_NOTE_ID + 1;
+            deleteOnGitLab(NATIVE_MR_NOTE_ID);
+
+            syncPages(onePage(withReply(discussion(false), reply)));
+
+            assertThat(reviewCommentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId()))
+                    .isEmpty();
+            assertThat(reviewCommentRepository.findByNativeIdAndProviderId(reply, providerId()))
+                    .get()
+                    .satisfies(stored -> assertThat(stored.getInReplyTo()).isNull());
+        }
+
+        @Test
+        void shouldStoreNoThreadWhenGitLabDeletedTheOnlyNoteAfterTheRead() {
+            deleteOnGitLab(NATIVE_MR_NOTE_ID);
+
+            sync(true);
+
+            assertThat(rowsOf("pull_request_review_thread", "pull_request_id", savedPr))
+                    .isZero();
+            assertThat(rowsOf("pull_request_review_comment", "pull_request_id", savedPr))
+                    .isZero();
+        }
+
+        /** The discussion with a second note of the same author, which names no position, as GitLab lists a reply. */
+        @SuppressWarnings("unchecked")
+        private Map<String, @Nullable Object> withReply(Map<String, @Nullable Object> discussion, long noteId) {
+            var notes = (Map<String, @Nullable Object>) Objects.requireNonNull(discussion.get("notes"));
+            var root = ((List<Map<String, @Nullable Object>>) Objects.requireNonNull(notes.get("nodes"))).getFirst();
+            Map<String, @Nullable Object> reply = new HashMap<>(root);
+            reply.put("id", "gid://gitlab/DiffNote/" + noteId);
+            reply.put("url", savedPr.getHtmlUrl() + "#note_" + noteId);
+            reply.put("position", null);
+            Map<String, @Nullable Object> both = new HashMap<>(notes);
+            both.put("nodes", List.of(root, reply));
+            Map<String, @Nullable Object> result = new HashMap<>(discussion);
+            result.put("notes", both);
+            return result;
+        }
+
         private void receiveDiffNote() throws IOException {
+            receiveDiffNote(attributes -> {});
+        }
+
+        private void receiveDiffNote(Consumer<ObjectNode> change) throws IOException {
             ObjectNode payload =
                     (ObjectNode) objectMapper.readTree(new ClassPathResource("gitlab/note.mergerequest.create.json")
                             .getContentAsString(StandardCharsets.UTF_8));
@@ -1509,6 +1768,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
             position.put("base_sha", "a".repeat(40));
             position.put("start_sha", "a".repeat(40));
             position.put("head_sha", "b".repeat(40));
+            change.accept(attributes);
             GitLabNoteEventDTO event = objectMapper.treeToValue(payload, GitLabNoteEventDTO.class);
             transactionTemplate.executeWithoutResult(status -> handleOnRoute(event));
         }
@@ -1737,6 +1997,11 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    private long rowsOf(String table, String parentColumn, Issue parent) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE " + parentColumn + " = ?", Long.class, parent.getId()));
+    }
+
     @Nested
     class EdgeCases {
 
@@ -1875,6 +2140,12 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         monitor.setNameWithOwner(savedRepo.getNameWithOwner());
         monitor.setNativeId(savedRepo.getNativeId());
         monitors.saveAndFlush(monitor);
+    }
+
+    /** Remembers the note as the note reconciliation does when GitLab no longer has it. */
+    private void deleteOnGitLab(long noteId) {
+        transactionTemplate.executeWithoutResult(
+                status -> deletedItems.add(savedRepo.getId(), DeletedItemKind.NOTE, List.of(noteId)));
     }
 
     /** Delivers {@code event} on the connection route of the fixture workspace, as admission would. */

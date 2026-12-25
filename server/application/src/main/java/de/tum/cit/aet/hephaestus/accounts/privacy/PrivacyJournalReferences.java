@@ -18,6 +18,9 @@ import tools.jackson.databind.ObjectReader;
 final class PrivacyJournalReferences {
 
     private static final Pattern NATIVE_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,255}");
+    /** The form that {@code AiChoice.WORDING_VERSION} admits, so a manifest never names a version that no account can store. */
+    private static final Pattern WORDING_VERSION = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     // The range of a default project end and the longest keep period, as TeamWorkRetentionService and its properties
     // accept them.
@@ -42,6 +45,7 @@ final class PrivacyJournalReferences {
             "itemId",
             "keepSessionId",
             "keepTokenId",
+            "loginProviderId",
             "messageId",
             "monitorId",
             "recordId",
@@ -77,6 +81,7 @@ final class PrivacyJournalReferences {
             "monitorId",
             "nativeId",
             "consentId",
+            "loginProviderId",
             "endsOnDay",
             "keepUntilDay");
     private static final Set<String> BOOLEANS = Set.of(
@@ -92,6 +97,8 @@ final class PrivacyJournalReferences {
             "reason",
             "closure",
             "change",
+            "choice",
+            "wording",
             "endScope",
             "policy",
             "collectionId",
@@ -130,6 +137,8 @@ final class PrivacyJournalReferences {
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
             case "entryIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
+            case "connectionIds" ->
+                elements(value).stream().map(PrivacyJournalReferences::integral).toList();
             case "identities" ->
                 elements(value).stream()
                         .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)
@@ -192,6 +201,11 @@ final class PrivacyJournalReferences {
     /** An erasure date, a use deadline and the exclusive end of today's UTC period are not times when an event happened. */
     static boolean hasFutureEvent(PrivacyJournalKind kind, Map<String, Object> refs, Instant now) {
         for (var entry : refs.entrySet()) {
+            if (entry.getValue() instanceof List<?> listed
+                    && listed.stream()
+                            .anyMatch(element -> element instanceof PersonDataRecovery.NativeIdentity identity
+                                    && identity.linkedAt() != null
+                                    && identity.linkedAt().isAfter(now))) return true;
             if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
             if (kind == PrivacyJournalKind.CONNECTION_REMOVED && entry.getKey().equals("eraseAfter")) continue;
             if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
@@ -215,6 +229,20 @@ final class PrivacyJournalReferences {
         return Map.copyOf(ids);
     }
 
+    /**
+     * Whether a fact about an account also names the person's identities. A backup can be older than the day on which
+     * the person linked one, and it then holds that identity under another account or under none. The provider's next
+     * member list ends a membership again by itself, so an end that it caused names none. A place in a team project
+     * names none either: only an account that signed in can have one.
+     */
+    static boolean namesPerson(PrivacyJournalKind kind, Map<String, Object> refs) {
+        return switch (kind) {
+            case ACCOUNT_SUSPENDED, AI_CHOICE_NARROWED -> true;
+            case MEMBERSHIP_ENDED -> !"PROVIDER".equals(refs.get("endedBy"));
+            default -> false;
+        };
+    }
+
     private static Set<String> optional(PrivacyJournalKind kind) {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
@@ -230,7 +258,10 @@ final class PrivacyJournalReferences {
             // project that the restore names, on the server of its active connection.
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
-            case MEMBERSHIP_ENDED -> Set.of("endedBy");
+            case MEMBERSHIP_ENDED -> Set.of("endedBy", "identities");
+            case ACCOUNT_SUSPENDED -> Set.of("identities");
+            // A person who chose before Hephaestus recorded the wording has none.
+            case AI_CHOICE_NARROWED -> Set.of("wording", "identities");
             // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
             case SLACK_PARTICIPANT_WITHDRAWN -> Set.of("slackUserIds", "slackUserId");
             case RESEARCH_DATASET_RELEASED -> Set.of("windowFrom", "windowTo");
@@ -312,6 +343,9 @@ final class PrivacyJournalReferences {
                 value instanceof String digest && SHA256.matcher(digest).matches();
             // Empty when the delete only hid what was erased before it.
             case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
+            // Empty when only the workspace carried the login.
+            case "connectionIds" ->
+                value instanceof List<?> ids && ids.stream().allMatch(PrivacyJournalReferences::positiveLong);
             // A settled fact names at least one reply, by digest only.
             case "replyDigests" ->
                 value instanceof List<?> digests
@@ -337,6 +371,11 @@ final class PrivacyJournalReferences {
                         };
             case "closure" -> "DESTROYED".equals(value) || "ANONYMIZED".equals(value);
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
+            // Not CLOUD: it permits the most, so no choice narrows to it.
+            case "choice" -> "NO_AI".equals(value) || "IN_HOUSE_ONLY".equals(value);
+            case "wording" ->
+                value instanceof String version
+                        && WORDING_VERSION.matcher(version).matches();
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
             // The workspace's end, or one team project's end inside it; validWorkEndChange ties the team to the scope.
             case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
@@ -351,6 +390,7 @@ final class PrivacyJournalReferences {
                     "monitorId",
                     "nativeId",
                     "consentId",
+                    "loginProviderId",
                     "endsOnDay",
                     "keepUntilDay" -> positiveLong(value);
             case "entryId",

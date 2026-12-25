@@ -7,7 +7,7 @@ import java.util.stream.Stream;
 /**
  * Ownership of physical tables, including join tables and tables that Hibernate does not map.
  * A mirror is shared by the instance. Its monitored read scope is a separate check (ADR 0084).
- * ADVICE is person scope with the existing person_account_id spelling. TEAM is a workspace audience.
+ * TEAM is a workspace audience.
  * Mixed forms name the possible owners of one row. The usage ledger also records personal calls.
  */
 enum TableScope {
@@ -15,7 +15,6 @@ enum TableScope {
     WORKSPACE,
     TEAM,
     PERSON,
-    ADVICE,
     INSTANCE_OR_WORKSPACE,
     INSTANCE_WORKSPACE_OR_PERSON,
     PERSON_OR_AUDIENCE;
@@ -37,6 +36,7 @@ enum TableScope {
                         "consent_decision",
                         "databasechangelog",
                         "databasechangeloglock",
+                        "deleted_item",
                         "event_publication",
                         "fx_rate",
                         "git_commit",
@@ -103,7 +103,6 @@ enum TableScope {
                 Set.of(
                         "activity_automation",
                         "activity_event",
-                        "basis_advice_edge",
                         "basis_edge",
                         "basis_source_edge",
                         "card_command",
@@ -119,6 +118,7 @@ enum TableScope {
                         "feedback_basis",
                         "feedback_copied_identity",
                         "feedback_copy",
+                        "feedback_copy_location",
                         "feedback_decision",
                         "feedback_response",
                         "feedback_thread_resolution",
@@ -127,6 +127,9 @@ enum TableScope {
                         "llm_model_workspace_grant",
                         "mcp_client_grant",
                         "membership",
+                        "mentoring_plan",
+                        "mentoring_plan_person",
+                        "mentoring_plan_version",
                         "oauth_state_nonce",
                         "outline_collection",
                         "outline_document",
@@ -154,6 +157,7 @@ enum TableScope {
                         "review_batch",
                         "review_batch_target",
                         "review_composition_basis",
+                        "review_feedback",
                         "review_item",
                         "review_item_copied_identity",
                         "review_job",
@@ -173,7 +177,6 @@ enum TableScope {
                         "sync_job",
                         "team_context",
                         "team_element",
-                        "team_feedback",
                         "team_item_version",
                         "team_join_block",
                         "team_project_work_end",
@@ -208,6 +211,8 @@ enum TableScope {
                         "account_export",
                         "account_feature",
                         "account_public_activity_hidden_by_default",
+                        "captured_version",
+                        "captured_work",
                         "client_session",
                         "client_sign_in_handoff",
                         "conversation",
@@ -221,6 +226,7 @@ enum TableScope {
                         "mentor_message",
                         "mentor_owner",
                         "mentor_place",
+                        "mentoring_plan_person_milestone",
                         "notification_subscription",
                         "passkey_challenge",
                         "passkey_credential",
@@ -230,12 +236,6 @@ enum TableScope {
                         "reply_coverage",
                         "slack_personal_context_grant",
                         "support_share");
-            case ADVICE ->
-                Set.of(
-                        "practice_advice",
-                        "practice_advice_receipt",
-                        "practice_advice_revision",
-                        "practice_advice_source");
             case INSTANCE_OR_WORKSPACE ->
                 Set.of(
                         "agent_action",

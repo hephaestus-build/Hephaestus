@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
@@ -221,6 +223,33 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldLeaveAThreadToTheOtherPersonWhoWroteInItWhenOnePersonRefuses() {
+        readyThread();
+        when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
+                .thenReturn(List.of(turn("First", "U1", 55L), turn("Second", "U2", 56L)));
+        assertThat(source.hasOtherWriters(source.pin(item, null), Set.of(slackPerson("U1"))))
+                .isTrue();
+    }
+
+    @Test
+    void shouldAnswerAsForConsentThatIsNotActiveWhenOnlyTheRefusingPersonWroteInTheThread() {
+        readyThread();
+        var pinned = source.pin(item, null);
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(0L);
+        var withoutConsent = catchThrowableOfType(ItemCaptureException.class, () -> source.pin(item, null));
+
+        assertThat(catchThrowableOfType(
+                        ItemCaptureException.class, () -> source.hasOtherWriters(pinned, Set.of(slackPerson("U1")))))
+                .hasMessage(withoutConsent.getMessage())
+                .returns(ItemCaptureCode.CONSENT_WITHHELD, ItemCaptureException::code)
+                .returns(withoutConsent.code(), ItemCaptureException::code);
+    }
+
+    private static PersonIdentity slackPerson(String user) {
+        return new PersonIdentity(3L, user, "T1");
+    }
+
+    @Test
     void aNativeBotDoesNotReceiveAnAuthorAccountRole() {
         readyThread();
         when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
@@ -358,7 +387,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private static SlackThreadMessageRow turn(String text, String author, @Nullable Long accountId) {
         return new SlackThreadMessageRow(
-                "Second".equals(text) ? "1700000001.000000" : "1700000000.000000",
+                Set.of("Second", "Bot reply").contains(text) ? "1700000001.000000" : "1700000000.000000",
                 "T1",
                 author,
                 accountId,
@@ -396,37 +425,36 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountTheHumanStandingWhenOnlyAnAuthorsAiChoiceHidesATurn() {
+    void shouldReadAThreadWhenOnlyAnAuthorsAiChoiceHidesATurn() {
         readableThread();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         // One author chose No AI: every AI read sees one of two live turns, the human standing sees both.
         when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(2L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(2L);
         for (var purpose : SourceUsePurpose.values()) {
-            assertThat(source.permits(item, purpose)).isFalse();
+            assertThat(source.permits(item, purpose)).isTrue();
             assertThat(source.permits(item, purpose, SourceReadAudience.PROCESSING))
-                    .isFalse();
+                    .isTrue();
         }
+        // Both authors chose No AI: nothing is left to process, and the human standing stays.
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(0L);
+        for (var purpose : SourceUsePurpose.values())
+            assertThat(source.permits(item, purpose)).isFalse();
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
         verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any(), any());
 
         // A turn that visibility hides (opt-out, tombstone, erasure, paused channel) hides the thread here too.
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(1L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(2L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(2L);
         when(messages.countLiveTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(0L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(0L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
         when(messages.countLiveTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(2L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(2L);
         when(activeConnections.findActiveRefs(7L, IntegrationKind.SLACK)).thenReturn(List.of());
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
@@ -485,6 +513,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
     }
 }

@@ -8,6 +8,8 @@
 
 **Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-the-persons-own-records-outlast-access-to-a-workspace) (accepted, Felix 12-05 call: the person's own records outlast access to a workspace).
 
+**Amended by:** the [update of 2026-12-24](#update--2026-12-24-a-private-answer-uses-the-goal-in-the-workspace-that-the-person-chose) (how a private answer uses the goal, for decision 6).
+
 **Supersedes:** the held proposal ADR 0156 in [#5222](https://github.com/hephaestus-build/Hephaestus/pull/5222). It never reached main.
 
 **Amends:**
@@ -69,7 +71,7 @@ Option 4.
    - A kind enters the schema with its first caller. `GOAL` is the first kind. Each other kind comes with the change that writes it.
 2. **A goal is the person's own words.** Its text has 1 to 500 characters. It can link up to three practices that are in use in the workspace.
    - A person has at most three active goals in each workspace. The limit keeps the always-loaded block small (ADR 0132 decision 9).
-3. **The person's act writes a record, and each act has its reverse.** The goal follows this table. Code applies it in the transaction of each act, under one lock for the owner in the workspace. A test covers each row.
+3. **The person's act writes a record, and each act has its reverse.** The goal follows this table. Code applies it in the transaction of each act, under one lock for the owner. A test covers each row.
    - Every act names the version of the record that the person saw. Every act, a state change too, makes a new version.
    - An act applies only when the version that it names is the current version. Retained history never makes an older version current.
    - Undo is the reverse act on the same path. It is not an act of its own.
@@ -287,11 +289,11 @@ It checks owner access, exact journal replay, export withdrawal, and a separate 
 ## Update — 2026-11-28: One goal for each account, and a project only scopes its practice links
 
 The update of 2026-11-27 moved the personal goal to the account, but decisions 1 to 3 still describe workspace rows.
-This update states the rules that the merged code follows (`account/PersonalGoal.java`, `account/PersonalGoals.java`).
+This update states the rules that the merged code follows (`mentor/memory/PersonalGoal.java`, `mentor/memory/PersonalGoals.java`).
 For a personal goal, it replaces decision 1, decision 2's limit and decision 3's table.
 
-- **The goal is not an `owned_record`.** It is one `personal_goal` row in the `account` module. The row keeps the current words and a revision number. It keeps no older words, no author kind and no hash of the text shown. Decision 1 still applies to the record kinds that come later.
-- **The account owns the goal.** The `personal_goal` row has the owner account and no workspace or project. Its access boundary is the PostgreSQL owner policy.
+- **The goal is not an `owned_record`.** It is one `personal_goal` row, which the Mentor module keeps. The row keeps the current words and a revision number. It keeps no older words, no author kind and no hash of the text shown. Decision 1 still applies to the record kinds that come later.
+- **The account owns the goal.** The `personal_goal` row has the owner account, and no workspace or project owns it. Its access boundary is the PostgreSQL owner policy.
 - **A person has one current goal.** The limit of three active goals in each workspace does not apply. Its text has 1 to 500 characters.
 - **A project only scopes practice links.** A goal has no practice link now. A link comes with its first caller. It is then a separate row that names the goal and a practice that one of the person's projects uses. The link row binds its workspace (ADR 0084). A project decides which practices a goal can link. It never owns, reads or deletes the goal.
 - **Close, Reopen and goal check-ins come with their first caller.** That change adds their rows to the table below.
@@ -302,8 +304,8 @@ For a personal goal, it replaces decision 1, decision 2's limit and decision 3's
 | A goal | **Undo** of the save | A **Forget** at the revision that the save returned |
 | A goal | **Edit** the text | The same goal with a new revision. The confirmation shows **Undo**. |
 | A goal | **Undo** of an edit | An **Edit** back to the earlier words, as a new revision |
-| A goal | **Forget**, after a recent sign-in | No goal. The words are cleared, and the row keeps the goal ID and revision, so a retry confirms the same deletion. The journal records a deletion fact with the goal ID only. Decision 6 makes its uses stale. |
-| Any | An act that names a revision other than the current one | Refused as changed since shown, under the owner lock. A retry of the same **Forget** is the one exception. |
+| A goal | **Forget**, after a recent sign-in | No goal. The words are cleared, and the row keeps the goal ID and revision, so a retry confirms the same deletion. The journal records a deletion fact with the goal ID only. New answers do not use the goal. |
+| Any | An act that names a revision other than the current one | Refused as changed since shown, under the owner lock. A retry of the same **Forget** is the one exception, until the next **Save**. |
 | Any | The account is not active, or its erasure has started | **Save**, **Edit** and **Forget** are refused |
 | A goal with a link | The practice leaves the project's practices | The goal and the link stay. The line says that the practice is no longer in use. **Edit** removes it. |
 | A goal | The membership in a project ends | The goal stays. That project's links stop showing. |
@@ -313,7 +315,8 @@ For a personal goal, it replaces decision 1, decision 2's limit and decision 3's
 Each change of the words, and each **Forget**, expires a ready export of the owner.
 
 Decision 5's list shows the goal in each workspace, next to the account's help settings.
-Decision 6 applies unchanged.
+Decision 6 applies, with one other name: the basis holds the goal as source kind `GOAL`, not `OWNED_RECORD`.
+The [update of 2026-12-24](#update--2026-12-24-a-private-answer-uses-the-goal-in-the-workspace-that-the-person-chose) says how a turn reads it.
 
 In § Consequences, "three active goals" reads "one goal". In § Revisit trigger, the first line reads "People ask for more than one goal".
 In § Confirmation, the state table test covers the rows above, and the owner-only test covers one account that is a member of two workspaces.
@@ -333,3 +336,36 @@ In § Confirmation, the state table test covers the rows above, and the owner-on
 - **Retention.** A person's own records stay until the person deletes them or the account is erased.
 
 **Open (Felix):** whether an operator can still set a maximum retention of at least three years for own records (ADR 0132 decision 10).
+
+## Update — 2026-12-24: The distress reply is fixed only for clear English words in Slack
+
+Decision 12 says that the distress reply stays fixed, with the support resources that the operator set.
+That holds in a Slack direct message with clear English words.
+
+In every other case the model answers.
+Its instructions hold the reply, in English and in German, with crisis lines and the emergency number.
+It does not give the support resources of the operator.
+[Mentoring behaviour](../contributor/mentoring-behaviour.mdx#hard-cases) has the rule.
+
+## Update — 2026-12-24: A private answer uses the goal in the workspace that the person chose
+
+A turn in the app now reads the goal (`mentor/conversation/host/TurnGoal.java`).
+This update states the rules, and changes decision 6 for the goal.
+
+- **One workspace.** The person chooses the workspace whose private answers use the goal, or no workspace. The goal row names it. The account still owns the goal, so the row has no reference that a purge follows.
+  - A turn of another workspace reads no goal. The goal is the person's words, and each workspace has its own model and its own provider.
+  - A goal from before this update names no workspace. No turn reads it until the person saves it again, because the person wrote it when the page said that no answer uses it.
+  - After the workspace is purged, or the person leaves it, no turn reads the goal. The page then shows that no answer uses it. A person who joins the workspace again finds their choice there again, unless they saved the goal since then.
+  - The choice counts only for the words that the person saved with it. The goal row keeps the revision of that save. So the words that a previous release saves during an upgrade or after a rollback reach no model.
+- **The situation gives the words.** The situation is the message that the server renders for each turn and never stores. The goal never goes into the context folder, its archive or the ledger.
+- **The basis holds the goal ID** as source kind `GOAL`. **What Hephaestus used** then lists the goal under each answer whose turn read it.
+- **The handoff reads the goal again.** A **Save**, an **Edit** or a **Forget** during the build makes the loop ask for its context again. After the handoff, the running turn finishes with the words that it received. The scope fence of decision 6 does not stop it.
+- **Earlier answers stay.** After an **Edit** or a **Forget**, an answer that used the goal stays in the conversation. This replaces the rule of decision 6 that such an entry is stale and never reaches a model again, and the last rule of [ADR 0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) decision 4.
+  - An answer can repeat words of the goal, and a later turn in the app can read that answer. The page says so. The person can delete the message or the conversation.
+  - The situation of each turn says which goal is in use, or that none is. So an earlier answer does not supply the current goal.
+  - **What Hephaestus used** shows "A goal that you have since forgotten" under such an answer after a **Forget**.
+- **No other reader.** A review, the digest, an answer to a team and a Slack turn read no goal. With **No AI**, no turn starts, so no model receives the goal.
+
+`PersonalGoalReadersArchitectureTest` fails when another class reads the words.
+`ConversationTurnControllerIntegrationTest` covers a goal of another workspace, a goal with no workspace, an edit, a **Forget** and a change during the build.
+`SlackTurnReadsNoAppEntryIntegrationTest` covers Slack, with and without the personal context grant.

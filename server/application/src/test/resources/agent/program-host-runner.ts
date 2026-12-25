@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
@@ -20,6 +20,7 @@ import {
 	normalizeContext,
 	type AssistantMessage,
 	type Model,
+	validateToolArguments,
 } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 
@@ -50,6 +51,7 @@ import {
 	PRACTICES_DIR,
 	stageGoldenWorkspace,
 } from "./golden-review-workspace.ts";
+import { startTestClock } from "./test-clock.ts";
 
 const LIB = nodePath.resolve(
 	import.meta.dirname,
@@ -63,7 +65,8 @@ export default definePracticeScript({
 });
 `;
 
-function emptyModelStream() {
+/** An answer without content. The runner reads each stream, so a stub that returns none ends the run with a rejection. */
+export function emptyModelStream() {
 	const message = {
 		role: "assistant",
 		content: [],
@@ -188,8 +191,33 @@ export type SessionBehaviour =
 	| "budget"
 	| "crash"
 	| "unreachable"
-	/** One model call through the real provider client to the gateway at `LLM_PROXY_URL`. */
+	/** One model call through the real provider client to the gateway at `LLM_PROXY_URL`, with short reconnect pauses. */
 	| "gateway";
+
+/**
+ * What one practice's session does, and what admission answers it, in place of the run-wide PI_HOST_* value. Practices
+ * with their own script can then share one runner, because the runner judges each of them alone.
+ */
+const sessionScriptSchema = z.strictObject({
+	/** What the session submits, in turn. With one entry, a refusal ends the session, as PI_HOST_SESSION_CANDIDATE's. */
+	submits: z.array(z.unknown()).min(1).optional(),
+	/** Whether the session drafts each problem on its own, then submits the result by their keys. */
+	drafts: z.boolean().optional(),
+	/** As PI_HOST_BASH_COMMAND. */
+	bash: z.string().optional(),
+	/** The one file that the session reads instead of the record. */
+	reads: z.string().optional(),
+	/** A file that a scan's session also reads with its governed reader. Pi then checks what the session submits. */
+	scanReads: z.string().optional(),
+	/** On the real SDK: the answer_question arguments of its model calls, one per call, in place of a result. */
+	answers: z.array(z.unknown()).optional(),
+	/** What admission would refuse of a checked result. */
+	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
+	/** How many checks the server answers but the runner never receives. */
+	checkFailures: z.number().int().nonnegative().optional(),
+});
+export type SessionScript = z.input<typeof sessionScriptSchema>;
+const SESSION_SCRIPTS = "captured/session-scripts.json";
 
 export interface StagedPractice {
 	itemKind?: string | undefined;
@@ -201,6 +229,7 @@ export interface StagedPractice {
 	contextPaths?: readonly string[];
 	/** A practice with questions is reviewed one question per model call. */
 	questions?: readonly { key: string; text: string }[];
+	session?: SessionScript;
 }
 
 export const SESSION_CANDIDATE = {
@@ -306,6 +335,12 @@ export function stagePractices(
 			),
 		),
 	);
+	const scripts = practices.flatMap(({ slug, session }) =>
+		session === undefined ? [] : [[slug, session] as const],
+	);
+	if (scripts.length > 0) {
+		write(SESSION_SCRIPTS, JSON.stringify(Object.fromEntries(scripts)));
+	}
 	for (const { slug, program, inputs = true, itemKind = GOLDEN_INPUTS.kind } of practices) {
 		write(`catalog/practices/${slug}.md`, AUTHENTICATION_PRACTICE);
 		if (inputs) {
@@ -345,10 +380,12 @@ export async function runRunner(
 	sessions: Record<string, SessionBehaviour>,
 	env: Record<string, string> = {},
 ): Promise<RunnerExit> {
-	const firstCompletion = env.PI_HOST_FIRST_COMPLETION;
+	const firstCompletions = env.PI_HOST_FIRST_COMPLETIONS;
 	// A diagnostic names a practice by its position in the practice index.
-	const firstCompletionAt =
-		firstCompletion === undefined ? undefined : practiceIndexOf(cwd).indexOf(firstCompletion);
+	const index = firstCompletions === undefined ? [] : practiceIndexOf(cwd);
+	const firstCompletionLines = (firstCompletions?.split(",") ?? []).map(
+		(slug) => `[pi-runner] practice.program_finished practice=${index.indexOf(slug)} `,
+	);
 	const child = spawn(
 		process.execPath,
 		["--experimental-test-module-mocks", import.meta.filename],
@@ -367,7 +404,12 @@ export async function runRunner(
 				LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
 				...env,
 			},
-			stdio: ["pipe", "ignore", "pipe", ...(firstCompletion === undefined ? [] : ["ipc" as const])],
+			stdio: [
+				"pipe",
+				"ignore",
+				"pipe",
+				...(firstCompletions === undefined ? [] : ["ipc" as const]),
+			],
 		},
 	);
 	// The runner takes its credential on standard input, as the review's run program passes it.
@@ -379,12 +421,12 @@ export async function runRunner(
 	child.stderr.on("data", (chunk: string) => {
 		stderr += chunk;
 		if (
-			firstCompletionAt !== undefined &&
+			firstCompletionLines.length > 0 &&
 			!released &&
-			stderr.includes(`[pi-runner] practice.program_finished practice=${firstCompletionAt} `)
+			firstCompletionLines.every((line) => stderr.includes(line))
 		) {
 			released = true;
-			child.send("first-program-completed");
+			child.send("first-programs-completed");
 		}
 	});
 	const timer = setTimeout(() => {
@@ -425,21 +467,26 @@ export function repliedText(replies: readonly unknown[]): string {
 
 /**
  * Every tool reply of a run, accepted and refused, as the model read it, with the refusal and tool
- * error reasons that the runner kept in runner-debug.json for the calls the SDK answered itself.
+ * error reasons that the runner kept in runner-debug.json for the calls the SDK answered itself. With a practice, only
+ * what its own session read.
  */
-export function toldTheModel(cwd: string): string {
+export function toldTheModel(cwd: string, slug?: string): string {
 	const debugPath = nodePath.join(cwd, "out/runner-debug.json");
 	const debug: unknown = existsSync(debugPath) ? parseJson(readFileSync(debugPath, "utf8")) : {};
 	const turns: unknown[] = isJsonObject(debug) && Array.isArray(debug.turns) ? debug.turns : [];
 	const reasons = turns.flatMap((turn: unknown) =>
-		isJsonObject(turn)
+		isJsonObject(turn) && (slug === undefined || turn.practiceSlug === slug)
 			? [turn.refusalReasons, turn.toolErrorReasons].flatMap((list) =>
 					Array.isArray(list) ? list.filter((reason) => typeof reason === "string") : [],
 				)
 			: [],
 	);
 	return [
-		repliedText([...capturedLines(cwd, "submitted"), ...capturedLines(cwd, "refused")]),
+		repliedText(
+			[...capturedLines(cwd, "submitted"), ...capturedLines(cwd, "refused")].filter(
+				(line) => slug === undefined || field(line, "slug") === slug,
+			),
+		),
 		...reasons,
 	].join("\n");
 }
@@ -453,6 +500,15 @@ export function practiceIndexOf(cwd: string): string[] {
 				isJsonObject(entry) && typeof entry.slug === "string" ? [entry.slug] : [],
 			)
 		: [];
+}
+
+/** The session scripts that a run's practices were staged with, by slug. */
+function sessionScripts(cwd: string) {
+	return z
+		.record(z.string(), sessionScriptSchema)
+		.parse(
+			existsSync(nodePath.join(cwd, SESSION_SCRIPTS)) ? readJsonFile(cwd, SESSION_SCRIPTS) : {},
+		);
 }
 
 export function capturedLines(cwd: string, name: string): unknown[] {
@@ -512,9 +568,27 @@ function textOf(request: unknown, ...roles: string[]): string {
 		.join("\n");
 }
 
+/** What the provider would see: the tools on offer, the tool it must call, and the turn it answers. */
+function seenByProvider(request: unknown) {
+	const tools = field(request, "tools");
+	const turn = textOf(request, "user");
+	return {
+		// The heading of a practice's turn names it.
+		slug: /## Turn \d+ of \d+: (?<slug>\S+)/u.exec(turn)?.groups?.slug ?? "",
+		tools: (Array.isArray(tools) ? tools : []).map((tool) =>
+			field(field(tool, "function"), "name"),
+		),
+		toolChoice: field(request, "tool_choice") ?? null,
+		question: /## Question (?<at>\d+) of/u.exec(turn)?.groups?.at ?? null,
+		correction: turn.includes("### Correction"),
+		system: textOf(request, "system", "developer"),
+		turn,
+	};
+}
+
 /**
- * The model submits the harness's candidate, then ends its turn once the tool has answered. With PI_HOST_ANSWERS, a
- * list of answer_question arguments, it answers each call of a question session with the next of them instead.
+ * The model submits the harness's candidate, then ends its turn once the tool has answered. A practice whose session
+ * script has answers gets the next of them for each call of a question session instead.
  */
 function modelAnswer(request: unknown, answers: unknown[]): string {
 	const messages = field(request, "messages");
@@ -558,8 +632,10 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	// The proxy accepts each practice and its staged outcome. The model submits a result, so the review runs to its
 	// admission, or with PI_HOST_MODEL=refuses it refuses each call, so the review ends as the model unreachable.
 	let stagedResults = 0;
-	const answers = parseJson(process.env.PI_HOST_ANSWERS ?? "[]");
-	assert.ok(Array.isArray(answers));
+	const scripts = sessionScripts(cwd);
+	const answersOf = new Map(
+		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.answers ?? [])]]),
+	);
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
 		assert.ok(url.startsWith(proxy), `the runner reached only the proxy, not ${url}`);
@@ -568,11 +644,10 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			return Response.json({ practiceSlug: field(request, "practiceSlug"), current: true });
 		}
 		if (url.endsWith("/check-result")) {
-			// Admission refuses what PI_HOST_CHECK_REFUSALS names, as a correction would answer it; by default nothing.
+			// Admission refuses what the practice's session script names, as a correction would answer it.
 			const results = field(request, "results");
 			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
-			const refusals = parseJson(process.env.PI_HOST_CHECK_REFUSALS ?? "[]");
-			assert.ok(Array.isArray(refusals));
+			const refusals = scripts[String(practiceSlug)]?.checkRefusals ?? [];
 			capture("checked", { body: request });
 			return Response.json({ practiceSlug, correctable: refusals.length > 0, refusals });
 		}
@@ -603,22 +678,12 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			});
 		}
 		capture("model-asked", true);
-		const tools = field(request, "tools");
-		// What the provider would see: the tools on offer, the tool it must call, and the turn it answers.
-		capture("model-requests", {
-			tools: (Array.isArray(tools) ? tools : []).map((tool) =>
-				field(field(tool, "function"), "name"),
-			),
-			toolChoice: field(request, "tool_choice") ?? null,
-			question: /## Question (?<at>\d+) of/u.exec(textOf(request, "user"))?.groups?.at ?? null,
-			correction: textOf(request, "user").includes("### Correction"),
-			system: textOf(request, "system", "developer"),
-			turn: textOf(request, "user"),
-		});
+		const asked = seenByProvider(request);
+		capture("model-requests", asked);
 		if (process.env.PI_HOST_MODEL === "refuses") {
 			return Response.json({ error: { message: "refused" } }, { status: 400 });
 		}
-		const answer = modelAnswer(request, answers);
+		const answer = modelAnswer(request, answersOf.get(asked.slug) ?? []);
 		armFailingRead();
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	});
@@ -807,12 +872,13 @@ if (realSdkCwd !== undefined && realSdkCwd !== "") {
 
 const scenario = process.env.PI_HOST_SCENARIO;
 if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || realSdkCwd === "")) {
-	const firstCompletion = process.env.PI_HOST_FIRST_COMPLETION;
-	if (firstCompletion !== undefined) {
+	// PI_HOST_FIRST_COMPLETIONS=a,b: every other practice keeps its outcome until the programs of these are done.
+	const firstCompletions = process.env.PI_HOST_FIRST_COMPLETIONS?.split(",");
+	if (firstCompletions !== undefined) {
 		const released = Promise.withResolvers<undefined>();
 		process.once("message", (message) => {
-			assert.equal(message, "first-program-completed");
-			process.disconnect();
+			assert.equal(message, "first-programs-completed");
+			process.disconnect?.();
 			released.resolve(undefined);
 		});
 		const host =
@@ -822,8 +888,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 				...host,
 				runPracticeProgram: async (...args: Parameters<typeof host.runPracticeProgram>) => {
 					const outcome = await host.runPracticeProgram(...args);
-					// Keep both programs real; release the later outcome only after the first completed.
-					if (args[1].slug !== firstCompletion) {
+					// Keep the programs real; release the later outcomes only after the first completed.
+					if (!firstCompletions.includes(args[1].slug)) {
 						await released.promise;
 					}
 					return outcome;
@@ -836,6 +902,11 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const sessions: unknown = JSON.parse(scenario);
 	assert.ok(typeof sessions === "object" && sessions !== null);
 	const behaviourOf = (slug: string): unknown => field(sessions, slug) ?? "submit";
+	if (Object.values(sessions).includes("gateway")) {
+		// A lost response is counted, not timed, so its replays need no whole second before each of them.
+		await import("./short-waits.ts");
+	}
+	const scripts = sessionScripts(cwd);
 	const contextRoot = field(
 		parseJson(readFileSync(nodePath.join(cwd, "task.json"), "utf8")),
 		"contextRoot",
@@ -844,17 +915,56 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const metadataPath = `${contextRoot}/metadata.json`;
 	// A file or a repository has a tree record instead of a work record.
 	const recordPath =
-		hasText(process.env.PI_HOST_SCAN_PATH) ||
-		(!existsSync(nodePath.join(cwd, metadataPath)) &&
-			existsSync(nodePath.join(cwd, contextRoot, "item.json")))
+		!existsSync(nodePath.join(cwd, metadataPath)) &&
+		existsSync(nodePath.join(cwd, contextRoot, "item.json"))
 			? `${contextRoot}/item.json`
 			: metadataPath;
-	// PI_HOST_READ_PATH names the one file a session reads instead of the record.
-	const sessionReadPath = process.env.PI_HOST_READ_PATH ?? recordPath;
+	/** The one file that a practice's session reads. */
+	const readPathOf = (slug: string) =>
+		behaviourOf(slug) === "read-change"
+			? "work/change/diff.patch"
+			: (scripts[slug]?.reads ?? recordPath);
 	mkdirSync(nodePath.join(cwd, "captured"), { recursive: true });
+	// A run with a deadline or an outage to wait out gets a clock that the harness moves ahead.
+	const clockRun = z
+		.object({ after: z.record(z.string(), z.number().int().positive()), to: z.number() })
+		.optional()
+		.parse(hasText(process.env.PI_HOST_CLOCK) ? parseJson(process.env.PI_HOST_CLOCK) : undefined);
+	const clock =
+		clockRun !== undefined || hasText(process.env.PI_HOST_START_REFUSED)
+			? startTestClock()
+			: undefined;
+	const captures = new Map<string, number>();
+	let clockRuns = false;
+	let clockStart = Date.now();
+	// PI_HOST_CLOCK={"after":{"staging":1},"to":65000}: once the run has captured that many of each event, nothing but
+	// waits is left, so the clock runs ahead to that many milliseconds after the start.
 	const capture = (name: string, value: unknown) => {
 		appendFileSync(nodePath.join(cwd, "captured", `${name}.jsonl`), `${JSON.stringify(value)}\n`);
+		captures.set(name, (captures.get(name) ?? 0) + 1);
+		if (
+			clockRuns ||
+			clock === undefined ||
+			clockRun === undefined ||
+			Object.entries(clockRun.after).some(([event, count]) => (captures.get(event) ?? 0) < count)
+		) {
+			return;
+		}
+		clockRuns = true;
+		capture(
+			"open-sessions",
+			existsSync(nodePath.join(cwd, "out/runner-debug.json"))
+				? field(readJsonFile(cwd, "out/runner-debug.json"), "open")
+				: [],
+		);
+		// The caller's own wait begins in this turn of the loop.
+		setImmediate(() => {
+			void clock.runTo(clockStart + clockRun.to);
+		});
 	};
+	if (clock !== undefined) {
+		process.on("exit", () => capture("ended", { at: Date.now() }));
+	}
 	// PI_HOST_HOLD_UNTIL_STARTED={"slow":"quick-three"} or {"a":["b","c"]}: a practice's model call lasts until every
 	// named practice's call has started, or 5 s at most. A test can then order sessions without racing a wall clock.
 	// The bound stays below the runner's 10 s start credit, so that credit cannot start a named practice in time.
@@ -884,15 +994,14 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	});
 	const realFetch = globalThis.fetch;
 	// A practice's start that the gateway refuses, as while the server restarts: for that many milliseconds from its
-	// first call, or for good when null.
+	// first call, or for good when null. Each refusal moves the clock over the second that the runner then waits.
 	const startRefusals = parseJson(process.env.PI_HOST_START_REFUSED ?? "{}");
 	const refusedSince = new Map<string, number>();
 	const grantedCorrections = new Map<string, string>();
-	let lostChecks = 0;
+	const lostChecks = new Map<string, number>();
 	const checkResult = (init?: RequestInit): Response => {
-		// PI_HOST_CHECK_REFUSALS: what admission would refuse of a checked result. As on the server, the first check
-		// that finds a refusal grants the practice's one correction, and a check of the same result again answers as
-		// the grant did. PI_HOST_CHECK_FAILURES: how many checks the server answers but the runner never receives.
+		// As on the server, the first check that finds a refusal grants the practice's one correction, and a check of
+		// the same result again answers as the grant did.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
 		capture("checked", { body: request });
@@ -901,13 +1010,15 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 		assert.ok(Array.isArray(results) && results.length === 1);
 		const practiceSlug = String(field(results[0], "practiceSlug"));
 		const checked = JSON.stringify(field(results[0], "candidate"));
-		const refusals = parseJson(process.env.PI_HOST_CHECK_REFUSALS ?? "[]");
-		const refused = Array.isArray(refusals) && refusals.length > 0;
+		const script = scripts[practiceSlug];
+		const refusals = script?.checkRefusals ?? [];
+		const refused = refusals.length > 0;
 		if (refused && !grantedCorrections.has(practiceSlug)) {
 			grantedCorrections.set(practiceSlug, checked);
 		}
-		if (lostChecks < Number(process.env.PI_HOST_CHECK_FAILURES ?? "0")) {
-			lostChecks += 1;
+		const lost = lostChecks.get(practiceSlug) ?? 0;
+		if (lost < (script?.checkFailures ?? 0)) {
+			lostChecks.set(practiceSlug, lost + 1);
 			throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
 		}
 		return Response.json({
@@ -925,10 +1036,12 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			const slug = String(request.practiceSlug);
 			const refusedFor = field(startRefusals, slug);
 			if (refusedFor !== undefined) {
-				const since = refusedSince.get(slug) ?? performance.now();
+				const since = refusedSince.get(slug) ?? Date.now();
 				refusedSince.set(slug, since);
-				if (refusedFor === null || performance.now() - since < Number(refusedFor)) {
+				if (refusedFor === null || Date.now() - since < Number(refusedFor)) {
 					capture("start-refused", { slug });
+					// The refusal reaches the runner's wait before the loop turns.
+					setImmediate(() => clock?.skip(1000));
 					throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
 				}
 			}
@@ -988,8 +1101,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			};
 			const submit = options.customTools.find((tool) => tool.name === "submit_result");
 			assert.ok(submit, "submit_result is registered");
-			async function inspectShell() {
-				const shellCommand = process.env.PI_HOST_BASH_COMMAND;
+			async function inspectShell(slug: string) {
+				const shellCommand = scripts[slug]?.bash ?? process.env.PI_HOST_BASH_COMMAND;
 				if (hasText(shellCommand)) {
 					const bashTool = options.customTools.find((tool) => tool.name === "bash");
 					assert.ok(bashTool);
@@ -1009,29 +1122,31 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 				}
 			}
 
+			/** Reads the session's scanned file, when its script names one, with the reader that the runner registered. */
+			const scanAssigned = async (slug: string) => {
+				const scanned = scripts[slug]?.scanReads;
+				if (scanned === undefined) {
+					return;
+				}
+				const read = options.customTools.find((tool) => tool.name === "read");
+				assert.ok(read, "the governed scan reader is registered");
+				capture("scan-read", {
+					slug,
+					reply: await read.execute("scan-read", { path: scanned }),
+				});
+			};
+
 			const submitCandidate = async (sent: unknown, slug: string, allowFailure: boolean) => {
 				try {
 					let argumentsToSubmit = submit.prepareArguments?.(sent) ?? sent;
-					if (hasText(process.env.PI_HOST_SCAN_PATH)) {
-						const payload: string = JSON.stringify({
-							tool: { name: submit.name, parameters: submit.parameters },
-							args: argumentsToSubmit,
-						});
-						const validated = spawnSync(
-							process.execPath,
-							[
-								"--experimental-import-meta-resolve",
-								"--input-type=module",
-								"-e",
-								`const { validateToolArguments } = await import(import.meta.resolve("@earendil-works/pi-ai", import.meta.resolve("@earendil-works/pi-coding-agent")));
-const { tool, args } = JSON.parse(process.argv[1]);
-process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.name, arguments: args })));`,
-								payload,
-							],
-							{ encoding: "utf8" },
+					if (scripts[slug]?.scanReads !== undefined) {
+						const sentArguments = z
+							.record(z.string(), z.json())
+							.parse(parseJson(JSON.stringify(argumentsToSubmit)));
+						argumentsToSubmit = validateToolArguments(
+							{ name: submit.name, description: "", parameters: submit.parameters },
+							{ type: "toolCall", id: "submit", name: submit.name, arguments: sentArguments },
 						);
-						assert.equal(validated.status, 0, validated.stderr);
-						argumentsToSubmit = parseJson(validated.stdout);
 					}
 					armFailingRead();
 					const reply = await submit.execute(`submit-${session}`, argumentsToSubmit);
@@ -1054,16 +1169,14 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 			};
 
 			async function submitSessionResult(slug: string): Promise<void> {
-				const candidate: unknown = hasText(process.env.PI_HOST_SESSION_CANDIDATE)
-					? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
-					: SESSION_CANDIDATE;
-				// One correction, or a list of them that the session submits in turn.
-				const correction = process.env.PI_HOST_SESSION_CORRECTION;
-				const candidates: unknown[] = [
-					candidate,
-					...(hasText(correction) ? [parseJson(correction)].flat() : []),
+				const script = scripts[slug];
+				const candidates: unknown[] = script?.submits ?? [
+					hasText(process.env.PI_HOST_SESSION_CANDIDATE)
+						? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
+						: SESSION_CANDIDATE,
 				];
-				if (process.env.PI_HOST_PROBLEM_DRAFTS === "true") {
+				const [candidate] = candidates;
+				if (script?.drafts === true) {
 					assert.ok(typeof candidate === "object" && candidate !== null);
 					const problems = field(candidate, "problems");
 					assert.ok(Array.isArray(problems));
@@ -1106,7 +1219,7 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 					return;
 				}
 				for (const sent of candidates) {
-					await submitCandidate(sent, slug, hasText(correction));
+					await submitCandidate(sent, slug, candidates.length > 1);
 					capture("model-finish", { slug, at: Date.now() });
 					capture("model-events", { slug, event: "finish" });
 				}
@@ -1184,6 +1297,7 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 					isStreaming: false,
 					waitForIdle: async () => {
 						if (sessionSlug !== undefined && sessionSlug === process.env.PI_HOST_BUSY) {
+							capture("idle-waits", { slug: sessionSlug });
 							await Promise.withResolvers<never>().promise;
 						}
 					},
@@ -1297,9 +1411,8 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 							});
 							await Promise.withResolvers<never>().promise;
 						}
-						await inspectShell();
-						const readPath =
-							behaviour === "read-change" ? "work/change/diff.patch" : sessionReadPath;
+						await inspectShell(slug);
+						const readPath = readPathOf(slug);
 						capture("reads", { slug, path: readPath });
 						emit({
 							type: "tool_execution_start",
@@ -1319,14 +1432,7 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 							},
 							isError: false,
 						});
-						if (hasText(process.env.PI_HOST_SCAN_PATH)) {
-							const read = options.customTools.find((tool) => tool.name === "read");
-							assert.ok(read, "the governed scan reader is registered");
-							capture(
-								"scan-read",
-								await read.execute("scan-read", { path: process.env.PI_HOST_SCAN_PATH }),
-							);
-						}
+						await scanAssigned(slug);
 						const response = await agent.streamFunction(
 							{ maxTokens: 16_384 },
 							{ messages: [] },
@@ -1370,5 +1476,6 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 	const { deriveChangeView } = await import("../../../main/resources/agent/pi-change-view.ts");
 	deriveChangeView(cwd);
 	const { runReviewJob } = await import("../../../main/resources/agent/pi-runner.ts");
+	clockStart = Date.now();
 	await runReviewJob();
 }

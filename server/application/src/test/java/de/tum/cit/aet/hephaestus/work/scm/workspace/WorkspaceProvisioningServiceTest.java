@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
-import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -593,7 +592,6 @@ class WorkspaceProvisioningServiceTest {
                 workspaceRepository,
                 workspaceMembershipService,
                 mock(MembershipByLink.class),
-                Clock.systemUTC(),
                 mock(ConfigAuditPort.class));
     }
 }

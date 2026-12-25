@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -33,8 +35,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
@@ -58,16 +57,17 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDecisionOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -87,6 +87,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -138,6 +139,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @BeforeEach
     void configureProvider() {
+        when(gate.hold(any())).thenReturn(true);
         when(gate.evaluate(any(), any())).thenAnswer(call -> {
             Feedback row = call.getArgument(0);
             boolean incorrect = basis.isIncorrect(row.getWorkspaceId(), row.getId());
@@ -156,6 +158,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             return checks;
         });
         when(conversationReadiness.isReady(anyLong())).thenReturn(true);
+        when(conversationReadiness.answers(anyLong(), anyLong())).thenReturn(true);
         when(gate.mode(any())).thenReturn(FeedbackMode.AUTOMATIC);
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenAnswer(call -> {
             List<Result> support = call.getArgument(2);
@@ -197,6 +200,21 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         var targets = spy(context.getBean(FeedbackTargetResolver.class));
         doReturn(target).when(targets).resolve(any());
         doReturn(target).when(targets).resolveExisting(any());
+        return newSender(notes, silentMode, editor, targets);
+    }
+
+    /** A sender whose target resolver does not find the work any more. */
+    protected Sender newSenderWithoutTarget() {
+        var targets = new FeedbackTargetResolver(
+                mock(FeedbackBasisRepository.class), mock(FeedbackReviews.class), new ItemSourceRegistry(List.of()));
+        return newSender(provider, mock(SilentModeQuery.class), mock(FeedbackOwnCopyEditor.class), targets);
+    }
+
+    private Sender newSender(
+            LineNoteWriter notes,
+            SilentModeQuery silentMode,
+            FeedbackOwnCopyEditor editor,
+            FeedbackTargetResolver targets) {
         var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections);
         return sender(new FeedbackSendService(
                 transactions,
@@ -228,12 +246,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     executor,
                     jdbc,
                     executionLane(feedbackId),
-                    new FeedbackSendAdapter(
-                            ActionKind.DELIVER_FEEDBACK,
-                            service,
-                            transactions,
-                            context.getBean(CardCommandSettlement.class),
-                            null));
+                    new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions, null));
         }
     }
 
@@ -357,20 +370,14 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         return copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), feedbackId);
     }
 
+    /** Withdraws the feedback as an earlier release did. */
     protected void withdraw() {
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        EarlierDecisions.withdraw(context, workspace.getId(), feedbackId, developerId);
     }
 
-    protected FeedbackDecisionOutcome endWithdrawal() {
-        return store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore this guidance."));
+    /** Restores the feedback as an earlier release did. */
+    protected void restore() {
+        EarlierDecisions.restore(context, workspace.getId(), feedbackId, developerId);
     }
 
     protected void due() {
@@ -401,6 +408,32 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     /**
+     * Sends the summary, and the provider creates its comment, but the answer is lost. A person deletes the comment
+     * before the readback, which then finds nothing.
+     */
+    protected void leaveSummaryThatNoReadFound() {
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        provider.summaryFailure = Failure.NONE;
+        provider.physical.clear();
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+    }
+
+    /** The previous release planned a copy again also when no read had found it, and left its write fence. */
+    protected void retryAsThePreviousReleaseDid() {
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'PLANNED' WHERE workspace_id = ? AND feedback_id = ? AND state = 'FAILED'",
+                workspace.getId(),
+                feedbackId);
+        jdbc.update(
+                "UPDATE feedback SET state = 'READY', stop_reason = NULL WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                feedbackId);
+    }
+
+    /**
      * Moves the feedback's package writes back past {@code WRITE_SETTLED}, as if no request of them could land any
      * more, so readback may prove its copies absent.
      */
@@ -416,6 +449,27 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
     }
 
+    /** The admin gets one answer for each reason, so the rows show that the refused retry queued and changed nothing. */
+    protected void refuseRetry(UUID id) {
+        var before = copyProgress(id);
+        assertThatThrownBy(() -> store.retry(workspace.getId(), id, developerId))
+                .hasMessageContaining("This feedback cannot be retried.");
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, executionLane(id), context))
+                .isEmpty();
+        assertThat(copyProgress(id)).isEqualTo(before);
+    }
+
+    private List<Tuple> copyProgress(UUID id) {
+        return copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), id).stream()
+                .map(copy -> tuple(
+                        copy.getId(),
+                        copy.getState(),
+                        copy.getWriteStartedAt(),
+                        copy.getReadback(),
+                        copy.getLastError()))
+                .toList();
+    }
+
     protected String executionLane(UUID id) {
         return ActionTestSupport.laneOf(jdbc, workspace.getId(), "feedback:" + id + ":")
                 .orElse("feedback:" + id);
@@ -426,12 +480,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
+                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 SELECT uuidv7(), f.workspace_id, ?, 'feedback:' || f.id,
                        'feedback:' || f.id || ':' || (SELECT count(*) + 1 FROM agent_action a
                                                        WHERE a.lane_key = 'feedback:' || f.id) || ':' || ?,
                        'v0:' || gen_random_uuid(), 'ADMITTED', jsonb_build_object('feedbackId', f.id), f.person_account_id, 8,
-                       now() - interval '1 second', now(), now()
+                       now() - interval '1 second', now(), now(), 'PRESENT', 'NOTHING'
                   FROM feedback f WHERE f.id = ?
                 """,
                 switch (action) {
@@ -505,6 +559,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected enum Failure {
         NONE,
         NOT_SENT,
+        /** The write started, and the provider proved that it did not take it. */
+        NOT_TAKEN,
         LIMITED,
         BEFORE_CREATE,
         AFTER_CREATE
@@ -514,6 +570,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         int summaryCreates, noteCreates, updates;
         final List<UUID> retracted = new ArrayList<>();
         final List<UUID> restored = new ArrayList<>();
+        final List<UUID> deleted = new ArrayList<>();
 
         /** The copies that a correction wrote to, in the order of the calls. */
         final List<UUID> corrected = new ArrayList<>();
@@ -522,6 +579,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         LookupPresence readback = LookupPresence.FOUND;
         LiveHead head = LiveHead.CURRENT;
         CopyUpdateKind retraction = CopyUpdateKind.GONE;
+        CopyUpdateKind deletion = CopyUpdateKind.GONE;
 
         /** Whether the workspace now uses another account than the one that wrote the copies, which may edit none. */
         boolean otherAccount;
@@ -616,6 +674,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             var summary = publication.summary();
             if (summary != null) {
                 if (!fence.beforeCreate(List.of(summary.copyId()), List.of())) return CopyWriteResult.of(List.of());
+                if (summaryFailure == Failure.NOT_TAKEN) return publication.notSent(CopyNotSentReason.DRAFTS_DISCARDED);
                 try {
                     var handle = postSummary(summary);
                     receipts.add(new CopyReceipt(
@@ -725,6 +784,20 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                                 note.copy().externalRef(),
                                 note.copy().externalUrl(),
                                 null);
+                    })
+                    .toList();
+        }
+
+        @Override
+        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> receipts) {
+            during();
+            return receipts.stream()
+                    .map(receipt -> {
+                        if (otherAccount) return CopyUpdateReceipt.writtenByAnotherAccount(receipt.copyId());
+                        deleted.add(receipt.copyId());
+                        if (deletion == CopyUpdateKind.GONE) physical.remove(receipt.copyId());
+                        return new CopyUpdateReceipt(
+                                receipt.copyId(), deletion, receipt.externalRef(), receipt.externalUrl(), null);
                     })
                     .toList();
         }

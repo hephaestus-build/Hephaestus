@@ -137,11 +137,11 @@ public class ItemEventReviewListener {
                 .toList();
         if (window.isEmpty()) return Optional.empty();
         var newest = window.getLast();
-        if (newest.reason() == ReviewRequestReason.CONSENT_WITHHELD) return Optional.of(new ReadyWindow(kind, window));
-        // Consent-held occasions already reached a readiness edge. They join selection but keep their wait reason
+        if (OccasionSettlement.keeps(newest.reason())) return Optional.of(new ReadyWindow(kind, window));
+        // Occasions that wait for people already reached a readiness edge. They join selection but keep their reason
         // if a newer occasion opens a quiet window.
         var joining = window.stream()
-                .filter(waiting -> waiting.reason() != ReviewRequestReason.CONSENT_WITHHELD)
+                .filter(waiting -> !OccasionSettlement.keeps(waiting.reason()))
                 .toList();
         var closes = events.windowCloses(kind, joining);
         if (closes.isAfter(clock.instant())) {
@@ -295,7 +295,6 @@ public class ItemEventReviewListener {
             case WORKSPACE_INACTIVE -> ReviewRequestReason.WORKSPACE_INACTIVE;
             case BUDGET_UNAVAILABLE -> ReviewRequestReason.BUDGET_EXHAUSTED;
             case MODEL_UNAVAILABLE -> ReviewRequestReason.MODEL_UNAVAILABLE;
-            case MEMBER_AI_DECLINED -> ReviewRequestReason.MEMBER_AI_DECLINED;
             case SOURCE_UNAVAILABLE ->
                 throw new IllegalStateException("Only a scan can lack a default branch", refusal);
             case ITEM_INELIGIBLE ->
@@ -310,10 +309,14 @@ public class ItemEventReviewListener {
                 throw new IllegalStateException("An event review has no review setup", refusal);
             case REQUESTER_QUOTA_EXHAUSTED ->
                 throw new IllegalStateException("Only a team's request counts its requester's quota so", refusal);
+            case MEMBER_AI_DECLINED ->
+                throw new IllegalStateException("Only the person who asks reads their own AI choice", refusal);
         };
         // A refusal that can pass keeps the whole window waiting, so its occasions still select when it is retried. A
         // conflict concerns the newest occasion's version only.
         var outcome = refusal.reason().transientReason()
+                        || reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
+                        || reason == ReviewRequestReason.COMMITS_UNREADABLE
                 ? OccasionSettlement.Outcome.WAIT
                 : refusal.reason() == ReviewRequestRejected.Reason.REQUEST_CONFLICT
                         ? OccasionSettlement.Outcome.REFUSED_NEWEST

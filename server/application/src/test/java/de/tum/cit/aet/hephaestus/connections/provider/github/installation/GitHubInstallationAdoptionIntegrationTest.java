@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -32,7 +32,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -40,11 +42,13 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,6 +113,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private GitHubPendingInstallationJob pendingInstallations;
+
+    @Autowired
+    private OAuthStateService states;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -180,6 +187,98 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
+    void shouldReopenTheClosedWorkspaceOfAPersonalAccountAfterAConnectAttemptEndedWithoutACallback() {
+        Workspace closed = closedWorkspaceOfAPerson(persistInstanceAdmin("Adopting admin"));
+        someoneStartsToConnect();
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
+        assertThat(listed(persistInstanceAdmin("Listing admin"))).satisfies(waiting -> {
+            assertThat(waiting.waitsFor()).isEqualTo(GitHubInstallationWait.CONNECTION);
+            assertThat(waiting.joinsWorkspace()).isTrue();
+        });
+        assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
+                .isNotNull();
+        jdbc.update("UPDATE oauth_state_nonce SET issued_at = now() - interval '1 day'");
+        givenGitHubConfirms("User");
+
+        ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
+        pendingInstallations.decidePending();
+
+        assertReopenedWithTheInstallation(closed);
+    }
+
+    @Test
+    void shouldReopenTheClosedWorkspaceOfAPersonalAccountWhenAnAdminAdoptsDuringAConnectAttempt() {
+        Account admin = persistInstanceAdmin("Adopting admin");
+        Workspace closed = closedWorkspaceOfAPerson(admin);
+        someoneStartsToConnect();
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        givenGitHubConfirms("User");
+
+        adopt(admin, HttpStatus.OK);
+
+        assertReopenedWithTheInstallation(closed);
+    }
+
+    @Test
+    void shouldTellTheInstallerThatTheClosedWorkspaceOfAPersonalAccountReopensWithoutAnApproval() {
+        Workspace closed = closedWorkspaceOfAPerson(persistInstanceAdmin("Adopting admin"));
+        Account installer = linkedToGitHub("Installer", 4242L);
+        givenGitHubConfirms("User");
+        givenTheCodeProves(4242L, true);
+
+        assertThat(claim(installer, HttpStatus.OK).outcome()).isEqualTo(GitHubInstallationClaimDTO.Outcome.SETTING_UP);
+
+        assertThat(requests.findById(installationId)).isEmpty();
+        assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
+                .isNotNull();
+    }
+
+    @Test
+    void shouldTellTheInstallerThatTheClosedWorkspaceOfAnOrganizationReopensWithoutAnApproval() {
+        Workspace closed = createWorkspace(login, login, login, AccountType.ORG, persistUser("closed-" + accountId));
+        closed.setOrganizationId(organizationService
+                .upsertIdentity(accountId, login, githubProviderId())
+                .getId());
+        closed.close();
+        workspaces.saveAndFlush(closed);
+        Account installer = linkedToGitHub("Installer", 4242L);
+        givenGitHubConfirms("Organization");
+        givenTheCodeProves(4242L, true);
+
+        assertThat(claim(installer, HttpStatus.OK).outcome()).isEqualTo(GitHubInstallationClaimDTO.Outcome.SETTING_UP);
+
+        assertThat(requests.findById(installationId)).isEmpty();
+        assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
+                .isNotNull();
+    }
+
+    @Test
+    void shouldSayThatADeclinedInstallationContinuesTheWorkspaceOfItsAccountWhenAnAdminAdoptsItAfterAll() {
+        Account admin = persistInstanceAdmin("Adopting admin");
+        Workspace closed = closedWorkspaceOfAPerson(admin);
+        someoneStartsToConnect();
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        client.post()
+                .uri("/admin/github-installations/{id}/decline", installationId)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(listed(admin)).satisfies(declined -> {
+            assertThat(declined.status()).isEqualTo(GitHubInstallationStatus.DECLINED);
+            assertThat(declined.waitsFor()).isNull();
+            assertThat(declined.joinsWorkspace()).isTrue();
+        });
+
+        givenGitHubConfirms("User");
+        adopt(admin, HttpStatus.OK);
+        assertReopenedWithTheInstallation(closed);
+    }
+
+    @Test
     void shouldKeepAnInstallationThatAWorkspaceAlreadyHas() {
         Workspace existing = createWorkspace(login, login, login, AccountType.ORG, persistUser("holder-" + accountId));
         connections.save(
@@ -212,6 +311,43 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(connections.findActive(unrelated.getId(), IntegrationKind.GITHUB))
                 .isEmpty();
         assertRecordedWithNothingToDecide(organizations);
+    }
+
+    @Test
+    void shouldLetAnAdminAdoptAnInstallationOnlyAfterTheDeletionOfTheOrganizationsWorkspace() {
+        Workspace deleted = createWorkspace(login, login, login, AccountType.ORG, persistUser("deleting-" + accountId));
+        deleted.setOrganizationId(organizationService
+                .upsertIdentity(accountId, login, githubProviderId())
+                .getId());
+        workspaces.saveAndFlush(deleted);
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
+        Account admin = persistInstanceAdmin("Adopting admin");
+        givenGitHubConfirms("Organization");
+        installationCreated(WorkspaceSetup.AccountType.ORGANIZATION);
+
+        adopt(admin, HttpStatus.CONFLICT);
+
+        assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(listed(admin).waitsFor()).isEqualTo(GitHubInstallationWait.DELETION);
+        Account installer = linkedToGitHub("Installer", 4242L);
+        givenTheCodeProves(4242L, true);
+        assertThat(claim(installer, HttpStatus.OK).outcome())
+                .isEqualTo(GitHubInstallationClaimDTO.Outcome.WAITING_FOR_DELETION);
+
+        assertThat(lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
+                        workspaces.findById(deleted.getId()).orElseThrow(), Set.of(), null)))
+                .isTrue();
+        assertThat(listed(admin)).satisfies(freed -> {
+            assertThat(freed.waitsFor()).isEqualTo(GitHubInstallationWait.APPROVAL);
+            assertThat(freed.joinsWorkspace()).isFalse();
+        });
+        adopt(admin, HttpStatus.OK);
+
+        assertThat(installationConnections.findWorkspaceId(installationId))
+                .isPresent()
+                .get()
+                .isNotEqualTo(deleted.getId());
     }
 
     @Test
@@ -473,6 +609,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
             assertThat(waiting.accountType()).isEqualTo(WorkspaceSetup.AccountType.ORGANIZATION);
             assertThat(waiting.status()).isEqualTo(GitHubInstallationStatus.PENDING);
             assertThat(waiting.decidedAt()).isNull();
+            assertThat(waiting.waitsFor()).isEqualTo(GitHubInstallationWait.APPROVAL);
+            assertThat(waiting.joinsWorkspace()).isFalse();
             assertThat(waiting.workspaceSlug()).isNull();
         });
 
@@ -486,6 +624,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(listed(admin)).satisfies(decided -> {
             assertThat(decided.status()).isEqualTo(GitHubInstallationStatus.ADOPTED);
             assertThat(decided.decidedAt()).isNotNull();
+            assertThat(decided.waitsFor()).isNull();
             assertThat(decided.workspaceSlug()).isEqualTo(adopted.getWorkspaceSlug());
         });
     }
@@ -620,6 +759,35 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         binding.end(installationId);
     }
 
+    /** The person uninstalled the app. The next installation of the same account has a new ID. */
+    private Workspace closedWorkspaceOfAPerson(Account admin) {
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        givenGitHubConfirms("User");
+        adopt(admin, HttpStatus.OK);
+        Workspace workspace = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
+        installationDeleted();
+        installationId--;
+        return workspace;
+    }
+
+    private void someoneStartsToConnect() {
+        String name = "elsewhere-" + accountId;
+        User owner = persistUser(name);
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, owner);
+        Workspace elsewhere = createWorkspace(name, name, name, AccountType.ORG, owner);
+        states.issue(elsewhere.getId(), IntegrationKind.GITHUB, ownerOf(elsewhere));
+    }
+
+    private void assertReopenedWithTheInstallation(Workspace closed) {
+        assertThat(installationConnections.findWorkspaceId(installationId)).contains(closed.getId());
+        assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
+                .isNull();
+        assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.ADOPTED);
+    }
+
     private GitHubInstallation request() {
         return requests.findById(installationId).orElseThrow();
     }
@@ -635,7 +803,6 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     private void givenGitHubConfirms(String targetType) {
         doReturn(confirmed(targetType)).when(appTokens).installation(installationId);
-        doReturn(false).when(appTokens).isInstallationMarkedSuspended(anyLong());
     }
 
     private AppInstallation confirmed(String targetType) {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,9 +12,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Runs the outbox in a test. */
@@ -33,6 +36,7 @@ public final class ActionTestSupport {
         return new ActionExecutor(
                 context.getBean(ActionStore.class),
                 context.getBean(ObjectMapper.class),
+                context.getBean(WorkspaceSummaryQuery.class),
                 adapters(context, replacement),
                 new SimpleMeterRegistry());
     }
@@ -144,6 +148,7 @@ public final class ActionTestSupport {
                         claim.attempts(),
                         claim.epoch(),
                         claim.writeStarted(),
+                        MessageRule.begin(claim.writeStarted(), claim.seen()) instanceof MessageRule.Step.LookFirst,
                         claim.readbackRef(),
                         proof -> store.beginWrite(claim, ActionExecutor.WRITE_MARGIN, () -> true, proof),
                         claim.nativeRecipient() == null
@@ -157,7 +162,20 @@ public final class ActionTestSupport {
      */
     public static void record(ApplicationContext context, ActionAttempt attempt, ActionResult result) {
         var adapters = context.getBeansOfType(ActionAdapter.class).values();
-        context.getBean(ActionStore.class).settle(attempt.id(), attempt.epoch(), result, ended -> {
+        var claim = new ActionStore.Claim(
+                attempt.id(),
+                attempt.workspaceId(),
+                attempt.kind(),
+                attempt.idempotencyKey(),
+                attempt.deliveryKey(),
+                attempt.payload().toString(),
+                attempt.attempt(),
+                attempt.epoch(),
+                attempt.writeStarted(),
+                attempt.writeStarted() || attempt.lookFirst() ? Seen.UNKNOWN : Seen.NOTHING,
+                attempt.readbackRef(),
+                null);
+        context.getBean(ActionStore.class).settle(claim, result, ended -> {
             for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
         });
     }
@@ -198,12 +216,12 @@ public final class ActionTestSupport {
     /** Records proof for a restore check whose token the test installed on this action. */
     public static boolean recordRestoreFound(
             ApplicationContext context, ActionAttempt attempt, UUID token, String readbackRef) {
-        return recordRestoreFound(context, attempt, token, new CheckResult.Found(readbackRef));
+        return recordRestoreDecision(context, attempt, token, new CheckResult.Found(readbackRef));
     }
 
-    /** Settles a restore check of the attempt with this finding, as a restore check worker would. */
-    public static boolean recordRestoreFound(
-            ApplicationContext context, ActionAttempt attempt, UUID token, CheckResult.Found found) {
+    /** Settles a restore check of the attempt with this decision, as a restore check worker would. */
+    public static boolean recordRestoreDecision(
+            ApplicationContext context, ActionAttempt attempt, UUID token, CheckResult.Decision decision) {
         var claim = new RestoreCheckStore.CheckClaim(
                 attempt.id(),
                 attempt.workspaceId(),
@@ -218,7 +236,7 @@ public final class ActionTestSupport {
                 1);
         var adapters = context.getBeansOfType(ActionAdapter.class).values();
         return context.getBean(RestoreCheckStore.class)
-                .settle(claim, found, () -> {}, ended -> {
+                .settle(claim, decision, () -> {}, ended -> {
                     for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
                 })
                 .isPresent();
@@ -238,6 +256,16 @@ public final class ActionTestSupport {
             @Override
             public ActionVariants variants() {
                 return ActionVariants.one(Untyped.class);
+            }
+
+            @Override
+            public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return true;
+            }
+
+            @Override
+            public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+                return InactiveWorkspace.ADAPTER_DECIDES;
             }
 
             @Override
@@ -280,7 +308,7 @@ public final class ActionTestSupport {
                 laneKey);
     }
 
-    private static Optional<ActionStore.Claim> claim(JdbcTemplate jdbc, String laneKey) {
+    static Optional<ActionStore.Claim> claim(JdbcTemplate jdbc, String laneKey) {
         var claims = jdbc.query(
                 """
                 UPDATE agent_action c
@@ -295,7 +323,7 @@ public final class ActionTestSupport {
                       AND\s""" + AgentActionRepository.LANE_AVAILABLE + """
                     ORDER BY candidate.id LIMIT 1)
                 RETURNING c.id, c.workspace_id, c.kind, c.idempotency_key, c.delivery_key, c.payload::text AS payload, c.attempts,
-                          c.lease_epoch, c.write_started_at IS NOT NULL AS write_started, c.readback_ref, c.native_recipient::text AS native_recipient
+                          c.lease_epoch, c.write_started_at IS NOT NULL AS write_started, c.seen, c.readback_ref, c.native_recipient::text AS native_recipient
                 """,
                 (rs, row) -> new ActionStore.Claim(
                         rs.getObject("id", UUID.class),
@@ -307,6 +335,7 @@ public final class ActionTestSupport {
                         rs.getInt("attempts"),
                         rs.getLong("lease_epoch"),
                         rs.getBoolean("write_started"),
+                        Seen.valueOf(rs.getString("seen")),
                         rs.getString("readback_ref"),
                         rs.getString("native_recipient")),
                 laneKey);

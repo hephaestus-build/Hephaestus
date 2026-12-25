@@ -171,7 +171,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
         return account != null
                 && Boolean.TRUE.equals(jdbc.queryForObject("""
                         SELECT EXISTS(SELECT 1 FROM agent_action WHERE subject_account_id=? AND kind='SLACK_POST'
-                          AND state='EXECUTING' AND created_at+make_interval(secs=>?)>clock_timestamp())
+                          AND wanted='PRESENT' AND state='EXECUTING' AND created_at+make_interval(secs=>?)>clock_timestamp())
                         """, Boolean.class, account, LIMIT.toSeconds()));
     }
 

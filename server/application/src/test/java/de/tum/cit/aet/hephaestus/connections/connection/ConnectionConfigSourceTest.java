@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
@@ -53,10 +54,15 @@ class ConnectionConfigSourceTest {
     @Test
     void shouldKeepTheScopeButNotTheTokenHistoryWhenGitLabReconnects() {
         String origin = "https://gitlab.example.test";
-        var config = new GitLabConfig(origin, 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
+        var config = new GitLabConfig(origin, 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null));
 
         var expected = new GitLabConfig(origin, 42L, null);
         assertThat(config.reconnected(new GitLabConfig(origin, 42L, null))).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldRefuseAGitLabConfigWithoutAnInstance() {
+        assertThatThrownBy(() -> new GitLabConfig(" ", 1L, null)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -64,7 +70,7 @@ class ConnectionConfigSourceTest {
         var app = new GitHubAppConfig(7L, null);
         var pat = new GitHubPatConfig(null);
         var gitlab = new GitLabConfig(
-                "https://gitlab.example.test", 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
+                "https://gitlab.example.test", 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null));
         var slack = new SlackConfig("T1", "Team", null);
         var outline = new OutlineConfig("https://outline.example.test", "team-id");
 

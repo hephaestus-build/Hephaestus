@@ -6,9 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -67,6 +65,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -130,8 +129,7 @@ public class GitHubDataSyncService {
     private final CommitAuthorEnrichmentService commitAuthorEnrichmentService;
     private final CommitMetadataEnrichmentService commitMetadataEnrichmentService;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final SourceConnections sources;
-    private final GitHubApp app;
+    private final GitHubTokenAccounts tokenAccounts;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final SourceWrites sourceWrites;
 
@@ -156,8 +154,7 @@ public class GitHubDataSyncService {
             CommitAuthorEnrichmentService commitAuthorEnrichmentService,
             CommitMetadataEnrichmentService commitMetadataEnrichmentService,
             GitHubExceptionClassifier exceptionClassifier,
-            SourceConnections sources,
-            GitHubApp app,
+            GitHubTokenAccounts tokenAccounts,
             GitHubGraphQlClientProvider graphQlClientProvider,
             ActivityLedgerRepair activityLedgerRepair,
             GitHubIssueCommentSyncService commentSyncService,
@@ -182,8 +179,7 @@ public class GitHubDataSyncService {
         this.commitAuthorEnrichmentService = commitAuthorEnrichmentService;
         this.commitMetadataEnrichmentService = commitMetadataEnrichmentService;
         this.exceptionClassifier = exceptionClassifier;
-        this.sources = sources;
-        this.app = app;
+        this.tokenAccounts = tokenAccounts;
         this.graphQlClientProvider = graphQlClientProvider;
         this.activityLedgerRepair = activityLedgerRepair;
         this.commentSyncService = commentSyncService;
@@ -391,6 +387,7 @@ public class GitHubDataSyncService {
                     prPass);
             SyncResult issueResult = issuePass.result();
             SyncResult prResult = prPass.result();
+            if (prResult.isCompleted()) pullRequestSyncService.readUnknownCounts(scopeId, repository);
             if (!issueResult.isCompleted() || !prResult.isCompleted()) {
                 log.info(
                         "Kept a watermark of an incomplete sync: scopeId={}, repoId={}, issueStatus={}, prStatus={}",
@@ -565,18 +562,6 @@ public class GitHubDataSyncService {
      * @param handle  the tracked sync job's execution handle, or {@code null} for untracked callers
      */
     public void syncAllRepositories(Long scopeId, @Nullable SyncExecutionHandle handle) {
-        // Fail fast for a suspended installation so no threads are spawned for it at all.
-        Long installationId = sources.findActive(scopeId)
-                .map(SourceConnection::installationId)
-                .orElse(null);
-        if (installationId != null && app.isInstallationMarkedSuspended(installationId)) {
-            log.info(
-                    "Skipped all repository syncs: reason=installationSuspended, scopeId={}, installationId={}",
-                    scopeId,
-                    installationId);
-            return;
-        }
-
         if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
             log.debug("Skipped scope sync: reason=scopeNotActive, scopeId={}", scopeId);
             return;
@@ -624,9 +609,12 @@ public class GitHubDataSyncService {
                     handle.reportCancelled();
                     break;
                 }
-                // Check if installation became suspended mid-sync - abort remaining syncs
-                if (installationId != null && app.isInstallationMarkedSuspended(installationId)) {
-                    log.info("Aborting remaining syncs: reason=installationSuspended, scopeId={}", scopeId);
+                // The workspace pauses when GitHub suspends the installation, whichever server gets the event. It also
+                // pauses when an admin suspends it or GitHub refuses its token.
+                if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+                    log.info("Aborting remaining syncs: reason=scopeNotActive, scopeId={}", scopeId);
+                    // The most stale repository comes first, so if this one is not due, no later one is.
+                    if (shouldSync(target)) reportIncomplete(target, handle);
                     break;
                 }
                 // Wait for rate limit reset instead of aborting — ensures all repos
@@ -667,14 +655,7 @@ public class GitHubDataSyncService {
                     }
                 }
                 if (shouldSync(target)) {
-                    if (!again(scopeId, () -> syncSyncTarget(target)) && handle != null) {
-                        handle.reportWarnings(SyncProgress.ofResource(
-                                SyncPhase.REPOSITORIES,
-                                "Repository refresh did not complete.",
-                                target.repositoryNameWithOwner(),
-                                null,
-                                null));
-                    }
+                    if (!again(scopeId, () -> syncSyncTarget(target))) reportIncomplete(target, handle);
                 }
                 reposProcessed++;
                 if (handle != null) {
@@ -707,6 +688,16 @@ public class GitHubDataSyncService {
         }
     }
 
+    private static void reportIncomplete(SyncTarget target, @Nullable SyncExecutionHandle handle) {
+        if (handle == null) return;
+        handle.reportWarnings(SyncProgress.ofResource(
+                SyncPhase.REPOSITORIES,
+                "Repository refresh did not complete.",
+                target.repositoryNameWithOwner(),
+                null,
+                null));
+    }
+
     /**
      * Syncs organization information and memberships for a scope.
      * <p>
@@ -735,10 +726,14 @@ public class GitHubDataSyncService {
             var synced = again(scopeId, () -> organizationSyncService.syncOrganization(scopeId, organizationLogin));
             if (synced != null) {
                 log.debug("Synced organization: scopeId={}", scopeId);
-
                 organizationMembershipListener.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(
-                        synced.organization().getId(), organizationLogin, synced.rosterComplete()));
+                        synced.organization().getId(),
+                        organizationLogin,
+                        synced.rosterComplete(),
+                        synced.listedUserIds()));
                 syncTargetProvider.updateUsersSyncTimestamp(scopeId, Instant.now());
+                // Last, so that a failure here loses no member that GitHub listed.
+                tokenAccounts.recordAccount(scopeId, synced.organization().getNativeId());
             }
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
@@ -820,11 +815,11 @@ public class GitHubDataSyncService {
         }
 
         try {
-            int teamsCount = retryOnTransientFailure(
+            OptionalInt teams = retryOnTransientFailure(
                     () -> again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin)),
                     "team sync for scopeId=" + scopeId);
-            log.debug("Synced teams: scopeId={}, teamCount={}", scopeId, teamsCount);
-            syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
+            log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
+            if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
@@ -1121,7 +1116,7 @@ public class GitHubDataSyncService {
      * @throws InstallationNotFoundException if the installation is not found (propagated immediately)
      * @throws RuntimeException if all retry attempts are exhausted or a non-retryable error occurs
      */
-    private int retryOnTransientFailure(Supplier<Integer> operation, String description) {
+    private <T> T retryOnTransientFailure(Supplier<T> operation, String description) {
         Exception lastException = null;
         for (int attempt = 0; attempt < TRANSIENT_RETRY_MAX_ATTEMPTS; attempt++) {
             try {

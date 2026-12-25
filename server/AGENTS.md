@@ -75,17 +75,18 @@ a nullness contract.
 | `unit` | no Spring context | `vp run test:server:unit` |
 | `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
 | `integration` | full context + Testcontainers | `vp run test:server:integration` |
-| `database` | contract tests against a running PostgreSQL | the _Database migrations_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
+| `database` | migrations and schema contracts + Testcontainers | from `server/`, `./gradlew :application:databaseTest` |
 | `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
 What each test must protect, and when a golden file is acceptable: [What a test protects](../docs/contributor/testing.mdx#what-a-test-protects).
 
-**JUnit tags, not filename patterns, select tests.** Keep descriptive `*Test` and `*IntegrationTest`
-names for readers. `vp run test:server:selection` rejects an untagged test: every test that JUnit discovers must be in a tier.
+Test the cases of a rule in `unit`. Use `integration` for what needs the context or PostgreSQL:
+a query, a transaction, access, or one journey through the parts.
+
+**JUnit tags, not filename patterns, select tests.**
+`vp run test:server:selection` rejects an untagged test: every test that JUnit discovers must be in a tier.
 It also proves actual tier coverage and disjoint integration shards.
-It uses Gradle's test dry-run reports in one invocation, without executing Spring contexts. Its inventories
-write only to `application/build/test-selection/`, never execution or coverage reports.
 
 Name tests `should[ExpectedBehavior]When[Condition]`. Controller-level integration tests extend `AbstractWorkspaceIntegrationTest` or a domain-specific base.
 They exercise access control through `WebTestClient` + `TestAuthUtils`.
@@ -104,8 +105,7 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 ([Testing Guide](../docs/contributor/testing.mdx#gradle-recipes)).
 
 **Rows written by earlier tests are already there.** Assert on the row you created.
-Never assert on a count or on "the only" result.
-Never write cleanup that another test depends on having run.
+`vp run gate:test-faults` refuses to clear or count a whole table, and [other faults](../docs/contributor/testing.mdx#refused-in-a-new-test).
 
 ## Things that bite
 
@@ -150,7 +150,7 @@ Never write cleanup that another test depends on having run.
   `@RequireWorkspaceAdminMembership` for staff reads of review records,
   `@PreAuthorize("hasAuthority('app_admin')")` for instance-admin routes.
   No staff route returns a person's private content: `StaffRoutesReturnNoPrivateContentTest` enforces it,
-  and `docs/contributor/instance-admin.mdx` § Support shares has its one exception. Admin mutations declare
+  and `docs/contributor/instance-admin.mdx` § Private content explains it. Admin mutations declare
   `@Audited` or `@AuditExempt` — an ArchUnit rule enforces it.
 - Express lifecycle transitions as HTTP methods (`PATCH /workspaces/{slug}/status`), not RPC verbs.
 - Every error is an RFC-7807 `ProblemDetail` produced by a `@RestControllerAdvice` — the rules are in

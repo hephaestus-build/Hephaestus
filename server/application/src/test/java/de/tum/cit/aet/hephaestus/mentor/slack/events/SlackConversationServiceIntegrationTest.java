@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnectio
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -204,6 +205,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private AgentActions actions;
 
     @Autowired
+    private ActionRevisions revisions;
+
+    @Autowired
     private GitProviderRegistry registry;
 
     @Autowired
@@ -287,7 +291,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         workspaceResolver, connectionQueries, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
-                new SlackNoticeActions(actions, mapper, registry),
+                new SlackNoticeActions(actions, revisions, mapper, registry),
                 identities,
                 new KeywordSlackConversationInputGuard(operator),
                 readiness,
@@ -329,6 +333,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId()));
     }
 
+    private String noticeDeliveryKey() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT delivery_key FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
+                String.class,
+                workspace.getId()));
+    }
+
     /** Ends the one notice as the outbox does, first with its claim. */
     private void endNotice(ActionState state) {
         String notice = " WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'";
@@ -338,8 +349,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         workspace.getId()))
                 .isOne();
         assertThat(jdbc.update(
-                        "UPDATE agent_action SET state = ?, stop_reason = ?, payload = NULL, leased_until = NULL, ended_at = now()"
-                                + notice,
+                        "UPDATE agent_action SET state = ?, seen = CASE ? WHEN 'DONE' THEN wanted WHEN 'UNCERTAIN' THEN 'UNKNOWN' ELSE seen END,"
+                                + " stop_reason = ?, payload = NULL, leased_until = NULL, ended_at = now()" + notice,
+                        state.name(),
                         state.name(),
                         switch (state) {
                             case DONE -> "COMPLETED";
@@ -783,11 +795,15 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     @CsvSource({"FAILED, true", "CANCELLED, true", "UNCERTAIN, false", "DONE, false"})
     void shouldPointToHelpAfterAnEditOnlyWhenNothingOfTheFirstReplyReachedSlack(ActionState ended, boolean again) {
         handleNext(storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED));
+        String marker = noticeDeliveryKey();
         endNotice(ended);
 
         handleNext(storedEdit("I want to kill myself, please help", "100.5"));
 
         assertThat(countNotices()).isOne();
+        assertThat(noticeDeliveryKey())
+                .as("the marker by which a look finds the first notice")
+                .isEqualTo(marker);
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
                         String.class,
@@ -1848,6 +1864,33 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         }
         assertThat(entryRepository.findById(question.getId()).orElseThrow().getVote())
                 .isNull();
+    }
+
+    /** Slack sends a press again when it gets no answer in time. */
+    @Test
+    void shouldKeepOneVoteWhenSlackSendsTheSamePressTwice() {
+        service.handleDm(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
+                EventAttempt.none());
+        ConversationEntry answer = answerPostedAt("100.2");
+        List<UUID> entries = storedEntryIds();
+
+        for (int sent = 0; sent < 2; sent++) {
+            service.handleFeedback(TEAM, CHANNEL, SLACK_USER, "HELPFUL:" + answer.getId());
+            assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
+                    .isEqualTo(ConversationEntry.Vote.HELPFUL);
+        }
+        assertThat(storedEntryIds()).containsExactlyInAnyOrderElementsOf(entries);
+    }
+
+    private List<UUID> storedEntryIds() {
+        return entryRepository.findAll().stream()
+                .filter(entry -> entry.getWorkspaceId().equals(workspace.getId()))
+                .map(ConversationEntry::getId)
+                .toList();
     }
 
     @Test

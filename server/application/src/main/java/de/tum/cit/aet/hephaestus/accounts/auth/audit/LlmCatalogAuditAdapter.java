@@ -118,8 +118,17 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     }
 
     @Override
-    public void callPoolChanged(Long poolId, String slug, String change) {
-        record(AuthEvent.EventType.LLM_SETTINGS_CHANGED, details("callPoolId", poolId, "slug", slug, "change", change));
+    public void newWorkspaceBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited) {
+        // In the caller's transaction, for the reason given on personalAiChanged.
+        boolean staged = event(
+                        AuthEvent.EventType.LLM_SETTINGS_CHANGED,
+                        details(
+                                "newWorkspaceMonthlyBudgetUsd", monthlyBudgetUsd,
+                                "newWorkspaceBudgetUnlimited", unlimited))
+                .recordInCurrentTransaction();
+        if (!staged) {
+            throw new IllegalStateException("The audit event of a new-workspace budget change could not be recorded");
+        }
     }
 
     private void record(AuthEvent.EventType type, Map<String, Object> details) {

@@ -9,7 +9,7 @@
 
 **Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-the-insights-keep-adr-0125s-limits) (accepted, Felix 2026-12-07, voice): the insights keep ADR 0125's limits.
 
-**Builds on:** [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
+**Builds on:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
 
 ## Context
 
@@ -41,11 +41,11 @@ What is new is the recipient: the admin's client sends what it reads to the admi
 
 1. **No insight tools; admins use the web app.** It leaves the code-red finding open: an admin's agent cannot see an outage.
 2. **Everything under `practices:read`, per review too.** Every existing grant gains the results of each person's work without consent. Rejected.
-3. **A second endpoint for insights.** A second resource, consent and revocation path. Rejected for the reason ADR 0169 gives.
+3. **A second endpoint for insights.** A second resource, consent and revocation path. Rejected for the reason ADR 0196 gives.
 4. **The console's counts with small numbers suppressed.** The workspace total minus the shown practices, two calls around one finished review, a partial week, or one review with many practices each give one review's or one person's results. Rejected.
 5. **Cells with at least 5 reviews and 3 people.** It suppressed every cell of the dogfood workspace, where one person authors almost every pull request, and, by estimate, many cells of a course team of 3 to 6 people, whose weekly reviews of one practice are often fewer than 5. Rejected as too strict: the insights would be empty where they are needed.
 6. **Count only the work of people who chose Cloud.** It needs the AI choice in every count, and it leaves the subtraction and timing paths open. ADR 0110's trial rule already treats codes as outside the AI choice. Rejected for the cells of decision 2.
-7. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0169's guard, while the cells of decision 2 already keep one review's result and one other person's work out of reach. Rejected.
+7. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0196's guard, while the cells of decision 2 already keep one review's result and one other person's work out of reach. Rejected.
 8. **Operational facts and shareable insights under `practices:read`, and the explanation of one review under its own consented scope (chosen).**
 
 ## Decision
@@ -83,9 +83,9 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 - **The accepted trade-off.** A cell of two or more people can still let an admin who knows one of them infer the other. Where the admin is one of two people in a cell, the admin reads the other's results exactly. Hephaestus accepts it: the same admin reads these counts per practice in the console, and a stricter threshold leaves a small team with no insight. On the dogfood workspace on 2026-11-30, one person authored 97% of the pull requests, so a threshold of 3 people would have suppressed every cell, while this rule suppresses none for that person and nearly every one for another admin.
 
 **Why no new scope.** ADR 0110's revisit trigger asks for a scoped, consented read of outcomes or feedback, because the admin's client sends what it reads to the admin's model.
-Outcome and state codes are not a person's work: ADR 0110's trial rule sends a trial's outcome whatever the people's AI choice, and keeps only text from the work behind that choice (Update 2026-11-16).
+Outcome and state codes are not a person's work: ADR 0110's trial rule sends a trial's outcome whatever the people's AI choice, and keeps only text from the work behind that choice (Update 2026-11-16). Since its update of 2026-12-23, a trial gives that text too; the insights here still give none.
 What `practices:read` must not reach is one review's result or one other person's standing. A closed week holds every review of a practice in that week, no number can be narrowed by a filter or by the time of a call, and a cell about one other person or one review does not go out.
-A new scope would make every connected admin approve again, and would hold the insights until ADR 0169's guard ships.
+A new scope would make every connected admin approve again, and would hold the insights until ADR 0196's guard ships.
 
 3\. **`get_practice_insights`** maps to a new `GET /practices/reviews/insights` on `ReviewOverviewController`. `PracticeInsightService` reads one new query in `ReviewOverviewRepository`, which counts results by practice, week and outcome, and feedback by practice, week, state, destination and stop reason, under the rules of decision 2. It takes `weeks` (1, 4 or 13 closed weeks; 4 by default) and returns:
 
@@ -108,20 +108,32 @@ Every problem is about Hephaestus's operation or the workspace's configuration, 
 | --- | --- | --- |
 | `QUEUE_STALLED` | reviews wait, none finished in the last hour, and the oldest wait is longer than 30 minutes and longer than the 90th percentile of the queue stage of the last 7 days | `ReviewQueueService`, `ReviewTimingService` |
 | `QUEUE_HELD_FOR_BUDGET` | reviews are held for budget | `ReviewQueueService` |
+| `REVIEWS_OFF` | no review of the named practices can start: practice reviews or both switches are off, or requested reviews are off and the practice names no review event | `ReviewGate` |
+| `AUTOMATIC_REVIEWS_OFF` | work activity starts no review of the named practices, which have a review event, but requested, scheduled and backfill reviews start | `ReviewGate` |
+| `NO_MODEL` | no review model is ready for work of nobody in particular, so no person's work has one either | `ReviewModelBindings` |
+| `UNOFFERED_CAPABILITIES` | a practice names an event or an About role that its item kind does not offer, or its item kind no longer exists | `ReviewGate` |
+| `UNCAPTURABLE_READS` | a practice declares a source that the current source catalog cannot capture for its item kind, or a source contract version that Hephaestus no longer accepts | `ReviewGate` |
 | `PRACTICE_UNDECIDED` | over the last 4 closed weeks, a practice could not determine at least half of its published results | `PracticeInsightService` (decision 2) |
 | `DELIVERY_PAUSED` | feedback delivery is paused | `PracticeReviewSettingsService` (`deliveryStatus`) |
 | `FEEDBACK_OFF` | every practice in use has the effective feedback mode Off | `PracticeService` (each practice's effective mode) |
 | `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `PracticeReviewSettingsService` (`scopeSummary`) |
+
+Five codes tell an admin what stops the reviews of a practice: `REVIEWS_OFF`, `AUTOMATIC_REVIEWS_OFF`, `NO_MODEL`, `UNOFFERED_CAPABILITIES` and `UNCAPTURABLE_READS`.
+Their evidence counts the practices that the problem stops and names the first 20 by slug.
+`StoppedPractices` asks the gate and the model binding of review planning, and it states no rule of its own.
+`UNOFFERED_CAPABILITIES` and `UNCAPTURABLE_READS` are about reviews of an item of the practice's kind. A scan of repository files can still select such a practice, and the report does not check the sources of a scan.
+These codes count only a practice in use that Hephaestus reviews. A practice that people or nobody review is an admin's choice, not a problem.
+A single practice with feedback mode Off is also a choice, and `list_practices` shows it.
 
 A threshold is a constant in `ReviewHealthService`, not configuration.
 A rule that needs a fact that no service computes, such as the runs of one practice that failed, waits for that fact. It does not add a store.
 
 ### Explaining one review needs its own scope
 
-5\. **A new scope, `reviews:explain`.** It follows ADR 0169 decisions 1–2a: the tool declares its scope, the guard compares it, and the consent page lists it with its own checkbox.
+5\. **A new scope, `reviews:explain`.** It follows ADR 0196 decisions 20 and 21: the tool declares its scope, the guard compares it, and the consent page lists it with its own checkbox.
 It implies no other scope, and no other scope implies it.
-Its consent text says: "Read, for one review at a time, each practice's result and what became of its feedback." The consent text also says that these codes go out whatever each person's AI choice, as a trial's outcome does. When a client asks for every scope, the consent page leaves `reviews:explain` unselected, as ADR 0169 decision 2a does for plan scopes.
-**Order.** ADR 0169's guard changes every tool. If it has not shipped when `explain_review` is ready, the guard ships first in its own pull request, under ADR 0169, with its own panel. `explain_review` follows it.
+Its consent text says: "Read, for one review at a time, each practice's result and what became of its feedback." The consent text also says that these codes go out whatever each person's AI choice, as a trial's outcome does. When a client asks for every scope, the consent page leaves `reviews:explain` unselected.
+**Order.** ADR 0196's guard changes every tool. If it has not shipped when `explain_review` is ready, the guard ships first in its own pull request, under ADR 0196, with its own panel. `explain_review` follows it.
 
 6\. **`explain_review`** stands for `ReviewSummaryController.get` (`@McpToolFor`). It also reads `FeedbackReadService.list` with the review id, the service of `FeedbackReviewController.list`, which has the same role and tenancy.
 It projects them to a new record, as every tool does: no `startedBy`, `person`, body preview or other text.
@@ -175,13 +187,14 @@ Once a separate seeded eval exists, it gates tool-description changes: [ADR 0110
 - Bad: the insights differ from the console's counts: they leave out the current week and the cells about one other person or one review. The description says so.
 - Bad: in a cell of two people, an admin who knows one person's work can infer the other's, and an admin who is one of the two reads the other's exactly (decision 2, the accepted trade-off).
 - Bad: one new query and one new handler, `GET /practices/reviews/insights`, which the console does not call.
-- Bad: `explain_review` waits for ADR 0169's guard.
+- Bad: `explain_review` waits for ADR 0196's guard.
 - Neutral: the eval's model runs spend model calls only when someone runs them with `--model`.
 
 ## Confirmation
 
 - `McpInsightToolsIntegrationTest` checks workspace isolation, admin access and the absence of person fields. It rejects review, item and person filters and checks that the queue head omits `progress`.
 - `ReviewHealthServiceTest` checks the thresholds in decision 4. A hidden review can contribute to a stall without revealing when its wait began.
+- `StoppedPracticesTest` uses the real gate. It fails when the report leaves out a practice that a switch, a missing model or its definition stops, or names a practice that the same cause does not stop.
 - `McpListToolSizeTest` checks that the queue, timing and health results fit the 16 KiB limit.
 
 Not enforced. The changes that add practice insights and `explain_review` must add the checks below before either tool ships.

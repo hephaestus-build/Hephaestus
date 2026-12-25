@@ -33,6 +33,7 @@ import tools.jackson.databind.node.ObjectNode;
  * @param conversationEligibility the conversation routing read, or null when it is missing or does not match
  * @param privateHistory the bounded read of earlier private feedback, or null when it was not read
  * @param admittedPractices the practices whose results the seal recorded
+ * @param publicPractices those of them with a result that may speak on the work
  * @param publicBasis the original public candidates, in admission order, for a withholding without copy
  * @param unavailablePrivate the original undecided basis per practice where routing could not be read
  * @param nothingNew the results for each withholding where no candidate remained at a destination
@@ -47,6 +48,7 @@ record Admission(
         @Nullable JsonNode conversationEligibility,
         @Nullable JsonNode privateHistory,
         Set<String> admittedPractices,
+        Set<String> publicPractices,
         List<UUID> publicBasis,
         Map<FeedbackDestination, List<List<UUID>>> unavailablePrivate,
         Map<FeedbackDestination, List<List<UUID>>> nothingNew) {
@@ -102,6 +104,10 @@ record Admission(
                 conversation,
                 history.isObject() ? history : null,
                 results.stream()
+                        .map(result -> Evidence.text(result.path("practiceSlug")))
+                        .collect(Collectors.toUnmodifiableSet()),
+                results.stream()
+                        .filter(result -> ReviewOnWork.isTrue(result.path("publicEligible")))
                         .map(result -> Evidence.text(result.path("practiceSlug")))
                         .collect(Collectors.toUnmodifiableSet()),
                 results.stream()
@@ -181,9 +187,24 @@ record Admission(
                 narrowed(conversationEligibility, "results", "resultId", survivingIds),
                 privateHistory,
                 admittedPractices,
+                publicPractices,
                 publicBasis,
                 unavailablePrivate,
                 Map.copyOf(pending));
+    }
+
+    /**
+     * A read as a turn shows it. A piece may cite only {@link #results()}, so another result keeps its facts and loses
+     * its {@code resultId}: with it, the model cites the result and the check refuses the piece.
+     */
+    JsonNode shown(JsonNode read) {
+        var citable = results.stream()
+                .map(result -> result.path("resultId").asString())
+                .collect(Collectors.toSet());
+        var shown = read.deepCopy();
+        for (var source : shown.findParents("resultId"))
+            if (!citable.contains(source.path("resultId").asString())) ((ObjectNode) source).remove("resultId");
+        return shown;
     }
 
     private static @Nullable JsonNode narrowed(

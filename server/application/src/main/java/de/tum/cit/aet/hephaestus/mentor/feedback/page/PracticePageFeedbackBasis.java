@@ -5,10 +5,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDisplayEvidence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
@@ -30,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -45,8 +44,7 @@ public class PracticePageFeedbackBasis {
     private final FeedbackBasisRepository basis;
     private final ResultFactsQuery results;
     private final PageResults pageResults;
-    private final PracticeRepository practices;
-    private final PracticeVersionRepository versions;
+    private final PracticeVersions practices;
     private final ResultVisibilityPolicy visibility;
     private final FeedbackViews views;
     private final WorkspaceReviewDefaultsProvider defaults;
@@ -101,64 +99,38 @@ public class PracticePageFeedbackBasis {
                         Map.Entry::getKey, entry -> entry.getValue().getFirst().practiceId()));
     }
 
-    public Map<Long, Practice> practices(long workspaceId, Collection<ResultFacts> results) {
+    /** The practices of these results that are in use, as they are now. */
+    public Map<Long, PresentPractice> practices(long workspaceId, Collection<ResultFacts> results) {
         return practicesById(
                 workspaceId, results.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()));
     }
 
-    public Map<Long, Practice> practicesById(long workspaceId, Collection<Long> practiceIds) {
-        return practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds).stream()
-                .collect(Collectors.toMap(Practice::getId, Function.identity()));
+    /** The practices with these IDs that are in use, as they are now. */
+    public Map<Long, PresentPractice> practicesById(long workspaceId, Set<Long> practiceIds) {
+        return practices.practices(workspaceId, practiceIds).values().stream()
+                .filter(PresentPractice::inUse)
+                .collect(Collectors.toMap(PresentPractice::id, Function.identity()));
     }
 
     public Map<UUID, Instant> practiceChangedAt(Map<UUID, List<ResultFacts>> evidenceByFeedback) {
-        Map<Long, PracticeVersion> pinnedById = new HashMap<>();
-        Map<Long, List<PracticeVersion>> versionsByPractice = new HashMap<>();
+        Map<Long, Instant> changedAt = new HashMap<>();
         evidenceByFeedback.values().stream()
                 .flatMap(List::stream)
-                .collect(Collectors.groupingBy(ResultFacts::workspaceId))
-                .forEach((workspaceId, evidence) -> {
-                    var pinnedIds = evidence.stream()
-                            .map(ResultFacts::practiceVersionId)
-                            .filter(Objects::nonNull)
-                            .collect(Collectors.toSet());
-                    if (pinnedIds.isEmpty()) return;
-                    versions.findByWorkspaceIdAndIdIn(workspaceId, pinnedIds)
-                            .forEach(version -> pinnedById.put(Objects.requireNonNull(version.getId()), version));
-                    versions.findByWorkspaceIdAndPracticeIdInAndTriedFalseOrderByNumberAsc(
-                                    workspaceId,
-                                    evidence.stream()
-                                            .map(ResultFacts::practiceId)
-                                            .collect(Collectors.toSet()))
-                            .forEach(version -> versionsByPractice
-                                    .computeIfAbsent(
-                                            Objects.requireNonNull(
-                                                    version.getPractice().getId()),
-                                            ignored -> new ArrayList<>())
-                                    .add(version));
-                });
+                .filter(result -> result.practiceVersionId() != null)
+                .collect(Collectors.groupingBy(
+                        ResultFacts::workspaceId,
+                        Collectors.mapping(
+                                result -> Objects.requireNonNull(result.practiceVersionId()), Collectors.toSet())))
+                .forEach((workspaceId, versionIds) ->
+                        changedAt.putAll(practices.questionChangedAt(workspaceId, versionIds)));
         Map<UUID, Instant> changed = new LinkedHashMap<>();
-        evidenceByFeedback.forEach((feedbackId, evidence) -> {
-            Instant first = null;
-            for (ResultFacts result : evidence) {
-                Long pinnedId = result.practiceVersionId();
-                var pinned = pinnedId == null ? null : pinnedById.get(pinnedId);
-                if (pinned == null) {
-                    continue;
-                }
-                var changedVersion = versionsByPractice.getOrDefault(result.practiceId(), List.of()).stream()
-                        .filter(version -> version.getNumber() > pinned.getNumber())
-                        .filter(version -> !version.getReviewDigest().equals(pinned.getReviewDigest()))
-                        .findFirst();
-                if (changedVersion.isPresent()
-                        && (first == null || changedVersion.get().getCreatedAt().isBefore(first))) {
-                    first = changedVersion.get().getCreatedAt();
-                }
-            }
-            if (first != null) {
-                changed.put(feedbackId, first);
-            }
-        });
+        evidenceByFeedback.forEach((feedbackId, evidence) -> evidence.stream()
+                .map(ResultFacts::practiceVersionId)
+                .filter(Objects::nonNull)
+                .map(changedAt::get)
+                .filter(Objects::nonNull)
+                .min(Comparator.naturalOrder())
+                .ifPresent(first -> changed.put(feedbackId, first)));
         return changed;
     }
 
@@ -170,6 +142,14 @@ public class PracticePageFeedbackBasis {
                         || response.resolution() == FeedbackResolution.NOT_APPLICABLE
                 ? response.createdAt()
                 : null;
+    }
+
+    /**
+     * When the developer disagreed, if that answer stands. It is apart from {@link #resolvedByDeveloperAt}, which also
+     * decides what a later review may send.
+     */
+    static @Nullable Instant disagreedAt(@Nullable FeedbackResponseDTO response) {
+        return response != null && response.resolution() == FeedbackResolution.DISAGREE ? response.createdAt() : null;
     }
 
     public Map<UUID, WorkResolution> workResolutions(

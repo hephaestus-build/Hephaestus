@@ -22,7 +22,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.MissingNode;
 
 /**
  * The terminal writes of a review attempt, in the caller's transaction: whoever ends the attempt, the worker or the
@@ -36,12 +35,6 @@ import tools.jackson.databind.node.MissingNode;
 public class ReviewJobTerminal {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewJobTerminal.class);
-
-    /**
-     * The key of a job's output under which a measuring attempt that handed its admitted review on records how its
-     * measurement ended, when it did not complete: {@code {"status": "TIMED_OUT", "error": "..."}}.
-     */
-    public static final String MEASURED = "measured";
 
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
@@ -77,11 +70,11 @@ public class ReviewJobTerminal {
         return end(jobId, fence, status, at, error);
     }
 
-    /** Ends the attempt refused, with its run; {@code output} says why. 0 when the attempt no longer owns the job. */
+    /** Ends the attempt refused for {@code outcome}, with its run. 0 when the attempt no longer owns the job. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int refuse(UUID jobId, AgentRunFence fence, JsonNode output) {
+    public int refuse(UUID jobId, AgentRunFence fence, RefusalOutcome outcome, @Nullable JsonNode details) {
         int updated = jobs.transitionToRefused(
-                jobId, fence.runId(), ReviewRunKind.attempt(fence.epoch()), Instant.now(), output);
+                jobId, fence.runId(), ReviewRunKind.attempt(fence.epoch()), Instant.now(), outcome, details);
         if (updated > 0) endRun(runs, fence, ReviewJobStatus.FAILED);
         return updated;
     }
@@ -112,7 +105,7 @@ public class ReviewJobTerminal {
     /**
      * Ends the composition attempt and settles its open model calls. If closing could not record every decision,
      * settlement keeps the admitted results and closes the review as composition-unconfirmed. Otherwise the job
-     * keeps what its measuring attempt recorded under {@link #MEASURED}.
+     * ends as its measurement did ({@link ReviewJob#getMeasuredStatus}).
      * After the commit, the mentor releases what the review kept for its composition.
      *
      * @return false when the attempt no longer owns the job
@@ -120,16 +113,12 @@ public class ReviewJobTerminal {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean completeComposed(UUID jobId, AgentRunFence fence) {
         var job = jobs.findById(jobId);
-        JsonNode measured = job.map(ReviewJob::getOutput)
-                .map(output -> output.path(MEASURED))
-                .orElse(MissingNode.getInstance());
         ReviewJobStatus status = job.filter(ReviewJob::compositionUnrecorded).isPresent()
                 ? ReviewJobStatus.FAILED
-                : measured.isObject()
-                        ? ReviewJobStatus.valueOf(measured.path("status").asString())
-                        : ReviewJobStatus.COMPLETED;
-        String error =
-                measured.path("error").isString() ? measured.path("error").asString() : null;
+                : job.map(ReviewJob::getMeasuredStatus)
+                        .map(MeasuredStatus::jobStatus)
+                        .orElse(ReviewJobStatus.COMPLETED);
+        String error = job.map(ReviewJob::getMeasuredError).orElse(null);
         if (end(jobId, fence, status, Instant.now(), error) == 0) return false;
         ReviewJob completed = jobs.findById(jobId).orElseThrow();
         if (status == ReviewJobStatus.COMPLETED) completed.setProcessingStatus(ProcessingStatus.PENDING);

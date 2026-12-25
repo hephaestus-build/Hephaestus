@@ -9,8 +9,8 @@ declare global {
 	}
 }
 
-// The build sets it to the brand mark, the same image as the panel's header.
-declare const HEPHAESTUS_MARK_SVG: string;
+// The build sets it to the mark as a data URL, the same image as in the panel.
+declare const HEPHAESTUS_MARK: string;
 
 /**
  * Opens the panel, selects the section that holds the card, and runs until the panel closes. The panel
@@ -36,4 +36,4 @@ async function openForSection(widgetId: string): Promise<void> {
 	await panel;
 }
 
-figma.widget.register(launcherCard(figma.widget, HEPHAESTUS_MARK_SVG, openForSection));
+figma.widget.register(launcherCard(figma.widget, HEPHAESTUS_MARK, openForSection));

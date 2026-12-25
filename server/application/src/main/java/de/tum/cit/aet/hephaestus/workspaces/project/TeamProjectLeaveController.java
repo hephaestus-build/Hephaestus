@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * A workspace member leaves a team project by their own act. The route answers 404 while team mentoring is off in the
+ * A workspace member leaves a team project by their own act, also while team mentoring is off in the
  * workspace. Joining is {@link TeamProjectJoinController}'s.
  */
 @WorkspaceScopedController
@@ -44,7 +44,7 @@ public class TeamProjectLeaveController {
     @ApiResponse(responseCode = "204", description = "The caller is not a member of the team project")
     @ApiResponse(
             responseCode = "404",
-            description = "The workspace has no such team project, or team mentoring is off",
+            description = "The workspace has no such team project",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",

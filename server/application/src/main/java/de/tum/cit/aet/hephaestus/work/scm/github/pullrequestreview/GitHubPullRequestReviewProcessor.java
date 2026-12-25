@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubMisfiledWork;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
@@ -137,7 +138,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         // Use repository ID + PR number for lookup - these are stable across GraphQL and webhooks.
         // Do NOT use prDto.getDatabaseId() as the ID format may differ between API sources.
         PullRequest pr = prRepository
-                .findByRepositoryIdAndNumber(context.repository().getId(), prDto.number())
+                .findForUpdateByRepositoryIdAndNumber(context.repository().getId(), prDto.number())
                 .orElse(null);
 
         // A row filed under another repository holds the pull request's id; a stub here would collide with it.
@@ -167,9 +168,38 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                         dto.id());
                 return null;
             }
+        } else if (pr.getHeadRefOid() == null && !ProviderStateVersion.isOlder(prDto.updatedAt(), pr.getUpdatedAt())) {
+            // A comment stored the pull request without its branches, and a review without them has no version. The
+            // update time stays: if it is before this payload, an event or a sync with the time of the payload still
+            // completes the row.
+            setReviewedWork(pr, prDto);
+            pr = prRepository.save(pr);
         }
 
         return processReviewInternal(dto, pr, context);
+    }
+
+    /** The work as the payload of its review states it: all of the work that the version of the review names. */
+    private void setReviewedWork(PullRequest pr, GitHubPullRequestDTO dto) {
+        // A trigger discards the words of an erased author, but this entity would carry them into the retained
+        // evidence.
+        if (!pr.isAuthoredTextErased()) {
+            pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
+            pr.setBody(sanitize(dto.body()));
+        }
+        pr.setState(convertState(Objects.requireNonNullElse(dto.state(), "OPEN")));
+        pr.setDraft(dto.isDraft());
+        pr.setMerged(dto.isMerged());
+        pr.setMergedAt(dto.mergedAt());
+        pr.setClosedAt(dto.closedAt());
+        if (dto.head() != null) {
+            pr.setHeadRefName(dto.head().ref());
+            pr.setHeadRefOid(dto.head().sha());
+        }
+        if (dto.base() != null) {
+            pr.setBaseRefName(dto.base().ref());
+            pr.setBaseRefOid(dto.base().sha());
+        }
     }
 
     /**
@@ -379,34 +409,17 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         pr.setNativeId(prId);
         pr.setProviderId(Objects.requireNonNull(context.providerId()));
         pr.setNumber(dto.number());
-        pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
-        pr.setBody(sanitize(dto.body()));
-        pr.setState(convertState(Objects.requireNonNullElse(dto.state(), "OPEN")));
         pr.setHtmlUrl(dto.htmlUrl());
         pr.setCreatedAt(dto.createdAt());
         pr.setUpdatedAt(dto.updatedAt());
-        pr.setClosedAt(dto.closedAt());
-        pr.setMergedAt(dto.mergedAt());
-        pr.setDraft(dto.isDraft());
-        pr.setMerged(dto.isMerged());
         pr.setLocked(dto.locked());
-        pr.setAdditions(dto.additions());
-        pr.setDeletions(dto.deletions());
-        pr.setChangedFiles(dto.changedFiles());
-        pr.setCommits(dto.commits());
+        // The payload of a review has no counts: PullRequest#countsKnown stays false until a sync or an event of the
+        // pull request brings them.
         pr.setCommentsCount(dto.commentsCount());
         pr.setRepository(repository);
         pr.setLastSyncAt(Instant.now());
 
-        // Head/base branch references
-        if (dto.head() != null) {
-            pr.setHeadRefName(dto.head().ref());
-            pr.setHeadRefOid(dto.head().sha());
-        }
-        if (dto.base() != null) {
-            pr.setBaseRefName(dto.base().ref());
-            pr.setBaseRefOid(dto.base().sha());
-        }
+        setReviewedWork(pr, dto);
 
         // Link author
         if (dto.author() != null) {

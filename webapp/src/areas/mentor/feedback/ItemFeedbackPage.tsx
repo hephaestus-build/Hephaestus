@@ -36,7 +36,7 @@ export const NO_ITEM_FEEDBACK = {
 };
 
 const RESPONSE_GUIDE =
-	"Mark feedback addressed or not applicable, or disagree. Only you see your answers and notes. While your disagreement stands, later private feedback does not raise the same point again. If you answered a comment on the work, a later comment on the work does not raise it either.";
+	"Mark feedback addressed or not applicable, or disagree. Only you see your answers and notes. A card on your Practice profile closes when you disagree with it, until you take your answer back. While your disagreement stands, later private feedback does not raise the same point again. If you answered a comment on the work, a later comment on the work does not raise it either. A conversation raises it only when you ask about it.";
 
 /**
  * "Your feedback on pull request #16", so a reader who arrives from a comment on the work can tell

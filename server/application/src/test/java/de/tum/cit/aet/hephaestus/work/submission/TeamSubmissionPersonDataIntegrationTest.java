@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.TeamSubmissionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -75,7 +75,7 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private IdentityRestrictionService restrictions;
+    private SourceSuppressions sources;
 
     private long student;
     private long classmate;
@@ -158,7 +158,7 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
 
         databaseTestUtils.erase(provider, "student", "");
 
-        assertThat(restrictions.isSourceSuppressed(course.workspace(), "team.board", course.item()))
+        assertThat(sources.isSuppressed(course.workspace(), "team.board", course.item()))
                 .isTrue();
         assertThat(export("team_item_version", student))
                 .singleElement()

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -23,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  * trial output needs {@code practices:write} (ADR 0110, update of 2026-11-16).
  */
 @Component
-@McpToolFor(controller = PracticeTrialController.class, method = "get", needsWriteScope = true)
+@McpToolFor(controller = PracticeTrialController.class, method = "get", scope = McpScope.PRACTICES_WRITE)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetPracticeTrialTool implements McpTool {
@@ -53,11 +54,6 @@ class GetPracticeTrialTool implements McpTool {
     @Override
     public McpSchema.Tool definition() {
         return definition;
-    }
-
-    @Override
-    public boolean writes() {
-        return true;
     }
 
     @Override

@@ -39,12 +39,12 @@ import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.reviews.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.PracticeScriptRunRecorderFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ScriptRunRepository;
 import de.tum.cit.aet.hephaestus.reviews.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
@@ -120,7 +121,6 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -141,6 +141,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -215,6 +216,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     PullRequestRepository mirroredPullRequests;
 
     @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
     RepositoryRepository repositories;
 
     @Autowired
@@ -251,7 +255,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 new AppliesWhen(List.of(new AppliesWhenClause(List.of("**/*.swift"), null, null, null)), OTHERWISE),
                 d.about(),
-                new PracticeReads("3.1.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
+                new PracticeReads("3.2.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -292,7 +296,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     private DefaultReviewExecutionHandler handler(ReviewJob job, boolean available, Set<String> paths) {
         var assignment = assignments.load(job).getFirst();
-        var snapshot = mock(ItemSnapshot.class);
+        var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
+                .version(assignment.version())
+                .build();
         when(source.supports(assignment.item())).thenReturn(true);
         when(source.pin(assignment.item(), assignment.version())).thenReturn(snapshot);
         SourceCaptureState state = available
@@ -302,7 +308,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         new SourceCaptureFacts(Instant.now(), null, null, "base:head"))
                 : new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER);
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 Instant.now(),
@@ -337,7 +343,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     private DefaultReviewExecutionHandler handler(ItemEvidenceCapture contexts) {
         return new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), mock(ReviewWriters.class), mock(ReviewMemberAiPolicy.class)),
                 contexts,
                 files,
                 members,
@@ -347,11 +353,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 Clock.systemUTC(),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 catalogs,
-                new ReadyPracticeInputs(
-                        new PracticeCatalogInjector(mapper),
-                        new PracticeScriptInputs(mapper),
-                        mock(ReviewHistoryContentSource.class),
-                        mapper));
+                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
     }
 
     private void captureFiles(ReviewJob job) {
@@ -409,7 +411,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     private void monitorScm(ReviewAdmissionData.Pending pending) {
         var work = mirroredPullRequests
-                .findByIdForReviewContext(
+                .findByIdWithRepository(
                         Objects.requireNonNull(pending.scenario().item().getSourceId()))
                 .orElseThrow();
         var repository = Objects.requireNonNull(work.getRepository());
@@ -432,7 +434,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var inlineComments = mock(PullRequestReviewCommentRepository.class);
         var delivered = mock(DeliveredPullRequestCommentLookup.class);
         long sourceId = Objects.requireNonNull(assignment.item().sourceId());
-        var pullRequest = pullRequests.findByIdForReviewContext(sourceId).orElseThrow();
+        var pullRequest = pullRequests.findByIdWithRepository(sourceId).orElseThrow();
         var repository = Objects.requireNonNull(pullRequest.getRepository());
         when(delivered.findForPullRequest(anyLong(), eq(sourceId), any()))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
@@ -490,11 +492,13 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 return threads.capture(capture, request.sources());
             if (request.sources().contains(GeneralReviewCommentContentSource.KIND))
                 return general.capture(capture, request.sources());
-            return pullCapture.capture(capture, request.sources());
+            // As the item source does, in one transaction: the record loads the pull request's labels and people.
+            return transactions.execute(status -> pullCapture.capture(capture, request.sources()));
         });
         if (inlineCommentPresent)
             when(source.record(eq(snapshot), any()))
-                    .thenReturn(PullRequestContentSource.workRecord(pullRequest, fixture.work(), fixture.capturedAt()));
+                    .thenAnswer(call -> transactions.execute(status -> PullRequestContentSource.workRecord(
+                            pullRequests.findById(sourceId).orElseThrow(), fixture.work(), fixture.capturedAt())));
         captureFiles(job);
         return handler(new ItemEvidenceCapture(
                 List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())));
@@ -641,14 +645,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             IdentityProviderType providerType, @Nullable Boolean whole) {
         var pending = pendingScm(DefinitionTestFixtures.definition(), providerType, whole);
         monitorScm(pending);
-        var mirror = mirroredPullRequests
-                .findByIdForReviewContext(
-                        Objects.requireNonNull(pending.scenario().item().getSourceId()))
-                .orElseThrow();
+        long id = Objects.requireNonNull(pending.scenario().item().getSourceId());
+        var mirror = mirroredPullRequests.findByIdWithRepository(id).orElseThrow();
         Instant readAt = Instant.now();
         mirror.setLastSyncAt(readAt);
         mirroredPullRequests.saveAndFlush(mirror);
-        long id = Objects.requireNonNull(mirror.getId());
         long repositoryId = Objects.requireNonNull(
                 Objects.requireNonNull(mirror.getRepository()).getId());
         boolean recordedWhole = Boolean.TRUE.equals(whole);
@@ -831,7 +832,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(
                                 new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
                                 new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
@@ -922,7 +923,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(
                                 new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
                                 new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
@@ -1023,7 +1024,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(
                                 new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
                                 new PracticeReadSource(source, ReadNeed.OPTIONAL))),

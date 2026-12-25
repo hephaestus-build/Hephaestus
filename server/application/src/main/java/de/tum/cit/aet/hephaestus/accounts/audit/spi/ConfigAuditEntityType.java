@@ -23,6 +23,10 @@ public enum ConfigAuditEntityType {
     ACTIVITY_AUTOMATION,
     WORKSPACE_FEATURES,
     /**
+     * A Mentoring Plan. A row says how many people the plan names and whether it has a contact, never who.
+     */
+    MENTORING_PLAN,
+    /**
      * A project team that a workspace admin created or removed, whose members they changed, or whose review setup they
      * offered or withdrew.
      */
@@ -51,7 +55,7 @@ public enum ConfigAuditEntityType {
     /** A practice's review definition, excluding its active state and catalog placement. */
     PRACTICE_DEFINITION,
     PRACTICE_GROUP,
-    /** The workspace's practice repository: the repository and the directory that hold its practice folders. */
+    /** Historical only: the repository that held a workspace's practice folders. No write records it now (ADR 0199). */
     PRACTICE_REPOSITORY,
     CATALOG_PRACTICE,
     CATALOG_GROUP,

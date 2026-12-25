@@ -6,12 +6,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -19,11 +22,13 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextArgumentResolver;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Objects;
@@ -36,6 +41,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -65,6 +71,15 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
+    private MembershipRepository memberships;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private StandingWorkspaceAccess standingAccess;
+
+    @Autowired
     private ApplicationEventPublisher events;
 
     @Autowired
@@ -78,6 +93,7 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
     private MvcResult originStream;
     private MvcResult siblingStream;
     private Workspace workspace;
+    private long admin;
     private Connection connection;
 
     @BeforeEach
@@ -91,8 +107,12 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
         connection = connections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
+        admin = Objects.requireNonNull(
+                accounts.save(new Account("Sync replicas admin")).getId());
+        memberships.insertIfAbsent(workspace.getId(), admin, "ADMIN", false);
         var mapper = new ObjectMapper();
-        siblingHub = new SyncEventHub(mapper, new SimpleMeterRegistry(), Duration.ZERO, () -> new SseEmitter(0L));
+        siblingHub = new SyncEventHub(
+                mapper, new SimpleMeterRegistry(), standingAccess, Duration.ZERO, () -> new SseEmitter(0L));
         sibling = new SyncPushService(siblingHub, mapper, dataSource, jobs, activeSources, new SimpleMeterRegistry());
         sibling.startListening();
         originStream = subscribe(originHub);
@@ -150,8 +170,8 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldTellOpenPagesThatTheCredentialOfAnActiveConnectionWasReplaced() {
-        transactions.executeWithoutResult(tx -> events.publishEvent(
-                new ConnectionCredentialsReplacedEvent(connection.getId(), workspace.getId(), IntegrationKind.GITHUB)));
+        transactions.executeWithoutResult(tx -> events.publishEvent(new ConnectionCredentialsReplacedEvent(
+                connection.getId(), workspace.getId(), IntegrationKind.GITHUB, null)));
         await().atMost(Duration.ofSeconds(5))
                 .untilAsserted(() -> assertThat(originStream.getResponse().getContentAsString())
                         .contains("\"scope\":\"connection\"")
@@ -173,6 +193,8 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
                 .build();
         WorkspaceContextHolder.setContext(new WorkspaceContext(
                 workspace.getId(), workspace.getWorkspaceSlug(), workspace.getDisplayName(), null, null, Set.of()));
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Long.toString(admin), new String[] {}, "mock-jwt-member-" + admin));
         try {
             return mvc.perform(get("/sync/events").accept("text/event-stream"))
                     .andExpect(status().isOk())
@@ -180,6 +202,7 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
                     .andReturn();
         } finally {
             WorkspaceContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
         }
     }
 

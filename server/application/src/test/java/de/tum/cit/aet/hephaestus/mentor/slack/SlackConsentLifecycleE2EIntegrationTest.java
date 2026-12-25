@@ -18,9 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
@@ -124,9 +123,6 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLocks workspaceLocks;
 
     @Autowired
-    private PersonDataWriteFence personWriteFence;
-
-    @Autowired
     private ReviewPracticeRepository assignments;
 
     @Autowired
@@ -154,7 +150,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private GitProviderRegistry providers;
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     @Autowired
     private SlackParticipantConsentRepository participantConsentRepository;
@@ -338,7 +334,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 contextFence,
                                 event -> {},
                                 identityResolver),
-                        personWriteFence,
+                        removals,
                         identityResolver),
                 (kind, refs) -> {},
                 mock(PersonDataCopyFence.class),
@@ -348,7 +344,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     }
 
     private SlackParticipantConsentGate consentGate() {
-        return new SlackParticipantConsentGate(participantConsentRepository, providers, suppression);
+        return new SlackParticipantConsentGate(participantConsentRepository, providers, removals);
     }
 
     @Test

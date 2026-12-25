@@ -305,3 +305,36 @@ Item 4 of the amendment of 2026-12-06 took effect in one migration, with no comp
 - A copy with a started write keeps its receipt, readback and correction. Past approval decisions stay as history.
 - The delivery gate records `WORK_COPY_OFF` when the work copy is off.
 - The value `APPROVE_FIRST` stays in the stored enums until the clean-up (D1).
+
+## Update — 2026-12-22: the stored modes no longer hold Approve first
+
+The clean-up that the update of 2026-12-09 names is done.
+No feedback mode is `APPROVE_FIRST` any more, in the server, in the API or in the database.
+
+- A review practice that sealed under Approve first now stores `AUTOMATIC`. Approve first and Automatic count the same toward a standing, so no standing changes.
+- The database refuses the old value in the workspace default, the practice group, the practice and the sealed mode.
+- Past approval decisions, the stop reasons of closed drafts and the audit entries keep their old words as history.
+
+## Update — 2026-12-24: the records of approvals and rejections are deleted
+
+This changes the sentences above that keep past approval decisions as history.
+Nobody can approve or reject feedback any more, so the records serve no decision.
+
+- The upgrade deletes each `feedback_decision` row with the action `APPROVE` or `REJECT`. The withdrawals and the restorations stay.
+- Rejected feedback stays held back by its own state, `REJECTED`. The upgrade first stores this state on unsent feedback whose last record is a rejection. Feedback that newer feedback replaced stays `REPLACED`.
+- The review timing still leaves out feedback that an admin approved. It reads the entry `APPROVED` in the checks of the feedback. After the upgrade, only feedback that had a record of an approval has this entry.
+- The database, the server and the API no longer know the two actions.
+- The delivery states, the stop reasons of closed drafts and the audit entries keep their old words as history.
+
+## Update — 2026-12-25: the commands on the card end, and nobody withdraws or restores feedback by hand
+
+This ends the commands of decision 8: Request a new copy, Exclude, Include again, Withdraw and Post these exact words.
+It also ends **Withdraw feedback** and **Restore feedback** for staff.
+A command was one more way to correct a comment, beside the mark and the disagreement, and each way had its own rules.
+
+- An incorrect mark on an observation of an operational review takes its comments back. The removal of the mark brings the original words back.
+- The person can remove a comment from their work with a disagreement. Nobody can bring that comment back.
+- A right observation with wrong words has no staff correction in the app, and neither has a personal review. The way left is a deletion at the provider.
+- The withdrawals and the restorations in `feedback_decision` stay, and withdrawn feedback stays hidden. A send that runs during the upgrade ends as before.
+- The upgrade ends each open command in `card_command` with the state `ENDED`. The rows stay for the person's export, and nothing writes the table.
+- **Retry removal** replaces **Retry withdrawal**. It tries again to take back comments on an incorrect observation, or on feedback that an earlier release withdrew. It says nothing of a removal that the person asked for.

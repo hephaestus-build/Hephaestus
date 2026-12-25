@@ -36,7 +36,7 @@ export function WorkspaceDeletePracticeDialog({
 					</AlertDialogTitle>
 					<AlertDialogDescription>
 						This deletes the practice. You cannot undo this. If it was ever reviewed or tried,
-						Hephaestus refuses. To stop it instead, set Reviewed by to Nobody.
+						Hephaestus refuses. Use Stop instead.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

@@ -197,7 +197,6 @@ const withCase = (
 const withheldPractice: ReviewPractice = {
 	practiceSlug: "product-language",
 	practiceName: practiceNameOf("product-language"),
-	editedIn: "HEPHAESTUS",
 	practiceVersionId: "201",
 	number: 1,
 	status: "WITHHELD",
@@ -600,7 +599,6 @@ export const richReviewFixture = (() => {
 				} as const
 			)[destination],
 			body,
-			contentDigest: null,
 			bodyPreview: body,
 			bodyTruncated: false,
 			resultCount: sources.length,
@@ -667,7 +665,6 @@ export const richReviewFixture = (() => {
 		practices: results.map((result): ReviewPractice => ({
 			practiceSlug: result.practiceSlug,
 			practiceName: result.practiceName,
-			editedIn: "HEPHAESTUS",
 			practiceVersionId: result.practiceVersionId,
 			number: 1,
 			status: "DONE",

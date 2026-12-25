@@ -39,8 +39,8 @@ public class SpringAsyncConfig implements AsyncConfigurer {
     public ThreadPoolTaskExecutor applicationTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(10);
-        // Stays below the datasource pool (spring.datasource.hikari.maximum-pool-size = 30) so an
-        // async burst can't starve web requests of connections.
+        // The datasource pool is 20 connections unless it is set, and the pool size that the chart derives does not
+        // count these threads. An async burst can therefore take up to 16 connections, most of the default pool.
         executor.setMaxPoolSize(16);
         executor.setQueueCapacity(500);
         executor.setThreadNamePrefix("async-");
@@ -51,7 +51,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         return executor;
     }
 
-    /** Activity overload applies backpressure to the producer instead of rejecting committed events. */
+    /** Adds the authors of commits to Activity once they are known. When it is full, the producer runs the task itself. */
     @Bean(name = "activityExecutor")
     public ThreadPoolTaskExecutor activityExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();

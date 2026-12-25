@@ -1,18 +1,39 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderDependents;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
+import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import java.sql.Connection;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -32,6 +53,26 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private AuthEventRepository authEventRepository;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private GitProviderRegistry providers;
+
+    @Autowired
+    private LoginProviderDependents dependents;
+
+    @Autowired
+    private LoginProviderRepository loginProviders;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private static final String REFUSED_GITLAB = "https://10.20.30.40";
 
     @Test
     @WithUser
@@ -157,6 +198,262 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         assertThat(authEventRepository.findAll())
                 .filteredOn(e -> e.getEventType() == AuthEvent.EventType.LOGIN_PROVIDER_UPDATED)
                 .isEmpty();
+    }
+
+    /** Two admins at once: each request alone leaves the other provider, both together would lock everyone out. */
+    @Test
+    @WithAdminUser
+    void keepsOneProviderWhenTheLastTwoAreRemovedAtOnce() throws Exception {
+        createProvider("gitlab-one", "GITLAB", "https://gitlab.one.test");
+        createProvider("gitlab-two", "GITLAB", "https://gitlab.two.test");
+        loginProviders.findAll().stream()
+                .filter(provider -> !provider.getRegistrationId().startsWith("gitlab-"))
+                .forEach(provider -> {
+                    provider.setEnabled(false);
+                    loginProviders.saveAndFlush(provider);
+                });
+        // The security context belongs to this thread, so the requests of the pool get its token now.
+        var token = new HttpHeaders();
+        TestAuthUtils.withCurrentUser().accept(token);
+        var pool = Executors.newFixedThreadPool(2);
+        try (Connection hold = dataSource.getConnection()) {
+            // The table lock stops the first request after it has the lock of all providers.
+            hold.setAutoCommit(false);
+            int holder;
+            try (var lock = hold.createStatement()) {
+                lock.execute("LOCK TABLE login_provider IN EXCLUSIVE MODE");
+                try (var pid = lock.executeQuery("SELECT pg_backend_pid()")) {
+                    pid.next();
+                    holder = pid.getInt(1);
+                }
+            }
+            var disabled = pool.submit(() -> webTestClient
+                    .patch()
+                    .uri("/admin/login-providers/gitlab-one")
+                    .headers(headers -> headers.addAll(token))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Map.of("enabled", false))
+                    .exchange()
+                    .returnResult(Void.class)
+                    .getStatus()
+                    .value());
+            var deleted = pool.submit(() -> webTestClient
+                    .delete()
+                    .uri("/admin/login-providers/gitlab-two")
+                    .headers(headers -> headers.addAll(token))
+                    .exchange()
+                    .returnResult(Void.class)
+                    .getStatus()
+                    .value());
+            // The second request waits for the first one, not only for the table. Without that order, both could count
+            // two providers.
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(jdbc.queryForObject("""
+                            SELECT EXISTS (
+                                SELECT 1 FROM pg_stat_activity ahead
+                                JOIN pg_stat_activity behind ON ahead.pid = ANY (pg_blocking_pids(behind.pid))
+                                WHERE ? = ANY (pg_blocking_pids(ahead.pid)))
+                            """, Boolean.class, holder)));
+            hold.rollback();
+
+            assertThat(List.of(disabled.get(30, TimeUnit.SECONDS), deleted.get(30, TimeUnit.SECONDS)))
+                    .containsOnlyOnce(409);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(loginProviders.findByEnabledTrueOrderByDisplayNameAsc()).hasSize(1);
+    }
+
+    @Test
+    @WithAdminUser
+    void countsTheActiveAccountsThatSignInOnlyThroughTheProvider() {
+        createProvider("gitlab-only", "GITLAB", "https://gitlab.only.test");
+        createProvider("gitlab-other", "GITLAB", "https://gitlab.other.test");
+        createProvider("gitlab-off", "GITLAB", "https://gitlab.off.test");
+        createProvider("slack-team", "SLACK", "https://slack.com");
+        setEnabled("gitlab-off", false);
+        long only = providers.resolveProviderId("GITLAB", "https://gitlab.only.test");
+        long other = providers.resolveProviderId("GITLAB", "https://gitlab.other.test");
+        long off = providers.resolveProviderId("GITLAB", "https://gitlab.off.test");
+        long slack = providers.resolveProviderId("SLACK", "https://slack.com");
+
+        link(persistAccount("Only this provider"), only);
+        Account withSlack = persistAccount("Slack cannot sign in");
+        link(withSlack, only);
+        link(withSlack, slack);
+        Account withDisabledProvider = persistAccount("The other provider is disabled");
+        link(withDisabledProvider, only);
+        link(withDisabledProvider, off);
+        Account disconnected = persistAccount("Disconnected the other provider");
+        link(disconnected, only);
+        disconnect(link(disconnected, other));
+
+        Account withOther = persistAccount("Has another provider");
+        link(withOther, only);
+        link(withOther, other);
+        link(persistAccount("Never used this provider"), other);
+        disconnect(link(persistAccount("Disconnected this provider"), only));
+        Account blocked = persistAccount("Blocked");
+        link(blocked, only);
+        blocked.block();
+        accountRepository.saveAndFlush(blocked);
+
+        assertThat(counted("gitlab-only")).isEqualTo(4);
+        assertThat(dependentAccounts("gitlab-only"))
+                .as("1 to 4 accounts are left out, never zero")
+                .isNull();
+        assertThat(counted("gitlab-other")).isEqualTo(1);
+        assertThat(dependentAccounts("slack-team")).isEqualTo(SmallCounts.count(0));
+
+        // The other provider no longer signs anyone in, so the account with both has only this one left.
+        setEnabled("gitlab-other", false);
+        assertThat(dependentAccounts("gitlab-only")).isEqualTo(SmallCounts.count(5));
+        // A disabled provider still counts the accounts that have no other one.
+        assertThat(counted("gitlab-other")).isEqualTo(1);
+    }
+
+    @Test
+    @WithAdminUser
+    void aGitLabWhoseHostIsNoLongerAllowedIsNoOtherWayToSignIn() {
+        createProvider("gitlab-only", "GITLAB", "https://gitlab.only.test");
+        createProvider("gitlab-moved", "GITLAB", "https://gitlab.moved.test");
+        Account account = persistAccount("Has both providers");
+        link(account, providers.resolveProviderId("GITLAB", "https://gitlab.only.test"));
+        link(account, providers.resolveProviderId("GITLAB", "https://gitlab.moved.test"));
+        assertThat(counted("gitlab-only")).isZero();
+
+        refuseHost("gitlab-moved");
+        link(account, providers.resolveProviderId("GITLAB", REFUSED_GITLAB));
+
+        assertThat(counted("gitlab-only")).isEqualTo(1);
+    }
+
+    @Test
+    @WithAdminUser
+    void aGitLabWhoseHostIsNoLongerAllowedDoesNotLetTheLastProviderGo() {
+        createProvider("gitlab-last", "GITLAB", "https://gitlab.last.test");
+        createProvider("gitlab-moved", "GITLAB", "https://gitlab.moved.test");
+        refuseHost("gitlab-moved");
+
+        webTestClient
+                .patch()
+                .uri("/admin/login-providers/gitlab-last")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("enabled", false))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+        webTestClient
+                .delete()
+                .uri("/admin/login-providers/gitlab-last")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+
+        // The refused provider signs in nobody, so it can go.
+        setEnabled("gitlab-moved", false);
+        assertThat(loginProviders.findByRegistrationId("gitlab-last"))
+                .hasValueSatisfying(last -> assertThat(last.isEnabled()).isTrue());
+    }
+
+    @Test
+    @WithAdminUser
+    void aProviderThatNobodyUsedHasNoDependentAccounts() {
+        createProvider("gitlab-new", "GITLAB", "https://gitlab.new.test");
+
+        assertThat(dependentAccounts("gitlab-new")).isEqualTo(SmallCounts.count(0));
+        getDependentAccounts("no-such-provider").expectStatus().isNotFound().expectBody(Void.class);
+    }
+
+    @Test
+    @WithUser
+    void nonAdminCannotCountDependentAccounts() {
+        getDependentAccounts("github").expectStatus().isForbidden().expectBody(Void.class);
+    }
+
+    /** Gives a stored provider an address that the current list of hosts refuses. A new provider cannot have one. */
+    private void refuseHost(String registrationId) {
+        LoginProvider provider =
+                loginProviders.findByRegistrationId(registrationId).orElseThrow();
+        provider.setBaseUrl(REFUSED_GITLAB);
+        loginProviders.saveAndFlush(provider);
+    }
+
+    private WebTestClient.ResponseSpec getDependentAccounts(String registrationId) {
+        return webTestClient
+                .get()
+                .uri("/admin/login-providers/{registrationId}/dependent-accounts", registrationId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange();
+    }
+
+    private long counted(String registrationId) {
+        return dependents.countAccountsWithoutOtherSignIn(registrationId);
+    }
+
+    /** The count as the response shows it. */
+    private @Nullable ShownCount dependentAccounts(String registrationId) {
+        var answer = getDependentAccounts(registrationId)
+                .expectStatus()
+                .isOk()
+                .expectBody(LoginProviderAdminController.LoginProviderDependentAccountsDTO.class)
+                .returnResult()
+                .getResponseBody();
+        return Objects.requireNonNull(answer).count();
+    }
+
+    private Identity link(Account account, long providerId) {
+        Identity identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(providerId);
+        identity.setProviderUserKey("subject-" + account.getId());
+        return identities.saveAndFlush(identity);
+    }
+
+    private void disconnect(Identity identity) {
+        identity.setDisabledAt(Instant.now());
+        identities.saveAndFlush(identity);
+    }
+
+    private void createProvider(String registrationId, String type, String baseUrl) {
+        webTestClient
+                .post()
+                .uri("/admin/login-providers")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "registrationId",
+                        registrationId,
+                        "type",
+                        type,
+                        "baseUrl",
+                        baseUrl,
+                        "clientId",
+                        "client-id",
+                        "clientSecret",
+                        "client-secret"))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+    }
+
+    private void setEnabled(String registrationId, boolean enabled) {
+        webTestClient
+                .patch()
+                .uri("/admin/login-providers/{registrationId}", registrationId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("enabled", enabled))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
     }
 
     private WebTestClient.ResponseSpec createGitLabProvider(String registrationId, String baseUrl) {

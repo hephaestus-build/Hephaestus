@@ -39,6 +39,7 @@ export const TypeToConfirm = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText(/all messages collected/iu);
+		dialog.getByText(/everyone in this workspace also loses the answers from Hephaestus/iu);
 
 		const confirm = dialog.getByRole("button", { name: /remove and erase/iu });
 		await userEvent.click(confirm);
@@ -47,7 +48,8 @@ export const TypeToConfirm = meta.story({
 		dialog.getByText(/that does not match/iu);
 
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), active.slackChannelId);
-		await userEvent.type(dialog.getByLabelText(/reason/iu), "Course finished");
+		await userEvent.click(dialog.getByLabelText(/reason/iu));
+		await userEvent.paste("Course finished");
 		await userEvent.click(confirm);
 
 		await expect(args.onConfirm).toHaveBeenCalledWith({

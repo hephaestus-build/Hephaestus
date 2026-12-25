@@ -1,4 +1,4 @@
-import { CirclePause } from "lucide-react";
+import { CirclePause, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -11,8 +11,10 @@ export interface SuspendedWorkspaceCardProps {
 	workspaceName: string;
 	/** GitHub can suspend the app independently of an admin. */
 	github: boolean;
-	/** The GitHub App was uninstalled. Only a new installation on the same GitHub organization reopens the workspace. */
+	/** The GitHub App was uninstalled. Only a new installation on the same GitHub account reopens the workspace. */
 	closed: boolean;
+	/** An owner deleted the workspace, and Hephaestus is still finishing it. Nobody can stop that, so the card has no action. */
+	deleting: boolean;
 	resuming: boolean;
 	/** Why the last resume failed, in the server's words. */
 	resumeError?: string;
@@ -37,6 +39,7 @@ export function SuspendedWorkspaceCard({
 	workspaceName,
 	github,
 	closed,
+	deleting,
 	resuming,
 	resumeError,
 	onResume,
@@ -44,6 +47,24 @@ export function SuspendedWorkspaceCard({
 	erasure,
 }: SuspendedWorkspaceCardProps) {
 	const [confirming, setConfirming] = useState<string | null>(null);
+	if (deleting) {
+		return (
+			<Card className="max-w-4xl">
+				<CardHeader>
+					<CardTitle className="flex items-center gap-2">
+						<Trash2 className="size-5 text-muted-foreground" aria-hidden />
+						Hephaestus is deleting {workspaceName}
+					</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<p className="text-sm leading-relaxed text-muted-foreground">
+						An owner deleted this workspace. The deletion finishes by itself, and nobody can stop
+						it. Until then, members cannot open the workspace.
+					</p>
+				</CardContent>
+			</Card>
+		);
+	}
 	return (
 		<Card className="max-w-4xl">
 			<CardHeader>
@@ -60,9 +81,11 @@ export function SuspendedWorkspaceCard({
 					</p>
 					{closed && (
 						<p>
-							Someone uninstalled the Hephaestus app in GitHub. If the workspace belongs to a GitHub
-							organization, install the app again on that organization to reopen it. To remove its
-							data, delete the workspace, or let an owner have it erased in 30 days.
+							Someone uninstalled the Hephaestus app in GitHub. To reopen the workspace, install the
+							app again on the same GitHub organization or personal account. This does not work if
+							the person of a personal account left the workspace. It also does not work if the app
+							on that account now belongs to another workspace. To remove its data, delete the
+							workspace, or let an owner have it erased in 30 days.
 						</p>
 					)}
 					{closed && eraseAfter !== undefined && (
@@ -119,7 +142,7 @@ export function SuspendedWorkspaceCard({
 				<ConfirmDialog
 					subject={confirming}
 					title={(name) => `Erase ${name} in 30 days?`}
-					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace. If it belongs to a GitHub organization, installing the app there again also reopens it."
+					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace. Installing the app again on the same GitHub organization or personal account can also reopen it."
 					confirmLabel="Erase in 30 days"
 					onConfirm={erasure.onSchedule}
 					onClose={() => setConfirming(null)}

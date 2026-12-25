@@ -50,7 +50,7 @@ It uses your normal Chrome profile, so you may not need to sign in to the provid
 After sign-in, the window closes, and settings show who you’re signed in as.
 If you close the window before you finish, nothing changes, and you can try again.
 
-Enter the address of the instance, not a public workspace host name.
+Enter the address of the instance, without the path of a workspace.
 You can change the instance later on the same page.
 
 ## Allow it on GitHub and GitLab
@@ -109,18 +109,8 @@ Someone may have changed or deleted a comment since then.
 That page also shows each earlier review of the work.
 
 Workspace admins also get **Review details**.
-It opens the web app with every developer’s observations, the delivery state of each piece of feedback, and each review.
-
-## Preview work from a list
-
-On GitHub and GitLab lists of pull requests, merge requests, issues, or work items, each row has a small Hephaestus button after its title.
-Nothing is looked up until you select one.
-
-1. Select a row’s Hephaestus button. One line from the work’s report appears below the row title.
-2. To open the full report, select the row’s title.
-
-Only one preview is open at a time.
-The same button, a list filter, or a page change closes it.
+It opens the web app with each review of the work and the delivery state of each piece of feedback.
+It shows observations from operational reviews and from reviews of your teams, but not from personal reviews.
 
 ## Request a review
 
@@ -151,7 +141,7 @@ Signing out, or changing the Hephaestus address, clears the extension’s conten
 
 ## Privacy
 
-The extension sends Hephaestus the address of each work page that you open on an allowed site, and of each list row that you preview.
+The extension sends Hephaestus the address of each work page that you open on an allowed site.
 It reads no page text.
 [Chrome extension privacy](./browser-extension-privacy) lists what it reads, sends, and stores.
 
@@ -232,4 +222,3 @@ Open the report, then choose a workspace.
 
 Hephaestus did not answer the latest refresh.
 The report shows its last answer and that answer’s time.
-In a list preview, select **Retry**.

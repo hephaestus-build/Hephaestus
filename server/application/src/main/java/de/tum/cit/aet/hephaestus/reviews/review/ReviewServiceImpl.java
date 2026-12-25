@@ -64,9 +64,9 @@ public class ReviewServiceImpl implements ReviewService {
     private final ItemEventService events;
 
     /**
-     * Admits the request without a lock. Then it pins the item, judges the item's results and reads the sources that
-     * the plan queues with no transaction, since each can fetch from the provider. It records the review under the
-     * workspace lock, which admits and plans the request again. A replay returns its review without a pin.
+     * Admits the request without a lock. Then it pins the item, judges the item's results, reads the sources that the
+     * plan queues and asks the source for a hold, with no transaction, since each can fetch from the provider. It records
+     * the review under the workspace lock, which admits and plans the request again. A replay returns its review without a pin.
      *
      * <p>That last step also shares the workspace's context fence, which every erasure of reviewed work holds. The
      * erasure thus sees the review, or the review reads what the erasure left and is refused.
@@ -81,6 +81,7 @@ public class ReviewServiceImpl implements ReviewService {
             case ReviewRequestAdmission.Admission.Admitted admitted -> {
                 var pinned = pin(request, admitted.item());
                 var unlocked = unlockedRead(request, admitted.item(), pinned);
+                requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.write(() -> {
                             var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
@@ -264,6 +265,19 @@ public class ReviewServiceImpl implements ReviewService {
         }
     }
 
+    /** After the plan, so that a refusal of the request itself comes before a wait that can pass. */
+    private void requireNoHold(ReviewRequest request, ItemSnapshot pinned) {
+        if (request.kind() != ReviewKind.ITEM) return;
+        items.hold(pinned, occasion(request)).ifPresent(reason -> {
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
+                            ? ReviewRefusal.COMMIT_AUTHOR_UNKNOWN
+                            : ReviewRefusal.COMMITS_UNREADABLE,
+                    reason);
+        });
+    }
+
     private ReviewSourceReads.UnlockedRead unlockedRead(ReviewRequest request, ItemRef ref, ItemSnapshot pinned) {
         if (request.kind() != ReviewKind.ITEM) return ReviewSourceReads.UnlockedRead.NONE;
         var currentness = readinessEdge.currentness(request, pinned);
@@ -271,7 +285,7 @@ public class ReviewServiceImpl implements ReviewService {
                 pinned,
                 planner.plan(request, workspace(request), ref, pinned, currentness)
                         .gatedVersions()));
-        var submittedVersion = pinned.item().kind().isTeamWork() ? pinned.version() : null;
+        var submittedVersion = pinned.item().kind().isSubmittedWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
                 currentness,
                 kinds,
@@ -359,9 +373,7 @@ public class ReviewServiceImpl implements ReviewService {
                                 || r.commentAnswer() != null))
                 || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
                 || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
-                        && r.batchId() == null
-                        // A setup's scheduled review is linked by its setup and its key (ADR 0167 decision 9).
-                        && (r.origin() != ReviewOrigin.SCHEDULE || r.setupId() == null || r.requestKey() == null)))
+                        && r.batchId() == null))
             throw new IllegalArgumentException("The review origin requires its recorded link.");
         if (r.kind() == ReviewKind.SCAN
                 && r.origin() == ReviewOrigin.REQUEST

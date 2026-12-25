@@ -96,6 +96,23 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         return new Sealed(review, job(review, DIGEST));
     }
 
+    /** Lets the review be one that a comment on the work requested, so that the comment gets one answer. */
+    void requestedByComment(UUID review) {
+        owner.update("""
+                UPDATE review SET checks = COALESCE(checks, '{}'::jsonb) || jsonb_build_object('commentAnswer',
+                    jsonb_build_object('kind', 'GITHUB', 'commentId', 44, 'address', 'owner/work#1'))
+                WHERE id = ?
+                """, review);
+    }
+
+    /** The answers that Hephaestus queued for comments on the workspace's work. */
+    int commentAnswers() {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'",
+                Integer.class,
+                workspace));
+    }
+
     UUID job(UUID review, String digest) {
         UUID job = UUID.randomUUID();
         owner.update(

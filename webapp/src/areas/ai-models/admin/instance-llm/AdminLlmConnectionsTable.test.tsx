@@ -46,6 +46,30 @@ function renderTable(
 }
 
 describe("AdminLlmConnectionsTable", () => {
+	it("names only the connection whose key the provider refuses", () => {
+		render(
+			<AdminLlmConnectionsTable
+				pending={false}
+				connections={[
+					{ ...connection, keyRefusedAt: new Date("2026-07-02T00:00:00Z") },
+					{ ...connection, id: 2, displayName: "Gateway" },
+				]}
+				modelCounts={{}}
+				loading={false}
+				isError={false}
+				mutatingIds={new Set<number>()}
+				selectedId={null}
+				onSelect={vi.fn()}
+				onEdit={vi.fn()}
+				onToggleEnabled={vi.fn()}
+				onDelete={vi.fn()}
+			/>,
+		);
+
+		screen.getByText("The provider refuses the API key of “OpenAI production”");
+		expect(screen.getAllByText(/First refused/u)).toHaveLength(1);
+	});
+
 	it("opens a connection's models from a keyboard-focusable button", async () => {
 		const onSelect = vi.fn<AdminLlmConnectionsTableProps["onSelect"]>();
 		render(

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -21,12 +22,12 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.graphql.support.DocumentSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
@@ -54,6 +55,7 @@ public class GitLabClient implements GitLabCalls {
             GitLabLimits limits,
             ProviderReads reads,
             GraphQlMutations mutations,
+            GitLabGraphQlModel model,
             MeterRegistry meters,
             GitLabWebClients webClients) {
         this.connections = connections;
@@ -66,23 +68,29 @@ public class GitLabClient implements GitLabCalls {
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(MAX_RESPONSE_BYTES))
                 .build();
         this.graphQl = new GitLabGraphQl(
-                http, limits, reads, mutations, meters.counter(GitLabConnectionMetricNames.LIMITS), this::observe);
+                http,
+                model,
+                limits,
+                reads,
+                mutations,
+                meters.counter(GitLabConnectionMetricNames.LIMITS),
+                this::observe);
     }
 
     @Override
     public Access ofWorkspace(long workspaceId) {
+        return ofWorkspace(workspaceId, ConnectionPurpose.WORK);
+    }
+
+    @Override
+    public Access ofWorkspace(long workspaceId, ConnectionPurpose purpose) {
         var began = connections
-                .find(workspaceId, IntegrationKind.GITLAB, ConnectionPurpose.WORK)
+                .find(workspaceId, IntegrationKind.GITLAB, purpose)
                 .orElseThrow(
                         () -> new IllegalStateException("Scope " + workspaceId + " has no active GitLab connection."));
         // Before the first call, so that a loop over many items does not find it out for each one.
         var credential = stored(workspaceId, began, workspaceId);
-        return follow(
-                workspaceId,
-                began.connection().fencingToken(),
-                credential.serverUrl(),
-                ConnectionPurpose.WORK,
-                workspaceId);
+        return follow(workspaceId, began.connection().fencingToken(), credential.serverUrl(), purpose, workspaceId);
     }
 
     @Override
@@ -216,13 +224,18 @@ public class GitLabClient implements GitLabCalls {
             }
 
             @Override
-            public HttpGraphQlClient graphQl(Duration longest, DocumentSource documents) {
-                return graphQl.client(credentials, longest, documents, null);
+            public HttpGraphQlClient graphQl(Duration longest) {
+                return graphQl.client(credentials, longest, null, null);
             }
 
             @Override
-            public HttpGraphQlClient graphQl(Duration longest, DocumentSource documents, ProviderWriteGuard guard) {
-                return graphQl.client(credentials, longest, documents, guard);
+            public HttpGraphQlClient datedGraphQl(Duration longest, Consumer<Instant> answeredAt) {
+                return graphQl.client(credentials, longest, null, answeredAt);
+            }
+
+            @Override
+            public HttpGraphQlClient graphQl(Duration longest, ProviderWriteGuard guard) {
+                return graphQl.client(credentials, longest, guard, null);
             }
         };
     }

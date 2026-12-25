@@ -1,0 +1,184 @@
+package de.tum.cit.aet.hephaestus.architecture;
+
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Refuses a new use of a higher module, and of a closed one outside its contract, for the ten modules of
+ * {@link TargetModules}. A use is one of a class, or of a table in the SQL of the source. The functions, the triggers
+ * and the foreign keys are in {@link ForeignKeyDirectionDatabaseTest}. {@link ModulithVerificationTest} checks the packages as they are today.
+ */
+class ModuleBordersArchTest extends HephaestusArchitectureTest {
+    private static final TargetModules MODULES = TargetModules.parse(List.of(
+            "# a comment",
+            "Accounts\topen",
+            "Practices\tclosed",
+            "Reviews\topen",
+            "Mentor\topen",
+            "",
+            "accounts\tAccounts",
+            "mentor\tMentor",
+            "platform\tplatform",
+            "practices\tPractices",
+            "practices.old\tReviews",
+            "practices.old.Told\tMentor"));
+
+    @Test
+    void shouldAddNoUseAcrossABorder() throws IOException {
+        Set<String> annotations = classes.stream()
+                .filter(JavaClass::isAnnotation)
+                .map(JavaClass::getName)
+                .collect(Collectors.toSet());
+        var modules = TargetModules.read();
+        var refused = Borders.refused(uses(classes.stream()), modules, annotations);
+        var schema = TableUses.Schema.of(ModulithVerificationTest.applicationModules(), classes);
+        var tables = TableUses.inSource(TableUses.statements(classes), schema);
+        assertThat(TableUses.acrossPlatform(tables, modules, schema))
+                .as(
+                        "The platform uses no table of a module, and only the platform writes its own. If a use is gone, remove"
+                                + " it from TableUses.PLATFORM_USES")
+                .isEqualTo(TableUses.PLATFORM_USES);
+        TableUses.refused(tables, modules, schema)
+                .forEach((module, lines) ->
+                        refused.computeIfAbsent(module, key -> new TreeMap<>()).putAll(lines));
+        Borders.assertListed(modules, Set.of("", TableUses.READS, TableUses.WRITES), refused);
+    }
+
+    @Test
+    void shouldGiveEachPackageAModuleAndEachLineAClass() {
+        var modules = TargetModules.read();
+        var used = new TreeSet<String>();
+        var without = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            String name = outer(type).getName();
+            if (TargetModules.belongsToNoModule(name)) continue;
+            modules.lineOf(name).ifPresentOrElse(used::add, () -> without.add(name));
+        }
+        assertThat(without)
+                .as("Give the package of each class a module in target-modules.tsv")
+                .isEmpty();
+        assertThat(modules.packages().keySet())
+                .as("Remove the line of a package or class that is gone from target-modules.tsv")
+                .isEqualTo(used);
+    }
+
+    @Test
+    void shouldFindTheModuleOfTheNearestLine() {
+        assertThat(Stream.of("practices.A", "practices.old.B", "practices.old.Told", "platform.C", "unknown.D")
+                        .map(fixture -> MODULES.moduleOf(name(fixture)).orElse("none")))
+                .containsExactly("Practices", "Reviews", "Mentor", "none", "none");
+    }
+
+    @Test
+    void shouldRefuseEachUseOfAHigherModule() {
+        assertThat(refused(
+                        use("practices.A", "mentor.Told"),
+                        use("practices.B", "mentor.Told"),
+                        use("practices.B", "mentor.other.Told"),
+                        use("practices.A", "practices.old.Told"),
+                        use("practices.A", "mentor.contract.Figures"),
+                        use("practices.A", "mentor.Audited"),
+                        use("accounts.A", "practices.contract.PracticeVersions")))
+                .as("also of its contract and its annotations")
+                .isEqualTo(Map.of(
+                        "Practices", Map.of("Mentor Told", 4, "Mentor Figures", 1, "Mentor Audited", 1),
+                        "Accounts", Map.of("Practices PracticeVersions", 1)));
+    }
+
+    @Test
+    void shouldRefuseAUseOfALowerModuleWhenItIsClosed() {
+        assertThat(refused(
+                        use("mentor.A", "practices.Practice"),
+                        use("mentor.A", "practices.contractual.Terms"),
+                        use("mentor.A", "practices.rules.contract.Inner")))
+                .isEqualTo(
+                        Map.of("Mentor", Map.of("Practices Practice", 1, "Practices Terms", 1, "Practices Inner", 1)));
+        assertThat(refused(
+                        use("mentor.A", "practices.contract.PracticeVersions"),
+                        use("mentor.A", "practices.Audited"),
+                        use("mentor.A", "accounts.Account"),
+                        use("mentor.A", "platform.Clock"),
+                        use("mentor.A", "mentor.B")))
+                .as("a contract, an annotation, an open module, the platform and its own classes are free")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldNameThePlaceOfAFurtherUseAndRefuseALineWithoutAUse() {
+        var listed =
+                Borders.parse(List.of("# debt: shrink-only", "Mentor Gone x1", "Mentor More x1", "Mentor Fewer x9"));
+        var found = refusedUses(
+                use("practices.A", "mentor.More"),
+                use("practices.B", "mentor.More"),
+                use("practices.A", "mentor.Fewer"),
+                use("practices.A", "mentor.New"));
+        assertThat(Borders.problems("Practices", listed, found.getOrDefault("Practices", Map.of())))
+                .containsExactly(
+                        "Practices uses Mentor More in 2 places, and its list permits 1: practices.A, practices.B",
+                        "Practices uses Mentor New in 1 places, and its list permits 0: practices.A",
+                        "Practices uses Mentor Gone no more: remove its line");
+    }
+
+    @Test
+    void shouldReadTheUsesOfANestedClassAsUsesOfItsTopLevelClass() {
+        assertThat(uses(Stream.of(classesWithTests.get(Nested.class))))
+                .contains(new Use(ModuleBordersArchTest.class.getName(), SourceSql.class.getName()))
+                .contains(new Use(ModuleBordersArchTest.class.getName(), Borders.class.getName()));
+    }
+
+    @SuppressWarnings({"unused", "UnusedNestedClass"}) // Read by ArchUnit only.
+    private record Nested(List<Use> uses) {
+        static String call(String sql) {
+            return SourceSql.normalized(sql);
+        }
+    }
+
+    private static Map<String, Map<String, Set<Use>>> refusedUses(Use... uses) {
+        return Borders.refused(List.of(uses), MODULES, Set.of(name("practices.Audited"), name("mentor.Audited")));
+    }
+
+    private static Map<String, Map<String, Integer>> refused(Use... uses) {
+        return refusedUses(uses).entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        module -> module.getValue().entrySet().stream()
+                                .collect(Collectors.toMap(
+                                        Map.Entry::getKey,
+                                        line -> line.getValue().size()))));
+    }
+
+    private static Use use(String user, String used) {
+        return new Use(name(user), name(used));
+    }
+
+    private static String name(String fixture) {
+        return BASE_PACKAGE + "." + fixture;
+    }
+
+    private static Set<Use> uses(Stream<JavaClass> types) {
+        return types.flatMap(type -> type.getDirectDependenciesFromSelf().stream()
+                        .map(dependency -> new Use(
+                                outer(type).getName(),
+                                outer(dependency.getTargetClass()).getName())))
+                .collect(Collectors.toSet());
+    }
+
+    private static JavaClass outer(JavaClass type) {
+        JavaClass outer = type.getBaseComponentType();
+        while (outer.getEnclosingClass().isPresent())
+            outer = outer.getEnclosingClass().get();
+        return outer;
+    }
+}

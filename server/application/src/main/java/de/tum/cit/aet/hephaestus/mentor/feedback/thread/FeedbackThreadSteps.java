@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -49,7 +49,7 @@ class FeedbackThreadSteps {
     private final FeedbackBasisRepository basis;
     private final EvidenceAuthorization authorization;
     private final FeedbackThreadEvidence evidence;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final FeedbackThreadStateRepository threadStates;
     private final FeedbackThreadMeters meters;
     private final Clock clock;
@@ -150,7 +150,7 @@ class FeedbackThreadSteps {
                 refusal = FeedbackThreadStopReason.WITHDRAWN;
             else if (!permitted(workspaceId, owner, standing)) refusal = FeedbackThreadStopReason.NOT_PERMITTED;
         }
-        if (refusal == null && !privacy.holdForAccountWrite(developer))
+        if (refusal == null && !removals.holdForAccount(developer, Removals.AccountWrite.CONTENT))
             refusal = FeedbackThreadStopReason.PERSON_SUPPRESSED;
         if (refusal != null) {
             stopped(row, ask, refusal);
@@ -196,7 +196,7 @@ class FeedbackThreadSteps {
                 }
                 yield new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
             }
-            case DEFERRED -> new ActionResult.Defer(HELD);
+            case DEFERRED -> new ActionResult.NotWritten(HELD);
             case TRANSIENT -> new ActionResult.Reread(REREAD);
         };
     }
@@ -213,12 +213,13 @@ class FeedbackThreadSteps {
         }
     }
 
-    /** Why the thread must not change now: a person took it over, or its feedback was withdrawn or marked incorrect. */
+    /** Why the thread must not change now: a person took it over, or its feedback was withdrawn, removed or marked incorrect. */
     private @Nullable FeedbackThreadStopReason refusal(FeedbackThreadResolution row, FeedbackCopy copy) {
         if (resolutions.humanControlled(row.getWorkspaceId(), row.getItemId(), row.getThreadRef()))
             return FeedbackThreadStopReason.HUMAN_CONTROLLED;
         // A note whose own evidence a person marked incorrect is being retracted: its thread is no longer the claim.
-        if (visibility.withdrawn(row.getWorkspaceId(), copy.getFeedbackId())
+        if (copy.getRemovalAskedAt() != null
+                || visibility.withdrawn(row.getWorkspaceId(), copy.getFeedbackId())
                 || basis.isIncorrect(row.getWorkspaceId(), copy.getFeedbackId()))
             return FeedbackThreadStopReason.WITHDRAWN;
         return null;

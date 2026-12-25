@@ -60,7 +60,7 @@ public class ScmRepositoryAccess {
     private SourceConnection connection(
             long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
         if (provider.id() != repository.getProviderId()) throw unavailable("Repository provider changed");
-        var kind = provider.kind();
+        var kind = IntegrationKind.of(provider.type());
         if (kind != IntegrationKind.GITHUB && kind != IntegrationKind.GITLAB)
             throw unavailable("Repository does not belong to an SCM provider");
         if (!repositories.isMonitored(workspaceId, repository.getId()))
@@ -86,7 +86,7 @@ public class ScmRepositoryAccess {
         if (!readsMirror(item.kind())) throw new IllegalArgumentException("Work reads no repository mirror");
         boolean file = item.kind().equals(ScmItemEvents.FILE);
         items.require(item);
-        if (file ? item.path() == null : item.sourceId() == null) throw ScmItemService.invisible();
+        if (file ? item.path() == null : item.sourceId() == null) throw ScmItemAccess.invisible();
         ItemRef holder = file ? items.parent(item, ScmItemEvents.REPOSITORY) : item;
         Repository repository =
                 repositories.findById(Objects.requireNonNull(holder.sourceId())).orElseThrow(ScmItemService::gone);

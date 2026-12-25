@@ -360,7 +360,7 @@ final class LiveRunnerWorkspace {
                     ReviewOrigin.REQUEST,
                     1,
                     List.of(pinned));
-            staged.putAll(new PracticeScriptInputs(MAPPER).stage(review, assignment, work, LiveWorkRecords.AT, null));
+            staged.putAll(new PracticeScriptInputs(MAPPER).stage(review, assignment, work, LiveWorkRecords.AT));
         }
         new PracticeCatalogInjector(MAPPER).inject(staged, assignments, Map.of());
         for (var file : staged.entrySet()) {

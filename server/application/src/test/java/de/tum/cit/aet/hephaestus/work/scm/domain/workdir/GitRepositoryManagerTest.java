@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange.ChangeType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -222,9 +224,15 @@ class GitRepositoryManagerTest extends BaseUnitTest {
         prepare();
         manager.ensureRepository(other, source.toUri().toString(), null);
         for (var repository : List.of(KEY, other)) {
-            Files.setLastModifiedTime(
-                    fabric.resolve("mirrors/100/" + repository.repositoryId() + ".git"),
-                    FileTime.fromMillis(repository.equals(KEY) ? 1000 : 2000));
+            var mirror = fabric.resolve("mirrors/100/" + repository.repositoryId() + ".git");
+            // JGit's automatic GC changes the time of the mirror too: it creates this file and deletes it later.
+            try (Git git = Git.open(mirror.toFile())) {
+                var config = git.getRepository().getConfig();
+                config.setBoolean("fetch", null, "autogc", false);
+                config.save();
+            }
+            await().until(() -> Files.notExists(mirror.resolve("gc.log.lock")));
+            Files.setLastModifiedTime(mirror, FileTime.fromMillis(repository.equals(KEY) ? 1000 : 2000));
         }
 
         manager.ensureRepository(KEY, source.toUri().toString(), null);
@@ -250,9 +258,78 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             prepare();
             assertThat(manager.resolveBranchHead(KEY, "feature")).isNull();
             List<String> messages = new ArrayList<>();
-            manager.forEachCommitMessage(KEY, main, feature, messages::add);
+            manager.forEachCommitSignature(KEY, main, feature, commit -> messages.add(commit.message()));
             assertThat(messages).containsExactly("Feature");
         }
+    }
+
+    /** A commit that a merge brought in counts; one that the base already holds does not. */
+    @Test
+    void shouldListWhoEachCommitOfARangeNames() throws Exception {
+        try (Git git = repository()) {
+            String shared = commitBy(git, "Shared", "base@example.com", "base@example.com");
+            git.checkout().setCreateBranch(true).setName("other").call();
+            String merged = commitBy(git, "Merged", "merged@example.com", "noreply@github.com");
+            git.checkout().setName("main").call();
+            git.checkout().setCreateBranch(true).setName("feature").call();
+            String own = commitBy(
+                    git, "Own\n\nCo-authored-by: Ada <ada@example.com>\n", "own@example.com", "own@example.com");
+            String merge = git.merge()
+                    .include(ObjectId.fromString(merged))
+                    .setCommit(true)
+                    .setMessage("Merge other")
+                    .call()
+                    .getNewHead()
+                    .name();
+            prepare();
+
+            Map<String, CommitSignature> named = new HashMap<>();
+            manager.forEachCommitSignature(KEY, shared, merge, commit -> named.put(commit.sha(), commit));
+
+            assertThat(named).containsOnlyKeys(own, merged, merge);
+            assertThat(Objects.requireNonNull(named.get(merged)).authorEmail()).isEqualTo("merged@example.com");
+            assertThat(Objects.requireNonNull(named.get(merged)).committerEmail())
+                    .isEqualTo("noreply@github.com");
+            var signature = Objects.requireNonNull(named.get(own));
+            assertThat(signature.message()).contains("Co-authored-by: Ada <ada@example.com>");
+            assertThat(signature.toString()).doesNotContain("@");
+        }
+    }
+
+    /** A damaged mirror is a Git failure that a caller can tell, never an unchecked error of the walk. */
+    @Test
+    void shouldFailAsAGitOperationWhenTheMirrorLacksACommitOfTheRange() throws Exception {
+        try (Git git = repository()) {
+            String base = head(git);
+            prepare();
+            String head;
+            try (Git mirror = Git.open(fabric.resolve("mirrors/100/1.git").toFile());
+                    var inserter = mirror.getRepository().newObjectInserter();
+                    var walk = new RevWalk(mirror.getRepository())) {
+                var commit = new CommitBuilder();
+                commit.setTreeId(walk.parseCommit(ObjectId.fromString(base)).getTree());
+                commit.setParentId(ObjectId.fromString("d".repeat(40)));
+                commit.setAuthor(new PersonIdent("Test", "test@example.com"));
+                commit.setCommitter(new PersonIdent("Test", "test@example.com"));
+                commit.setMessage("Its parent is lost");
+                head = inserter.insert(commit).name();
+                inserter.flush();
+            }
+
+            assertThatThrownBy(() -> manager.forEachCommitSignature(KEY, base, head, commit -> {}))
+                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+        }
+    }
+
+    private static String commitBy(Git git, String message, String author, String committer) throws Exception {
+        return git.commit()
+                .setSign(false)
+                .setAllowEmpty(true)
+                .setMessage(message)
+                .setAuthor("Test", author)
+                .setCommitter("Test", committer)
+                .call()
+                .name();
     }
 
     @Test

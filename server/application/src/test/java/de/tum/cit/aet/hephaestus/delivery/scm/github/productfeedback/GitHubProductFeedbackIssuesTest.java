@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -13,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -72,9 +73,9 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         github = new MockWebServer();
         github.start();
         var standIn = GitHubCallsFixture.answeredBy(github.url("/").toString());
-        installations = new GitHubAppInstallations(app, GitHubAppCallsFixture.over(standIn));
+        installations = new GitHubAppInstallations(app, GitHubAppCallsFixture.over(standIn), mock());
         calls = GitHubCallsFixture.over(standIn, "no workspace asks here", app);
-        adapter = new GitHubProductFeedbackIssues(calls, app, installations, EgressGuards.open());
+        adapter = new GitHubProductFeedbackIssues(calls, installations, EgressGuards.open());
     }
 
     @AfterEach
@@ -95,7 +96,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("refusingGuards")
     void shouldHoldEveryWriteBeforeItReachesGitHubWhenTheGuardRefuses(OutboundEgressGuard guard) {
-        var held = new GitHubProductFeedbackIssues(calls, app, installations, guard);
+        var held = new GitHubProductFeedbackIssues(calls, installations, guard);
         List<ThrowingCallable> writes = List.of(
                 () -> held.create(REPOSITORY, "title", "body", null),
                 () -> held.transfer(new ProductFeedbackIssues.Issue(7, "I_7", "https://example.test/7"), REPOSITORY),
@@ -427,8 +428,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         installationToken();
         moved("/repositories/99/issues/3");
         var silent = new ArrayDeque<>(List.of(false, false, true));
-        var held = new GitHubProductFeedbackIssues(
-                calls, app, installations, EgressGuards.of(silent::remove, () -> false));
+        var held = new GitHubProductFeedbackIssues(calls, installations, EgressGuards.of(silent::remove, () -> false));
 
         assertThatThrownBy(() -> held.close(REPOSITORY, 7, "completed")).isInstanceOf(ProductFeedbackIssues.Held.class);
 
@@ -597,8 +597,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     void shouldAskSilentModeAgainJustBeforeTheWriteLeaves(Consumer<GitHubProductFeedbackIssues> write) {
         installationToken();
         var answers = new ArrayDeque<>(List.of(false, true));
-        var held = new GitHubProductFeedbackIssues(
-                calls, app, installations, EgressGuards.of(answers::remove, () -> false));
+        var held = new GitHubProductFeedbackIssues(calls, installations, EgressGuards.of(answers::remove, () -> false));
 
         assertThatThrownBy(() -> write.accept(held)).isInstanceOf(ProductFeedbackIssues.Held.class);
 
@@ -614,6 +613,18 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertThatThrownBy(() -> adapter.permission(REPOSITORY, "reader"))
                 .isInstanceOf(ProductFeedbackIssues.Refused.class)
                 .hasMessageContaining("installation is unavailable");
+    }
+
+    @Test
+    void shouldFindNothingAndRefuseWhileGitHubSuspendsTheInstallation() {
+        var refusal = WebClientResponseException.create(
+                403, "Forbidden", new HttpHeaders(), new byte[0], StandardCharsets.UTF_8);
+        when(app.installationToken(eq(7L), any())).thenThrow(new InstallationSuspendedException(7, refusal));
+
+        assertThat(adapter.isPrivate(REPOSITORY)).isEmpty();
+        assertThatThrownBy(() -> adapter.permission(REPOSITORY, "reader"))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class);
+        assertThat(github.getRequestCount()).isZero();
     }
 
     @Test

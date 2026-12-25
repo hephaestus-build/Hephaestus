@@ -7,6 +7,13 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
@@ -18,8 +25,10 @@ import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectController;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -53,6 +62,9 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     @Test
     void shouldNotWaitForAnUnreachableBucketOnASettingChange() {
@@ -101,7 +113,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                         delivered.getId())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + developerId))
                 .bodyValue(new FeedbackResponseRequestDTO(
-                        null, FeedbackResolution.DISAGREE, "The test already covers this case."))
+                        null, FeedbackResolution.DISAGREE, "The test already covers this case.", null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -185,6 +197,43 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isNoContent()
                 .expectBody(Void.class);
         AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "remove");
+    }
+
+    /** The answer waits for a limited number of records. A deletion that erased everything must not answer 503. */
+    @Test
+    void shouldConfirmEveryRecordOfADeletionThatEndsManyConnections() {
+        when(bucket.store(any(), any())).thenReturn(true);
+        var owner = persistUser("journal-deletion-owner");
+        var workspace = createWorkspace("journal-gone", "Journal gone", "journal-gone", AccountType.ORG, owner);
+        var live = new Connection(
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 41L, null));
+        ConnectionFixtures.reachState(live, ConnectionState.ACTIVE);
+        connections.saveAndFlush(live);
+        for (int earlier = 0; earlier < 6; earlier++) {
+            var removed = new Connection(
+                    workspace.getId(),
+                    IntegrationKind.SLACK,
+                    new SlackConfig("T-gone-" + earlier, "Engineering", null));
+            ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(6)));
+            connections.saveAndFlush(removed);
+        }
+
+        client.delete()
+                .uri("/workspaces/{slug}", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        AuditedRequestCheck.acceptBulk(WorkspaceController.class, "purgeWorkspace", 2);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT kind FROM privacy_journal WHERE refs->>'workspaceId' = ? AND shipped_at IS NOT NULL",
+                        String.class,
+                        workspace.getId().toString()))
+                .hasSize(10)
+                .contains(
+                        "WORKSPACE_DELETION_REQUESTED", "CONNECTION_REMOVED", "CONNECTION_ERASED", "WORKSPACE_PURGED");
     }
 
     private WebTestClient.ResponseSpec removeTeam(String slug, long accountId, UUID team, String below) {

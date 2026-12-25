@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceAuthority;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import java.util.ArrayList;
@@ -68,11 +70,17 @@ public class ReviewOutputService {
             CandidateRefusal.QUOTE_UNVERIFIED,
             CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
             CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
+            CandidateRefusal.CONSULTED_SOURCE_UNREAD,
             CandidateRefusal.ABSENCE_NOT_SEARCHED,
             CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
             CandidateRefusal.ABSENCE_UNBOUNDED,
             CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE,
             CandidateRefusal.PROBLEM_UNCONFIRMED);
+
+    /** How many searches a refusal names, and how much of a claim or a search it quotes: a stored refusal is short. */
+    private static final int NAMED_SEARCHES = 3;
+
+    private static final int QUOTED_CHARS = 100;
 
     private final CandidateEvidenceVerifier verifier;
     private final ResultStore results;
@@ -158,7 +166,8 @@ public class ReviewOutputService {
         var retainedManifest = resolvedManifest;
         return (workspaceId, jobId) -> {
             for (var refusal : refusals) {
-                assignmentStore.withhold(workspaceId, refusal.assignment().id(), refusal.reason(), refusal.message());
+                assignmentStore.withhold(
+                        workspaceId, refusal.assignment().id(), refusal.reason(), detail(refusal.message()));
             }
             for (var nonResult : nonResults) {
                 var assignment = Objects.requireNonNull(pinned.get(nonResult.practiceSlug()));
@@ -177,10 +186,11 @@ public class ReviewOutputService {
     /**
      * The refusals that staging would make of the one submitted result and that one correction can answer
      * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a duty that does not
-     * quote the criteria, a basis that points past its citations, an absence that no search names or whose matches the
-     * result does not explain, a Met that claims more than an incomplete capture shows, and a problem that states a
-     * part the review did not read. It reads as staging reads and writes nothing. A refusal that no correction answers
-     * is left for staging to record.
+     * quote the criteria, a basis that points past its citations, a claim about the whole checkout without a search of
+     * it, an absence that no search names or whose matches the result does not explain, a Met that claims more than an
+     * incomplete capture shows, and a problem that states a part the review did not read. It reads as staging reads and
+     * writes nothing. A refusal that no correction answers is left for staging to record. An example on the lines of a
+     * problem is no refusal: the verifier leaves it out.
      */
     public List<Refused> check(
             ReviewEvidence files,
@@ -216,6 +226,18 @@ public class ReviewOutputService {
         return assess(files, assignment, reviewKind.get(), candidate, manifest, searchedAsCaptured).refusals().stream()
                 .filter(refused -> CORRECTABLE.contains(refused.reason()))
                 .toList();
+    }
+
+    /**
+     * The stored detail of a withheld result. A refusal can name many citations, so its message can be longer than
+     * the store keeps. The check returns the whole message, so the correction sees all of it.
+     */
+    static String detail(String message) {
+        int max = ReviewAssignmentStore.MAX_WITHHOLDING_DETAIL;
+        if (message.length() <= max) return message;
+        int end = max - 1;
+        if (Character.isHighSurrogate(message.charAt(end - 1))) end--;
+        return message.substring(0, end) + "…";
     }
 
     /** One reason that admission refuses a result, with what a reader or a correction needs to know. */
@@ -284,17 +306,19 @@ public class ReviewOutputService {
                     null);
         }
         var refusals = new ArrayList<Refused>();
-        Candidate verified = null;
+        // The verified candidate can lack its example, whose note then claims nothing.
+        // Without a verified one, the checks below read the candidate as it was submitted.
+        var kept = candidate;
         SourceGap gap = null;
         try {
-            verified = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
+            kept = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
             var reads = assignment.practice().definition().reads(level);
-            requireDeclaredSources(reads, verified);
+            requireDeclaredSources(reads, kept);
             // A file's search covers its assigned file, whose complete read the check above requires.
             if (level == PracticeLevel.ITEM)
                 requireSearchedAbsence(
-                        candidate,
+                        kept,
                         captured,
                         searchedAsCaptured,
                         items.descriptorFor(assignment.item().kind())
@@ -303,27 +327,34 @@ public class ReviewOutputService {
                                 .evidence(),
                         reads);
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
-            refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
+            refusals.addAll(refusal.refusals());
             gap = refusal.gap();
         }
-        var incomplete = incompleteCapture(candidate, captured);
+        // The checks above compare the exact words with searches, criteria and quotes. From here on, the words are read
+        // by people: the store and the refusals below keep no key that they repeat.
+        var shown = kept.withWords(CredentialForm::withoutValues);
+        var incomplete = incompleteCapture(shown, captured);
         if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
-        var unconfirmed = unconfirmedProblem(candidate);
+        var unconfirmed = unconfirmedProblem(shown);
         if (unconfirmed != null) refusals.add(new Refused(CandidateRefusal.PROBLEM_UNCONFIRMED, unconfirmed));
-        return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals), gap);
+        return new Assessed(refusals.isEmpty() ? shown : null, List.copyOf(refusals), gap);
     }
 
     /**
-     * Why a Met claims more than its capture shows, or null. A Met whose words claim every, each, all or only of what it
+     * Why a result claims more than its capture shows, or null. A Met whose words claim every, each, all or only of what it
      * judges, or that something is not there ({@link WholeScopeClaims}), speaks for the whole of its sources. When a
      * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
      * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
      * left out, or that the capture is partial, never how many, since the capture does not count them. A source that
      * left out only {@link UnreadContent} is an exception when the Met names each unread kind ({@link UnreadBoundary}).
-     * A Not met, a Met bounded to what its citations show, and any result on a whole capture are unaffected.
+     * A result bounded to what its citations show, and any result on a whole capture, are unaffected.
+     *
+     * <p>A Not met with such words is refused only for a source that left out words whose authors refuse AI processing
+     * ({@link LeftOutWords}): "no reply answers the question" may be false in the words that the review did not read.
      */
     static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
-        if (!candidate.outcome().isMet()) return null;
+        boolean met = candidate.outcome().isMet();
+        if (!met && candidate.outcome() != ResultOutcome.NOT_MET) return null;
         var claim = WholeScopeClaims.claim(candidate);
         if (claim == null) return null;
         var sources = new LinkedHashSet<SourceKind>();
@@ -332,6 +363,7 @@ public class ReviewOutputService {
         if (search != null) sources.addAll(search.consulted());
         var gaps = new ArrayList<String>();
         for (var source : sources) {
+            if (!met && !captured.leftWordsOut(source)) continue;
             // A Met over the text, that names what the capture did not read, speaks only for the text.
             var unread = captured.unreadOnly(source);
             if (unread != null
@@ -340,7 +372,7 @@ public class ReviewOutputService {
             if (gap != null) gaps.add(gap);
         }
         if (gaps.isEmpty()) return null;
-        return "The Met says \"" + claim.marker() + "\" in \"" + claim.clause()
+        return (met ? "The Met" : "The Not met") + " says \"" + claim.marker() + "\" in \"" + claim.clause()
                 + "\", which speaks for all of what it judges or says something is absent, but its capture is"
                 + " incomplete: " + String.join("; ", gaps)
                 + ". Claim only what the cited elements show, or answer Could not determine";
@@ -553,10 +585,12 @@ public class ReviewOutputService {
     private static void requireSearchFor(
             Candidate candidate, List<ReadReceipt> searches, String claim, boolean consulted) {
         var patterns = searches.stream().map(ReadReceipt::pattern).toList();
-        if (!AbsenceClaims.searchedFor(candidate, patterns, consulted))
+        var unsearched = AbsenceClaims.unsearched(candidate, patterns, consulted);
+        if (unsearched != null)
             throw new CandidateEvidenceVerifier.Unverified(
                     CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                    claim + ", but no search of the whole checkout names what it says is absent",
+                    claim + ", but no search of the whole checkout names what it says is absent: " + quoted(unsearched)
+                            + whyUnsearched(unsearched, patterns),
                     null);
         var search = candidate.search();
         var inapplicability = candidate.inapplicability();
@@ -571,6 +605,34 @@ public class ReviewOutputService {
                     CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
                     claim + ", but a search that names it found matches, and the result does not say what they are",
                     null);
+    }
+
+    /**
+     * What stands between a claim and the searches that were to back it: that it names a whole category, or the first
+     * {@link #NAMED_SEARCHES} searches that do not count, each with the reason. Only the session and the stored refusal hold these words, no log and no metric.
+     */
+    private static String whyUnsearched(String claim, List<String> patterns) {
+        if (AbsenceClaims.namesCategory(claim))
+            return ". That names a whole category, and no search of words can show that one is absent";
+        var uncounted = patterns.stream()
+                .distinct()
+                .filter(pattern -> AbsenceClaims.uncounted(pattern) != null)
+                .toList();
+        var named = uncounted.stream()
+                .limit(NAMED_SEARCHES)
+                .map(pattern -> ". The search " + quoted(AbsenceClaims.withoutFlag(pattern))
+                        + " does not count, because " + AbsenceClaims.uncounted(pattern))
+                .collect(Collectors.joining());
+        int more = uncounted.size() - NAMED_SEARCHES;
+        return more > 0 ? named + ". " + more + " more do not count" : named;
+    }
+
+    /** Part of a claim or a search, for a refusal. A cut can split a key, so its value goes first. */
+    private static String quoted(String exact) {
+        var text = CredentialForm.withoutValues(exact);
+        if (text.length() <= QUOTED_CHARS) return '"' + text + '"';
+        int end = Character.isHighSurrogate(text.charAt(QUOTED_CHARS - 1)) ? QUOTED_CHARS - 1 : QUOTED_CHARS;
+        return '"' + text.substring(0, end) + "…\"";
     }
 
     /**
@@ -633,6 +695,11 @@ public class ReviewOutputService {
             CandidateRefusal reason,
             String message,
             @Nullable SourceGap gap) {
+        /** The message is stored and can quote the result or a search, so it repeats no key. */
+        public WithheldAssignment {
+            message = CredentialForm.withoutValues(message);
+        }
+
         WithheldAssignment(ReviewAssignmentSnapshot assignment, CandidateRefusal reason, String message) {
             this(assignment, reason, message, null);
         }

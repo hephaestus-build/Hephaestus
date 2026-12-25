@@ -23,10 +23,11 @@ public interface StoredEvents {
     int deleteQueuedAndHandledByHeader(long workspaceId, IntegrationKind provider, String key, String value);
 
     /**
-     * Ends one provider's events with this header that are not handled yet, failed events included, and empties their
-     * payload. This waits for an open step of a handler that holds such an event, and the handler commits no step after
-     * it. So a later read sees all that the event stored. The event that this thread handles stays as it is. Share the
-     * workspace before the step of that event is claimed. A purge then waits there, and not for one of these events.
+     * Ends one provider's events that have this value in the header and are not handled yet, failed events included, and
+     * empties their payload. A header can hold several values, with commas between them. This waits for an open step of a
+     * handler that holds such an event, and the handler commits no step after it. So a later read sees all that the event
+     * stored. The event that this thread handles stays as it is. Share the workspace before the step of that event is
+     * claimed. A purge then waits there, and not for one of these events.
      */
     int endByHeader(long workspaceId, IntegrationKind provider, String key, String value);
 

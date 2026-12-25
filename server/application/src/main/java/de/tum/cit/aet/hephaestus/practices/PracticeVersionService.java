@@ -12,7 +12,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -28,7 +31,6 @@ public class PracticeVersionService {
     private final PracticeVersionRepository versions;
     private final JsonMapper mapper;
     private final SourceContractPins pins;
-    private final PracticeDrafts drafts;
     private final PracticeIdentities identities;
     private final PracticeReviewDigest digests;
 
@@ -41,7 +43,7 @@ public class PracticeVersionService {
 
     @Transactional
     public PracticeVersion append(Practice practice, PracticeDefinition definition, @Nullable Long createdByAccountId) {
-        return appendVersion(practice, definition, createdByAccountId, null, false);
+        return appendVersion(practice, definition, createdByAccountId, false);
     }
 
     /** The definition that an edit of the practice's current version saves, with the pins that it keeps. */
@@ -49,22 +51,37 @@ public class PracticeVersionService {
         return pins.forEdit(definitionOf(practice.getCurrentVersion()), definition);
     }
 
-    /** Whether an edit to this definition would save the practice's current version again. */
-    public boolean isCurrent(Practice practice, PracticeDefinition definition) {
-        return practice.getCurrentVersion().getDefinition().equals(mapper.valueToTree(asEdit(practice, definition)));
-    }
-
     /**
-     * Whether any trial of the practice ran the review of its current version to the end (ADR 0118 decision 5). A tried
-     * version can be stored with another accepted pin than the version that a merge saves, and it ran the same review.
+     * For each version, the versions of its practice that ask the same question, proposed ones and itself included. A
+     * proposed version can be stored with another accepted pin than the version that is put in use, and it asked the same.
+     * A version that the workspace lacks is absent.
      */
     @Transactional(readOnly = true)
-    public boolean wasTried(Practice practice) {
-        var current = practice.getCurrentVersion();
-        var tried = pins.acceptedForms(definitionOf(current)).stream()
-                .map(digests::of)
-                .toList();
-        return versions.existsTrialWithDigest(current.getWorkspaceId(), practice.getId(), tried);
+    public Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds) {
+        if (versionIds.isEmpty()) return Map.of();
+        var asked = versions.findQuestions(workspaceId, versionIds);
+        var forms = asked.stream()
+                .collect(Collectors.toMap(
+                        PracticeVersionRepository.Question::versionId,
+                        version -> pins.acceptedForms(
+                                mapper.treeToValue(version.definition(), PracticeDefinition.class))));
+        var digestOf =
+                digests.ofEach(forms.values().stream().flatMap(List::stream).collect(Collectors.toSet()));
+        var all = versions.findReviewDigests(
+                workspaceId,
+                asked.stream()
+                        .map(PracticeVersionRepository.Question::practiceId)
+                        .collect(Collectors.toSet()));
+        return asked.stream().collect(Collectors.toMap(PracticeVersionRepository.Question::versionId, version -> {
+            var same = Objects.requireNonNull(forms.get(version.versionId())).stream()
+                    .map(digestOf::get)
+                    .collect(Collectors.toSet());
+            return all.stream()
+                    .filter(other -> other.practiceId() == version.practiceId())
+                    .filter(other -> other.versionId() == version.versionId() || same.contains(other.reviewDigest()))
+                    .map(PracticeVersionRepository.ReviewDigestRow::versionId)
+                    .collect(Collectors.toSet());
+        }));
     }
 
     /**
@@ -74,27 +91,13 @@ public class PracticeVersionService {
     @Transactional
     public PracticeVersion appendFromCatalog(
             Practice practice, PracticeDefinition definition, @Nullable Long createdByAccountId) {
-        return appendVersion(practice, definition, createdByAccountId, null, true);
-    }
-
-    /** As {@link #append(Practice, PracticeDefinition, Long)}, for a definition read from the practice repository. */
-    @Transactional
-    public PracticeVersion append(
-            Practice practice,
-            PracticeDefinition definition,
-            @Nullable Long createdByAccountId,
-            @Nullable String sourceCommit) {
-        return appendVersion(practice, definition, createdByAccountId, sourceCommit, false);
+        return appendVersion(practice, definition, createdByAccountId, true);
     }
 
     private PracticeVersion appendVersion(
-            Practice practice,
-            PracticeDefinition requested,
-            @Nullable Long createdByAccountId,
-            @Nullable String sourceCommit,
-            boolean fromCatalog) {
+            Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId, boolean fromCatalog) {
         Practice locked = practices
-                .findByIdForUpdate(practice.getId())
+                .findWithDraftsByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
         var definition = fromCatalog
                 ? pins.forCatalog(definitionOf(locked.getCurrentVersion()), requested)
@@ -111,7 +114,6 @@ public class PracticeVersionService {
                 tree,
                 createdByAccountId,
                 false,
-                sourceCommit,
                 key,
                 identities.comparabilityClass(key, digests.of(tree))));
         locked.setCurrentVersion(version);
@@ -121,14 +123,14 @@ public class PracticeVersionService {
     }
 
     /**
-     * A version of the practice with this definition to try, beside its current one (ADR 0118 decision 7): the current
-     * version or a tried one when either has the same definition, whatever accepted pin it was stored with, which
-     * brings a dismissed one back; otherwise a new tried version that never becomes current.
+     * A version of the practice with this definition, saved beside its current one (ADR 0118 decision 7): the current
+     * version or a proposed one when either has the same definition, whatever accepted pin it was stored with, which
+     * brings a dismissed one back; otherwise a new proposed version that never becomes current.
      */
     @Transactional
-    public PracticeVersion tryOut(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
+    public PracticeVersion propose(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
         Practice locked = practices
-                .findByIdForUpdate(practice.getId())
+                .findWithDraftsByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
         var definition = asEdit(locked, requested);
         JsonNode tree = mapper.valueToTree(definition);
@@ -136,7 +138,7 @@ public class PracticeVersionService {
         if (locked.getCurrentVersion().getDefinition().equals(tree)) return locked.getCurrentVersion();
         pins.validateKeepingPin(locked.getKind(), definition);
         var known = versions
-                .findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(
+                .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
                 .stream()
                 .filter(version -> pins.same(definitionOf(version), definition))
@@ -156,7 +158,6 @@ public class PracticeVersionService {
                 tree,
                 createdByAccountId,
                 true,
-                null,
                 key,
                 identities.comparabilityClass(key, digests.of(tree))));
     }
@@ -180,9 +181,9 @@ public class PracticeVersionService {
         var position = request.position();
         var createdByAccountId = request.createdByAccountId();
         // A catalog practice is a definition that the catalog already holds, so it keeps its pin while its sources
-        // match. A folder of the practice repository, or a draft that a folder made, saves at the current contract.
-        boolean fromFolder = request.sourceCommit() != null || request.state() == PracticeState.DRAFT;
-        var definition = fromFolder ? pins.forNew(request.definition()) : request.definition();
+        // match. A draft saves at the current contract.
+        var definition =
+                request.state() == PracticeState.DRAFT ? pins.forNew(request.definition()) : request.definition();
         if (request.catalogSlug() == null) pins.validate(kind, definition);
         else pins.validateKeepingPin(kind, definition);
         // The deferred current-version link permits reserving both identities before inserting
@@ -211,9 +212,9 @@ public class PracticeVersionService {
         Objects.requireNonNull(entityManager)
                 .createNativeQuery("""
                     INSERT INTO practice_version(
-                        id, workspace_id, practice_id, number, definition, created_by_account_id, source_commit,
+                        id, workspace_id, practice_id, number, definition, created_by_account_id,
                         identity_key, comparability_class)
-                    VALUES (:id, :workspace, :practice, 1, CAST(:definition AS jsonb), :creator, :commit,
+                    VALUES (:id, :workspace, :practice, 1, CAST(:definition AS jsonb), :creator,
                         :identity, :class)
                     """)
                 .setParameter("id", versionId)
@@ -221,19 +222,16 @@ public class PracticeVersionService {
                 .setParameter("practice", practiceId)
                 .setParameter("definition", mapper.writeValueAsString(definition))
                 .setParameter("creator", createdByAccountId)
-                .setParameter("commit", request.sourceCommit())
                 .setParameter("identity", key)
                 .setParameter("class", identities.comparabilityClass(key, digests.of(definition)))
                 .executeUpdate();
-        // Read with drafts visible, so a new draft is found too, with its version and group loaded.
-        return drafts.withDrafts(() -> practices.findByWorkspaceIdAndSlug(workspace, slug))
-                .orElseThrow();
+        // A new draft is found too, with its version and group loaded.
+        return practices.findWithDraftsByWorkspaceIdAndSlug(workspace, slug).orElseThrow();
     }
 
     /**
-     * A practice to create with its first version. {@code sourceCommit} is the commit of the practice repository that
-     * the definition was read at, or null for a practice made in Hephaestus. {@code catalogSlug} names the catalog
-     * practice it was adopted from, or is null for a practice of the workspace.
+     * A practice to create with its first version. {@code catalogSlug} names the catalog practice it was
+     * adopted from, or is null for a practice of the workspace.
      */
     public record NewPractice(
             long workspaceId,
@@ -244,7 +242,6 @@ public class PracticeVersionService {
             int position,
             @Nullable Long createdByAccountId,
             PracticeState state,
-            @Nullable String sourceCommit,
             @Nullable String catalogSlug) {
         public NewPractice(
                 long workspaceId,
@@ -263,7 +260,6 @@ public class PracticeVersionService {
                     position,
                     createdByAccountId,
                     PracticeState.ACTIVE,
-                    null,
                     null);
         }
     }

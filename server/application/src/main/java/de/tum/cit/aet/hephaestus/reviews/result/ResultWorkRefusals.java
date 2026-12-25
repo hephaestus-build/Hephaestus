@@ -1,0 +1,232 @@
+package de.tum.cit.aet.hephaestus.reviews.result;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.reviews.model.Problem;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The refusals of the people of a result's work: the developer whom the result is about, and anyone who keeps a part of
+ * the work from AI that the result could read (ADR 0178 § Update — 2026-12-22). It also names the one source access
+ * that owns a work item, and the work items whose source names a removed person.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class ResultWorkRefusals {
+    private final List<ItemSourceAccess> access;
+    private final SourceSuppressions sources;
+    private final ReviewPracticeQueries practices;
+    private final ObjectMapper mapper;
+
+    /** What tells which part of its work a result could read. */
+    interface SourceReads {
+        List<Problem> problems(ResultFacts result);
+
+        /** Empty when the result names no practice version, or its definition cannot be read. */
+        Optional<Set<SourceKind>> declaredSources(ResultFacts result);
+    }
+
+    /** What the checks read, once per authorization read of many results. */
+    interface Reads extends SourceReads {
+        Optional<ItemRef> item(long workspaceId, long itemId);
+
+        Optional<AccountDirectory.AccountView> account(long accountId);
+
+        boolean accountSuppressed(long accountId);
+
+        /** Whether some person keeps a part of {@code item} from {@code audience}. */
+        boolean partlyWithheld(ItemSourceAccess owner, ItemRef item, SourceReadAudience audience);
+
+        /** Whether an erasure removed an author of the part of {@code item} that people can withhold. */
+        boolean partlyErased(ItemSourceAccess owner, ItemRef item);
+
+        /**
+         * The account of a person that a copy record names, none for a person without one. Empty when the person is
+         * erased or being erased, or nobody can tell whose the identity is.
+         */
+        Optional<Optional<Long>> accountOf(PersonCopyIdentity person);
+    }
+
+    /** What a result says it read. {@code consulted} is null when one of its sources is not named. */
+    private record Named(@Nullable Set<SourceKind> consulted, Set<String> cited) {}
+
+    /** The one source access that owns the kind of {@code item}; empty when none or more than one do. */
+    Optional<ItemSourceAccess> owner(ItemRef item) {
+        var owners = access.stream()
+                .filter(owner -> owner.kinds().contains(item.kind()))
+                .toList();
+        return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
+    }
+
+    /** The ids of the items among {@code items}, each of {@code kind} and with a source, whose source is suppressed. */
+    Set<Long> suppressedItems(long workspaceId, ItemKind kind, Collection<ItemRef> items) {
+        var suppressed = sources.suppressed(
+                workspaceId,
+                kind.value(),
+                items.stream()
+                        .map(item -> Objects.requireNonNull(item.sourceId()))
+                        .collect(Collectors.toSet()));
+        return items.stream()
+                .filter(item -> suppressed.contains(Objects.requireNonNull(item.sourceId())))
+                .map(ItemRef::itemId)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * Whether the developer whom the result is about still permits it: they have not chosen <b>No AI</b>, for a read by
+     * or for AI, and their account is not blocked, erased or being erased. The work item's source asks only about the
+     * subjects of the work, and the developer need not be one of them.
+     */
+    static boolean developerPermits(ResultFacts result, SourceReadAudience audience, Reads reads) {
+        var developerId = result.developerId();
+        return developerId == null || accountPermits(developerId, audience, reads);
+    }
+
+    private static boolean accountPermits(long accountId, SourceReadAudience audience, Reads reads) {
+        var found = reads.account(accountId);
+        if (found.isEmpty() || reads.accountSuppressed(accountId)) return false;
+        var account = found.orElseThrow();
+        return (account.status() == Account.Status.ACTIVE || account.status() == Account.Status.UNCLAIMED)
+                && !ResultSourceAuthorization.refusesAi(audience, account.aiChoice());
+    }
+
+    /**
+     * Whether the result could read a part of its work that some people keep from AI. The people are those whom the work
+     * names now and those whom the result's own record names as makers of the change.
+     *
+     * @param kinds the source kinds that the result rests on; null when one of them is not named
+     */
+    boolean readsWithheldPart(
+            ResultFacts result,
+            @Nullable List<String> kinds,
+            HistoryCustody custody,
+            SourceReadAudience audience,
+            Reads reads) {
+        var item = reads.item(result.workspaceId(), result.itemId());
+        if (item.isEmpty()) return true;
+        var named = named(result, kinds, reads);
+        if (named.isEmpty()) return true;
+        var found = owner(item.orElseThrow());
+        if (found.isEmpty()) return true;
+        var owner = found.orElseThrow();
+        // Nobody refuses any part of most work, and the practice is then not read.
+        if (!reads.partlyWithheld(owner, item.orElseThrow(), audience)
+                && !recordWithholds(custody, owner, item.orElseThrow(), audience, reads)) return false;
+        return couldReadPart(owner, result, named, reads);
+    }
+
+    /**
+     * Whether the result's own record keeps the change from {@code audience}. The commits that are
+     * stored now can differ from those that the review read. A record that does not tell who made the change asks for
+     * an erased author instead. This is the one place that decides for which reader the record counts, and it counts
+     * for each of them: the audience only decides whether an AI choice does.
+     */
+    private static boolean recordWithholds(
+            HistoryCustody custody, ItemSourceAccess owner, ItemRef item, SourceReadAudience audience, Reads reads) {
+        if (custody.copiedIdentities().stream()
+                .filter(person -> Boolean.TRUE.equals(person.madeChange()))
+                .anyMatch(person -> refuses(person, audience, reads))) return true;
+        return !custody.tellsWhoMadeTheChange() && reads.partlyErased(owner, item);
+    }
+
+    private static boolean refuses(PersonCopyIdentity person, SourceReadAudience audience, Reads reads) {
+        var account = reads.accountOf(person);
+        if (account.isEmpty()) return true;
+        return account.orElseThrow()
+                .map(accountId -> !accountPermits(accountId, audience, reads))
+                .orElse(false);
+    }
+
+    /**
+     * Whether the result could read the part of its work that people can withhold: what it cites or consulted, and
+     * every source that its practice declares. This is the one place that answers when nobody can tell it, because a
+     * citation, a source or the practice version cannot be read: such a result counts as one that read the part.
+     */
+    private static boolean couldReadPart(
+            ItemSourceAccess owner, ResultFacts result, Optional<Named> named, SourceReads reads) {
+        var consulted = named.map(Named::consulted).orElse(null);
+        if (named.isEmpty() || consulted == null) return true;
+        var declared = reads.declaredSources(result);
+        if (declared.isEmpty()) return true;
+        var read = new HashSet<>(consulted);
+        read.addAll(declared.orElseThrow());
+        return owner.readsWithholdablePart(read, named.orElseThrow().cited());
+    }
+
+    /** {@link #couldReadPart} for a reader that has not asked anything else about the result. */
+    static boolean couldReadPart(ItemSourceAccess owner, ResultFacts result, SourceReads reads) {
+        return couldReadPart(owner, result, named(result, result.sourceKinds(), reads), reads);
+    }
+
+    /** Empty when a citation or a source of the result cannot be read. */
+    private static Optional<Named> named(ResultFacts result, @Nullable List<String> kinds, SourceReads reads) {
+        Set<SourceKind> consulted = null;
+        Set<String> cited = new HashSet<>();
+        try {
+            if (kinds != null)
+                consulted = kinds.stream().map(SourceKind::new).collect(Collectors.toCollection(HashSet::new));
+            for (var problem : reads.problems(result))
+                for (var citation : problem.getCitations()) {
+                    var kind = citation.path("sourceKind");
+                    if (consulted != null && kind.isString()) consulted.add(new SourceKind(kind.asString()));
+                    var path = citation.path("path");
+                    if (path.isString()) cited.add(path.asString());
+                }
+        } catch (IllegalArgumentException unreadable) {
+            return Optional.empty();
+        }
+        return Optional.of(new Named(consulted, cited));
+    }
+
+    /**
+     * The sources that each found practice version among {@code versionIds} declares, and so could read: the agent's
+     * read tools refuse any other. A version whose definition cannot be read maps to empty; a missing one is absent.
+     */
+    Map<Long, Optional<Set<SourceKind>>> declaredSources(long workspaceId, Collection<Long> versionIds) {
+        Map<Long, Optional<Set<SourceKind>>> declared = new HashMap<>();
+        practices
+                .versions(workspaceId, Set.copyOf(versionIds))
+                .forEach((id, version) -> declared.put(id, sourcesOf(version.definition())));
+        return declared;
+    }
+
+    private Optional<Set<SourceKind>> sourcesOf(JsonNode recorded) {
+        try {
+            var definition = mapper.treeToValue(recorded, PracticeDefinition.class);
+            var reads = new ArrayList<>(definition.reads().sources());
+            var scan = definition.scan();
+            if (scan != null) reads.addAll(scan.reads().sources());
+            return Optional.of(reads.stream().map(read -> read.source()).collect(Collectors.toSet()));
+        } catch (JacksonException | IllegalArgumentException unreadable) {
+            return Optional.empty();
+        }
+    }
+}

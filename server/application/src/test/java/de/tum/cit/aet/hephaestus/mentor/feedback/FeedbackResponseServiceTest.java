@@ -14,7 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -47,16 +47,23 @@ class FeedbackResponseServiceTest {
     final FeedbackResponseRepository responses = mock(FeedbackResponseRepository.class);
     final FeedbackVisibilityService visibility = mock(FeedbackVisibilityService.class);
     final CurrentDeveloperLookup current = mock(CurrentDeveloperLookup.class);
-    final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
+    final Removals removals = mock(Removals.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final FeedbackResponseService service = new FeedbackResponseService(
-            responses, feedback, visibility, current, privacy, new PracticeTrustMeters(meters));
+            responses,
+            feedback,
+            visibility,
+            current,
+            removals,
+            new PracticeTrustMeters(meters),
+            mock(CommentRemoval.class));
     final UUID id = UUID.randomUUID();
 
     @BeforeEach
     void setup() {
-        when(privacy.holdForAccountWrite(anyLong())).thenReturn(true);
+        when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.CONTENT)))
+                .thenReturn(true);
         var stored = new AtomicReference<@Nullable FeedbackResponse>();
         doAnswer(call -> {
                     String resolution = call.getArgument(3);
@@ -137,7 +144,7 @@ class FeedbackResponseServiceTest {
 
     @Test
     void shouldRefuseAResponseDuringAccountErasure() {
-        when(privacy.holdForAccountWrite(2)).thenReturn(false);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThatThrownBy(() -> service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null))
                 .isInstanceOf(ResponseStatusException.class);
         verify(responses, never()).findByIdAndWorkspaceId(any(), anyLong());

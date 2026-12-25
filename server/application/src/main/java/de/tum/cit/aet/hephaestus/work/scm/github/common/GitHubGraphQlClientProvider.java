@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import java.time.Duration;
@@ -13,16 +12,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
- * The GraphQL client of {@link GitHubCalls} for a workspace, and when a sync slows down for GitHub's count. Only
- * {@link #forWrites} gives a client that may send a mutation.
+ * The GraphQL client of {@link GitHubCalls} for a workspace, and when a sync slows down for GitHub's count. No
+ * client of it sends a mutation.
  *
  * <p>{@code longest} ends each call of the client, with all its attempts. A caller sets no second time beside it.
  */
-@NamedInterface(name = "github-common", propagate = false)
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -41,11 +38,6 @@ public class GitHubGraphQlClientProvider {
         return gitHub.ofWorkspace(scopeId).graphQl(longest);
     }
 
-    /** As {@link #forScope(Long, Duration)}, for a caller that writes: a mutation asks {@code guard} first and is sent once. */
-    public HttpGraphQlClient forWrites(Long scopeId, Duration longest, ProviderWriteGuard guard) {
-        return gitHub.ofWorkspace(scopeId).graphQl(longest, guard);
-    }
-
     /** As {@link #forScope(Long, Duration)}, for the connection that the caller has read already. */
     public HttpGraphQlClient forConnection(long scopeId, ConnectionFencingToken connection, Duration longest) {
         return gitHub.ofWorkspace(scopeId, connection).graphQl(longest);
@@ -55,11 +47,6 @@ public class GitHubGraphQlClientProvider {
     public HttpGraphQlClient forConnection(
             long scopeId, ConnectionFencingToken connection, Duration longest, Consumer<ProviderReply.Exchange> seen) {
         return gitHub.ofWorkspace(scopeId, connection).graphQlAnswers(longest, seen);
-    }
-
-    /** Reads for the check after a restore, which records no refusal of the credential. */
-    public HttpGraphQlClient afterRestore(long scopeId, ConnectionFencingToken connection, Duration longest) {
-        return gitHub.afterRestore(scopeId, connection).graphQl(longest);
     }
 
     /** Whether a sync must stop now, so that it does not spend the last calls of the scope. */

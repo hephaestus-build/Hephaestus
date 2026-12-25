@@ -169,7 +169,7 @@ Members also leave when GitHub or GitLab no longer lists them, and they return w
 
 If the workspace uses a GitHub token of someone who is not in the organization, GitHub does not list all members.
 Then nobody leaves the workspace through a sync, admins included.
-Such a sync also changes no role and brings nobody back.
+Such a sync also changes no role. A person whom GitHub lists again returns as a member.
 Use the token of a member of the organization, or remove people who left by hand.
 
 A member who left in **User settings** stays out at every sync, until an admin selects **Add back to workspace** in their row under **Members**.
@@ -259,9 +259,9 @@ Sync cannot continue until you replace the token.
 
 Use a token of the same account as before.
 Comments on GitHub and GitLab belong to the account that posted them.
-With a token of another account, Hephaestus may be unable to change or remove comments that it already posted, for example when you withdraw feedback.
+With a token of another account, Hephaestus may be unable to change or remove comments that it already posted.
 A new GitLab group token always has a new account. To keep the account, rotate the group token in GitLab while it is still active.
-If you must change the account, withdraw the feedback that you no longer want first, while the old token still works.
+If you must change the account, first mark the observations that are wrong, while the old token still works.
 
 If another workspace uses the same GitLab token, do not rotate it in GitLab, because that ends it for every workspace that uses it.
 Create a separate token for this workspace instead.
@@ -278,6 +278,7 @@ If a project was deleted in GitLab and stands in the way, [stop monitoring it](#
 The same happens if another workspace already uses the GitLab token.
 
 Your repositories and synced work stay.
+If the old token no longer worked, Hephaestus starts a sync by itself.
 If GitHub or GitLab was disconnected, the button reads **Reconnect GitHub** or **Reconnect GitLab**.
 Then Hephaestus syncs the work again, and you add your repositories or select your projects again.
 
@@ -307,14 +308,21 @@ If the workspace does not need the repository, remove it as [Repositories](#repo
 
 A suspended workspace syncs nothing, runs no practice reviews, and sends no feedback.
 In Slack, Hephaestus sends nothing for it, except to confirm that someone stopped the use of their messages.
-An answer that was still waiting is not sent after the workspace resumes.
+Feedback and answers that were still waiting are not sent after the workspace resumes.
+The removal of feedback from your work waits, and continues after the resume.
 
 Its members cannot open it, and its data stays.
 Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
 An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
 It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
 
-If someone deletes a message or a channel in Slack, Hephaestus still erases what it stored of it.
+If someone deletes a message in Slack, Hephaestus still erases the stored text of the message.
+If someone deletes a channel in Slack, it erases what it stored of the channel.
+If an admin suspended the workspace, Hephaestus also erases what it stored of an issue, a comment or a repository that someone deletes in GitHub.
+While the app installation is suspended in GitHub, GitHub does not report such a deletion.
+
+If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. The notice from Outline must show that the document is deleted and when it last changed. If it does not, Hephaestus erases the text only after the workspace resumes.
+
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 
@@ -342,12 +350,18 @@ It monitors the ones that were added, and stops monitoring the ones that were re
 
 A workspace closes when someone uninstalls the Hephaestus app in GitHub.
 A closed workspace is suspended, and its settings say that it is closed. They offer no **Resume workspace**.
+If the instance sends email, every owner with a verified address gets one about it, usually within one hour.
+The email comes again every 30 days while the workspace is closed and has no erasure date.
+You cannot turn this email off.
 
-- If the workspace belongs to a GitHub organization, install the Hephaestus app again on that organization to reopen it. The workspace resumes by itself, unless an admin also suspended it.
-- A workspace of a personal GitHub account does not reopen. A new installation on that account makes a new workspace.
+- To reopen it, install the Hephaestus app again on the same GitHub organization or personal account. The workspace resumes by itself, unless an admin also suspended it.
+- If you left the workspace, your personal account does not reopen it. The same is true if the app on the account now belongs to another workspace.
+- To use your personal account in another workspace instead, connect GitHub from that workspace. The closed one then stays closed.
+- The workspace of a personal account waits while someone on your instance connects GitHub. It can then take 20 minutes or longer to reopen.
 - To remove its data at once, delete it as [Delete a workspace](#delete-a-workspace) describes.
 - To have it erased later, an owner selects **Erase in 30 days** and confirms. If you have not signed in recently, Hephaestus asks you to sign in again first. The settings then show the erasure date to every admin.
-  Until that date, an owner can select **Keep workspace**. A new installation on the organization also reopens it.
+  Until that date, an owner can select **Keep workspace**. A new installation on the same organization or personal account can also reopen it.
+  If an owner deletes the workspace in the meantime, neither of the two stops the deletion.
   On or soon after that date, Hephaestus erases the workspace as a deletion does. First, GitHub must confirm that the app is gone.
 
 ## Remove saved support resources
@@ -366,7 +380,7 @@ If your workspace still has a saved text, **Workspace settings** shows it under 
 - [Connect Slack or Outline](./integrations) to a workspace.
 - [Set up member onboarding](./ai-models.mdx#set-up-member-onboarding) for a workspace.
 - [Publish a public activity page](./publish-public-activity.mdx).
-- [Scan repositories](./scans.mdx) on a schedule.
+- [Review repositories](./repository-reviews.mdx), once or on a schedule.
 
 ## Delete a workspace
 
@@ -389,13 +403,18 @@ A suspended workspace can be deleted too.
 
 Hephaestus also removes what it installed at each provider: the GitHub App installation, the GitLab webhooks and the Outline webhook subscription.
 It removes the Slack bot token too, if no other Hephaestus workspace uses the same Slack workspace.
+It also revokes a GitLab group or project access token that no other workspace uses. Everything else that uses the token then loses access.
+
 If a provider does not confirm a removal, an instance admin sees it under **Provider resource cleanup**.
-If Hephaestus then refuses the deletion, the integrations stay disconnected. Delete the workspace again.
+If Hephaestus cannot finish the deletion after that, it says so and tries again by itself. You do not have to delete the workspace again.
+
+Until the deletion ends, nobody can use or resume the workspace.
+A new installation of the GitHub App does not stop the deletion.
 
 These survive the deletion:
 
 - Comments and messages that Hephaestus posted on GitHub, GitLab, or Slack.
-- Access tokens at GitHub and GitLab, and API keys at Outline. Revoke them there if you no longer need them.
+- Other access tokens at GitHub and GitLab, and API keys at Outline. Revoke them there if you no longer need them.
 - The Slack app installation.
 - Security, audit, and accounting records.
 - The short name. No new workspace can use it.

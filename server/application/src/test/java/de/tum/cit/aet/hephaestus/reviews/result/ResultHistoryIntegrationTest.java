@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
@@ -270,6 +269,23 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseTheResultOfAColleagueFromTheNextReadAfterAnAdminLosesTheRole() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        long workspace = result.getWorkspaceId();
+        long admin = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO account (display_name, status) VALUES ('Former admin', 'ACTIVE') RETURNING id",
+                Long.class));
+        jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'ADMIN')", workspace, admin);
+        assertThat(history.find(workspace, result.getId(), admin, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .isPresent();
+
+        jdbc.update("UPDATE membership SET role='MEMBER' WHERE workspace_id=? AND account_id=?", workspace, admin);
+
+        assertThat(history.find(workspace, result.getId(), admin, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .isEmpty();
+    }
+
+    @Test
     void historyRetainsMarkedAndEndedFactsWithoutResurrectingTheirClaims() {
         var old = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
         data.end(old, Instant.now().minusSeconds(60));
@@ -372,7 +388,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                     assertThat(recorded.recordedAt()).isEqualTo(original.recordedAt());
                     assertThat(recorded.endedAt()).isNull();
                 });
-        assertThat(read.findOutsideTeamReviews(workspace, negative.getItemId()))
+        assertThat(read.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspace, negative.getItemId()))
                 .extracting(Result::getId)
                 .containsExactly(negative.getId());
 
@@ -509,32 +525,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
-    @Test
-    void shouldFilterByTheFrozenDeveloperBeforeLimitingAssignmentHistory() {
-        var original = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(60));
-        var otherDeveloper = data.member(scenario.workspace().getId());
-        var other = new ReviewIntegrationData.Scenario(
-                scenario.workspace(), otherDeveloper, scenario.practice(), scenario.item());
-        var recent = data.result(other, ResultOutcome.NOT_MET, Instant.now());
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        var assignment = new ReviewAssignmentId(
-                pending.review().getId(),
-                scenario.practice().getId(),
-                scenario.item().getId());
-        assertThat(history.forItem(
-                        scenario.workspace().getId(),
-                        scenario.item().getId(),
-                        scenario.practice().getId(),
-                        1))
-                .extracting(ResultHistoryEntry::resultId)
-                .containsExactly(recent.getId());
-        assertThat(history.forAssignment(scenario.workspace().getId(), assignment, 1))
-                .extracting(ResultHistoryEntry::resultId)
-                .containsExactly(original.getId());
-        assertThat(history.forAssignment(scenario.workspace().getId() + 1, assignment, 1))
-                .isEmpty();
-    }
-
     /** The check behind a problem link in an answer: the age of the result does not matter, who may read it does. */
     @Test
     void shouldReadTheResultOfAProblemThatNinetyNewerResultsFollow() {
@@ -600,36 +590,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 UUID.class,
                 result.getWorkspaceId(),
                 result.getId()));
-    }
-
-    /** An earlier review's result can name people whose words it did not copy, so a later review does not read it. */
-    @Test
-    void shouldReadNoResultOfAReviewFromBeforeTheHistoryStartForAnAssignment() {
-        var start = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MILLIS);
-        var earlier = data.result(scenario, ResultOutcome.NOT_MET, start.minusSeconds(1));
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        long workspaceId = scenario.workspace().getId();
-        var assignment = new ReviewAssignmentId(
-                pending.review().getId(),
-                scenario.practice().getId(),
-                scenario.item().getId());
-        assertThat(history.forAssignment(workspaceId, assignment, 10))
-                .as("an instance without a start")
-                .extracting(ResultHistoryEntry::resultId)
-                .containsExactly(earlier.getId());
-
-        ReviewHistoryStartRows.set(jdbc, start);
-
-        assertThat(history.forAssignment(workspaceId, assignment, 10)).isEmpty();
-        assertThat(history.find(
-                        workspaceId, earlier.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .as("the developer's own read")
-                .isPresent();
-        data.end(earlier, start);
-        var at = data.result(scenario, ResultOutcome.NOT_MET, start);
-        assertThat(history.forAssignment(workspaceId, assignment, 10))
-                .extracting(ResultHistoryEntry::resultId)
-                .containsExactly(at.getId());
     }
 
     /** The review's own creation decides, not when its results or feedback came. A review reads its own records. */
@@ -910,7 +870,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var kind = new SourceKind("scm.pull-request.core");
         var contribution = captureSource.capture(
                 productItems.pin(ref, null),
-                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.1.0", 3));
+                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.2.0", 3));
         var facts = json.createObjectNode();
         try (var evidence = captureIndex.build(ref.kind(), Map.of(kind, contribution))) {
             facts.set("sourceFingerprints", json.valueToTree(CapturedSourceFingerprints.of(json, evidence)));

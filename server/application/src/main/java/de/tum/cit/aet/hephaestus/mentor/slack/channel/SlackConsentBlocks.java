@@ -36,11 +36,15 @@ public final class SlackConsentBlocks {
 
     private static final String ACTIVATION_LINE_1 = "*Hephaestus is now active in this channel.*";
 
+    private static final String OTHER_PEOPLE_LINE =
+            "It also uses them in its reviews and answers for other people who wrote in the same thread.";
+
     private static final String ACTIVATION_LINE_2 =
             "Hephaestus may use the messages and thread replies in this channel, including recent ones "
-                    + "from before this notice. It uses them to record observations about software practices on each "
-                    + "person's private Practice profile, and to answer them in the app. "
-                    + "Examples are code reviews, tests, issues, questions, and collaboration.";
+                    + "from before this notice. It uses them to record observations about software practices, such as "
+                    + "code reviews, tests, issues, questions, and collaboration, on each person's private Practice "
+                    + "profile, and to answer that person in the app. "
+                    + OTHER_PEOPLE_LINE;
 
     /**
      * A notice is a member's first contact, so it says that AI writes what Hephaestus says and can be wrong (ADR 0124),
@@ -51,14 +55,16 @@ public final class SlackConsentBlocks {
 
     private static final String SHARED_LINE = "Hephaestus will not reply in this channel. "
             + "You can tell Hephaestus to stop using your own channel messages at any time. "
-            + "This also deletes the channel-message data that Hephaestus already collected from you.";
+            + "This also deletes the messages that Hephaestus already collected from you, "
+            + "and the observations and feedback about you that came from them.";
 
     private static final String LATE_JOIN_LINE_1 = "*You joined a channel where Hephaestus is active.*";
 
     private static final String LATE_JOIN_CONTEXT =
             "Hephaestus may use your messages and thread replies in this channel. "
                     + "It uses them to record observations about software practices on your private Practice profile, "
-                    + "and to answer you in the app.";
+                    + "and to answer you in the app. "
+                    + OTHER_PEOPLE_LINE;
 
     private static final String MANAGE_LINE = "You can manage this at any time in App Home.";
 
@@ -70,7 +76,8 @@ public final class SlackConsentBlocks {
             CAN_BE_WRONG_LINE,
             "Hephaestus will not reply in this channel.",
             "To stop the use of your own channel messages, select Do not use my channel messages.",
-            "This also deletes the channel-message data that Hephaestus already collected from you.");
+            "This also deletes the messages that Hephaestus already collected from you, "
+                    + "and the observations and feedback about you that came from them.");
 
     private static final String LATE_JOIN_FALLBACK_TEXT = String.join(
             " ",
@@ -82,7 +89,8 @@ public final class SlackConsentBlocks {
 
     /** Ephemeral confirmation shown to a member right after they opt out via the in-message button. */
     private static final String CONFIRMATION_TEXT =
-            "Your opt-out was recorded. Hephaestus deleted the channel-message data it had collected from you.";
+            "Your opt-out was recorded. Hephaestus deleted the messages already collected from you. "
+                    + "It also deletes the observations and feedback about you that came from them.";
 
     private SlackConsentBlocks() {}
 
@@ -136,7 +144,8 @@ public final class SlackConsentBlocks {
         return ConfirmationDialogObject.builder()
                 .title(plainText("Stop using your channel messages?"))
                 .text(plainText("Hephaestus stops using your messages in monitored channels. "
-                        + "It also deletes the channel message data that it already collected from you. "
+                        + "It also deletes the messages already collected from you, "
+                        + "and the observations and feedback about you that came from them. "
                         + "Your direct messages with Hephaestus stay as they are."))
                 .confirm(plainText("Do not use my messages"))
                 .deny(plainText("Cancel"))

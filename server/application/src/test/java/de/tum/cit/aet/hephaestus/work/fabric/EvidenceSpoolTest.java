@@ -166,17 +166,14 @@ class EvidenceSpoolTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRemoveFreshOrphansAndLegacySpoolsBeforeStartupWithoutTouchingReceiptOwnedInputs() throws Exception {
+    void shouldRemoveFreshOrphansBeforeStartupWithoutTouchingReceiptOwnedInputs() throws Exception {
         Path orphan = Files.createDirectories(root.resolve(".evidence-spool/12/copy-orphan/content"));
         Files.createFile(orphan.resolveSibling(".lease"));
         Files.writeString(orphan.resolve("private.java"), "orphaned code");
-        Path legacy =
-                Files.writeString(root.resolve(EvidenceSpool.PREFIX + "dead-process-inputs.tar"), "old private bytes");
         Path receipt = Files.createDirectories(root.resolve("jobs/12/receipt"));
         Files.writeString(receipt.resolve("private.java"), "receipt-owned code");
         new FabricLayout(root.toString());
         assertThat(orphan.getParent()).doesNotExist();
-        assertThat(legacy).doesNotExist();
         assertThat(receipt.resolve("private.java")).hasContent("receipt-owned code");
     }
 
@@ -232,6 +229,15 @@ class EvidenceSpoolTest extends BaseUnitTest {
         }
         new FabricLayout(root.toString());
         assertThat(entry).doesNotExist();
+    }
+
+    @Test
+    void shouldRefuseStartupWhenTheFabricRootIsALink() throws Exception {
+        Path target = Files.createDirectory(root.resolve("elsewhere"));
+        Path link = Files.createSymbolicLink(root.resolve("fabric"), target);
+        assertThatThrownBy(() -> new FabricLayout(link.toString()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("before this server starts");
     }
 
     @Test

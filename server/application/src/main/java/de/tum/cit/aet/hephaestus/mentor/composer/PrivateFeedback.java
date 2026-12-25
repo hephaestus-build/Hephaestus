@@ -39,7 +39,6 @@ final class PrivateFeedback {
 
     static final List<String> DESTINATIONS = List.of("PRACTICE_PAGE", "CONVERSATION");
     static final List<String> ACTIONS = List.of("NEW", "SUPERSEDE", "WITHHOLD");
-    private static final int COMPOSITION_BLOCK_LIMIT = 32_000;
     private static final Pattern UUID_TEXT =
             Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
 
@@ -277,10 +276,11 @@ final class PrivateFeedback {
     // ---------------------------------------------------------------- history staged for the session
 
     /** Writes the private history read as the session's files, or removes them when there was none. */
-    static void stageHistory(@Nullable JsonNode history, ComposerFiles files) {
+    static void stageHistory(Admission admission, ComposerFiles files) {
         files.remove(ComposerFiles.DELIVERED);
         files.remove(ComposerFiles.PREPARED);
-        if (history == null) return;
+        if (admission.privateHistory() == null) return;
+        var history = admission.shown(admission.privateHistory());
         var delivered = JSON.objectNode();
         delivered.set("readAt", history.path("readAt"));
         delivered.set("coverage", history.path("coverage"));
@@ -420,7 +420,7 @@ final class PrivateFeedback {
         var text = files.text(path).orElse(null);
         if (text == null) return "";
         String trimmed = Js.trim(text);
-        return trimmed.length() > COMPOSITION_BLOCK_LIMIT
+        return trimmed.length() > JsonText.BLOCK_LIMIT
                 ? "### " + label + " — too large to show here; not available in this turn\n"
                 : "### " + label + "\n```json\n" + trimmed + "\n```\n";
     }
@@ -436,7 +436,7 @@ final class PrivateFeedback {
                     String trimmed = Js.trim(text);
                     if (trimmed.isEmpty())
                         return "### Criteria of `" + slug + "` — staged empty; no standard is available here\n";
-                    if (trimmed.length() > COMPOSITION_BLOCK_LIMIT)
+                    if (trimmed.length() > JsonText.BLOCK_LIMIT)
                         return "### Criteria of `" + slug + "` — too large to show here; not available in this turn\n";
                     String fence = "`".repeat(Math.max(3, CapturedWork.longestBacktickRun(trimmed) + 1));
                     return "### Criteria of `" + slug + "`\n" + fence + "markdown\n" + trimmed + "\n" + fence + "\n";
@@ -467,7 +467,7 @@ final class PrivateFeedback {
         if (history.path(key).isEmpty())
             return "### " + label + " — staged with no entries\n```json\n" + JsonText.stringify(history, 1) + "\n```\n";
         String whole = JsonText.stringify(history, 1);
-        if (whole.length() <= COMPOSITION_BLOCK_LIMIT) return "### " + label + "\n```json\n" + whole + "\n```\n";
+        if (whole.length() <= JsonText.BLOCK_LIMIT) return "### " + label + "\n```json\n" + whole + "\n```\n";
         var projected = JSON.arrayNode();
         for (JsonNode entry : history.path(key)) {
             var facts = JSON.objectNode();
@@ -479,7 +479,7 @@ final class PrivateFeedback {
         var copy = ((ObjectNode) history).deepCopy();
         copy.set(key, projected);
         String text = JsonText.stringify(copy, 1);
-        return text.length() > COMPOSITION_BLOCK_LIMIT
+        return text.length() > JsonText.BLOCK_LIMIT
                 ? "### " + label + " — too large to show here; not available in this turn\n"
                 : "### " + label + " — its bodies are too large to show here; the facts follow\n```json\n" + text
                         + "\n```\n";

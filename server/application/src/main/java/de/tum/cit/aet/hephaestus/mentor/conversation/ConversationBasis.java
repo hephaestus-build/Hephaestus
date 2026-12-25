@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
-import de.tum.cit.aet.hephaestus.mentor.spi.AdviceRevisionTexts;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -34,11 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
  *       ({@link ConversationTurnService#end}).
  * </ul>
  *
- * <p>A basis can also read an advice revision ({@link BasisAdviceEdge}): the conversation read that hands advice to an
- * attempt binds its exact revision id ({@link #bindAdvice}) before the advice leaves. When the revision loses its text
- * to an erasure or a withdrawal, {@link #entriesThatReadAdvice} finds what the attempts stored, and an attempt still
- * running stores nothing that the advice could shape ({@link #lostSource}).
- *
  * <p>A basis can also read a source outside the conversation ({@link BasisSourceEdge}): the handoff that releases the
  * documents archive binds each mirrored document whose words a file of it holds ({@link #bindSources}). When the
  * document loses its words, {@link #entriesThatReadSources} finds what the attempts that opened the file stored. An
@@ -55,19 +50,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConversationBasis {
 
     private final BasisEdgeRepository edges;
-    private final BasisAdviceEdgeRepository adviceEdges;
     private final BasisSourceEdgeRepository sourceEdges;
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationRepository conversations;
-    private final AdviceRevisionTexts adviceTexts;
     private final OutlineDocumentStates outlineDocuments;
     // Only the server reads submitted team work. Constructing the basis for redaction must not also
     // construct the assessment and repository clients that a turn with team work needs.
     private final ObjectProvider<TeamEvidenceAccess> teamEvidence;
 
     /**
-     * A source of one prepared context. A document names its archive path. Team work names its submitted version.
+     * A source of one prepared context. A document names its archive path. Team work names its submitted version, and
+     * the goal its id.
      */
     public record Source(
             BasisSourceEdge.SourceKind kind,
@@ -76,6 +70,11 @@ public class ConversationBasis {
             @Nullable String revision) {
         public Source(BasisSourceEdge.SourceKind kind, long id, String file) {
             this(kind, id, file, null);
+        }
+
+        /** The person's goal by its id, never its words. */
+        public static Source goal(UUID goalId) {
+            return new Source(BasisSourceEdge.SourceKind.GOAL, 0, "", goalId.toString());
         }
 
         Source(SubmittedVersions.Ref work) {
@@ -92,19 +91,6 @@ public class ConversationBasis {
     public void bind(long workspaceId, UUID basisId, Collection<UUID> entryIds) {
         if (!entryIds.isEmpty()) {
             edges.bindEntries(workspaceId, basisId, entryIds.toArray(UUID[]::new));
-        }
-    }
-
-    /**
-     * Binds these advice revisions to the basis. The caller's transaction locked them with {@link
-     * AdviceRevisionTexts#lockWithText}, which returned them, then locked the attempt's tree ({@code FOR SHARE}), as the
-     * redaction and its listener lock them in that order, and read them under both. An erasure that waits finds this
-     * row, and one that committed first left no text to read.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void bindAdvice(long workspaceId, UUID basisId, Collection<UUID> lockedRevisionIds) {
-        if (!lockedRevisionIds.isEmpty()) {
-            adviceEdges.bindRevisions(workspaceId, basisId, lockedRevisionIds.toArray(UUID[]::new));
         }
     }
 
@@ -143,7 +129,12 @@ public class ConversationBasis {
                     workspaceId, attemptBasis, turnId, team.id(), Objects.requireNonNull(team.revision()));
         }
         sources.stream()
-                .filter(source -> source.kind() != BasisSourceEdge.SourceKind.TEAM_EVIDENCE)
+                .filter(source -> source.kind() == BasisSourceEdge.SourceKind.GOAL)
+                .forEach(goal -> sourceEdges.bindGoal(
+                        workspaceId, attemptBasis, turnId, Objects.requireNonNull(goal.revision())));
+        sources.stream()
+                .filter(source -> source.kind() != BasisSourceEdge.SourceKind.TEAM_EVIDENCE
+                        && source.kind() != BasisSourceEdge.SourceKind.GOAL)
                 .collect(Collectors.groupingBy(
                         source -> new ArchiveFile(source.kind(), fileName(source.file())),
                         Collectors.mapping(Source::id, Collectors.toCollection(TreeSet::new))))
@@ -155,6 +146,15 @@ public class ConversationBasis {
                         group.file(),
                         ids.toArray(Long[]::new)));
         return true;
+    }
+
+    /** The id of the goal that each of these bases read, by basis. A basis that read none has no entry. */
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Map<UUID, String> goalsOf(long workspaceId, Collection<UUID> basisIds) {
+        if (basisIds.isEmpty()) return Map.of();
+        return sourceEdges.goalsOf(workspaceId, basisIds).stream()
+                .collect(Collectors.toMap(
+                        BasisSourceEdgeRepository.GoalRead::getBasis, BasisSourceEdgeRepository.GoalRead::getGoal));
     }
 
     /**
@@ -228,8 +228,8 @@ public class ConversationBasis {
     }
 
     /**
-     * Whether a source of the basis was erased after the attempt read it: an entry, an advice revision that lost its
-     * text, a lost Outline document, or team evidence the asker can no longer read. The caller holds the tree.
+     * Whether a source of the basis was erased after the attempt read it: an entry, a lost Outline document, or team
+     * evidence the asker can no longer read. The caller holds the tree.
      * This checks only bound sources. At the end, the turn also tells us if a required attachment never reached the model.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -243,9 +243,7 @@ public class ConversationBasis {
 
     /** A question with attachments also fails if the build could not supply all of them. */
     boolean lostSource(long workspaceId, UUID basisId, boolean attached) {
-        if (edges.hasErasedEntry(workspaceId, basisId)
-                || adviceTexts.anyWithoutText(workspaceId, adviceEdges.revisionsOf(workspaceId, basisId))
-                || lostOutlineDocument(workspaceId, basisId)) return true;
+        if (edges.hasErasedEntry(workspaceId, basisId) || lostOutlineDocument(workspaceId, basisId)) return true;
         var edge = sourceEdges.teamEvidence(workspaceId, basisId);
         if (edge.isEmpty()) return attached;
         var source = edge.get();
@@ -272,18 +270,5 @@ public class ConversationBasis {
             long workspaceId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds) {
         if (sourceIds.isEmpty()) return List.of();
         return sourceEdges.findAccountsOfOpenReaders(workspaceId, kind.name(), sourceIds.toArray(Long[]::new));
-    }
-
-    /**
-     * The entries whose basis read one of these advice revisions, erased ones too. It first locks the tree of every turn
-     * whose attempt read one, in id order, as a redaction does, so an attempt that ends meanwhile either stored its
-     * entries before this read or finds the revision without text ({@link #lostSource}).
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public List<UUID> entriesThatReadAdvice(long workspaceId, Collection<UUID> revisionIds) {
-        if (revisionIds.isEmpty()) return List.of();
-        UUID[] ids = revisionIds.toArray(UUID[]::new);
-        entries.lockTreesOfAdviceReaders(workspaceId, ids);
-        return adviceEdges.findEntriesThatRead(workspaceId, ids);
     }
 }

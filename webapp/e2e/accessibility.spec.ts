@@ -1,13 +1,13 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import type { Locator, Page } from "@playwright/test";
-import { z } from "zod";
+import type { JSHandle, Page } from "@playwright/test";
 
 import { expect, test as base } from "./fixtures";
-import { asFirstVisit, asReturningReader } from "./screenshots/first-visit.ts";
+import { tabTo, walkTabOrder } from "./keyboard.ts";
+import { startPairing } from "./pairing.ts";
+import { answerGetStarted } from "./screenshots/first-visit.ts";
 import { settled } from "./screenshots/settled.ts";
-import { E2E_API_URL } from "./urls.ts";
 
 /**
  * The integrated half of the accessibility evaluation in
@@ -50,6 +50,7 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Settings", path: "/settings" },
 	{ name: "Practice profile", path: "/w/e2e/practice-profile" },
 	{ name: "Activity", path: "/w/e2e/activity" },
+	{ name: "Your Mentoring Plans", path: "/w/e2e/mentoring-plans" },
 	{ name: "Workspace activity", path: "/w/e2e/workspace-activity" },
 	{ name: "Practices across the workspace", path: "/w/e2e/practices-across-the-workspace" },
 	{ name: "Teams", path: "/w/e2e/teams" },
@@ -58,7 +59,15 @@ const SIGNED_IN: Surface[] = [
 		path: "/w/e2e/team-projects/e2e0c0a0-0000-4000-8000-000000000010/reviews",
 	},
 	{ name: "Join a team project", path: "/join/e2e#e2e-fixture-join-link-not-a-secret-00000000" },
-	{ name: "Connect an editor", path: pairingPath },
+	{
+		name: "Connect an editor",
+		path: pairingPath,
+	},
+	{ name: "Confirm with a passkey", path: "/verify-passkey" },
+	{
+		name: "Connect an MCP client, expired request",
+		path: "/mcp/authorize?request=e2e0c0a0-0000-4000-8000-0000000000ff",
+	},
 	{ name: "Ask Hephaestus", path: "/w/e2e/conversation" },
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
 	{ name: "Members", path: "/w/e2e/admin/members" },
@@ -72,7 +81,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Review problems", path: "/w/e2e/admin/practices/reviews/problems" },
 	{ name: "Review results", path: "/w/e2e/admin/practices/reviews/results" },
 	{ name: "Review feedback", path: "/w/e2e/admin/practices/reviews/feedback" },
-	{ name: "Scans", path: "/w/e2e/admin/practices/scans" },
 	{ name: "AI models", path: "/w/e2e/admin/models" },
 	{ name: "AI usage", path: "/w/e2e/admin/usage" },
 	{ name: "Integrations", path: "/w/e2e/admin/integrations" },
@@ -93,9 +101,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Product feedback", path: "/admin/feedback" },
 	{ name: "Person data", path: "/admin/person-data" },
 ];
-
-// More stops than any page has, so a page Tab cannot leave is told from a long one.
-const MAX_TAB_STOPS = 400;
 
 // Every page names itself ahead of the product; the fallback is the product's name alone.
 const PAGE_TITLE = /^.+ · Hephaestus$/u;
@@ -120,38 +125,25 @@ const signedInTest = base.extend({
 	storageState: async ({ adminSession }, use) => use(adminSession),
 	// A returning reader, who hid Get started, so a scan or a Tab walk meets the page itself.
 	context: async ({ context }, use) => {
-		await asReturningReader(context);
+		await answerGetStarted(context, { hidden: true });
 		await use(context);
+		await context.unrouteAll({ behavior: "ignoreErrors" });
 	},
 });
-/** A reader on their first visit, with no Get started record in this browser. */
+/** A reader on their first visit, who did not hide Get started. */
 const firstVisitTest = base.extend({
 	colorScheme: "light",
 	storageState: async ({ adminSession }, use) => use(adminSession),
 	context: async ({ context }, use) => {
-		await asFirstVisit(context);
+		await answerGetStarted(context, { hidden: false });
 		await use(context);
+		await context.unrouteAll({ behavior: "ignoreErrors" });
 	},
 });
 
-/**
- * A pairing request lives five minutes, so the page gets a new one from the endpoint that the Figma plugin calls. The
- * endpoint refuses a session cookie, so the call does not go through the signed-in browser context.
- */
 async function pairingPath(): Promise<string> {
-	const response = await fetch(`${E2E_API_URL}/host/pairings`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({
-			clientKind: "FIGMA_PLUGIN",
-			deviceLabel: "Figma, accessibility check",
-			codeChallenge: createHash("sha256").update(randomUUID()).digest("base64url"),
-			codeChallengeMethod: "S256",
-		}),
-	});
-	expect(response.status).toBe(201);
-	const { pairingId } = z.object({ pairingId: z.uuid() }).parse(await response.json());
-	return `/pair?request=${pairingId}`;
+	const { path } = await startPairing("Figma, accessibility check");
+	return path;
 }
 
 async function open(page: Page, path: string) {
@@ -194,6 +186,49 @@ async function axeViolations(page: Page, { overlay = false } = {}): Promise<stri
 	return violations.flatMap((violation) =>
 		violation.nodes.map((node) => `${violation.id}: ${node.target.join(" ")}`),
 	);
+}
+
+const LIVE_REGION =
+	'[role="status"], [role="alert"], [role="log"], [aria-live="polite"], [aria-live="assertive"]';
+
+/** The live regions on the page now. Call it before the action whose message they must announce. */
+async function liveRegions(page: Page) {
+	return page.evaluateHandle((selector) => [...document.querySelectorAll(selector)], LIVE_REGION);
+}
+
+/**
+ * One of the regions from before the action now holds the message. A screen reader can miss a region
+ * that mounts together with its text (ARIA22, SC 4.1.3), and the visible message does not show that.
+ */
+async function expectAnnounced(regions: JSHandle<Element[]>, message: string) {
+	await expect
+		.poll(
+			async () =>
+				regions.evaluate(
+					(elements, { selector, text }) =>
+						elements.some(
+							(region) =>
+								region.isConnected && region.matches(selector) && region.textContent.includes(text),
+						),
+					{ selector: LIVE_REGION, text: message },
+				),
+			{ message: `a live region from before the action announces "${message}"` },
+		)
+		.toBe(true);
+}
+
+/**
+ * The browser moves focus to the body when the focused control leaves the page or turns `disabled`.
+ * Then no control has focus, and the person cannot see where they are (SC 2.4.3, 2.4.7).
+ */
+async function expectFocusKept(page: Page) {
+	await settled(page);
+	expect(
+		await page.evaluate(
+			() => document.activeElement !== null && document.activeElement !== document.body,
+		),
+		"focus is on an element of the page after the action",
+	).toBe(true);
 }
 
 async function expectNoNarrowOverflow(page: Page) {
@@ -294,96 +329,6 @@ for (const [reducedMotion, rootBehavior] of [
 			expect(behavior).toBe(rootBehavior);
 		});
 	});
-}
-
-interface FocusStop {
-	label: string;
-	/** Name and position together, so the same control twice in a row is told from two like it. */
-	at: string;
-	problem?: string;
-}
-
-const COVERED = "covered by another element";
-
-async function inspectFocus(page: Page) {
-	return page.evaluate((covered): FocusStop | null => {
-		const element = document.activeElement;
-		if (!element || element === document.body) {
-			return null;
-		}
-		const box = element.getBoundingClientRect();
-		const style = getComputedStyle(element);
-		const indicated =
-			(style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0) ||
-			style.boxShadow !== "none";
-		// Level AA asks only that the control is not entirely hidden, so one of five sample points
-		// reaching it is enough.
-		const obscured = [
-			[0.5, 0.5],
-			[0.1, 0.1],
-			[0.9, 0.1],
-			[0.1, 0.9],
-			[0.9, 0.9],
-		].every(([x = 0, y = 0]) => {
-			const hit = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y);
-			return !hit || !(element.contains(hit) || hit.contains(element));
-		});
-		const name = element.getAttribute("aria-label") ?? element.textContent;
-		const label = `${element.tagName.toLowerCase()} "${name.trim().slice(0, 40)}"`;
-		const at = `${label} ${box.top}|${box.left}`;
-		if (!indicated) {
-			return { label, at, problem: "no focus indicator" };
-		}
-		return obscured ? { label, at, problem: covered } : { label, at };
-	}, COVERED);
-}
-
-/**
- * Walks Tab from the top of the page until it leaves the document or comes back to the skip link,
- * which is where the browsers differ, and reports each stop that shows no focus indicator (SC 2.4.7)
- * or that something else sits on top of (SC 2.4.11).
- */
-async function walkTabOrder(page: Page) {
-	const problems: string[] = [];
-	let leftDocument = false;
-	let firstStop: string | undefined;
-	let previousStop: string | undefined;
-	// `scroll-smooth` is on the root, and a focused control is still moving while it scrolls.
-	await page.addStyleTag({ content: "html { scroll-behavior: auto !important; }" });
-	for (let step = 0; step < MAX_TAB_STOPS; step += 1) {
-		await page.keyboard.press("Tab");
-		let stop = await inspectFocus(page);
-		if (stop?.problem === COVERED) {
-			// WebKit scrolls a control inside a scrolling list into view a frame after focusing it, so
-			// only a control that stays covered is a finding.
-			await expect(async () => {
-				stop = await inspectFocus(page);
-				expect(stop?.problem).not.toBe(COVERED);
-			})
-				.toPass({ timeout: 1000 })
-				.catch(() => undefined);
-		}
-		// Chromium hands focus to the browser's own controls after the last stop, Firefox wraps to the
-		// first, and headless Firefox stays on the last: any of the three is Tab leaving the page.
-		if (!stop || stop.label === firstStop || stop.at === previousStop) {
-			leftDocument = true;
-			break;
-		}
-		firstStop ??= stop.label;
-		previousStop = stop.at;
-		if (stop.problem !== undefined) {
-			problems.push(`${stop.label}: ${stop.problem}`);
-		}
-	}
-	// Firefox leaves focus on the last stop, and a tooltip on it is still fading in when axe measures.
-	await page.evaluate(() => {
-		if (document.activeElement instanceof HTMLElement) {
-			document.activeElement.blur();
-		}
-	});
-	// UI SDK keeps a closed tooltip in the page with `hidden`; one without it is still showing or fading.
-	await expect(page.locator('[data-slot="tooltip-content"]:not([hidden])')).toHaveCount(0);
-	return { problems, leftDocument };
 }
 
 base.describe("keyboard", () => {
@@ -508,19 +453,13 @@ base.describe("keyboard", () => {
 	});
 });
 
-/**
- * Presses Tab until the control has focus, the way a person without a pointer reaches it. A control that already has
- * focus, such as the field a panel opens on, needs no press: without a focus trap, a press would leave it for the page.
- */
-async function tabTo(page: Page, target: Locator) {
-	for (let step = 0; step < 40; step += 1) {
-		if (await target.evaluate((element) => element === document.activeElement)) {
-			return;
-		}
-		await page.keyboard.press("Tab");
-	}
-	throw new Error("Tab never reached the control");
-}
+signedInTest("a lost connection is announced", async ({ context, page }) => {
+	await open(page, "/w/e2e/admin/integrations");
+	const regions = await liveRegions(page);
+
+	await context.setOffline(true);
+	await expectAnnounced(regions, "You’re offline");
+});
 
 base.describe("complete processes, keyboard only", () => {
 	publicTest("a new person signs in and accepts the terms", async ({ page }) => {
@@ -539,6 +478,7 @@ base.describe("complete processes, keyboard only", () => {
 		await tabTo(page, page.getByRole("button", { name: "Save and continue" }));
 		await page.keyboard.press("Enter");
 		await expect(page).not.toHaveTitle("Terms and consent · Hephaestus");
+		await expect(page.getByRole("main")).toBeFocused();
 		expect(await axeViolations(page)).toEqual([]);
 	});
 
@@ -552,10 +492,13 @@ base.describe("complete processes, keyboard only", () => {
 		await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
 		await page.keyboard.type(name);
 		await tabTo(page, dialog.getByRole("button", { name: "Create group", exact: true }));
+		const beforeCreate = await liveRegions(page);
 		await page.keyboard.press("Enter");
 
+		await expectAnnounced(beforeCreate, "Group created");
 		await expect(dialog).toBeHidden();
 		await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+		await expectFocusKept(page);
 
 		await page.getByRole("button", { name: `More actions for ${name}` }).focus();
 		await page.keyboard.press("Enter");
@@ -564,11 +507,17 @@ base.describe("complete processes, keyboard only", () => {
 		const confirm = page.getByRole("alertdialog");
 		await expect(confirm).toBeVisible();
 		await tabTo(page, confirm.getByRole("button", { name: /^Delete/u }));
+		const beforeDelete = await liveRegions(page);
 		await page.keyboard.press("Enter");
+
+		await expectAnnounced(beforeDelete, "Group deleted");
 
 		// The confirmation's title names the group too, and it stays through its exit transition.
 		await expect(confirm).toBeHidden();
 		await expect(page.getByRole("heading", { level: 2, name })).toBeHidden();
+		const pageHeading = page.getByRole("heading", { level: 1, name: "Practice setup" });
+		await expect(pageHeading).toBeFocused();
+		await expect(pageHeading).toBeInViewport();
 	});
 
 	signedInTest("feedback is saved and reachable from the header", async ({ page }) => {
@@ -585,10 +534,13 @@ base.describe("complete processes, keyboard only", () => {
 		const message = `Let the keyboard reach every chart tooltip. ${randomUUID()}`;
 		await page.keyboard.type(message);
 		await tabTo(page, dialog.getByRole("button", { name: /^Send/u }));
+		const beforeSend = await liveRegions(page);
 		await page.keyboard.press("Enter");
 
+		await expectAnnounced(beforeSend, "Report sent");
 		await expect(dialog).toBeHidden();
 		await expect(page.getByText("Report sent", { exact: true })).toBeVisible();
+		await expectFocusKept(page);
 
 		await page
 			.getByRole("banner")

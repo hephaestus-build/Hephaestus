@@ -6,11 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkFeedbackThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -148,7 +149,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     // The steps of this test answer permission and the data hold from mocks. The seal keeps the real authorization,
     // and the scenario's account has no provider identity, which the real fence needs; the send's tests cover it.
     private final EvidenceAuthorization evidence = mock(EvidenceAuthorization.class);
-    private final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
+    private final Removals removals = mock(Removals.class);
 
     @Autowired
     ActionExecutor executor;
@@ -184,7 +185,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         developer = Objects.requireNonNull(scenario.account().getId());
         when(custody.find(anyLong(), anyList()))
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
-        when(privacy.holdForAccountWrite(anyLong())).thenReturn(true);
+        when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.CONTENT)))
+                .thenReturn(true);
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
                 .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
                         .map(facts -> facts.id())
@@ -212,7 +214,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 basis,
                 evidence,
                 threadEvidence,
-                privacy,
+                removals,
                 threadStates,
                 new FeedbackThreadMeters(new SimpleMeterRegistry()),
                 Clock.systemUTC()));
@@ -561,7 +563,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         sealed("h2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         provider.deferred.add(thread);
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Defer.class);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.NotWritten.class);
 
         // The problem is back while the resolve waits: on GitLab, Hephaestus cannot reopen, so the resolve must go.
         sealed("h3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -922,7 +924,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     private void changed(String thread, boolean resolved, @Nullable String actor) {
-        transactions.executeWithoutResult(status -> events.publishEvent(new WorkFeedbackThreadChangedEvent(
+        transactions.executeWithoutResult(status -> events.publishEvent(new ReviewThreadChangedEvent(
                 scenario.workspace().getId(), scenario.item().getId(), thread, resolved, actor)));
     }
 

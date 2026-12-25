@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -177,9 +178,11 @@ class ResultFreshnessTest {
                 List.of(source),
                 List.of(),
                 List.of(),
+                List.of(),
                 new JsonMapper(),
                 List.of(reader),
-                ScanScopesFixtures.repositories());
+                ScanScopesFixtures.repositories(),
+                mock(ReviewWriters.class));
         var occasion = UUID.randomUUID();
         var base = "a".repeat(40);
         var head = "b".repeat(40);

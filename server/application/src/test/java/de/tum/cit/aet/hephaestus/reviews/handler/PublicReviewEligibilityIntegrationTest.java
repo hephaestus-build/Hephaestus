@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -14,10 +13,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -96,26 +94,26 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     @Test
     void shouldComposePublicFeedbackOnlyFromPracticesWhoseFeedbackIsOn() {
         var off = negativeResult();
-        var approveFirst = negativeResult();
+        var automatic = negativeResult();
         practiceMode(off, "OFF");
-        practiceMode(approveFirst, "APPROVE_FIRST");
+        practiceMode(automatic, "AUTOMATIC");
 
         // Both practices were reviewed and both results are recorded.
-        assertThat(results.findAllById(List.of(off.getId(), approveFirst.getId())))
+        assertThat(results.findAllById(List.of(off.getId(), automatic.getId())))
                 .extracting(Result::getOutcome)
                 .containsOnly(ResultOutcome.NOT_MET)
                 .hasSize(2);
-        assertThat(publicResultIds(off, approveFirst)).containsExactly(approveFirst.getId());
-        var allowed = onWork(approveFirst);
+        assertThat(publicResultIds(off, automatic)).containsExactly(automatic.getId());
+        var allowed = onWork(automatic);
         assertThat(gate.evaluate(allowed, FeedbackCheckStage.COMPOSITION).allowed())
                 .isTrue();
-        assertThat(gate.evaluate(onWork(off, approveFirst), FeedbackCheckStage.COMPOSITION)
+        assertThat(gate.evaluate(onWork(off, automatic), FeedbackCheckStage.COMPOSITION)
                         .reason())
                 .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
 
         // A mode turned off while the model composes is still refused by the gate.
-        practiceMode(approveFirst, "OFF");
-        assertThat(publicResultIds(off, approveFirst)).isEmpty();
+        practiceMode(automatic, "OFF");
+        assertThat(publicResultIds(off, automatic)).isEmpty();
         assertThat(gate.evaluate(allowed, FeedbackCheckStage.COMPOSITION).reason())
                 .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
     }
@@ -204,7 +202,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         var groupOn = negativeResult();
         var inheriting = negativeResult();
         long off = group("testing-your-changes", "OFF");
-        long on = group("reviewing", "APPROVE_FIRST");
+        long on = group("reviewing", "AUTOMATIC");
         inGroup(overridden, off, "AUTOMATIC");
         inGroup(groupOff, off, null);
         inGroup(groupOn, on, null);
@@ -225,16 +223,10 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(reviewId);
         return eligibility.publicResultIds(
-                job, Stream.of(admitted).map(this::snapshot).toList());
-    }
-
-    private AdmittedResultSnapshot snapshot(Result result) {
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.practiceId()).thenReturn(result.getPracticeId());
-        when(candidate.practiceVersionId()).thenReturn(result.getPracticeVersionId());
-        when(candidate.itemId()).thenReturn(result.getItemId());
-        when(candidate.developerId()).thenReturn(result.getDeveloperId());
-        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+                job,
+                Stream.of(admitted)
+                        .map(result -> ReviewIntegrationData.admitted(result, result.getDeveloperId()))
+                        .toList());
     }
 
     private Feedback onWork(Result... support) {

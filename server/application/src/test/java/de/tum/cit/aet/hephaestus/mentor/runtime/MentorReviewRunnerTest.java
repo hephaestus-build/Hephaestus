@@ -22,6 +22,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -55,6 +56,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -119,26 +121,37 @@ class MentorReviewRunnerTest {
             teamAttempts,
             teamWork,
             questionWork);
-    private final AttemptLease lease = new AttemptLease(
-            ACCOUNT,
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            1,
-            WorkClass.BACKGROUND,
-            2L,
-            UUID.randomUUID(),
-            Instant.parse("2026-12-06T10:10:00Z"));
+    private AttemptLease lease = lease(false);
 
     @BeforeEach
     void setUp() {
-        when(attempts.claim(ACCOUNT, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
-                .thenReturn(List.of(lease));
-        when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
-        when(intake.sealed(lease)).thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
+        claimed(false);
         when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
         when(attempts.keepWork(any(), any())).thenReturn(new CommitResult.WorkKept());
+    }
+
+    private static AttemptLease lease(boolean last) {
+        return new AttemptLease(
+                ACCOUNT,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                WorkClass.BACKGROUND,
+                2L,
+                UUID.randomUUID(),
+                Instant.parse("2026-12-06T10:10:00Z"),
+                last);
+    }
+
+    /** The person's one due review is claimed, for the last time when {@code last}. */
+    private void claimed(boolean last) {
+        lease = lease(last);
+        when(attempts.claim(ACCOUNT, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(lease));
+        when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
+        when(intake.sealed(lease)).thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
     }
 
     @Test
@@ -172,7 +185,7 @@ class MentorReviewRunnerTest {
         assertThat(call.getValue().route()).isEqualTo(ROUTE);
         assertThat(call.getValue().scope()).isEqualTo(new ReviewScope.Personal(ACCOUNT));
         assertThat(call.getValue().leaseEpoch()).isEqualTo(2L);
-        assertThat(call.getValue().deadline()).isEqualTo(lease.leasedUntil());
+        assertThat(call.getValue().deadline()).isEqualTo(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
         var outcome = kept();
         assertThat(outcome.decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null));
@@ -341,7 +354,7 @@ class MentorReviewRunnerTest {
         assertThat(committed().page()).extracting(FeedbackDraft::id).containsExactly(withheld.id());
     }
 
-    /** A second call is only for a cut answer: when both first answers are complete, the review makes no more calls. */
+    /** A second call is only for a cut or refused answer: when both first answers stand, the review makes no more calls. */
     @Test
     void shouldMakeTwoCallsWhenTheWorkAndThePageAnswerAtOnce() {
         when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
@@ -483,6 +496,7 @@ class MentorReviewRunnerTest {
         "AI_CHOICE, CONSENT_CHANGED",
         "TEAM_AI_NOT_PERMITTED, AUTHORIZATION_CHANGED",
         "AUTHORITY_CHANGED, AUTHORIZATION_CHANGED",
+        "INPUTS_GONE, AUTHORIZATION_CHANGED",
         "REVIEW_UNAVAILABLE, AUTHORIZATION_CHANGED",
         "ROUTE_CHANGED, NOT_ADMITTED",
         "ATTEMPT_ENDED, STALE_ATTEMPT"
@@ -504,44 +518,31 @@ class MentorReviewRunnerTest {
 
     /**
      * ADR 0160 item 6: no private signal decides whether the feedback on the work is released. A page call refused for
-     * the budget, its time, the gateway's capacity or the provider still commits the work's checked feedback on this
-     * claim. The page's outcome and the counter both say why its feedback is missing. The page's call ends before the
+     * the budget, its time or an answer that nothing can be read from still commits the work's checked feedback on the
+     * last claim. The page's outcome and the counter both say why its feedback is missing. The page's call ends before the
      * lease does, so the commit has time.
      */
     @ParameterizedTest
     @CsvSource({
         "BUDGET, true, LIMIT_REACHED",
-        "BUDGET_HELD, false, LIMIT_REACHED",
         "WORK_SPENT, true, LIMIT_REACHED",
         "WORK_TIME, true, TIMED_OUT",
-        "STATUS_408, false, TIMED_OUT",
-        "STATUS_504, false, TIMED_OUT",
-        "CAPACITY, false, NO_CAPACITY",
-        "CALLS_IN_FLIGHT, false, NO_CAPACITY",
-        "CONTEXT_BUSY, false, NO_CAPACITY",
-        "STATUS_429, false, NO_CAPACITY",
         "STATUS_413, true, TOO_LONG",
         "RESPONSE_TOO_LARGE, false, ANSWER_INVALID",
         "RESPONSE_UNREADABLE, false, ANSWER_INVALID",
-        "STATUS_400, true, PROVIDER_REFUSED",
-        "STATUS_502, false, PROVIDER_UNAVAILABLE"
+        "NO_ANSWER, false, TIMED_OUT",
+        "STATUS_400, true, PROVIDER_REFUSED"
     })
     void shouldCommitTheWorkWhenOnlyThePageCallIsRefused(String reason, boolean ended, ReviewOutcome page) {
-        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
-        when(calls.ask(any()))
-                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
-                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
-        var work = draft(null);
-        when(workPlaces.call(any(), any(), any(), any(), any()))
-                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(work)));
+        claimed(true);
+        var work = refusedPage(reason, ended);
 
         assertThat(runner.run(ACCOUNT)).isOne();
 
-        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
-        verify(calls, times(2)).ask(asked.capture());
-        assertThat(asked.getAllValues().getFirst().deadline()).isEqualTo(lease.leasedUntil());
-        assertThat(asked.getAllValues().getLast().deadline())
-                .isEqualTo(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
+        var asked = asked(2);
+        assertThat(asked)
+                .extracting(ReviewModelCalls.Call::deadline)
+                .containsOnly(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
         var outcome = committed();
         assertThat(outcome.decision()).isEqualTo(new ReviewDecision(null, page, ReviewOutcome.NO_CHECK_IN, null));
         assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
@@ -551,6 +552,132 @@ class MentorReviewRunnerTest {
                         .counter()
                         .count())
                 .isOne();
+        assertThat(meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
+                        .tag("owner", "person")
+                        .counter()
+                        .count())
+                .as("a call that the provider did not answer is a sign of its outage on the last claim too")
+                .isEqualTo(reason.equals("NO_ANSWER") ? 1 : 0);
+    }
+
+    /**
+     * Before the last claim, a page call that a later claim can make commits nothing beside the stored work: the lease
+     * lapses, and the next claim asks for the page alone. The page has only the time that the work left of the lease, so
+     * its spent time counts as passing too.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "CAPACITY, false, 1",
+        "BUDGET_HELD, false, 1",
+        "STATUS_429, false, 1",
+        "STATUS_502, false, 1",
+        "NO_ANSWER, false, 0",
+        "RESPONSE_UNREADABLE, false, 0",
+        "WORK_TIME, true, 0"
+    })
+    void shouldLeaveThePageToALaterClaimWhenItsCallCanStillBeMade(String reason, boolean ended, int returned) {
+        refusedPage(reason, ended);
+
+        assertThat(runner.run(ACCOUNT)).isZero();
+
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+        verify(attempts, never()).commit(any(), any());
+        verify(attempts, times(returned)).returnClaim(lease);
+    }
+
+    /**
+     * A session that paid for an answer before the refused call spends its claim. Else each claim of a long outage would
+     * pay for that answer again.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSpendTheClaimOfASessionThatGotAnAnswer(boolean cut) {
+        when(calls.ask(any()))
+                .thenReturn(cut ? new ReviewModelCalls.Answer.Cut() : new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("STATUS_429", false));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+
+        assertThat(runner.run(ACCOUNT)).isZero();
+
+        asked(2);
+        verify(attempts, never()).keepWork(any(), any());
+        verify(attempts, never()).returnClaim(any());
+    }
+
+    /** The same holds for the page. On the last claim, the answer that the page got is its outcome. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepThePagesRefusedAnswerOnTheLastClaimOnly(boolean last) {
+        claimed(last);
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.Refused("STATUS_429", false));
+
+        runner.run(ACCOUNT);
+
+        verify(attempts, never()).returnClaim(any());
+        if (last) assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
+        else verify(attempts, never()).commit(any(), any());
+    }
+
+    /** The page waits out an outage as the work does: no number of claims without an answer decides it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CAPACITY", "BUDGET_HELD", "STATUS_429", "STATUS_504"})
+    void shouldNeverDecideThePageForACallThatCostNothing(String reason) {
+        claimed(true);
+        refusedPage(reason, false);
+
+        assertThat(runner.run(ACCOUNT)).isZero();
+
+        verify(attempts, never()).commit(any(), any());
+        verify(attempts).returnClaim(lease);
+    }
+
+    /** A page call that would meet the same refusal again decides the page on the first claim. */
+    @ParameterizedTest
+    @CsvSource({"BUDGET, LIMIT_REACHED", "STATUS_413, TOO_LONG", "STATUS_400, PROVIDER_REFUSED"})
+    void shouldDecideThePageAtOnceWhenALaterClaimCannotMakeItsCall(String reason, ReviewOutcome page) {
+        refusedPage(reason, true);
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        assertThat(committed().decision().advice()).isEqualTo(page);
+    }
+
+    /** The work's answer passes its check, and the page's call is refused. */
+    private FeedbackDraft refusedPage(String reason, boolean ended) {
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
+        var work = draft(null);
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(work)));
+        return work;
+    }
+
+    /**
+     * A provider that refuses the work's call for good, such as a prompt that is too long, says nothing about the
+     * person's practice page: the refusal is the work's outcome, and the page is still asked for.
+     */
+    @ParameterizedTest
+    @CsvSource({"STATUS_413, TOO_LONG", "STATUS_400, PROVIDER_REFUSED"})
+    void shouldStillWriteThePageWhenTheProviderRefusesTheWorksCall(String reason, ReviewOutcome outcome) {
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, true))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(pages.call(any(), anyLong(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of(page(FeedbackState.READY))));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        assertThat(kept().decision().work()).isEqualTo(outcome);
+        assertThat(kept().work()).isEmpty();
+        assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.SUBMITTED);
     }
 
     /**
@@ -570,6 +697,50 @@ class MentorReviewRunnerTest {
 
         runner.run(ACCOUNT);
         verify(attempts).commit(lease, new Outcome.Failed(Refusal.LIMITS_CHANGED));
+    }
+
+    /**
+     * A call that cost nothing gives its claim back, for a person and for a work place. A call that the provider can
+     * bill, because it reached the provider or got an answer that cannot be read, spends the claim, and so does a final
+     * refusal. A call that the provider failed is counted at once, while its request still waits.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "STATUS_503, false, 1, 1",
+        "STATUS_429, false, 1, 1",
+        "STATUS_400, true, 0, 0",
+        "CAPACITY, false, 1, 0",
+        "BUDGET_HELD, false, 1, 0",
+        "NO_ANSWER, false, 0, 1",
+        "RESPONSE_UNREADABLE, false, 0, 0",
+        "RESPONSE_TOO_LARGE, false, 0, 0",
+        "BUDGET, true, 0, 0"
+    })
+    void shouldReturnTheClaimOnlyOfACallThatCostNothing(String reason, boolean ended, int returned, int failed) {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
+        var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
+        var placeLease = new WorkPlaceAttemptLease(
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 2L, UUID.randomUUID(), lease.leasedUntil(), false);
+        when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
+        when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
+        when(places.sealed(placeLease))
+                .thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
+        when(places.commit(any(), any()))
+                .thenReturn(
+                        new CommitResult.Settled(MentorAttempt.EndReason.LIMIT_REACHED, MentorRequest.State.FAILED));
+
+        runner.run(ACCOUNT);
+        runner.run(place);
+
+        verify(attempts, times(returned)).returnClaim(lease);
+        verify(places, times(returned)).returnClaim(placeLease);
+        for (String owner : List.of("person", "work_place"))
+            assertThat(meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
+                            .tag("owner", owner)
+                            .counter()
+                            .count())
+                    .as(owner)
+                    .isEqualTo(failed);
     }
 
     /**
@@ -615,6 +786,9 @@ class MentorReviewRunnerTest {
         when(calls.ask(any()))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
                 .thenReturn(new ReviewModelCalls.Answer.NoCall())
                 .thenReturn(new ReviewModelCalls.Answer.Cut());
         when(workPlaces.call(any(), any(), any(), any(), any()))
@@ -636,6 +810,342 @@ class MentorReviewRunnerTest {
         assertThat(kept().decision().workRefusal()).isNull();
         runner.run(ACCOUNT);
         assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
+    }
+
+    /**
+     * The check refuses the first answer for its text: the model is asked once more on the same prompt, with what it sent
+     * and why it was refused, and the corrected answer is submitted. No refusal is recorded.
+     */
+    @Test
+    void shouldAskOnceMoreWithTheReasonsWhenTheCheckRefusesTheText() {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{\"summary\":\"first\"}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{\"summary\":\"second\"}", "m"));
+        when(workPlaces.call(any(), any(), eq(PROMPT), any(), eq("{\"summary\":\"first\"}")))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+        when(workPlaces.call(any(), any(), eq(PROMPT), any(), eq("{\"summary\":\"second\"}")))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+
+        runner.run(ACCOUNT);
+
+        var asked = asked(2);
+        assertThat(asked.getFirst().prompt()).isEqualTo(PROMPT);
+        var correction = asked.getLast().prompt();
+        assertThat(correction.session()).isEqualTo(PROMPT.session());
+        assertThat(correction.system()).isEqualTo(PROMPT.system());
+        assertThat(correction.input())
+                .startsWith(PROMPT.input())
+                .contains("{\"summary\":\"first\"}", "- the reason", "check_package");
+        assertThat(asked.getLast())
+                .usingRecursiveComparison()
+                .ignoringFields("prompt")
+                .isEqualTo(asked.getFirst());
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+        assertThat(kept().decision().workRefusal()).isNull();
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .isZero();
+    }
+
+    /**
+     * An answer is corrected twice at most: when the check refuses the third one too, the outcome is its refusal. Each
+     * correction carries only the last answer, and only the last correction says that it is the last.
+     */
+    @Test
+    void shouldCorrectAnAnswerTwiceAtMost() {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{\"summary\":\"first\"}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{\"summary\":\"second\"}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{\"summary\":\"third\"}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.NOT_JSON))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED));
+
+        runner.run(ACCOUNT);
+
+        var asked = asked(3);
+        assertThat(asked.get(1).prompt().input())
+                .contains("{\"summary\":\"first\"}")
+                .doesNotContain("last call");
+        assertThat(asked.get(2).prompt().input())
+                .contains("{\"summary\":\"second\"}", "last call")
+                .doesNotContain("{\"summary\":\"first\"}");
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
+        assertThat(kept().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED);
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED))
+                .isOne();
+    }
+
+    /** The words of a refusal can hold a number of the person's feedback: only the model reads them. */
+    @Test
+    void shouldGiveTheWordsOfARefusalOnlyToTheModel() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED, List.of("The summary: 7919791979197.")));
+        var logger = (Logger) LoggerFactory.getLogger("de.tum.cit.aet.hephaestus.mentor");
+        var lines = new ListAppender<ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            runner.run(ACCOUNT);
+        } finally {
+            logger.detachAppender(lines);
+        }
+
+        assertThat(asked(3).getLast().prompt().input()).contains("7919791979197");
+        assertThat(kept().decision().toString()).contains("TEXT_REFUSED").doesNotContain("7919791979197");
+        assertThat(lines.list)
+                .isNotEmpty()
+                .extracting(line -> line.getFormattedMessage() + line.getKeyValuePairs())
+                .noneMatch(line -> line.contains("7919791979197"));
+        assertThat(meters.getMeters())
+                .noneMatch(meter -> meter.getId().toString().contains("7919791979197"));
+    }
+
+    /** The answer to the second correction is submitted like a first one. */
+    @Test
+    void shouldSubmitTheAnswerToTheSecondCorrection() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+
+        runner.run(ACCOUNT);
+
+        asked(3);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
+    /**
+     * The check accepts an answer with advice, for example that it repeats itself: the model is asked once more. The
+     * accepted answer stands when the next one fails its check, or when no further call is possible.
+     */
+    @Test
+    void shouldAskOnceMoreForAdviceAndKeepTheAcceptedAnswerWhenTheNextIsNoBetter() {
+        var accepted = draft(null);
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(advised(accepted))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+
+        runner.run(ACCOUNT);
+
+        assertThat(asked(2).getLast().prompt().input()).contains("passed the check", "- the advice", "last call");
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+        assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(accepted.id());
+    }
+
+    @Test
+    void shouldKeepTheAcceptedAnswerWhenTheCallForAdviceIsRefused() {
+        var accepted = draft(null);
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("BUDGET", true));
+        when(workPlaces.call(any(), any(), any(), any(), any())).thenReturn(advised(accepted));
+
+        runner.run(ACCOUNT);
+
+        assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(accepted.id());
+    }
+
+    /**
+     * Another review commented on the work during the call for advice. The accepted answer has not read that comment, so
+     * its send would be withheld: the session starts once more instead.
+     */
+    @Test
+    void shouldStartAgainWhenThePublicHistoryChangedDuringTheCallForAdvice() {
+        var fresh = draft(null);
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(advised(draft(null)))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(fresh)));
+
+        runner.run(ACCOUNT);
+
+        verify(workPlaces, times(2)).prompt(any());
+        assertThat(asked(3).getLast().prompt()).isEqualTo(PROMPT);
+        assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(fresh.id());
+    }
+
+    /** The better answer replaces the accepted one, and advice on it asks for nothing more. */
+    @Test
+    void shouldSubmitTheAnswerToTheAdvice() {
+        var better = draft(null);
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(advised(draft(null)))
+                .thenReturn(advised(better));
+
+        runner.run(ACCOUNT);
+
+        asked(2);
+        assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(better.id());
+    }
+
+    /**
+     * Another review communicated on the work while the model wrote: the session starts once more on a fresh prompt, and
+     * the answer to that one is submitted. A second change ends with the refusal.
+     */
+    @Test
+    void shouldStartTheWorksSessionOnceMoreWhenThePublicHistoryChanged() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+
+        runner.run(ACCOUNT);
+
+        verify(workPlaces, times(2)).prompt(any());
+        assertThat(asked(2)).extracting(ReviewModelCalls.Call::prompt).containsExactly(PROMPT, PROMPT);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
+    /** A refusal that no other answer can change makes no further call: the review pays for nothing that cannot help. */
+    @ParameterizedTest
+    @EnumSource(
+            value = WorkPlaceCompositions.CheckRefusal.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = {"NOT_JSON", "DRAFT_INVALID", "TEXT_REFUSED", "PUBLIC_HISTORY_CHANGED"})
+    void shouldNotAskAgainWhenNoOtherAnswerCouldPass(WorkPlaceCompositions.CheckRefusal reason) {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any())).thenReturn(refused(reason));
+
+        runner.run(ACCOUNT);
+
+        asked(1);
+        assertThat(kept().decision().workRefusal()).isEqualTo(reason);
+    }
+
+    /** An answer without the tool call is asked for once more too. */
+    @Test
+    void shouldAskOnceMoreWhenTheModelCallsNoTool() {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+
+        runner.run(ACCOUNT);
+
+        assertThat(asked(2).getLast().prompt().input())
+                .startsWith(PROMPT.input())
+                .contains("without calling");
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
+    /** A correction that the gateway refuses takes the path of a first call's refusal, as a lean call's does. */
+    @ParameterizedTest
+    @CsvSource({"BUDGET, true, LIMITS_CHANGED", "STATUS_502, false, "})
+    void shouldEndOrKeepTheAttemptAsTheCorrectionsRefusalSays(String reason, boolean ended, @Nullable Refusal refusal) {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+
+        runner.run(ACCOUNT);
+
+        asked(2);
+        if (refusal == null) verify(attempts, never()).commit(any(), any());
+        else verify(attempts).commit(lease, new Outcome.Failed(refusal));
+        verify(attempts, never()).keepWork(any(), any());
+    }
+
+    /**
+     * A correction that no later claim can make, or whose calls used the time of this claim, leaves the refused answer:
+     * the request records why the work has no comment, and the practice page still gets its call.
+     */
+    @ParameterizedTest
+    @CsvSource({"STATUS_502, false, true", "WORK_TIME, true, false"})
+    void shouldKeepTheRefusedAnswerAndAskForThePageWhenItsCorrectionCannotBeMade(
+            String reason, boolean ended, boolean last) {
+        claimed(last);
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall());
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+
+        runner.run(ACCOUNT);
+
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
+        assertThat(kept().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID);
+        assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
+    }
+
+    /** The same holds for the session that a changed public history started again. */
+    @Test
+    void shouldKeepTheChangedHistoryWhenTheLastClaimCannotAskAgain() {
+        claimed(true);
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("STATUS_502", false));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED));
+
+        runner.run(ACCOUNT);
+
+        asked(2);
+        assertThat(kept().decision().workRefusal())
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED);
+    }
+
+    /**
+     * The most calls of one claim: each session is cut, then corrected twice, and the work's session starts once more. The
+     * gateway counts them, so one more than its limit would end the attempt. A correction after a cut stays lean.
+     */
+    @Test
+    void shouldStayWithinTheCallsOfAClaimInTheLongestCase() {
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any()))
+                .thenAnswer(asked -> asked.<ReviewModelCalls.Call>getArgument(0).lean()
+                        ? new ReviewModelCalls.Answer.Called("{}", "m")
+                        : new ReviewModelCalls.Answer.Cut());
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+        when(pages.call(any(), anyLong(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of(page(FeedbackState.READY))));
+
+        runner.run(ACCOUNT);
+
+        var asked = asked(MentorCallFixtures.CALLS_PER_EPOCH);
+        assertThat(asked)
+                .extracting(ReviewModelCalls.Call::lean)
+                .containsExactly(false, true, true, true, false, true, true, true, false, true, true, true);
+        assertThat(asked.subList(0, 8))
+                .extracting(call -> call.prompt().session())
+                .containsOnly(ReviewModelCalls.Session.WORK_PLACE);
+        assertThat(asked.subList(8, 12))
+                .extracting(call -> call.prompt().session())
+                .containsOnly(ReviewModelCalls.Session.PRACTICE_PAGE);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+        assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
+    private List<ReviewModelCalls.Call> asked(int times) {
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(times)).ask(asked.capture());
+        return asked.getAllValues();
+    }
+
+    private static WorkPlaceCompositions.Check refused(WorkPlaceCompositions.CheckRefusal reason) {
+        return new WorkPlaceCompositions.Check.Refused(reason, List.of("the reason"));
+    }
+
+    private static WorkPlaceCompositions.Check advised(FeedbackDraft draft) {
+        return new WorkPlaceCompositions.Check.Checked("draft", List.of(draft), List.of("the advice"));
     }
 
     /** An answer that the output limit cut is asked once more, lean, and the lean answer is checked as the first. */
@@ -693,7 +1203,7 @@ class MentorReviewRunnerTest {
     void shouldAskLeanOnceMoreForAWorkPlaceAfterTheOutputLimitCutTheAnswer() {
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))
@@ -728,7 +1238,7 @@ class MentorReviewRunnerTest {
                 .thenReturn(new WorkPlaceCompositions.Check.Refused(
                         WorkPlaceCompositions.CheckRefusal.NOT_JSON, List.of("not json")));
         when(attempts.keepWork(any(), any())).thenReturn(new CommitResult.Lost());
-        var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
+        var logger = (Logger) LoggerFactory.getLogger(ReviewCallRefusals.class);
         var lines = new ListAppender<ILoggingEvent>();
         lines.start();
         logger.addAppender(lines);
@@ -812,7 +1322,7 @@ class MentorReviewRunnerTest {
     void shouldDecideAWorkPlacesReviewWithNoPersonalStep() {
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))
@@ -841,7 +1351,7 @@ class MentorReviewRunnerTest {
     void shouldNameTheStepThatRefusedAWorkPlacesAnswer() {
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))
@@ -876,7 +1386,7 @@ class MentorReviewRunnerTest {
     void shouldEndAWorkPlacesRequestNotAdmittedWhenTheProxyRefusesItsModel() {
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(
-                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil(), false);
         when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
         when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(places.sealed(placeLease))
@@ -1008,11 +1518,12 @@ class MentorReviewRunnerTest {
         "AI_CHOICE, true, CONSENT_CHANGED, consent_changed",
         "TEAM_AI_NOT_PERMITTED, true, AUTHORIZATION_CHANGED, authorization_changed",
         "AUTHORITY_CHANGED, true, AUTHORIZATION_CHANGED, authorization_changed",
+        "INPUTS_GONE, true, AUTHORIZATION_CHANGED, authorization_changed",
         "ROUTE_CHANGED, true, NOT_ADMITTED, not_admitted",
         "BUDGET, true, LIMITS_CHANGED, limits_changed",
         "REVIEW_UNAVAILABLE, true, AUTHORIZATION_CHANGED, review_unavailable",
         "WORK_SPENT, true, LIMITS_CHANGED, limits_changed",
-        "STATUS_400, true, PROVIDER_REFUSED, provider_refused",
+        "STATUS_401, true, PROVIDER_REFUSED, provider_refused",
         "ATTEMPT_ENDED, true, STALE_ATTEMPT, stale_attempt",
         "WORK_TIME, true, STALE_ATTEMPT, stale_attempt",
         "CAPACITY, false, , passing",
@@ -1032,6 +1543,29 @@ class MentorReviewRunnerTest {
                         .counter()
                         .count())
                 .isOne();
+    }
+
+    /** A refusal that is private to the people of the review is counted, and no line names the review with it. */
+    @ParameterizedTest
+    @CsvSource({"AUTHORITY_CHANGED, 1", "INPUTS_GONE, 0"})
+    void shouldOnlyCountARefusalForInputsThatCanNoLongerBeUsed(String reason, int lines) {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));
+        var logger = (Logger) LoggerFactory.getLogger(ReviewCallRefusals.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            runner.run(ACCOUNT);
+
+            assertThat(logged(appender)).hasSize(lines);
+            assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED)
+                            .tag("refusal", "authorization_changed")
+                            .counter()
+                            .count())
+                    .isOne();
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */
@@ -1054,11 +1588,9 @@ class MentorReviewRunnerTest {
                         "review_unavailable",
                         "page_limit_reached",
                         "page_timed_out",
-                        "page_no_capacity",
                         "page_too_long",
                         "page_answer_invalid",
-                        "page_provider_refused",
-                        "page_provider_unavailable");
+                        "page_provider_refused");
     }
 
     /**

@@ -3,10 +3,13 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -14,6 +17,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Builds event subjects + dedup keys for Outline webhook deliveries.
@@ -55,8 +59,59 @@ public class OutlineSubjectKeyDeriver {
         return new VerifiedEvent(
                 deriveSubject(payload),
                 subscription.isEmpty() ? null : new Subscription(subscription, route),
-                false,
-                Map.of(ProviderEvent.ROUTE, route));
+                OutlineDeletion.in(payload).isPresent(),
+                headers(payload, route));
+    }
+
+    /**
+     * What the inbox stores of a delivery: which event, on which document or collection, and when. Outline also sends the
+     * complete document, with its text and the people who wrote it, and it sends this also for collections that nobody
+     * selected. So the rest stays out of the inbox. A body that is no JSON stays as it is, and the
+     * pipeline refuses it.
+     */
+    public byte[] contentToStore(byte[] body) {
+        JsonNode delivery = tryParse(body);
+        if (delivery == null) return body;
+        ObjectNode kept = objectMapper.createObjectNode();
+        copyTexts(delivery, kept, "id", "webhookSubscriptionId", "event", "createdAt");
+        JsonNode about = delivery.path("payload");
+        ObjectNode keptAbout = kept.putObject("payload");
+        copyTexts(about, keptAbout, "id");
+        copyTexts(
+                about.path("model"),
+                keptAbout.putObject("model"),
+                "collectionId",
+                "updatedAt",
+                "archivedAt",
+                "deletedAt");
+        return objectMapper.writeValueAsBytes(kept);
+    }
+
+    private static void copyTexts(JsonNode from, ObjectNode to, String... fields) {
+        for (String field : fields) {
+            JsonNode value = from.path(field);
+            if (value.isString()) to.set(field, value);
+        }
+    }
+
+    private static Map<String, String> headers(JsonNode payload, String route) {
+        var headers = new HashMap<String, String>();
+        headers.put(ProviderEvent.ROUTE, route);
+        String event = textOrEmpty(payload, "event");
+        if (OutlineDeletion.isReportedBy(event)) return headers;
+        JsonNode about = payload.path("payload");
+        OutlineEventType type = OutlineEventType.of(event).orElse(null);
+        if (type == OutlineEventType.DOCUMENT) {
+            putNamed(headers, OutlineEventHeaders.DOCUMENT, textOrEmpty(about, "id"));
+            putNamed(headers, OutlineEventHeaders.COLLECTION, textOrEmpty(about.path("model"), "collectionId"));
+        } else if (type == OutlineEventType.COLLECTION) {
+            putNamed(headers, OutlineEventHeaders.COLLECTION, textOrEmpty(about, "id"));
+        }
+        return headers;
+    }
+
+    private static void putNamed(Map<String, String> headers, String key, String value) {
+        if (!value.isBlank()) headers.put(key, value);
     }
 
     public String deriveSubject(JsonNode payload) {

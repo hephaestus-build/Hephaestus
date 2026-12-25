@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -32,7 +35,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,24 +68,26 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     /** To create the review, read it back with its threads, submit it, and read both again. */
     private static final int CALLS_BESIDE_THE_NOTES = 6;
 
-    private final GitHubGraphQlClientProvider gitHubProvider;
+    private final GitHubCalls gitHub;
 
     private final GitHubPrNodeIdResolver prNodeIdResolver;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackTargetResolver targets;
     private final ScmFeedbackFormatter formatter;
+    private final GitHubOwnComments own;
 
     public GitHubLineNoteWriter(
-            GitHubGraphQlClientProvider gitHubProvider,
+            GitHubCalls gitHub,
             GitHubPrNodeIdResolver prNodeIdResolver,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScmFeedbackFormatter formatter) {
-        this.gitHubProvider = gitHubProvider;
+        this.gitHub = gitHub;
         this.prNodeIdResolver = prNodeIdResolver;
         this.egressGuard = egressGuard;
         this.targets = targets;
         this.formatter = formatter;
+        this.own = new GitHubOwnComments(gitHub, prNodeIdResolver);
     }
 
     @Override
@@ -93,13 +97,12 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     @Override
     public LiveHead liveHead(FeedbackTarget target) {
-        long workspace = target.item().workspaceId();
         String reviewed = commitOid(target);
         if (reviewed == null) return LiveHead.READ_FAILED;
         try {
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             String head = execute(
-                            workspace,
+                            Reach.work(target),
                             "GetFeedbackPullRequestHead",
                             Map.of("owner", pr.owner(), "name", pr.name(), "number", pr.number()))
                     .field("repository.pullRequest.headRefOid")
@@ -117,30 +120,35 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
         if (publication.copyIds().isEmpty()) return CopyWriteResult.of(List.of());
         long workspace = target.item().workspaceId();
+        var work = Reach.work(target);
         boolean fenced = false;
         boolean submitting = false;
         String staged = null;
         try {
             String commit = commitOid(target);
             if (commit == null)
-                return notSent(target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
+                return LineNoteWriter.notSent(
+                        this, target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
             var footer = formatter.footer(target.item());
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
-            var copies = indexCopies(workspace, pr, publication.notes(), commit);
+            var copies = indexCopies(work, pr, publication.notes(), commit);
             String body = publication.summary() == null
                     ? packageMarker(publication)
                     : GitHubSummaryWriter.reviewBody(targets, target, pr, footer.summary(publication.summary()));
-            var reviews = reviewLookup(workspace, pr, packageMarker(publication), commit, noteMarkers(publication));
-            if (reviews.conflict()) return notSent(target, publication, CopyNotSentReason.REVIEW_CONFLICT, Level.WARN);
+            var reviews = reviewLookup(work, pr, packageMarker(publication), commit, noteMarkers(publication));
+            if (reviews.conflict())
+                return LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.REVIEW_CONFLICT, Level.WARN);
             if (reviews.submitted() != null) {
                 // A receipt is recorded only on a fenced copy.
                 if (!fence.beforeCreate(publication.copyIds(), List.of()))
-                    return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
+                    return LineNoteWriter.notSent(
+                            this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
                 return CopyWriteResult.of(receipts(publication, reviews.submitted(), copies));
             }
             if (publication.notes().stream().anyMatch(note -> copies.containsKey(note.writeKey()))
                     && reviews.pending() == null)
-                return notSent(target, publication, CopyNotSentReason.PENDING_REVIEW_MISSING, Level.WARN);
+                return LineNoteWriter.notSent(
+                        this, target, publication, CopyNotSentReason.PENDING_REVIEW_MISSING, Level.WARN);
             String pending = reviews.pending();
             // Before the fence, so that a limit at the read of the pull request lets the feedback wait.
             Map<String, Object> newReview = pending != null
@@ -155,17 +163,20 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                             "threads",
                             List.of());
             // The reads above can have spent the calls that the package needs. After the write start it cannot wait.
-            if (gitHubProvider.getRateLimitRemaining(workspace)
-                    < publication.notes().size() + CALLS_BESIDE_THE_NOTES)
-                return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
+            int calls = publication.notes().size() + CALLS_BESIDE_THE_NOTES;
+            if (gitHub.limitOf(workspace)
+                    .map(RateLimitSnapshot::remaining)
+                    .filter(left -> left < calls)
+                    .isPresent())
+                return LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             egressGuard.requireDeliveryAllowed("github.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of()))
-                return notSent(target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
+                return LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
             fenced = true;
             staged = pending;
             if (pending == null) {
-                var response = execute(workspace, "AddPullRequestReviewWithThreads", newReview);
+                var response = execute(work, "AddPullRequestReviewWithThreads", newReview);
                 pending = response.field("addPullRequestReview.pullRequestReview.id")
                         .getValue();
                 staged = pending;
@@ -184,15 +195,14 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                     return discarded(target, pending, publication, Level.INFO);
                 var input = buildThread(note.anchor(), postedBody(footer, note));
                 input.put("pullRequestReviewId", pending);
-                var created = execute(workspace, "AddFeedbackReviewThread", Map.of("input", input));
+                var created = execute(work, "AddFeedbackReviewThread", Map.of("input", input));
                 String id =
                         created.field("addPullRequestReviewThread.thread.id").getValue();
                 if (id == null) return discarded(target, pending, publication, Level.WARN);
             }
             // Re-read the entire pending review before the single notifying write. Never submit a foreign draft.
-            var beforeSubmit =
-                    reviewLookup(workspace, pr, packageMarker(publication), commit, noteMarkers(publication));
-            var complete = indexCopies(workspace, pr, publication.notes(), commit);
+            var beforeSubmit = reviewLookup(work, pr, packageMarker(publication), commit, noteMarkers(publication));
+            var complete = indexCopies(work, pr, publication.notes(), commit);
             if (beforeSubmit.conflict()
                     || !pending.equals(beforeSubmit.pending())
                     || beforeSubmit.pendingComments() != publication.notes().size()
@@ -203,7 +213,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             egressGuard.requireDeliveryAllowed("github.submit-feedback-package");
             if (!fence.beforeNotify()) return discarded(target, pending, publication, Level.INFO);
             submitting = true;
-            execute(workspace, "SubmitFeedbackReview", Map.of("reviewId", pending));
+            execute(work, "SubmitFeedbackReview", Map.of("reviewId", pending));
             var found = findPosted(target, publication);
             return found == null ? publication.attempted() : CopyWriteResult.of(found);
         } catch (OutboundEgressSuppressedException suppressed) {
@@ -212,7 +222,8 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             // A timeout can follow submission; only readback may establish success on the next attempt.
             if (!fenced) {
                 var reason = FeedbackDeliveryException.beforeWrite(unknown);
-                return notSent(
+                return LineNoteWriter.notSent(
+                        this,
                         target,
                         publication,
                         reason,
@@ -229,15 +240,15 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
      * review is gone, no copy of the package exists.
      */
     private CopyWriteResult discarded(FeedbackTarget target, String review, OnWorkPackage publication, Level level) {
-        return discard(target.item().workspaceId(), review)
-                ? notSent(target, publication, CopyNotSentReason.DRAFTS_DISCARDED, level)
+        return discard(Reach.work(target), review)
+                ? LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.DRAFTS_DISCARDED, level)
                 : publication.attempted();
     }
 
     /** Deletes one of the viewer's pending reviews with its threads. Only a pending review can be deleted. */
-    private boolean discard(long workspace, String review) {
+    private boolean discard(Reach reach, String review) {
         try {
-            var response = execute(workspace, "DeleteFeedbackReview", Map.of("reviewId", review));
+            var response = execute(reach, "DeleteFeedbackReview", Map.of("reviewId", review));
             return review.equals(response.field("deletePullRequestReview.pullRequestReview.id")
                     .getValue());
         } catch (RuntimeException unknown) {
@@ -247,23 +258,22 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     @Override
     public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
-        long workspace = target.item().workspaceId();
+        var reach = new Reach(target.item().workspaceId(), ConnectionPurpose.STARTED_WRITE);
         if (commitOid(target) == null) return null;
         try {
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             String commit = Objects.requireNonNull(commitOid(target));
-            var review = reviewLookup(workspace, pr, packageMarker(publication), commit, noteMarkers(publication));
+            var review = reviewLookup(reach, pr, packageMarker(publication), commit, noteMarkers(publication));
             if (review.conflict()) return null;
             if (review.submitted() != null)
-                return receipts(
-                        publication, review.submitted(), indexCopies(workspace, pr, publication.notes(), commit));
+                return receipts(publication, review.submitted(), indexCopies(reach, pr, publication.notes(), commit));
             // No submitted review holds the package. A copy is absent only if no submitted review carries its marker.
             // A marker that is there but did not match leaves the copy unknown, never absent. The threads of submitted
             // reviews are their comments. The package's pending review is a private draft: readback deletes it, so a
             // draft that a stop or a crash left never blocks a later package. GitHub deletes only a pending review, so
             // a submission that landed first makes the deletion fail, and the copies stay unknown.
             if (!review.complete()) return null;
-            if (review.pending() != null && !discard(workspace, review.pending())) return null;
+            if (review.pending() != null && !discard(reach, review.pending())) return null;
             var seen = review.seen();
             var unknown = new ArrayList<CopyReceipt>();
             var summary = publication.summary();
@@ -277,10 +287,18 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         }
     }
 
-    private ClientGraphQlResponse execute(long workspace, String document, Map<String, Object> variables) {
+    /** Whose access a call uses, and what for. A started write is read back also while the workspace is not active. */
+    private record Reach(long workspace, ConnectionPurpose purpose) {
+        static Reach work(FeedbackTarget target) {
+            return new Reach(target.item().workspaceId(), ConnectionPurpose.WORK);
+        }
+    }
+
+    private ClientGraphQlResponse execute(Reach reach, String document, Map<String, Object> variables) {
         var write = new GraphQlWrite(egressGuard);
-        var request =
-                gitHubProvider.forWrites(workspace, GRAPHQL_TIMEOUT, write).documentName(document);
+        var request = gitHub.ofWorkspace(reach.workspace(), reach.purpose())
+                .graphQl(GRAPHQL_TIMEOUT, write)
+                .documentName(document);
         variables.forEach(request::variable);
         var response = write.send(request);
         if (response == null || !response.getErrors().isEmpty())
@@ -289,7 +307,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private ReviewLookup reviewLookup(
-            long workspace, PrCoordinates pr, String marker, String commit, Set<String> noteMarkers) {
+            Reach reach, PrCoordinates pr, String marker, String commit, Set<String> noteMarkers) {
         var watched = new HashSet<>(noteMarkers);
         watched.add(marker);
         var seen = new HashSet<String>();
@@ -305,7 +323,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             variables.put("number", pr.number());
             variables.put("first", THREADS_PAGE_SIZE);
             if (after != null) variables.put("after", after);
-            var response = execute(workspace, "GetFeedbackReviews", variables);
+            var response = execute(reach, "GetFeedbackReviews", variables);
             Map<String, Object> connection =
                     response.field("repository.pullRequest.reviews").getValue();
             if (connection == null
@@ -421,7 +439,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     // Partial pagination cannot prove absence; retain mismatched copies as conflicts.
     private Map<String, Copy> indexCopies(
-            long scopeId, PrCoordinates pr, List<LineNote> items, @Nullable String commitOid) {
+            Reach reach, PrCoordinates pr, List<LineNote> items, @Nullable String commitOid) {
         if (items.isEmpty()) return Map.of();
         Map<String, LineNote> expected = new HashMap<>();
         for (LineNote item : items) {
@@ -431,8 +449,8 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         String after = null;
         try {
             for (int page = 1; ; page++) {
-                ClientGraphQlResponse response = gitHubProvider
-                        .forScope(scopeId, GRAPHQL_TIMEOUT)
+                ClientGraphQlResponse response = gitHub.ofWorkspace(reach.workspace(), reach.purpose())
+                        .graphQl(GRAPHQL_TIMEOUT)
                         .documentName("GetPullRequestReviewThreads")
                         .variable("owner", pr.owner())
                         .variable("name", pr.name())
@@ -629,6 +647,28 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         });
     }
 
+    @Override
+    public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+        long workspaceId = target.item().workspaceId();
+        return own.correct(workspaceId, targets.subject(target, kind()), copies, (copy, type, original) -> {
+            if (ScmFeedbackFormatter.lastDeliveryKey(original) == null) return GitHubOwnComments.unverified(copy);
+            egressGuard.requireDeliveryAllowed("github.delete-feedback-copy");
+            var write = new GraphQlWrite(egressGuard);
+            var request = gitHub.ofWorkspace(workspaceId)
+                    .graphQl(GRAPHQL_TIMEOUT, write)
+                    .document(
+                            "IssueComment".equals(type)
+                                    ? "mutation DeletePracticeComment($id:ID!){deleteIssueComment(input:{id:$id}){clientMutationId}}"
+                                    : "mutation DeletePracticeLine($id:ID!){deletePullRequestReviewComment(input:{id:$id}){clientMutationId}}")
+                    .variable("id", Objects.requireNonNull(copy.externalRef()));
+            var response = write.send(request);
+            // Without a confirmation, the next attempt reads the comment first and finds it gone.
+            return response == null || !response.getErrors().isEmpty()
+                    ? CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the deletion")
+                    : CopyUpdateReceipt.gone(copy.copyId(), "The provider copy was deleted");
+        });
+    }
+
     /** The new text of one of the author's own notes, or null when this note does not belong to the copy. */
     @FunctionalInterface
     private interface Rewrite {
@@ -637,96 +677,33 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private List<CopyUpdateReceipt> rewrite(FeedbackTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
-        String subject = targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
-        List<CopyUpdateReceipt> outcomes = new ArrayList<>();
-        for (CopyReceipt copy : copies) {
-            String externalRef = copy.externalRef();
-            if (externalRef == null || externalRef.isBlank()) {
-                outcomes.add(
-                        CopyUpdateReceipt.transientFailure(copy.copyId(), "Copy has no recorded provider reference"));
-                continue;
-            }
-            try {
-                ClientGraphQlResponse read = gitHubProvider
-                        .forScope(workspaceId, GRAPHQL_TIMEOUT)
-                        .document(
-                                "query ReadPracticeCopy($id:ID!){node(id:$id){__typename ... on PullRequestReviewComment{id body viewerDidAuthor} ... on IssueComment{id body viewerDidAuthor}}}")
-                        .variable("id", externalRef)
-                        .execute()
-                        .block();
-                if (read != null && prNodeIdResolver.commentGone(workspaceId, subject, read)) {
-                    outcomes.add(CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists"));
-                    continue;
-                }
-                Object node = read == null || !read.getErrors().isEmpty()
-                        ? null
-                        : read.field("node").getValue();
-                if (node == null) {
-                    outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
-                    continue;
-                }
-                if (!(node instanceof Map<?, ?> note)
-                        || !externalRef.equals(note.get("id"))
-                        || !("IssueComment".equals(note.get("__typename"))
-                                || "PullRequestReviewComment".equals(note.get("__typename")))
-                        || !(note.get("body") instanceof String original)
-                        || !(note.get("viewerDidAuthor") instanceof Boolean own)) {
-                    outcomes.add(new CopyUpdateReceipt(
-                            copy.copyId(),
-                            CopyUpdateKind.UNSUPPORTED,
-                            externalRef,
-                            copy.externalUrl(),
-                            "Existing copy authority could not be verified"));
-                    continue;
-                }
-                if (!own) {
-                    outcomes.add(CopyUpdateReceipt.writtenByAnotherAccount(copy.copyId()));
-                    continue;
-                }
-                String rewritten = rewrite.body(copy, original);
-                if (rewritten == null) {
-                    outcomes.add(new CopyUpdateReceipt(
-                            copy.copyId(),
-                            CopyUpdateKind.UNSUPPORTED,
-                            externalRef,
-                            copy.externalUrl(),
-                            "Existing copy authority could not be verified"));
-                    continue;
-                }
-                egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
-                boolean fileCopy = "IssueComment".equals(note.get("__typename"));
-                String resultPath = fileCopy
-                        ? "updateIssueComment.issueComment"
-                        : "updatePullRequestReviewComment.pullRequestReviewComment";
-                var write = new GraphQlWrite(egressGuard);
-                var request = gitHubProvider
-                        .forWrites(workspaceId, GRAPHQL_TIMEOUT, write)
-                        .document(
-                                fileCopy
-                                        ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
-                                        : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
-                        .variable("id", externalRef)
-                        .variable("body", rewritten);
-                var response = write.send(request);
-                if (response == null || !response.getErrors().isEmpty()) {
-                    outcomes.add(CopyUpdateReceipt.transientFailure(
-                            copy.copyId(), "Provider did not confirm the correction"));
-                    continue;
-                }
-                String id = response.field(resultPath + ".id").getValue();
-                String url = response.field(resultPath + ".url").getValue();
-                outcomes.add(
-                        id == null || !id.equals(externalRef)
-                                ? CopyUpdateReceipt.transientFailure(
-                                        copy.copyId(), "Provider did not confirm the existing copy")
-                                : new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, id, url, null));
-            } catch (OutboundEgressSuppressedException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                outcomes.add(CopyUpdateReceipt.failed(copy.copyId(), e, "Provider correction failed"));
-            }
-        }
-        return List.copyOf(outcomes);
+        return own.correct(workspaceId, targets.subject(target, kind()), copies, (copy, type, original) -> {
+            String rewritten = rewrite.body(copy, original);
+            if (rewritten == null) return GitHubOwnComments.unverified(copy);
+            String externalRef = Objects.requireNonNull(copy.externalRef());
+            egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
+            boolean fileCopy = "IssueComment".equals(type);
+            String resultPath = fileCopy
+                    ? "updateIssueComment.issueComment"
+                    : "updatePullRequestReviewComment.pullRequestReviewComment";
+            var write = new GraphQlWrite(egressGuard);
+            var request = gitHub.ofWorkspace(workspaceId)
+                    .graphQl(GRAPHQL_TIMEOUT, write)
+                    .document(
+                            fileCopy
+                                    ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
+                                    : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
+                    .variable("id", externalRef)
+                    .variable("body", rewritten);
+            var response = write.send(request);
+            if (response == null || !response.getErrors().isEmpty())
+                return CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the correction");
+            String id = response.field(resultPath + ".id").getValue();
+            String url = response.field(resultPath + ".url").getValue();
+            return id == null || !id.equals(externalRef)
+                    ? CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the existing copy")
+                    : new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, id, url, null);
+        });
     }
 }

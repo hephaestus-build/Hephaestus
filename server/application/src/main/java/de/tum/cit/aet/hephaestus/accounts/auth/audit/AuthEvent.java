@@ -168,8 +168,8 @@ public class AuthEvent {
         WORKSPACE_DELETION,
         // Refusal of a provider adoption-fence release without a recent sign-in; success is on config audit.
         PROVIDER_RESOURCE_RELEASE,
-        // A change of where a workspace's practices are edited, refused for want of a recent sign-in; the change
-        // itself is on the workspace's config audit trail.
+        // Historical only: a change of the repository that held a workspace's practices, refused for want of a recent
+        // sign-in. Nothing writes it now (ADR 0199).
         PRACTICE_REPOSITORY_CHANGE,
         // A change of a workspace's own AI provider connection, refused for want of a recent sign-in; the change
         // itself is on the workspace's config audit trail.
@@ -216,6 +216,8 @@ public class AuthEvent {
         // Recorded before the bytes are sent, so it proves the release, not that a client received it.
         RESEARCH_DATASET_RELEASED,
         RESEARCH_REMOVAL_RECORDED,
+        // An instance admin reserved days against another research export, or made reserved days available.
+        RESEARCH_RESERVED_DAYS_CHANGED,
         // An account approved or refused an MCP client for a workspace; details carry the client, the workspace and
         // the scopes (ADR 0110).
         MCP_CLIENT_APPROVED,

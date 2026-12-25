@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReviewHold;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -16,6 +17,9 @@ public abstract class AbstractResultAdmissionIntegrationTest extends BaseIntegra
 
     @MockitoSpyBean
     protected ScmItemService scmItems;
+
+    @MockitoSpyBean
+    protected ScmReviewHold reviewHold;
 
     @MockitoBean
     protected ReviewAttemptGuard ownership;

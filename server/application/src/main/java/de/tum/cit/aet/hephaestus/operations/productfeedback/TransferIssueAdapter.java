@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
@@ -21,10 +22,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -111,6 +114,18 @@ class TransferIssueAdapter implements ActionAdapter {
         return ActionVariants.one(Payload.class);
     }
 
+    /** The reporter asked for the move to the private repository, and nothing takes that request back. */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
+    }
+
+    /** Product feedback belongs to the instance, not to a workspace. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.ADAPTER_DECIDES;
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         Payload payload = mapper.treeToValue(attempt.payload(), Payload.class);
@@ -131,7 +146,7 @@ class TransferIssueAdapter implements ActionAdapter {
         } catch (ProductFeedbackIssues.Refused refused) {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
-            return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
+            return new ActionResult.NotWritten(FileIssueAdapter.HELD_WAIT);
         } catch (ProductFeedbackIssues.Limited limited) {
             // The executor waits until the limit ends. Before a write that spends no attempt.
             throw limited;

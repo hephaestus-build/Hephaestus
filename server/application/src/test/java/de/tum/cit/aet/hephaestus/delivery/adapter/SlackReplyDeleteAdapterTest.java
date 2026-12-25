@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -82,6 +83,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 mapper.valueToTree(new SlackReplyDeleteQueue.Payload(reply)),
                 number,
                 1L,
+                false,
                 false,
                 null,
                 proof -> {
@@ -182,7 +184,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
     void shouldWaitAsLongAsSlackAsksForARateLimit() {
         answers(new SlackReplyDeletion.Outcome.Transient("ratelimited", Duration.ofSeconds(90)));
 
-        assertThat(attempt(1)).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(90)));
+        assertThat(attempt(1)).isEqualTo(new ActionResult.NotWritten(Duration.ofSeconds(90)));
     }
 
     /** Row 7: the cap ends every "not now" 24 hours after the first attempt; the reply is listed, never gone. */
@@ -202,7 +204,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
         startedAt(NOW.minus(Duration.ofHours(24)).plus(Duration.ofMinutes(10)));
         answers(new SlackReplyDeletion.Outcome.Transient("ratelimited", Duration.ofHours(1)));
 
-        assertThat(attempt(5)).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(10)));
+        assertThat(attempt(5)).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(10)));
     }
 
     /** Row 28: a delete that a restore brought back past its window still gets one attempt before it ends. */
@@ -274,6 +276,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 7L,
                 ActionKind.SLACK_REPLY_DELETE,
                 SlackReplyDeleteQueue.KEY_PREFIX + reply,
+                Wanted.GONE,
                 state,
                 reason,
                 null,

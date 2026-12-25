@@ -31,7 +31,6 @@ void describe("ci-contract: supply-chain", () => {
 			["build-config", ".github/workflows/ci-build.yml"],
 			["test-config", ".github/workflows/ci-tests.yml"],
 			["security-config", ".github/workflows/ci-security-scan.yml"],
-			["visual-review-config", ".github/workflows/ci-visual-review.yml"],
 		]);
 		for (const [filter, workflow] of expected) {
 			const patterns = pathFilter(detection, filter);
@@ -40,6 +39,58 @@ void describe("ci-contract: supply-chain", () => {
 			assert.doesNotMatch(patterns, /- '\.github\/workflows\/\*\*'/u);
 			assert.match(source, new RegExp(`outputs\\.${escapeRegExp(filter)} == 'true'`, "u"));
 		}
+	});
+
+	void test("a stalled fetch ends early, and a hung checkout starts again, in each workflow of a CI run", async () => {
+		// The environment of a workflow does not reach a workflow that it calls.
+		const directory = ".github/workflows/";
+		const pending = ["cicd.yml"];
+		const run = new Set<string>();
+		let histories = 0;
+		for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+			if (run.has(file)) {
+				continue;
+			}
+			run.add(file);
+			const source = await readFile(`${directory}${file}`, "utf8");
+			const workflow = asRecord(parseDocument(source).toJSON(), file);
+			for (const [name, called] of Object.entries(asRecord(workflow.jobs, file))) {
+				const { uses, steps = [] } = asRecord(called, file);
+				if (typeof uses === "string" && uses.startsWith(`./${directory}`)) {
+					pending.push(uses.slice(`./${directory}`.length));
+				}
+				const entries = asArray(steps, name).map((entry) => asRecord(entry, name));
+				for (const [index, first] of entries.entries()) {
+					const depth = isRecord(first.with) ? first.with["fetch-depth"] : undefined;
+					// Only a fetch of the complete history hung without an end. An expression can select one.
+					const isSecond = /^steps\.[\w-]+\.outcome != 'success'$/u.test(String(first.if));
+					if (isSecond || (depth !== 0 && typeof depth !== "string")) {
+						continue;
+					}
+					histories += 1;
+					const at = [file, name].join(", ");
+					assert.equal(first["timeout-minutes"], 2, at);
+					assert.equal(first["continue-on-error"], true, at);
+					const second = entries[index + 1];
+					assert.deepEqual(
+						second,
+						{
+							uses: first.uses,
+							if: `steps.${String(first.id)}.outcome != 'success'`,
+							with: first.with,
+						},
+						at,
+					);
+				}
+			}
+			if (source.includes("uses: actions/checkout@")) {
+				const env = asRecord(workflow.env ?? {}, file);
+				assert.equal(env.GIT_HTTP_LOW_SPEED_LIMIT, 1000, file);
+				assert.equal(env.GIT_HTTP_LOW_SPEED_TIME, 60, file);
+			}
+		}
+		assert.ok(run.has("ci-tests.yml"), "the called workflows are found");
+		assert.ok(histories > 0, "the checkouts of the complete history are found");
 	});
 
 	void test("submits dependency snapshot data without executing the originating checkout", async () => {
@@ -150,11 +201,11 @@ void describe("ci-contract: supply-chain", () => {
 				},
 			});
 		}
-		// One setup per job that runs a browser: the two E2E suites, Storybook, the story plays, and the
-		// extension leg.
+		// One setup per job that runs a browser: the two E2E suites, the story tests, whose halves share
+		// their steps, the Storybook build, the story plays, and the extension leg.
 		for (const [file, browserJobs] of [
 			[".github/workflows/ci-browser-tests.yml", 2],
-			[".github/workflows/ci-quality-gates.yml", 3],
+			[".github/workflows/ci-quality-gates.yml", 4],
 		] as const) {
 			const source = sources.get(file);
 			assert.ok(isSet(source));

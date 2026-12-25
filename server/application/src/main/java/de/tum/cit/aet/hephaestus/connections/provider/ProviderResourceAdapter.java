@@ -23,6 +23,15 @@ public interface ProviderResourceAdapter {
      */
     Removal remove(ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch);
 
+    /**
+     * Whether {@code resource} is an access token that a person made at the provider. Its end cannot be undone and stops
+     * whoever uses it. So the request is sent after the removals that need the token, silent mode holds it, and it is sent
+     * again only if a rate limit stopped it.
+     */
+    default boolean isPastedToken(ProviderResource resource) {
+        return false;
+    }
+
     /** A complete listing discovers only the immutable ownership marker of this creation attempt. */
     default Discovery discoverRegistration(ProviderResource registration, List<WorkspaceConnectionRef> owners) {
         throw new IllegalArgumentException("This provider registers no webhooks");
@@ -52,6 +61,8 @@ public interface ProviderResourceAdapter {
         /** Hephaestus has no client or credential for the target, or the provider refuses the credential. */
         NEEDS_AUTHORIZATION,
         TERMINAL_SUCCESS,
+        /** The provider no longer accepts the token. Nothing undoes that, so it also settles an earlier lost answer. */
+        ENDED,
         ADMIN_CONFIRMATION,
         CANCELLED
     }

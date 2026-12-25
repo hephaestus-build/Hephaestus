@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.resource.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -19,19 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryToMonitor, Long> {
 
     @WorkspaceAgnostic(
-            "Bounded by the allowed combinations of class, proof state and reason; returns counts and the oldest time"
-                    + " that an active workspace's proof was current, for the instance-wide operator gauges")
+            "Bounded by the monitored repositories: one row with the proof of each, for the instance-wide operator gauges,"
+                    + " which expose only counts and the longest wait")
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersCount(
-                m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason, COUNT(m),
-                MIN(CASE WHEN w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
-                         THEN (CASE WHEN m.readers.proofState
-                                         = de.tum.cit.aet.hephaestus.workspaces.spi.ProofState.PROVEN
-                                    THEN m.readers.readersSyncedAt ELSE m.proofChangedAt END) END))
+            SELECT new de.tum.cit.aet.hephaestus.workspaces.MonitoredReadersProof(
+                w.status, w.accountLogin, m.nameWithOwner, m.readers.visibilityClass, m.readers.proofState,
+                m.readers.proofReason, m.proofChangedAt, m.readers.readersSyncedAt)
             FROM RepositoryToMonitor m JOIN m.workspace w
-            GROUP BY m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason
             """)
-    List<RepositoryReadersCount> countByReadersProof();
+    List<MonitoredReadersProof> findReadersProofs();
 
     boolean existsByWorkspaceIdAndNameWithOwner(Long workspaceId, String nameWithOwner);
 
@@ -97,14 +94,27 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
     /** Resolve monitors by provider-stable id across workspaces; a renamed path cannot serve as the lookup key. */
     @WorkspaceAgnostic(
-            "A provider event fans out to every workspace that monitors the repository, by its provider-stable id")
+            "A provider event and the commit link correction reach every workspace that monitors a repository, by its"
+                    + " provider-stable id")
     @Query(
-            value = "SELECT rtm.* FROM repository_to_monitor rtm WHERE rtm.native_id = :nativeId"
+            value = "SELECT rtm.* FROM repository_to_monitor rtm WHERE rtm.native_id IN (:nativeIds)"
                     + " AND "
                     + MonitoredRepositoryScope.NATIVE_RTM_SOURCE_PROVIDER,
             nativeQuery = true)
-    List<RepositoryToMonitor> findByNativeIdOnSourceProvider(
-            @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+    List<RepositoryToMonitor> findByNativeIdsOnSourceProvider(
+            @Param("nativeIds") Collection<Long> nativeIds, @Param("providerId") Long providerId);
+
+    /** The workspaces with a proof that this repository is public, in id order. */
+    @WorkspaceAgnostic("One provider-wide observation can end the public access of several workspaces")
+    @Query(value = """
+            SELECT DISTINCT monitor.workspace_id FROM (
+                SELECT rtm.workspace_id, rtm.native_id, source.provider_id FROM repository_to_monitor rtm
+                JOIN workspace_source_provider source ON source.workspace_id = rtm.workspace_id
+                WHERE rtm.public_observation_at IS NOT NULL) monitor
+            WHERE monitor.native_id = :nativeId AND monitor.provider_id = :providerId
+            ORDER BY monitor.workspace_id
+            """, nativeQuery = true)
+    List<Long> findWorkspaceIdsWithPublicProof(@Param("providerId") Long providerId, @Param("nativeId") Long nativeId);
 
     /**
      * A stored id is foreign only with a verified own-provider replacement and no own-provider
@@ -184,6 +194,11 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
                     + MonitoredRepositoryScope.NATIVE_RTM_R,
             nativeQuery = true)
     long countForRepository(@Param("repositoryId") Long repositoryId);
+
+    /** Every workspace with a monitor of this id, at any provider: a monitor of a disconnected workspace names none. */
+    @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
+    @Query("SELECT m.workspace.id FROM RepositoryToMonitor m WHERE m.nativeId = :nativeId ORDER BY m.workspace.id")
+    List<Long> findWorkspaceIdsByNativeId(@Param("nativeId") long nativeId);
 
     /** One workspace's monitors of the repository with the given provider-stable id. */
     List<RepositoryToMonitor> findByWorkspaceIdAndNativeId(Long workspaceId, Long nativeId);

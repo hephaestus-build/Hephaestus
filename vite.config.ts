@@ -110,19 +110,24 @@ const docsLintInputs = [
 ];
 
 const gradlew = "node scripts/run-gradlew.ts";
-// Each native test file can start subprocesses. Bound file workers independently of task concurrency.
-const nodeTestConcurrency = 2;
+// server/gradle.properties allows two workers, for a contributor's machine. A GitHub runner has four cores.
+const serverGateWorkers = process.env.GITHUB_ACTIONS === "true" ? " --max-workers=4" : "";
 // CI splits the two longest native suites, `test:tooling` and `test:agents`, across jobs with Node's
 // own file sharding (ci-cd.mdx § Parallelism and concurrency). Unset, each suite runs whole.
 const nodeTestShard = process.env.HEPHAESTUS_NODE_TEST_SHARD ?? "";
 if (nodeTestShard !== "" && !/^[1-9]\d*\/[1-9]\d*$/u.test(nodeTestShard)) {
 	throw new Error(`HEPHAESTUS_NODE_TEST_SHARD must be <index>/<total>, not '${nodeTestShard}'`);
 }
+// Each native test file can start subprocesses. Bound file workers independently of task concurrency:
+// the suites run beside each other locally, and one after the other in a CI shard.
+const nodeTestConcurrency = nodeTestShard === "" ? 2 : 4;
 const nodeTestFiles = `--test-concurrency=${nodeTestConcurrency}${nodeTestShard === "" ? "" : ` --test-shard=${nodeTestShard}`}`;
-// The web app's unit tests take the same shard with Vitest's own sharding, and the story plays theirs. Each shard writes a blob
-// report without the coverage floors; ci:webapp-test-report merges them and checks the floors on the
-// whole suite (docs/contributor/testing.mdx § Web app coverage).
+// The web app's unit tests take the same shard with Vitest's own sharding. Each shard writes a blob report
+// without the coverage floors; ci:webapp-test-report merges them and checks the floors on the whole
+// suite (docs/contributor/testing.mdx § Web app coverage).
 const webappTestShard = nodeTestShard === "" ? "1/1" : nodeTestShard;
+// The story tests take it too. The last shard also runs the check that is no story.
+const [shardIndex, shardTotal] = webappTestShard.split("/");
 const noCoverageFloors = ["statements", "branches", "functions", "lines"]
 	.map((metric) => `--coverage.thresholds.${metric}=0`)
 	.join(" ");
@@ -140,9 +145,11 @@ const policyGates = [
 	"gate:contracts",
 	"gate:env",
 	"gate:quarantine",
+	"gate:test-faults",
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
+	"gate:promise-inputs",
 	"gate:architecture-debt",
 	"gate:configuration-reference",
 	"gate:shell",
@@ -294,6 +301,10 @@ export default defineConfig({
 			"gate:quarantine": run(
 				"node --test scripts/check-quarantine.test.ts && node scripts/check-quarantine.ts",
 			),
+			"gate:test-faults": run(
+				"node --test scripts/check-test-faults.test.ts && node scripts/check-test-faults.ts",
+			),
+			"report:test-faults": run("node scripts/check-test-faults.ts --report"),
 			"gate:no-legacy": run(
 				"node --test scripts/check-no-legacy.test.ts && node scripts/check-no-legacy.ts",
 			),
@@ -314,7 +325,7 @@ export default defineConfig({
 				"node scripts/check-java-nullness.ts && node --test scripts/check-java-nullness.test.ts",
 			),
 			"gate:server": run(
-				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue`,
+				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue${serverGateWorkers}`,
 			),
 			// After `gate:server`: one Gradle build per checkout. `pmdTest` compiled the tests there, so
 			// this reports what that compile found.
@@ -336,11 +347,14 @@ export default defineConfig({
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
 			),
+			"gate:promise-inputs": run(
+				"node --test scripts/check-promise-inputs.test.ts && node scripts/check-promise-inputs.ts",
+			),
 			"gate:api-operation-classification": run(
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-module-borders.test.ts && node scripts/check-module-borders.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -377,8 +391,10 @@ export default defineConfig({
 			"verification:webapp-tests": group(["test:webapp"]),
 			"test:webapp": run("vp run --filter webapp test"),
 			"test:webapp:stories": run([
-				"vp run --filter webapp test:storybook",
-				"vp -C webapp exec node check-code-editor-runtime.ts",
+				`vp run --filter webapp test:storybook --shard=${webappTestShard}`,
+				...(shardIndex === shardTotal
+					? ["vp -C webapp exec node check-code-editor-runtime.ts"]
+					: []),
 			]),
 			"build:webapp": run("vp -C webapp build"),
 			// Vite reads its port and the server's from `server/.env`, which `dev:env` gives this worktree.
@@ -494,7 +510,9 @@ export default defineConfig({
 				),
 				...repositoryGates,
 				"gate:api-pagination",
+				"gate:promise-inputs",
 				"gate:architecture-debt",
+				"gate:test-faults",
 				"gate:owned-code",
 				"gate:server-test-analysis",
 				"gate:contracts",
@@ -513,15 +531,17 @@ export default defineConfig({
 					...docsGates,
 					...loadGates,
 					"gate:load-syntax",
-					"gate:alerts",
 				],
 			}),
+			// The alert rule cases need Docker and the Prometheus image, so a change runs them only when it reaches them.
+			"ci:tooling-and-alerts": group(["ci:tooling", "gate:alerts"]),
 			"ci:tooling-tests": group(["gate:tooling-tests", "gate:agent-tests"]),
 			"ci:webapp:static": group([
 				...webappGates,
 				...repositoryGates,
 				"gate:prose",
 				"gate:owned-code",
+				"gate:test-faults",
 			]),
 			"ci:webapp-tests": run(
 				`vp -C webapp test --run --project app --coverage ${noCoverageFloors} --maxWorkers=4 --shard=${webappTestShard} --reporter=default --reporter=blob --outputFile.blob=./test-results/blobs/blob-${webappTestShard.replace("/", "-of-")}.json`,
@@ -542,10 +562,8 @@ export default defineConfig({
 				"verification:extension-tests",
 			]),
 			"ci:extension": run(["vp run ci:extension:static", "vp run verification:extension-build"]),
-			// One quarter of the built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
-			"ci:webapp-story-plays": run(
-				`node scripts/check-story-plays.ts webapp/storybook-static --shard ${webappTestShard}`,
-			),
+			// The built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
+			"ci:webapp-story-plays": run("node scripts/check-story-plays.ts webapp/storybook-static"),
 			"ci:windows": group(checkTasks.filter((gate) => !linuxOnly.has(gate))),
 
 			// Scoped selections for check:affected
@@ -565,18 +583,21 @@ export default defineConfig({
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
-			// The pagination policy reads only server/openapi.yaml, which selects this scope.
+			// The pagination policy and the promise inputs read only server/openapi.yaml, which selects this scope.
 			"affected:server": group([
 				...serverGates,
 				"gate:adr-confirmation",
 				"gate:api-pagination",
+				"gate:promise-inputs",
 				"gate:architecture-debt",
+				"gate:test-faults",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
 			"affected:webapp": group([
 				...webappGates,
 				"gate:prose",
+				"gate:test-faults",
 				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",

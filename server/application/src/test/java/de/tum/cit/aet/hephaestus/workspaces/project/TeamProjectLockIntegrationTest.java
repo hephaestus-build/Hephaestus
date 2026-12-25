@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -88,7 +88,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     private ProjectTeams projectTeams;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private IdentityRepository identities;
@@ -282,7 +282,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         long classmate = classmate();
         PersonIdentity identity = identity(classmate);
         var held = hold(() -> {
-            fence.holdForErasure(List.of(identity));
+            removals.holdForErasure(List.of(identity));
             jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", classmate);
         });
 
@@ -298,7 +298,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
 
         var erasing = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> fence.holdForErasure(List.of(identity))));
+                () -> transactions.executeWithoutResult(status -> removals.holdForErasure(List.of(identity))));
         held.commitAfter(erasing, () -> assertThat(erasing).isNotDone());
 
         erasing.get(20, TimeUnit.SECONDS);
@@ -389,9 +389,6 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(() -> teamProjects.addMember(workspace, team, student))
                 .isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> teamProjects.removeMember(workspace, team, student))
-                .isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> teamProjects.remove(workspace, team)).isInstanceOf(EntityNotFoundException.class);
         assertThat(jdbc.queryForList(
                         "SELECT name FROM project_team WHERE workspace_id = ? AND removed_at IS NULL",
                         String.class,
@@ -406,10 +403,39 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     static Stream<Named<Consumer<TeamProjectLockIntegrationTest>>> endsOfTeamChanges() {
+        return Stream.concat(
+                endsOfTeamRemovals(),
+                Stream.of(Named.of("the setting turned off", test -> test.rows.teamMentoring(test.workspace, false))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("endsOfTeamRemovals")
+    void shouldTakeNobodyOutAfterWhatItWaitedForEndedTheWorkspace(Consumer<TeamProjectLockIntegrationTest> end)
+            throws Exception {
+        var held = hold(() -> end.accept(this));
+
+        assertRefusedAfter(held, () -> teamProjects.removeMember(workspace, team, student));
+
+        assertThatThrownBy(() -> teamProjects.remove(workspace, team)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> teamProjects.revokeJoinLink(workspace, team))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    static Stream<Named<Consumer<TeamProjectLockIntegrationTest>>> endsOfTeamRemovals() {
         return Stream.of(
                 Named.of("a purge", test -> test.lifecycle.purgeWorkspace(test.course.getWorkspaceSlug())),
-                Named.of("a suspension", test -> test.lifecycle.suspendWorkspace(test.course.getWorkspaceSlug())),
-                Named.of("the setting turned off", test -> test.rows.teamMentoring(test.workspace, false)));
+                Named.of("a suspension", test -> test.lifecycle.suspendWorkspace(test.course.getWorkspaceSlug())));
+    }
+
+    @Test
+    void shouldTakeAMemberOutAfterTheSettingWasTurnedOff() throws Exception {
+        var held = hold(() -> rows.teamMentoring(workspace, false));
+
+        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+        held.commitAfter(removing, () -> assertThat(removing).isNotDone());
+        removing.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).isEmpty();
     }
 
     @Test
@@ -522,7 +548,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
                 Named.of("the setting turned off", test -> test.rows.teamMentoring(test.workspace, false)),
                 Named.of("a purge", test -> test.lifecycle.purgeWorkspace(test.course.getWorkspaceSlug())),
                 Named.of("the person's erasure", test -> {
-                    test.fence.holdForErasure(List.of(Objects.requireNonNull(test.strangerIdentity)));
+                    test.removals.holdForErasure(List.of(Objects.requireNonNull(test.strangerIdentity)));
                     test.jdbc.update(
                             "UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", test.stranger);
                 }));
@@ -641,7 +667,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         String token = link();
         PersonIdentity identity = identity(classmate);
         var held = hold(() -> {
-            fence.holdForErasure(List.of(identity));
+            removals.holdForErasure(List.of(identity));
             jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", classmate);
         });
 

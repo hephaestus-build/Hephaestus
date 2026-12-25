@@ -9,9 +9,8 @@ import { test } from "node:test";
 
 import { capturedLines, field, runRunner, stagePractices } from "./program-host-runner.ts";
 
-void test("an unavailable practice stays open while completed work is staged for its retry", async () => {
+void test("an unavailable practice stays open while completed work is staged", async () => {
 	const first = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-stage-outage-")));
-	const retry = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-stage-retry-")));
 	try {
 		stagePractices(first, [{ slug: "finished" }, { slug: "unavailable", inputs: false }]);
 		const interrupted = await runRunner(first, {});
@@ -27,20 +26,8 @@ void test("an unavailable practice stays open while completed work is staged for
 		assert.ok(Array.isArray(results));
 		assert.equal(field(results[0], "practiceSlug"), "finished");
 		assert.deepEqual(capturedLines(first, "admission"), []);
-
-		// The server grants only the membership left open by the previous attempt.
-		stagePractices(retry, [{ slug: "unavailable" }]);
-		const completed = await runRunner(retry, {});
-		assert.equal(completed.status, 0, completed.stderr);
-		assert.deepEqual(
-			capturedLines(retry, "model-start").map((entry) => field(entry, "slug")),
-			["unavailable"],
-		);
-		assert.equal(capturedLines(retry, "staging").length, 1);
-		assert.equal(capturedLines(retry, "admission").length, 1);
 	} finally {
 		rmSync(first, { recursive: true, force: true });
-		rmSync(retry, { recursive: true, force: true });
 	}
 });
 
@@ -57,6 +44,8 @@ void test("a provider outage stages no withholding and a later attempt measures 
 		const completed = await runRunner(retry, {});
 		assert.equal(completed.status, 0, completed.stderr);
 		assert.equal(capturedLines(retry, "model-start").length, 1);
+		assert.equal(capturedLines(retry, "staging").length, 1);
+		assert.equal(capturedLines(retry, "admission").length, 1);
 		const [seal] = capturedLines(retry, "admission");
 		assert.deepEqual(field(seal, "body"), {
 			contractVersion: 3,

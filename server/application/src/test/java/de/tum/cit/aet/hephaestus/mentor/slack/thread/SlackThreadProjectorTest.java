@@ -6,14 +6,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -24,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +57,8 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     private SlackThreadProjector projector;
 
+    // The default of the live turns reads the stubbed messages on the mock.
+    @SuppressWarnings("DirectInvocationOnMock")
     @BeforeEach
     void setUp() {
         projector = new SlackThreadProjector(
@@ -183,6 +189,70 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldMarkOnlyTheTurnOfAnAuthorWhoChoseNoAi() {
+        threads(thread("C1", "1760000000.000100"));
+        turnsLiveReadableVisible(2L, 1L, 2L);
+        when(messageRepository.findThreadMessages(WORKSPACE, "T1", "C1", "1760000000.000100", Pageable.unpaged()))
+                .thenReturn(List.of(
+                        message("1760000000.000100", DEVELOPER, "Is the release out?"),
+                        message("1760000060.000200", 56L, null)));
+
+        JsonNode conversation = projector
+                .buildPayload(WORKSPACE, DEVELOPER)
+                .path("conversations")
+                .get(0);
+
+        assertThat(conversation.path("messageCount").asInt()).isEqualTo(2);
+        assertThat(conversation.path("messages").get(0).path("text").asString()).isEqualTo("Is the release out?");
+        assertThat(conversation.path("messages").get(1))
+                .as("nothing that leads to the author")
+                .isEqualTo(new ObjectMapper().createObjectNode().put("text", LeftOutWords.MARKER));
+    }
+
+    @Test
+    void shouldMarkNoTurnWhenSlackDisconnectsWhileTheThreadIsRead() {
+        when(connections.findActiveTeamId(WORKSPACE))
+                .thenReturn(Optional.of("T1"))
+                .thenReturn(Optional.empty());
+        lenient()
+                .when(messageRepository.findThreadMessages(
+                        WORKSPACE, "T1", "C1", "1760000000.000100", Pageable.unpaged()))
+                .thenReturn(List.of(message("1760000000.000100", DEVELOPER, null)));
+
+        assertThat(projector.threadPayload(WORKSPACE, "C1", "1760000000.000100").path("messages"))
+                .as("no marker, which would name an author's choice as the reason")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldWithholdTheThreadWhenMoreThanAnAiChoiceHidesATurn() {
+        turnsLiveReadableVisible(3L, 1L, 2L);
+
+        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+                .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
+        assertThat(projector.threadPayload(WORKSPACE, "C1", "1760000000.000100").path("messages"))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldWithholdAThreadWhoseAuthorsAllChoseNoAi() {
+        turnsLiveReadableVisible(2L, 0L, 2L);
+
+        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+                .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
+    }
+
+    private void turnsLiveReadableVisible(long live, long readable, long visible) {
+        when(messageRepository.countLiveTurns(WORKSPACE, "C1", "1760000000.000100"))
+                .thenReturn(live);
+        when(messageRepository.countReadableTurns(WORKSPACE, "T1", "C1", "1760000000.000100"))
+                .thenReturn(readable);
+        lenient()
+                .when(messageRepository.countVisibleTurns(WORKSPACE, "T1", "C1", "1760000000.000100"))
+                .thenReturn(visible);
+    }
+
+    @Test
     void shouldWithholdAThreadWithATurnWhoseWordsARestoreErasedUntilItsWordsAreStoredAgain() {
         threads(thread("C1", "1760000000.000100"));
         when(messageRepository.countWordlessTurns(WORKSPACE, "C1", "1760000000.000100"))
@@ -239,6 +309,9 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
         assertThat(conversation.path("messages")).hasSize(SlackThreadProjector.MAX_MESSAGES_PER_THREAD);
         assertThat(conversation.path("messages").get(0).path("text").asString()).isEqualTo("message 5");
+        verify(personCopies, atLeastOnce())
+                .recordWriter(new PersonCopyIdentity("SLACK", "https://slack.com", "U9", "T1"));
+        verifyNoMoreInteractions(personCopies);
         assertThat(conversation.path("messageCount").asInt())
                 .isEqualTo(SlackThreadProjector.MAX_MESSAGES_PER_THREAD + 5);
         assertThat(conversation.path("truncated").asBoolean()).isTrue();
@@ -334,7 +407,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         return new Object[] {channel, "general", threadTs, 1L};
     }
 
-    private static SlackThreadMessageRow message(String ts, @Nullable Long authorAccountId, String text) {
+    private static SlackThreadMessageRow message(String ts, @Nullable Long authorAccountId, @Nullable String text) {
         return new SlackThreadMessageRow(ts, "T1", "U" + authorAccountId, authorAccountId, null, null, text, null);
     }
 }

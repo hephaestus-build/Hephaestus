@@ -34,8 +34,7 @@ import tools.jackson.databind.node.ObjectNode;
  * The shadow work-place composer against {@code REVIEW_COMPOSE} on the composer fixture set: the 72 labelled
  * composition cases, the replay cases and the golden scenarios. From the handoff alone it renders the legacy review on
  * the work, offers the legacy {@code check_package} as its only tool, and reaches the legacy verdict on every draft.
- * The intended differences are named: the work-call instructions, "not reached" for a practice whose only result is private, and a
- * link that only a private quote supplies.
+ * The one intended difference is the work-call instructions. Neither writer's turn nor check depends on a private result.
  */
 @Tag("unit")
 class WorkPlaceShadowComparisonTest {
@@ -127,7 +126,7 @@ class WorkPlaceShadowComparisonTest {
             assertThat(withoutEdit(tool.parameters())).isEqualTo(withoutEdit(check.parameters()));
         });
         var legacyTurn = legacyTurn(server, identity, read);
-        var everyQuote = FeedbackTextPolicy.suppliedBy(quotes(basis.admission()));
+        var publicQuotes = FeedbackTextPolicy.suppliedBy(quotes(basis.admission()));
         for (JsonNode arguments : onWorkChecks(replay)) {
             var parsed =
                     ReviewOnWork.read(arguments, legacyTurn.restable(), legacyTurn.lineNotes(), legacyTurn.witnesses());
@@ -138,48 +137,32 @@ class WorkPlaceShadowComparisonTest {
                 assertThat(verdict.errors()).as(name).isEqualTo(parsed.errors());
                 continue;
             }
-            boolean refused = CompositionPackages.review(composed, null).composition().stream()
-                    .anyMatch(piece -> everyQuote.refusal(piece) != null);
+            boolean refused = publicQuotes.refusal(WorkPlaceComposer.texts(composed, legacyTurn.restable())) != null;
             assertThat(verdict.draft()).as(name).isEqualTo(refused ? null : composed);
         }
     }
 
     @Test
-    void shouldDifferOnlyInNotReachedWhenAPracticeHasOnlyAPrivateResult() throws Exception {
+    void shouldRenderTheSamePublicTurnWithAndWithoutAPrivateResult() throws Exception {
         var basis = ComposerReplay.basis(MAPPER.readTree("""
                 {"scenario": "oversized", "copyCapabilities": ["SUMMARY", "LINE_NOTE", "PRACTICE_PAGE", "CONVERSATION"]}
                 """));
-        var server = new ComposerReplay.Server(basis);
-        var identity = new ResultAdmissionService.AdmissionIdentity(
-                server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
-        JsonNode read = MAPPER.valueToTree(server.compositionAdmissions.publicFeedbackHistory(identity));
-        var handoff = handoff(basis);
-        var plans = plans(server);
-        var plan = plans.found(server.job, identity);
-        assertThat(plan).isNotNull();
-        var legacyBasis = plans.basis(server.job, plan);
-        assertThat(handoff.notReached())
-                .as("the private-only practice is not reached for the public writer")
+        var admission = (ObjectNode) basis.admission().deepCopy();
+        var kept = admission.putArray("admitted");
+        basis.admission().path("admitted").forEach(result -> {
+            if (!"describes-changes".equals(result.path("practiceSlug").asString())) kept.add(result);
+            else assertThat(result.path("publicEligible").asBoolean()).isFalse();
+        });
+        assertThat(kept.size()).isEqualTo(basis.admission().path("admitted").size() - 1);
+
+        String withPrivate = publicTurn(basis);
+
+        assertThat(withPrivate)
+                .as("the practice is named as not settled, and nothing says that a private result exists")
                 .contains("describes-changes")
-                .containsAll(legacyBasis.notReached());
-        assertThat(legacyBasis.notReached()).doesNotContain("describes-changes");
-        var rerendered = ComposerTurns.reviewTurn(
-                legacyBasis.files(),
-                legacyBasis.captured(),
-                legacyBasis.folderIndex(),
-                legacyBasis.practiceIndex(),
-                plan.state(),
-                plan.request(),
-                read,
-                handoff.notReached(),
-                PrimarySource.captured(
-                        legacyBasis.files(),
-                        legacyBasis.folderIndex(),
-                        ComposerFiles.CONTEXT_ROOT,
-                        ComposerFiles.REPOSITORY_ROOT));
-        assertThat(WorkPlaceComposer.session(handoff, read).input())
-                .as("with the same not-reached list, the legacy turn is the shadow turn")
-                .isEqualTo(rerendered.text());
+                .isEqualTo(publicTurn(with(basis, admission)))
+                .isEqualTo(WorkPlaceComposer.session(handoff(basis), history(basis))
+                        .input());
     }
 
     @Test
@@ -194,20 +177,8 @@ class WorkPlaceShadowComparisonTest {
         ((ObjectNode) hidden.path("evidence").path("citations").get(0))
                 .put("quote", "See https://internal.example/run/7");
         ((ArrayNode) admission.path("admitted")).add(hidden);
-        var shadowed = new ComposerReplay.Basis(
-                basis.inputs(),
-                admission,
-                basis.history(),
-                basis.capabilities(),
-                basis.reviewedEarlier(),
-                basis.earlierDecisions(),
-                basis.reasoningEffort(),
-                basis.maxOutputTokens());
-        var server = new ComposerReplay.Server(shadowed);
-        var identity = new ResultAdmissionService.AdmissionIdentity(
-                server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
-        var session = WorkPlaceComposer.session(
-                handoff(shadowed), MAPPER.valueToTree(server.compositionAdmissions.publicFeedbackHistory(identity)));
+        var shadowed = with(basis, admission);
+        var session = WorkPlaceComposer.session(handoff(shadowed), history(shadowed));
         var draft = (ObjectNode) onWorkChecks(replay).getFirst();
         assertThat(WorkPlaceComposer.check(session, draft).draft()).isNotNull();
         for (String hostile : List.of(
@@ -222,20 +193,58 @@ class WorkPlaceShadowComparisonTest {
                     .as(hostile)
                     .isNull();
         }
-        var linked = draft.deepCopy();
-        ((ObjectNode) linked.path("summary")).put("body", "See https://internal.example/run/7 for why fetches retry.");
-        var withLink = ReviewOnWork.read(
-                        linked,
-                        session.turn().restable(),
-                        session.turn().lineNotes(),
-                        session.turn().witnesses())
-                .review();
-        assertThat(withLink).isNotNull();
-        assertThat(CompositionPackages.review(withLink, null).composition().stream()
-                        .allMatch(piece ->
-                                FeedbackTextPolicy.suppliedBy(quotes(admission)).refusal(piece) == null))
-                .as("legacy supplies the link from the private quote; the work place never reads that quote")
-                .isTrue();
+    }
+
+    /** The summary rests on the second result and the note on the first, so neither may state the other's number. */
+    @Test
+    void shouldTakeANumberOnlyFromThePublicObservationThatTheTextRestsOn() throws Exception {
+        var replay = ComposerReplay.load("pull-request-published");
+        var basis = ComposerReplay.basis(replay);
+        var admission = (ObjectNode) basis.admission().deepCopy();
+        var admitted = (ArrayNode) admission.path("admitted");
+        ((ObjectNode) admitted.get(0)).put("explanation", "The catch hides the failure from 17 callers.");
+        ((ObjectNode) admitted.get(1)).put("explanation", "It leaves out why the name changes in 31 files.");
+        ((ObjectNode) admitted.get(1)).put("summary", "No reason is given for 8 new names");
+        ((ObjectNode) admitted.get(1).path("problems").get(0)).put("explanation", "No reason covers the 23 modules.");
+        var hidden = (ObjectNode) admitted.get(1).deepCopy();
+        hidden.put("resultId", "30000000-0000-4000-8000-00000000000f");
+        hidden.put("explanation", "The name also changes in 43 notes.");
+        hidden.put("publicEligible", false);
+        ((ArrayNode) hidden.path("problems")).removeAll();
+        admitted.add(hidden);
+        var changed = with(basis, admission);
+        var session = WorkPlaceComposer.session(handoff(changed), history(changed));
+        var draft = (ObjectNode) onWorkChecks(replay).getFirst();
+
+        assertThat(summary(session, draft, "Say why the name changes in 31 files."))
+                .isEmpty();
+        assertThat(summary(session, draft, "Say why the name changes in thirty-one files."))
+                .isEmpty();
+        assertThat(summary(session, draft, "Say why the change has 8 new names."))
+                .as("the number of the summary of the observation")
+                .isEmpty();
+        assertThat(summary(session, draft, "Say why the change covers 23 modules."))
+                .as("the number of a problem of the observation")
+                .isEmpty();
+        for (String unsupplied : List.of(
+                "Say why the name changes in 43 notes.",
+                "Say why the catch hides the failure from 17 callers.",
+                "Say why the name changes in 30 of 31 files."))
+            assertThat(summary(session, draft, unsupplied))
+                    .as(unsupplied)
+                    .singleElement()
+                    .asString()
+                    .startsWith("Neither a cited quote nor the observation that the text rests on has these numbers. "
+                            + "The summary: ");
+        var noted = draft.deepCopy();
+        ((ObjectNode) noted.path("inline").get(0)).put("body", "This catch hides the failure from 17 callers.");
+        assertThat(WorkPlaceComposer.check(session, noted).errors()).isEmpty();
+    }
+
+    private static List<String> summary(WorkPlaceComposer.Session session, ObjectNode draft, String body) {
+        var copy = draft.deepCopy();
+        ((ObjectNode) copy.path("summary")).put("body", body);
+        return WorkPlaceComposer.check(session, copy).errors();
     }
 
     // ---------------------------------------------------------------- fixtures
@@ -294,6 +303,33 @@ class WorkPlaceShadowComparisonTest {
                 SEALED.plus(Duration.ofDays(1)));
     }
 
+    private static ComposerReplay.Basis with(ComposerReplay.Basis basis, JsonNode admission) {
+        return new ComposerReplay.Basis(
+                basis.inputs(),
+                admission,
+                basis.history(),
+                basis.capabilities(),
+                basis.reviewedEarlier(),
+                basis.earlierDecisions(),
+                basis.reasoningEffort(),
+                basis.maxOutputTokens());
+    }
+
+    private static JsonNode history(ComposerReplay.Basis basis) {
+        var server = new ComposerReplay.Server(basis);
+        return MAPPER.valueToTree(server.compositionAdmissions.publicFeedbackHistory(identity(server)));
+    }
+
+    private static String publicTurn(ComposerReplay.Basis basis) {
+        var server = new ComposerReplay.Server(basis);
+        return legacyTurn(server, identity(server), history(basis)).text();
+    }
+
+    private static ResultAdmissionService.AdmissionIdentity identity(ComposerReplay.Server server) {
+        return new ResultAdmissionService.AdmissionIdentity(
+                server.job.getId(), server.job.getWorkspaceId(), server.job.getAttempt(), ComposerReplay.RUN);
+    }
+
     private static CompositionPlans plans(ComposerReplay.Server server) {
         return new CompositionPlans(
                 server.compositionAdmissions,
@@ -320,15 +356,15 @@ class WorkPlaceShadowComparisonTest {
                 plan.state(),
                 plan.request(),
                 read,
-                basis.notReached(),
                 PrimarySource.captured(
                         basis.files(), basis.folderIndex(), ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
     }
 
-    /** The quotes every admitted result and its problems cite: the links that legacy preparation allows. */
+    /** The quotes that the public results and their problems cite: the links that legacy preparation allows on the work. */
     private static List<String> quotes(JsonNode admission) {
         var quotes = new ArrayList<String>();
         for (JsonNode result : admission.path("admitted")) {
+            if (!result.path("publicEligible").asBoolean()) continue;
             result.path("evidence").path("citations").forEach(citation -> add(quotes, citation));
             result.path("problems")
                     .forEach(problem -> problem.path("citations").forEach(citation -> add(quotes, citation)));

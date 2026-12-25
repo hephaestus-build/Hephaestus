@@ -8,10 +8,9 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The words that state a number, for every check that refuses a count which Hephaestus did not verify: lasting advice
- * ({@code AdviceText}) and composed feedback ({@code FeedbackTextPolicy}). A text is read as lowercase words. Every
- * character that is not a letter or a digit breaks a word, so punctuation, symbols, dashes, line breaks and Markdown
- * separate words.
+ * The words that state a count, for the check that refuses a count in composed feedback which Hephaestus did not verify
+ * ({@code FeedbackTextPolicy}). A text is read as lowercase words. Every character that is not a letter or a digit
+ * breaks a word, so punctuation, symbols, dashes, line breaks and Markdown separate words.
  */
 public final class NumberWords {
     /** Anything that is not a letter or a digit: punctuation, symbols, dashes and Markdown. */
@@ -55,53 +54,6 @@ public final class NumberWords {
     private static final Set<String> MAGNITUDES =
             Set.of("hundred", "hundreds", "thousand", "thousands", "million", "millions", "dozen", "dozens");
 
-    /** The words for an amount, a repetition or a position that name no numeral. */
-    private static final Set<String> OTHER_NUMBERS = Set.of(
-            "both",
-            "couple",
-            "pair",
-            "trio",
-            "few",
-            "handful",
-            "several",
-            "many",
-            "multiple",
-            "numerous",
-            "various",
-            "single",
-            "once",
-            "twice",
-            "thrice",
-            "first",
-            "second",
-            "third",
-            "fourth",
-            "fifth",
-            "sixth",
-            "seventh",
-            "eighth",
-            "ninth",
-            "tenth",
-            "eleventh",
-            "twelfth",
-            "thirteenth",
-            "fourteenth",
-            "fifteenth",
-            "sixteenth",
-            "seventeenth",
-            "eighteenth",
-            "nineteenth",
-            "twentieth",
-            "thirtieth",
-            "fortieth",
-            "fiftieth",
-            "sixtieth",
-            "seventieth",
-            "eightieth",
-            "ninetieth",
-            "hundredth",
-            "thousandth");
-
     private NumberWords() {}
 
     /** The text as lowercase words, without the characters that break them. */
@@ -144,10 +96,5 @@ public final class NumberWords {
             } else if (isCount(word)) counts.add(word);
         }
         return counts;
-    }
-
-    /** Whether the word states any number: a count, or a word such as "several", "twice" or "third". */
-    public static boolean isNumber(String word) {
-        return isCount(word) || OTHER_NUMBERS.contains(word);
     }
 }

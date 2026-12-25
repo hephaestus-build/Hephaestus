@@ -10,7 +10,15 @@ public record WorkspaceListData(
         Workspace.WorkspaceStatus status,
         @Nullable Instant closingAt,
         @Nullable Instant eraseAfter,
+        @Nullable Instant deletionRequestedAt,
         String accountLogin,
         Instant createdAt,
         Boolean practicesEnabled,
-        Boolean publicActivityEnabled) {}
+        Boolean publicActivityEnabled) {
+
+    /** A listed workspace with the account's role in it and, for an owner, one other owner. */
+    public record Listed(
+            Long workspaceId,
+            Membership.WorkspaceRole role,
+            @Nullable Long otherOwnerAccountId) {}
+}

@@ -153,9 +153,9 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         // A send that the barrier did not mark is not listed.
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
-                  next_attempt_at, created_at, updated_at)
+                  next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (gen_random_uuid(), 'FILE_ISSUE', 'lane:unmarked', 'key:unmarked', 'delivery:unmarked',
-                  'ADMITTED', '{}'::jsonb, 3, now(), clock_timestamp(), now())
+                  'ADMITTED', '{}'::jsonb, 3, now(), clock_timestamp(), now(), 'PRESENT', 'NOTHING')
                 """);
         UUID unproven = ended(ActionKind.SLACK_JOIN, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");
 
@@ -582,11 +582,11 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                   attempts, lease_epoch, leased_until, max_attempts, next_attempt_at, created_at, updated_at,
-                  restore_barrier_at, restore_outcome, check_after)
+                  restore_barrier_at, restore_outcome, check_after, wanted, seen)
                 SELECT ?, ?, ?, ?, ?, ?, ?, '{}'::jsonb, CASE WHEN ? = 'EXECUTING' THEN 1 ELSE 0 END,
                   CASE WHEN ? = 'EXECUTING' THEN 1 ELSE 0 END,
                   CASE WHEN ? = 'EXECUTING' THEN now() + interval '1 hour' END, 3, now(), clock_timestamp(), now(),
-                  held_since, ?, CASE WHEN ? = 'PENDING' THEN now() + interval '1 day' END
+                  held_since, ?, CASE WHEN ? = 'PENDING' THEN now() + interval '1 day' END, 'PRESENT', 'NOTHING'
                   FROM restore_barrier
                 """,
                 id,
@@ -610,8 +610,9 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
                   stop_reason, max_attempts, next_attempt_at, created_at, updated_at, ended_at, restore_barrier_at,
-                  restore_outcome)
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?, 3, now(), clock_timestamp(), now(), now(), held_since, ?
+                  restore_outcome, wanted, seen)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, 3, now(), clock_timestamp(), now(), now(), held_since, ?, 'PRESENT',
+                  CASE ? WHEN 'DONE' THEN 'PRESENT' WHEN 'UNCERTAIN' THEN 'UNKNOWN' ELSE 'NOTHING' END
                   FROM restore_barrier
                 """,
                 id,
@@ -622,7 +623,8 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 "delivery:" + id,
                 state,
                 stopReason,
-                outcome);
+                outcome,
+                state);
         return id;
     }
 

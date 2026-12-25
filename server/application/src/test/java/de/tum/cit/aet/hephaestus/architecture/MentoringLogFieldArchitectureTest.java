@@ -20,7 +20,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal;
 import de.tum.cit.aet.hephaestus.mentor.metrics.GuardrailCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
@@ -78,7 +78,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.modulith",
                     // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
                     // separately restricts raw observations, including records in practices.spi.
-                    BASE_PACKAGE + ".accounts.spi",
                     BASE_PACKAGE + ".agentruns.run.personal",
                     BASE_PACKAGE + ".mentor.conversation.spi",
                     BASE_PACKAGE + ".accounts.auth.spi",
@@ -91,7 +90,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".workspaces.authority.spi",
                     BASE_PACKAGE + ".workspaces.project.spi",
                     BASE_PACKAGE + ".workspaces.spi",
-                    // API schema, validation, persistence and repository declarations.
+                    // API schema, JSON, validation, persistence and repository declarations.
+                    "com.fasterxml.jackson.annotation",
                     "io.swagger.v3.oas.annotations..",
                     "jakarta.annotation",
                     "jakarta.persistence",
@@ -144,6 +144,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.http.ProblemDetail",
             "org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate",
             "org.springframework.transaction.PlatformTransactionManager",
+            "org.springframework.web.ErrorResponseException",
             "org.springframework.web.server.ResponseStatusException",
             "tools.jackson.core.JacksonException",
             "tools.jackson.databind.JsonNode",
@@ -160,6 +161,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Prompt",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
             "de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery",
+            // What the attempt that wrote an answer read. It writes to no log, meter or span.
+            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
             "de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility",
             "de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace",
@@ -169,6 +172,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.delivery.action.ActionKind",
             "de.tum.cit.aet.hephaestus.delivery.action.ActionRequest",
             "de.tum.cit.aet.hephaestus.delivery.action.ActionRequest$Options",
+            "de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions",
             "de.tum.cit.aet.hephaestus.delivery.action.ActionState",
             "de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason",
             "de.tum.cit.aet.hephaestus.delivery.action.AgentActions",
@@ -176,9 +180,26 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys$Kind",
             "de.tum.cit.aet.hephaestus.delivery.action.LaneAction",
             "de.tum.cit.aet.hephaestus.delivery.action.RestoreScope$SourceTime",
+            "de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn",
+            "de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn$When",
+            "de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger",
+            "de.tum.cit.aet.hephaestus.accounts.audited.Audited",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account$Status",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice",
+            "de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems",
             "de.tum.cit.aet.hephaestus.platform.errors.ProblemType",
+            // A route of a workspace declares its scope, its role and its audit row. An entry of the settings audit is
+            // a
+            // record of the caller, and ConfigAuditSnapshotArchTest checks its fields.
+            "de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt",
+            "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType",
+            "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry",
+            "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort",
+            "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot",
+            "de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin",
+            "de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly",
+            "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext",
+            "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController",
             // The shared redaction lock accepts only a closed Taker label.
             "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock",
             "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock$Taker",
@@ -394,7 +415,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                         .filter(name -> name.startsWith(BASE_PACKAGE + "."))
                         .toList(),
                 classes);
-        assertThat(ALLOWED.test(classes.get(KeptGoals.class))).isTrue();
+        assertThat(ALLOWED.test(classes.get(OwnerScope.class))).isTrue();
         assertThat(ALLOWED.test(classes.get(Account.class))).isFalse();
     }
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCardService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
@@ -47,14 +47,13 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 @Service
 @RequiredArgsConstructor
 @ConditionalOnServerRole
 public class PracticePageFeedbackService {
 
-    /** How long the page shows a closed card, and any card after the newest command on its copy was refused. */
+    /** How long the page shows a closed card. */
     public static final Duration CLOSED_CARD_STAYS = Duration.ofDays(30);
 
     /** Newest first, as {@link FeedbackRepository#findReadablePracticePage} orders the feedback. */
@@ -70,7 +69,7 @@ public class PracticePageFeedbackService {
     private final ProductReferenceQuery items;
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final Clock clock;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final PracticePageWords words;
 
     @PersistenceContext
@@ -83,8 +82,8 @@ public class PracticePageFeedbackService {
      * The person's cards, newest first. A card whose words the page shows is {@code FEEDBACK}, or {@code REPLACED} when
      * the page keeps replaced feedback for its answer. A card whose words it cannot show ({@link PracticePageWords}),
      * but whose copy on the work stays ({@link FeedbackCardService.CardCopy#stays}), shows only that copy
-     * ({@code COPY_ONLY}): no card leaves the page while its copy offers a command, or while the page still shows why
-     * its newest command was refused. Only a card that shows its words records a first read.
+     * ({@code COPY_ONLY}): no card leaves the page while its copy is on the work or a send of it runs. Only a card
+     * that shows its words records a first read.
      */
     @Transactional
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
@@ -93,7 +92,7 @@ public class PracticePageFeedbackService {
             return List.of();
         }
         long developerId = current.orElseThrow();
-        if (!privacy.holdForAccountWrite(developerId)) {
+        if (!removals.holdForAccount(developerId, Removals.AccountWrite.CONTENT)) {
             return List.of();
         }
         var locked = lockedAsTheyStand(
@@ -133,7 +132,14 @@ public class PracticePageFeedbackService {
                     shown.put(
                             piece.getId(),
                             new PracticePageCopyOnlyDTO(
-                                    piece.getId(), copy.item(), piece.getCreatedAt(), copy.summary()));
+                                    piece.getId(),
+                                    copy.item(),
+                                    piece.getCreatedAt(),
+                                    new FeedbackCopySummaryDTO(
+                                            copy.summary().state(),
+                                            copy.summary().deadline(),
+                                            copy.disagreeWith() != null),
+                                    copy.disagreeWith()));
                 });
         return shown.values().stream().sorted(NEWEST_FIRST).toList();
     }
@@ -197,7 +203,7 @@ public class PracticePageFeedbackService {
     private record Card(
             Feedback feedback,
             List<ResultFacts> evidence,
-            Practice practice,
+            PresentPractice practice,
             WorkResolution resolution,
             @Nullable FeedbackResponseDTO response,
             @Nullable Instant closedAt,
@@ -237,10 +243,11 @@ public class PracticePageFeedbackService {
                     var closureAnswer = piece.getState() == FeedbackState.REPLACED
                             ? answersAtReplacement.get(piece.getId())
                             : answer;
-                    FeedbackClosure closure = FeedbackClosure.of(
+                    FeedbackClosure closure = FeedbackClosure.onOwnPage(
                             resolution.resolvedAt(),
                             PracticePageFeedbackBasis.resolvedByDeveloperAt(closureAnswer),
-                            changed.get(piece.getId()));
+                            changed.get(piece.getId()),
+                            PracticePageFeedbackBasis.disagreedAt(closureAnswer));
                     if (!hidden
                             && !stays.contains(piece.getId())
                             && closure != null
@@ -268,8 +275,8 @@ public class PracticePageFeedbackService {
             @Nullable FeedbackCopySummaryDTO copy) {
         var feedback = card.feedback();
         var practice = card.practice();
-        var group = practice.getGroup();
-        String name = Objects.requireNonNull(practice.getCurrentVersion().getName());
+        var group = practice.group();
+        String name = Objects.requireNonNull(practice.current().title());
         String headline = PracticePageFeedbackBody.headlineOf(feedback.getBody());
         return new PracticePageFeedbackDTO(
                 feedback.getState() == FeedbackState.REPLACED
@@ -281,12 +288,12 @@ public class PracticePageFeedbackService {
                         ? null
                         : PracticePageFeedbackBody.messageOf(feedback.getBody()),
                 card.withdrawn() ? null : PracticePageFeedbackBody.nextStepOf(feedback.getBody()),
-                practice.getSlug(),
+                practice.slug(),
                 name,
-                group == null ? null : group.getSlug(),
-                group == null ? null : group.getName(),
-                guidance(practice, "whyItMatters"),
-                guidance(practice, "whatGoodLooksLike"),
+                group == null ? null : group.slug(),
+                group == null ? null : group.name(),
+                practice.current().whyItMatters(),
+                practice.current().whatGoodLooksLike(),
                 card.withdrawn()
                         ? List.of()
                         : card.evidence().stream()
@@ -315,11 +322,5 @@ public class PracticePageFeedbackService {
                 card.withdrawn(),
                 card.evidence().stream().anyMatch(ResultFacts::migratedHistory),
                 copy);
-    }
-
-    private static @Nullable String guidance(Practice practice, String key) {
-        JsonNode value =
-                practice.getCurrentVersion().getDefinition().path("guidance").get(key);
-        return value != null && value.isString() ? value.asString() : null;
     }
 }

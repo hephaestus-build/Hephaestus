@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -20,6 +21,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -33,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -53,6 +57,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 class LoginProviderServiceTest extends BaseUnitTest {
 
+    private static final long PROVIDER_ID = 7;
     private static final SystemSecrets SECRETS = TestSystemSecrets.systemSecrets("0123456789abcdef0123456789abcdef");
 
     @BeforeAll
@@ -78,20 +83,29 @@ class LoginProviderServiceTest extends BaseUnitTest {
 
     private final AuthEventLogger authEventLogger = new AuthEventLogger(authEventWriter);
 
+    private final PrivacyJournal journal = mock(PrivacyJournal.class);
+
+    /** Sign-in takes every stored provider, unless a test says otherwise. */
+    @BeforeEach
+    void approveStoredProviders() {
+        lenient().when(registrationCache.isApproved(any())).thenReturn(true);
+    }
+
     private LoginProviderService service(Map<String, AuthProperties.LoginProviderSeed> providers) {
+        AuthProperties properties = AuthPropertiesFixture.withLoginProviders(providers);
         return new LoginProviderService(
                 repository,
-                identities,
-                providerRegistry,
+                new SignInProviders(repository, identities, providerRegistry, registrationCache, properties),
                 registrationCache,
-                AuthPropertiesFixture.withLoginProviders(providers),
+                properties,
                 authEventLogger,
                 new ObjectMapper(),
                 new OutlineOriginPolicy(Set.of("https://wiki.example.com", "https://wiki.acme.test")),
                 new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
                 SECRETS,
                 oidcDiscovery,
-                mock(PlatformTransactionManager.class));
+                mock(PlatformTransactionManager.class),
+                journal);
     }
 
     private LoginProviderService adminService() {
@@ -632,6 +646,72 @@ class LoginProviderServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> adminService().delete("gitlab")).isInstanceOf(ResponseStatusException.class);
         verify(repository, never()).delete(any());
         verify(registrationCache, never()).evict(any());
+        verifyNoInteractions(journal);
+    }
+
+    @Test
+    void shouldRecordADeletionByTheInternalIdOnly() {
+        LoginProvider deleted = gitlabProvider("gitlab-acme", "sealed");
+        when(repository.findByRegistrationIdForUpdate("gitlab-acme")).thenReturn(Optional.of(deleted));
+        when(repository.findByEnabledTrueOrderByDisplayNameAsc())
+                .thenReturn(List.of(deleted, gitlabProvider("gitlab-other", "sealed")));
+
+        adminService().delete("gitlab-acme");
+
+        verify(journal).record(PrivacyJournalKind.LOGIN_PROVIDER_DELETED, Map.of("loginProviderId", PROVIDER_ID));
+    }
+
+    @Test
+    void shouldTurnOffTheLastProviderAgainAndNameTheAccountsThatItAloneSignedIn() {
+        LoginProvider last = gitlabProvider("gitlab", "sealed");
+        when(repository.findById(PROVIDER_ID)).thenReturn(Optional.of(last));
+        when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(repository.findByEnabledTrueOrderByDisplayNameAsc())
+                .thenAnswer(inv -> last.isEnabled() ? List.of(last) : List.of());
+        when(providerRegistry.findProviderId("GITLAB", last.getBaseUrl())).thenReturn(Optional.of(30L));
+        when(identities.findAccountsSigningInOnlyThrough(30L, new Long[0])).thenReturn(List.of(41L));
+
+        assertThat(adminService().turnOffAgain(PROVIDER_ID)).containsExactly(41L);
+
+        assertThat(last.isEnabled()).isFalse();
+        verify(registrationCache).evict("gitlab");
+        verify(repository, never()).delete(any());
+        assertThat(adminService().canSignSomeoneIn()).isFalse();
+        verifyNoInteractions(journal);
+    }
+
+    @Test
+    void shouldClearTheIdentifiersOfAnOidcProviderThatItTurnsOffAgain() {
+        LoginProvider oidc = enabledProvider("school", LoginProvider.ProviderType.OIDC);
+        oidc.setBaseUrl("https://login.example.org");
+        when(repository.findById(PROVIDER_ID)).thenReturn(Optional.of(oidc));
+        when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(providerRegistry.findProviderId("OIDC", oidc.getBaseUrl())).thenReturn(Optional.of(31L));
+
+        adminService().turnOffAgain(PROVIDER_ID);
+
+        verify(identities).clearOidcIdentifiers(31L);
+    }
+
+    /** Nobody signs in through a link-only provider, so turning it off ends no session. */
+    @Test
+    void shouldNameNoAccountForALinkOnlyProvider() {
+        LoginProvider outline = outlineProvider("outline", "sealed");
+        when(repository.findById(PROVIDER_ID)).thenReturn(Optional.of(outline));
+        when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(adminService().turnOffAgain(PROVIDER_ID)).isEmpty();
+
+        assertThat(outline.isEnabled()).isFalse();
+        verifyNoInteractions(identities);
+    }
+
+    @Test
+    void shouldChangeNothingWhenTheRestoreHasNoProviderWithTheDeletedId() {
+        assertThat(adminService().turnOffAgain(PROVIDER_ID)).isEmpty();
+
+        verify(repository, never()).saveAndFlush(any());
+        verifyNoInteractions(identities);
     }
 
     /**
@@ -684,6 +764,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
 
     private static LoginProvider enabledProvider(String registrationId, LoginProvider.ProviderType type) {
         LoginProvider provider = new LoginProvider();
+        provider.setId(PROVIDER_ID);
         provider.setRegistrationId(registrationId);
         provider.setType(type);
         provider.setEnabled(true);
@@ -707,7 +788,6 @@ class LoginProviderServiceTest extends BaseUnitTest {
         LoginProvider figma = enabledProvider("figma", LoginProvider.ProviderType.FIGMA);
         figma.setBaseUrl(FIGMA_URL);
         when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(figma));
-        when(registrationCache.isApproved(figma)).thenReturn(true);
         when(providerRegistry.findProviderId("FIGMA", FIGMA_URL)).thenReturn(Optional.of(7L));
         when(identities.existsActiveLinkOfActiveAccount(7L)).thenReturn(connectedAccountExists);
         return figma;
@@ -811,15 +891,26 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseToDeleteGitHubWhenSignInRefusesTheOtherProvider() {
+        LoginProvider github = enabledProvider("github", LoginProvider.ProviderType.GITHUB);
+        LoginProvider gitlab = gitlabProvider("gitlab", "sealed");
+        when(registrationCache.isApproved(gitlab)).thenReturn(false);
+        when(repository.findByRegistrationIdForUpdate("github")).thenReturn(Optional.of(github));
+        when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(github, gitlab));
+        var service = adminService();
+
+        assertThat(service.listEnabled()).containsExactly(github);
+        assertThatThrownBy(() -> service.delete("github"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
     void shouldDeleteGitHubWhenAnOidcProviderStillSignsPeopleIn() {
-        LoginProvider github = new LoginProvider();
-        github.setRegistrationId("github");
-        github.setType(LoginProvider.ProviderType.GITHUB);
-        github.setEnabled(true);
-        LoginProvider oidc = new LoginProvider();
-        oidc.setRegistrationId("school");
-        oidc.setType(LoginProvider.ProviderType.OIDC);
-        oidc.setEnabled(true);
+        LoginProvider github = enabledProvider("github", LoginProvider.ProviderType.GITHUB);
+        LoginProvider oidc = enabledProvider("school", LoginProvider.ProviderType.OIDC);
         when(repository.findByRegistrationIdForUpdate("github")).thenReturn(Optional.of(github));
         when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(github, oidc));
 
@@ -876,6 +967,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
 
     private static LoginProvider outlineProvider(String registrationId, String clientSecret) {
         LoginProvider provider = new LoginProvider();
+        provider.setId(PROVIDER_ID);
         provider.setRegistrationId(registrationId);
         provider.setType(LoginProvider.ProviderType.OUTLINE);
         provider.setDisplayName("Team Wiki");
@@ -936,6 +1028,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
 
     private static LoginProvider gitlabProvider(String registrationId, String clientSecret) {
         LoginProvider provider = new LoginProvider();
+        provider.setId(PROVIDER_ID);
         provider.setRegistrationId(registrationId);
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName("GitLab");

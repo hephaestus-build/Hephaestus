@@ -9,6 +9,7 @@ public final class CoreMetrics {
     public static final String ACTION_ENDED = "action.ended";
     public static final String ACTION_BACKLOG = "action.backlog";
     public static final String ACTION_OLDEST_DUE_SECONDS = "action.oldest_due_seconds";
+    public static final String ACTION_OLDEST_OPEN_SECONDS = "action.oldest_open_seconds";
     public static final String ACTION_BACKLOG_SAMPLER_FAILURES = "action.backlog.sampler.failures";
     public static final String ACTION_WORK_COPY_BLOCKED_LANES = "action.work_copy_blocked_lanes";
     public static final String ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS = "action.work_copy_oldest_blocked_seconds";

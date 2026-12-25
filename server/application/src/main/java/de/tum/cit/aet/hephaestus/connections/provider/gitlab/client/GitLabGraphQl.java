@@ -4,13 +4,17 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
 import io.micrometer.core.instrument.Counter;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +22,6 @@ import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.graphql.support.DocumentSource;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -51,6 +54,7 @@ final class GitLabGraphQl {
 
     GitLabGraphQl(
             WebClient http,
+            GitLabGraphQlModel model,
             GitLabLimits limits,
             ProviderReads reads,
             GraphQlMutations mutations,
@@ -59,6 +63,7 @@ final class GitLabGraphQl {
         this.base = HttpGraphQlClient.builder(
                         http.mutate().filter(GitLabGraphQl::authorize).build())
                 .url(PATH)
+                .documentSource(model.documents())
                 .build();
         this.limits = limits;
         this.reads = reads;
@@ -67,24 +72,26 @@ final class GitLabGraphQl {
         this.observer = observer;
     }
 
+    /** @param answeredAt gets the time of each answer to a read by the clock of GitLab, or null if nobody asks for it */
     HttpGraphQlClient client(
             Supplier<GitLabCredential> credentials,
             Duration longest,
-            DocumentSource documents,
-            @Nullable ProviderWriteGuard guard) {
+            @Nullable ProviderWriteGuard guard,
+            @Nullable Consumer<Instant> answeredAt) {
         GraphQlClientInterceptor calls = new GraphQlClientInterceptor() {
             @Override
             public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
                 if (mutations.nameOf(request) == null) {
-                    return reads.readAsync(
+                    var read = reads.readAsync(
                             "GitLab GraphQL", longest, left -> attempt(request, chain, credentials.get(), null));
+                    return answeredAt == null ? read : read.doOnNext(answer -> tellTime(request, answeredAt));
                 }
                 if (guard == null) return Mono.error(new IllegalStateException("The client may only read"));
                 return Mono.defer(() -> attempt(request, chain, credentials.get(), guard))
                         .timeout(longest);
             }
         };
-        return base.mutate().documentSource(documents).interceptor(calls).build();
+        return base.mutate().interceptor(calls).build();
     }
 
     /** @param guard set for a write, asked as the last step before the request leaves */
@@ -136,6 +143,21 @@ final class GitLabGraphQl {
                         || "UNAUTHENTICATED".equals(error.getExtensions().get("code")));
         if (!refused && (!answer.isValid() || !answer.getErrors().isEmpty())) return Mono.just(answer);
         return observe(attempt.credential(), askedAt, refused).thenReturn(answer);
+    }
+
+    /** The attribute holds the last attempt, and that one brought the answer. */
+    private static void tellTime(ClientGraphQlRequest request, Consumer<Instant> answeredAt) {
+        var attempt = (Attempt) Objects.requireNonNull(request.getAttributes().get(ATTEMPT));
+        var seen = attempt.seen().get();
+        String date = seen == null ? null : seen.headers().get("date");
+        if (date == null) return;
+        Instant time;
+        try {
+            time = DateTimeFormatter.RFC_1123_DATE_TIME.parse(date, Instant::from);
+        } catch (DateTimeParseException unreadable) {
+            return;
+        }
+        answeredAt.accept(time);
     }
 
     private static boolean hasValue(ClientGraphQlResponse answer) {

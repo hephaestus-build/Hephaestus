@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -191,6 +192,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -1518,7 +1520,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         UUID.randomUUID(),
                         1,
                         Set.of(core),
-                        "3.1.0",
+                        "3.2.0",
                         3,
                         null,
                         Set.of(core),
@@ -1543,7 +1545,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThatThrownBy(() -> source.capture(
                         pinned,
                         new CaptureRequest(
-                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.1.0", 3, null, Set.of(core))))
+                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.2.0", 3, null, Set.of(core))))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1619,7 +1621,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 UUID.randomUUID(),
                 1,
                 Set.of(threads),
-                "3.1.0",
+                "3.2.0",
                 3,
                 null,
                 Set.of(threads),
@@ -1641,7 +1643,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(staged.toString()).doesNotContain("An edited later decision.");
         // The same request without its occasion reads the edited review, which no longer has the pinned version.
         var current = new CaptureRequest(
-                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.1.0", 3, null, Set.of(threads));
+                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.2.0", 3, null, Set.of(threads));
         assertThatThrownBy(() -> source.capture(pinned, current))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -1860,7 +1862,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 UUID.randomUUID(),
                                 1,
                                 Set.of(kind),
-                                "3.1.0",
+                                "3.2.0",
                                 3,
                                 null,
                                 Set.of(kind),
@@ -2551,7 +2553,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var routing = mock(RunModelRoutes.class);
         when(routing.routeForPeople(eq(workspaceId), eq(RunModelUse.PRACTICE_REVIEW), anyList()))
                 .thenReturn(Optional.of(route));
-        var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods);
+        var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods, mock(MemberAiPreferences.class));
         when(models.models(eq(workspaceId), anyList()))
                 .thenAnswer(call -> bindings.models(workspaceId, call.getArgument(1)));
 
@@ -2565,8 +2567,56 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(incompletePublications(occasion)).isEmpty();
     }
 
+    /** The ledger offers a waiting occasion again, so the review starts by itself when the reason has gone. */
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewRequestReason.class,
+            names = {"COMMIT_AUTHOR_UNKNOWN", "COMMITS_UNREADABLE"})
+    void shouldKeepAnOccasionWaitingUntilThePeopleOfItsCommitsAreKnown(ReviewRequestReason reason) {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        doReturn(Optional.of(reason)).when(reviewHold).hold(any(), any());
+        publish(prepared);
+
+        var waiting = event(prepared);
+        assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+        assertThat(waiting.getReason()).isEqualTo(reason);
+        assertThat(waiting.getRetryAt()).isAfter(clock.instant());
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(incompletePublications(waiting)).isEmpty();
+
+        doReturn(Optional.empty()).when(reviewHold).hold(any(), any());
+        offerAgain(prepared, waiting);
+
+        assertThat(events.findById(waiting.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(itemReviews(prepared)).hasSize(1);
+    }
+
     @Test
-    void shouldWithholdAnOccasionWhoseAiChoiceKeepsEveryReadyModelFromTheWork() {
+    void shouldTellThePersonWhoAsksWhyTheirReviewCannotStart() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        doReturn(Optional.of(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN))
+                .when(reviewHold)
+                .hold(any(), any());
+
+        var refusal = catchThrowableOfType(
+                ReviewRequestRejected.class,
+                () -> service.request(request(prepared)
+                        .origin(ReviewOrigin.REQUEST)
+                        .requestedById(memberAccount(prepared.item().workspaceId()))
+                        .build()));
+
+        assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+        assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
+        assertThat(refusal.getBody().getProperties())
+                .containsEntry("label", ReviewRefusal.COMMIT_AUTHOR_UNKNOWN.label());
+        assertThat(refusal.getBody().getDetail())
+                .contains("Ask again after the next sync.")
+                .doesNotContain("@");
+        assertThat(itemReviews(prepared)).isEmpty();
+    }
+
+    @Test
+    void shouldStartNoJobForAnOccasionWhoseAuthorsAiChoiceKeepsEveryReadyModelFromTheWork() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspaceId = prepared.item().workspaceId();
         var occasion = waitingOccasion(prepared);
@@ -2576,11 +2626,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var withheld = events.findById(occasion.getId()).orElseThrow();
-        assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
-        assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.MEMBER_AI_DECLINED);
-        assertThat(withheld.getRetryAt()).isNull();
-        assertThat(itemReviews(prepared)).isEmpty();
+        // The event gives no reason, so nobody can tell the choice from it.
+        var started = events.findById(occasion.getId()).orElseThrow();
+        assertThat(started.getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(started.getReason()).isNull();
+        var review = itemReviews(prepared).getFirst();
+        assertThat(review.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
+        assertThat(membersOf(workspaceId, Objects.requireNonNull(review.getId()))
+                        .values())
+                .extracting(ReviewItem::getState, ReviewItem::getReason)
+                .containsExactly(tuple(ReviewItemState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id=?", Long.class, review.getId()))
+                .isZero();
     }
 
     @ParameterizedTest
@@ -2917,7 +2974,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         cancel(pushed.getId());
 
         // Its feedback reaches someone again: the next push measures it.
-        setFeedbackMode(off, FeedbackMode.APPROVE_FIRST);
+        setFeedbackMode(off, FeedbackMode.AUTOMATIC);
         deliver(
                 prepared,
                 "synchronize",
@@ -3240,10 +3297,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .getId();
         setFeedbackMode(off, FeedbackMode.OFF);
         long onPush = practiceOn(
-                prepared,
-                "delivers-on-push",
-                List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED),
-                FeedbackMode.APPROVE_FIRST);
+                prepared, "delivers-on-push", List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED), FeedbackMode.AUTOMATIC);
         publish(prepared);
         var stale = newestReview(prepared);
         assertThat(membersOf(workspace, stale.getId())).containsOnlyKeys(off);
@@ -3270,7 +3324,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspace = prepared.item().workspaceId();
         long onClose = practiceOn(
-                prepared, "delivers-on-close", List.of(ScmItemEvents.PULL_REQUEST_CLOSED), FeedbackMode.APPROVE_FIRST);
+                prepared, "delivers-on-close", List.of(ScmItemEvents.PULL_REQUEST_CLOSED), FeedbackMode.AUTOMATIC);
         publish(prepared);
         var queued = newestReview(prepared);
         assertThat(queued.getStatus()).isEqualTo(ReviewStatus.QUEUED);
@@ -3292,10 +3346,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspace = prepared.item().workspaceId();
         long onPush = practiceOn(
-                prepared,
-                "delivers-on-push",
-                List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED),
-                FeedbackMode.APPROVE_FIRST);
+                prepared, "delivers-on-push", List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED), FeedbackMode.AUTOMATIC);
         publish(prepared);
         var requeued = newestReview(prepared);
         // It started once and waits again, as after a lost lease: its claim no longer replaces it.
@@ -3981,6 +4032,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             pull.setHeadRefName("topic-" + number);
             pull.setBaseRefOid("a".repeat(40));
             pull.setHeadRefOid("b".repeat(40));
+            pull.setCommits(1);
             pull = pulls.saveAndFlush(pull);
             var ref = writer.upsert(new ItemRegistration(
                     first.item().workspaceId(),
@@ -4447,7 +4499,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pinned = source.pinOccasion(prepared.item(), withAssignee.version(), occasion);
         var core = PullRequestContentSource.CORE;
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.1.0", 3, null, Set.of(core), occasion);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.2.0", 3, null, Set.of(core), occasion);
         UUID restriction = databaseTestUtils.erase(providerId(assignee), Long.toString(assignee.getNativeId()), "");
         try {
             assertThatThrownBy(() -> source.capture(pinned, request))
@@ -5401,6 +5453,77 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return prepare(type, reviewed, state, draft, alsoOn, null);
     }
 
+    /** The work moves while the practice is stopped. The resume starts nothing, and the next push starts a review. */
+    @Test
+    void shouldStartNoReviewFromAnEventWhileThePracticeIsStoppedAndReplayNoneAfterTheResume() {
+        var prepared = prepare(
+                IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+        long practice = eventPractice(prepared);
+        stop(practice);
+
+        publish(prepared);
+        closeWindows(prepared);
+        assertThat(itemReviews(prepared)).isEmpty();
+
+        resume(practice);
+        closeWindows(prepared);
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM item_event WHERE workspace_id=? AND state='WAITING'",
+                        Long.class,
+                        prepared.item().workspaceId()))
+                .isZero();
+
+        deliver(
+                prepared,
+                "synchronize",
+                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
+        closeWindows(prepared);
+        assertThat(membersOf(
+                        prepared.item().workspaceId(), newestReview(prepared).getId()))
+                .containsOnlyKeys(practice);
+    }
+
+    /** Before the stop, the version owed the practice for its checks. The stop ends that debt for good. */
+    @Test
+    void shouldNotFinishWhatAVersionOwedAPracticeThatAnAdminStoppedAndResumed() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
+        long workspace = prepared.item().workspaceId();
+        long practice = eventPractice(prepared);
+        setFeedbackMode(practice, FeedbackMode.OFF);
+        transactions.executeWithoutResult(ignored -> {
+            var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
+                    .orElseThrow();
+            pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
+            pulls.saveAndFlush(pull);
+        });
+        publish(prepared);
+        var opened = newestReview(prepared);
+        assertThat(reasonOf(membersOf(workspace, opened.getId()), practice)).isEqualTo("CHECKS_PENDING");
+
+        stop(practice);
+        resume(practice);
+        settleChecks(prepared);
+        closeWindows(prepared);
+
+        assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(opened.getId());
+    }
+
+    private long eventPractice(Prepared prepared) {
+        return practices
+                .findByWorkspaceIdAndSlug(prepared.item().workspaceId(), "event-test")
+                .orElseThrow()
+                .getId();
+    }
+
+    private void stop(long practiceId) {
+        jdbc.update("UPDATE practice SET state='STOPPED', stopped_at=clock_timestamp() WHERE id=?", practiceId);
+    }
+
+    private void resume(long practiceId) {
+        jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", practiceId);
+    }
+
     /** @param checks how the practice reads the pull request's checks, or null when it does not read them */
     private Prepared prepare(
             IdentityProviderType type,
@@ -5477,6 +5600,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setHeadRefName("topic");
         pull.setBaseRefOid("a".repeat(40));
         pull.setHeadRefOid("b".repeat(40));
+        pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         var holder = writer.upsert(new ItemRegistration(
                 workspace.getId(),
@@ -5583,6 +5707,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setHeadRefName("topic");
         pull.setBaseRefOid("a".repeat(40));
         pull.setHeadRefOid("b".repeat(40));
+        pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         Instant approvedAt = mergedAt.minusSeconds(600);
         var approval = approve(Objects.requireNonNull(pull.getId()), approver, approvedAt, "b".repeat(40));
@@ -5839,6 +5964,36 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertWaitingUntil(events.findById(opened.getId()).orElseThrow(), closesAt);
         }
 
+        /** The occasion already left its quiet window, so another offer asks at once and never hides the reason. */
+        @ParameterizedTest
+        @EnumSource(
+                value = ReviewRequestReason.class,
+                names = {"COMMIT_AUTHOR_UNKNOWN", "COMMITS_UNREADABLE"})
+        void shouldKeepTheReasonOfAWaitForCommitPeopleWhenTheLedgerOffersItAgain(ReviewRequestReason reason) {
+            var prepared = prepare(IdentityProviderType.GITHUB, false);
+            doReturn(Optional.of(reason)).when(reviewHold).hold(any(), any());
+            publish(prepared);
+            var opened = event(prepared);
+            assertWaitingUntil(opened, clock.instant().plus(Duration.ofMinutes(30)));
+            advance(Duration.ofMinutes(30));
+            closeDueWindows();
+            assertThat(events.findById(opened.getId()).orElseThrow().getReason())
+                    .isEqualTo(reason);
+
+            advance(Duration.ofHours(1));
+            offerAgain(prepared, opened);
+
+            var waiting = events.findById(opened.getId()).orElseThrow();
+            assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+            assertThat(waiting.getReason()).isEqualTo(reason);
+
+            doReturn(Optional.empty()).when(reviewHold).hold(any(), any());
+            offerAgain(prepared, opened);
+
+            assertThat(events.findById(opened.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+            assertThat(itemReviews(prepared)).hasSize(1);
+        }
+
         @Test
         void shouldQueueAnotherReviewWhenAnAdminRequestsItDuringTheQuietWindow() {
             var prepared = prepare(
@@ -6018,7 +6173,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             when(routing.routeForPeople(eq(workspace), eq(RunModelUse.PRACTICE_REVIEW), anyList()))
                     .thenAnswer(call -> Optional.of(
                             RunModelPortFixtures.route(workspace, reviewBinding(workspace), modelResolver)));
-            var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods);
+            var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods, mock(MemberAiPreferences.class));
             when(models.models(eq(workspace), anyList()))
                     .thenAnswer(call -> bindings.models(workspace, call.getArgument(1)));
         }

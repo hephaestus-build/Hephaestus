@@ -14,8 +14,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Every state change that the server makes on a stored row is legal for the database: no check, trigger or key that a
- * migration adds refuses it. A pull request that adds stored states registers each of its transitions here, and each one must change the row it
- * arranged into the declared target state.
+ * migration adds refuses it. A pull request that adds stored states registers each of its transitions here, and each one
+ * must change the row it arranged into the declared target state. Where a trigger decides a part of the target state, as
+ * for the profile of an erased person, the target state proves the trigger. {@link StoredRefusalDatabaseTest} holds the
+ * writes that the database must refuse.
  */
 @Tag("database")
 class StoredTransitionQualificationTest {
@@ -29,6 +31,43 @@ class StoredTransitionQualificationTest {
             INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
                 VALUES(997112,997112,'[]','repo/w997112',997112);
             """;
+
+    /** An erased GitHub person whose provider row still has its profile. */
+    private static final String RESTRICTED_PROFILE = """
+            INSERT INTO identity_provider(id,type,server_url) VALUES(997120,'GITHUB','https://github-997120.test');
+            INSERT INTO "user"(id,native_id,provider_id,login,name,email,avatar_url,html_url,type)
+                VALUES(997120,997120,997120,'real-login','Real Name','real@example.com','a','h','USER');
+            INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
+                VALUES(gen_random_uuid(),997120,'997120','','ERASED');
+            """;
+
+    /** The profile of provider row 997120. A null is not an empty value here. */
+    private static final String PROFILE = """
+            SELECT (login,name,email,avatar_url,html_url)::text = '(%s)' FROM "user" WHERE id = 997120""";
+
+    /** The selection of an erasure step that names each person with a conversation in workspace 978001. */
+    private static final String SELECTED_CONVERSATIONS = """
+            {"conversation_entry_tool_result_copy":{"rows":[{"columns":{"workspace_id":"978001","broad":"true",\
+            "outline_sources":"[]","sandbox_ids":"[]"}}]}}""";
+
+    private static final String BROWSER_TOKEN = """
+            INSERT INTO account(id,display_name) VALUES(997121,'Browser owner'),(997122,'Other account');
+            INSERT INTO issued_jwt(jti,account_id,issued_at,expires_at)
+                VALUES('00000000-0000-4000-8000-000000997121',997121,now(),now() + interval '1 hour')""";
+
+    /** Two composer runs' served answers: two epochs of the compose run 997123, and the review run 997124. */
+    private static final String SERVED_ANSWERS = """
+            INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                VALUES(997123,'w997123','W997123','w997123','ORG','ACTIVE');
+            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,lease_epoch,leased_until,started_at)
+                VALUES('00000000-0000-4000-8000-000000997123',997123,'REVIEW_COMPOSE','BATCH','compose:997123','LEASED',0,2,
+                        now() + interval '1 minute',now()),
+                    ('00000000-0000-4000-8000-000000997124',997123,'REVIEW','BATCH','review:997124','LEASED',0,2,
+                        now() + interval '1 minute',now());
+            INSERT INTO composer_transcript_part(id,workspace_id,run_id,lease_epoch,kind,digest,answer)
+                VALUES(gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997123',1,'SERVED','earlier epoch','{}'),
+                    (gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997123',2,'SERVED','ended epoch','{}'),
+                    (gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997124',2,'SERVED','other kind','{}')""";
 
     /**
      * The registered transitions. Each one arranges a row in its source state, moves it to its target state, and
@@ -159,6 +198,20 @@ class StoredTransitionQualificationTest {
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'CREDENTIAL_REVOKED'
                     FROM repository_to_monitor WHERE id = 997112"""),
             new StoredTransition(
+                    "a new repository_to_monitor starts as FAILED only where the connection has a problem that stops the sync",
+                    MONITORED_REPOSITORY + """
+                        UPDATE connection SET problems = '{"CREDENTIAL_REFUSED":{"revision":1}}' WHERE id = 997112;
+                        INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                            VALUES(997113,'w997113','W997113','w997113','ORG','ACTIVE')\
+                        """,
+                    """
+                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
+                        VALUES(997113,997112,'[]','course/w997113',997113),(997114,997113,'[]','course/w997113',997113)""",
+                    """
+                    SELECT array_agg(proof_state || ' ' || proof_reason ORDER BY id)
+                        = ARRAY['FAILED CREDENTIAL_REVOKED', 'PENDING AWAITING_READERS']
+                    FROM repository_to_monitor WHERE id IN (997113,997114)"""),
+            new StoredTransition(
                     "repository_to_monitor PENDING -> FAILED PROVIDER_SUSPENDED",
                     MONITORED_REPOSITORY,
                     "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE id = 997112",
@@ -186,11 +239,206 @@ class StoredTransitionQualificationTest {
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'RESOURCE_UNAVAILABLE'
                         AND unavailable_retry_at = now() + interval '1 day'
-                    FROM repository_to_monitor WHERE id = 997112"""));
+                    FROM repository_to_monitor WHERE id = 997112"""),
+            new StoredTransition(
+                    "the profile of an erased person keeps its values when a sync writes new ones (#6185)",
+                    RESTRICTED_PROFILE,
+                    """
+                    UPDATE "user" SET login = 'new-login', name = 'New Name', email = 'new@example.com', avatar_url = 'b',
+                        html_url = 'c' WHERE id = 997120""",
+                    PROFILE.formatted("real-login,\"Real Name\",real@example.com,a,h")),
+            new StoredTransition(
+                    "an erasure step clears a part of a profile (#6185)",
+                    RESTRICTED_PROFILE,
+                    """
+                    UPDATE "user" SET name = NULL, avatar_url = NULL WHERE id = 997120""",
+                    PROFILE.formatted("real-login,,real@example.com,,h")),
+            new StoredTransition(
+                    "an erasure step sets the tombstone of a profile (#6185)",
+                    RESTRICTED_PROFILE,
+                    """
+                    UPDATE "user" SET login = 'erased:' || id, name = NULL, email = NULL, avatar_url = NULL, html_url = ''
+                    WHERE id = 997120""",
+                    PROFILE.formatted("erased:997120,,,,\"\"")),
+            new StoredTransition(
+                    "a login conflict renames an erased person to the placeholder of the row (#6185)",
+                    RESTRICTED_PROFILE,
+                    """
+                    UPDATE "user" SET login = 'RENAMED_' || id WHERE id = 997120""",
+                    PROFILE.formatted("RENAMED_997120,\"Real Name\",real@example.com,a,h")),
+            new StoredTransition(
+                    "an erased person keeps the login when a rename uses the placeholder of another row (#6185)",
+                    RESTRICTED_PROFILE,
+                    """
+                    UPDATE "user" SET login = 'RENAMED_1' WHERE id = 997120""",
+                    PROFILE.formatted("real-login,\"Real Name\",real@example.com,a,h")),
+            new StoredTransition(
+                    "the tombstone of an erased person stays when a login conflict renames it (#6185)",
+                    RESTRICTED_PROFILE + "UPDATE \"user\" SET login = 'erased:' || id WHERE id = 997120",
+                    """
+                    UPDATE "user" SET login = 'RENAMED_' || id WHERE id = 997120""",
+                    PROFILE.formatted("erased:997120,\"Real Name\",real@example.com,a,h")),
+            new StoredTransition(
+                    "a new provider row of an erased person starts as the tombstone (#6185)",
+                    RESTRICTED_PROFILE + "DELETE FROM \"user\" WHERE id = 997120",
+                    """
+                    INSERT INTO "user"(id,native_id,provider_id,login,name,email,avatar_url,html_url,type)
+                        VALUES(997120,997120,997120,'real-login','Real Name','real@example.com','a','h','USER')""",
+                    PROFILE.formatted("erased:997120,,,\"\",\"\"")),
+            new StoredTransition(
+                    "a person without an erasure gets every new value of a sync (#6185)",
+                    RESTRICTED_PROFILE + "DELETE FROM identity_restriction WHERE provider_id = 997120",
+                    """
+                    UPDATE "user" SET login = 'new-login', name = 'New Name', avatar_url = NULL WHERE id = 997120""",
+                    PROFILE.formatted("new-login,\"New Name\",real@example.com,,h")),
+            new StoredTransition(
+                    "a renewed browser token stays in the session of its predecessor", BROWSER_TOKEN, """
+                    INSERT INTO issued_jwt(jti,account_id,issued_at,expires_at,predecessor_jti)
+                        VALUES('00000000-0000-4000-8000-000000997122',997121,now(),now() + interval '1 hour',
+                            '00000000-0000-4000-8000-000000997121')""", """
+                    SELECT browser_session_id = '00000000-0000-4000-8000-000000997121'
+                    FROM issued_jwt WHERE jti = '00000000-0000-4000-8000-000000997122'"""),
+            new StoredTransition(
+                    "a browser token that names the token of another account starts its own session",
+                    BROWSER_TOKEN,
+                    """
+                    INSERT INTO issued_jwt(jti,account_id,issued_at,expires_at,predecessor_jti)
+                        VALUES('00000000-0000-4000-8000-000000997122',997122,now(),now() + interval '1 hour',
+                            '00000000-0000-4000-8000-000000997121')""",
+                    """
+                    SELECT browser_session_id = jti
+                    FROM issued_jwt WHERE jti = '00000000-0000-4000-8000-000000997122'"""),
+            new StoredTransition(
+                    "the end of a compose claim clears the answers of its epoch only", SERVED_ANSWERS, """
+                    UPDATE agent_run SET state = 'QUEUED', leased_until = NULL WHERE workspace_id = 997123""", """
+                    SELECT string_agg(digest, ',' ORDER BY digest) FILTER (WHERE answer IS NULL) = 'ended epoch'
+                    FROM composer_transcript_part WHERE workspace_id = 997123"""),
+            new StoredTransition("the entries and turns of a conversation follow its account", "SELECT 1", """
+                    UPDATE conversation SET account_id = 978007 WHERE id = '00000000-0000-0000-0000-000000978051'""", """
+                    SELECT (SELECT account_id FROM conversation_entry WHERE conversation_id = c.id) = 978007
+                        AND (SELECT account_id FROM conversation_turn WHERE conversation_id = c.id) = 978007
+                    FROM conversation c WHERE c.id = '00000000-0000-0000-0000-000000978051'"""),
+            new StoredTransition(
+                    "the open result of a review setup ends when the setup is deleted, and no other (ADR 0085)",
+                    """
+                    INSERT INTO review_setup(id,workspace_id,name,item_kind,audience,evidence_slots,enabled,created_at)
+                        VALUES('00000000-0000-0000-0000-000000978031',978001,'Weekly review','scm.pull_request','PERSONAL',
+                            '[]',true,now());
+                    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,
+                            audience,setup_id,lineage_setup_id)
+                        SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,kind,item_version,origin,status,
+                            ordered_at,version_kind,audience,'00000000-0000-0000-0000-000000978031',
+                            '00000000-0000-0000-0000-000000978031'
+                        FROM review WHERE id = '00000000-0000-0000-0000-000000978011';
+                    INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+                        VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
+                    INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
+                        VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'native-v1');
+                    INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
+                            person_account_id,lineage_setup_id,outcome,summary,coverage,recorded_at)
+                        SELECT '00000000-0000-0000-0000-000000978022',workspace_id,
+                            '00000000-0000-0000-0000-000000978012',practice_id,practice_version_id,item_id,item_version,
+                            person_account_id,'00000000-0000-0000-0000-000000978031',outcome,summary,coverage,recorded_at
+                        FROM result WHERE id = '00000000-0000-0000-0000-000000978021'""",
+                    "DELETE FROM review_setup WHERE id = '00000000-0000-0000-0000-000000978031'",
+                    """
+                    SELECT string_agg(coalesce(end_reason, 'OPEN'), ',' ORDER BY id) = 'OPEN,SETUP_REMOVED'
+                    FROM result WHERE workspace_id = 978001"""),
+            new StoredTransition(
+                    "a stopped erasure that selects more expires the ready export of a person whom it now names",
+                    stoppedErasure("{}"),
+                    "UPDATE person_data_request SET selections_json = '" + SELECTED_CONVERSATIONS
+                            + "' WHERE id = '00000000-0000-0000-0000-000000978091'",
+                    "SELECT status = 'EXPIRED' AND payload IS NULL FROM account_export WHERE account_id = 978003"),
+            new StoredTransition(
+                    "a stopped erasure that writes the same selection expires no export",
+                    stoppedErasure(SELECTED_CONVERSATIONS),
+                    """
+                    UPDATE person_data_request SET selections_json = selections_json
+                    WHERE id = '00000000-0000-0000-0000-000000978091'""",
+                    "SELECT status = 'READY' FROM account_export WHERE account_id = 978003"),
+            new StoredTransition(
+                    "the coverage of a reply goes with the request that it answered",
+                    """
+                    INSERT INTO mentor_request(id,account_id,kind,event_id,review_id,workspace_id,version,state,opened_at,
+                            deadline,owner_kind)
+                        VALUES('00000000-0000-0000-0000-000000978061',978003,'REVIEW',gen_random_uuid(),
+                            '00000000-0000-0000-0000-000000978011',978001,1,'OPEN',now(),now(),'PERSONAL');
+                    INSERT INTO reply_coverage(workspace_id,source_key,account_id,request_id,delivery_key)
+                        VALUES(978001,'thread',978003,'00000000-0000-0000-0000-000000978061','reply')""",
+                    "DELETE FROM mentor_request WHERE id = '00000000-0000-0000-0000-000000978061'",
+                    "SELECT count(*) = 0 FROM reply_coverage WHERE workspace_id = 978001"),
+            new StoredTransition(
+                    "agent_action uncertainty_resolution unset -> FOUND",
+                    """
+                    INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
+                            max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at, wanted, seen)
+                        VALUES(gen_random_uuid(),978001,'DELIVER_FEEDBACK','work-target:978001:github:123#31',
+                            'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),
+                            now(),now(), 'PRESENT', 'UNKNOWN')""",
+                    "UPDATE agent_action SET uncertainty_resolution = 'FOUND' WHERE workspace_id = 978001",
+                    """
+                    SELECT state = 'UNCERTAIN' AND uncertainty_resolution = 'FOUND'
+                    FROM agent_action WHERE workspace_id = 978001"""),
+            new StoredTransition("agent_action UNCERTAIN -> ADMITTED as a new revision", """
+                    INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
+                            max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen)
+                        VALUES(gen_random_uuid(),978001,'MENTOR_EFFECT','notice','notice','v0:notice','UNCERTAIN',3,3,
+                            now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(),'PRESENT','UNKNOWN')""", """
+                    UPDATE agent_action SET state='ADMITTED',wanted_revision=wanted_revision+1,payload='{}',attempts=0,
+                        write_started_at=NULL,stop_reason=NULL,ended_at=NULL WHERE workspace_id = 978001""", """
+                    SELECT state = 'ADMITTED' AND wanted_revision = 2 AND seen = 'UNKNOWN'
+                    FROM agent_action WHERE workspace_id = 978001"""),
+            new StoredTransition(
+                    "a review thread stays with its replies when its root comment is deleted",
+                    """
+                    INSERT INTO identity_provider(id,type,server_url) VALUES(997126,'GITHUB','https://github-997126.test');
+                    INSERT INTO repository(id,native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                            html_url,pushed_at,visibility)
+                        VALUES(997126,997126,997126,'repo','repo/w997126',false,false,false,'h',now(),'PUBLIC');
+                    INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,created_at,state,
+                            comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
+                        VALUES(997126,'PULL_REQUEST',997126,997126,997126,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0);
+                    INSERT INTO pull_request_review_thread(id,native_id,provider_id,pull_request_id,state)
+                        VALUES(997126,997126,997126,997126,'UNRESOLVED');
+                    INSERT INTO pull_request_review_comment(id,native_id,provider_id,pull_request_id,thread_id,line,
+                            original_line,in_reply_to_id)
+                        VALUES(997126,997126,997126,997126,997126,1,1,NULL),(997127,997127,997126,997126,997126,1,1,997126);
+                    UPDATE pull_request_review_thread SET root_comment_id = 997126 WHERE id = 997126""",
+                    "DELETE FROM pull_request_review_comment WHERE id = 997126",
+                    """
+                    SELECT t.root_comment_id IS NULL AND c.id = 997127 AND c.in_reply_to_id IS NULL
+                    FROM pull_request_review_thread t JOIN pull_request_review_comment c ON c.thread_id = t.id
+                    WHERE t.id = 997126"""),
+            new StoredTransition(
+                    "a GitLab review loses its author when its native id becomes the erased one (#6209)",
+                    """
+                    INSERT INTO identity_provider(id,type,server_url)
+                        VALUES(997125,'GITLAB','https://gitlab-997125.test');
+                    INSERT INTO "user"(id,native_id,provider_id,login,avatar_url,html_url,type)
+                        VALUES(997125,997125,997125,'reviewer','a','h','USER');
+                    INSERT INTO pull_request_review(id,native_id,provider_id,author_id,state,is_dismissed)
+                        VALUES(997125,1997125,997125,997125,'COMMENTED',false)""",
+                    "UPDATE pull_request_review SET author_id = NULL, native_id = -id WHERE id = 997125",
+                    "SELECT author_id IS NULL AND native_id = -997125 FROM pull_request_review WHERE id = 997125"));
+
+    /** A stopped erasure with this selection, then a ready export, published under its owner's fence as the worker does. */
+    private static String stoppedErasure(String selections) {
+        return """
+            INSERT INTO person_data_request(id,completed_json,counts_json,created_at,expires_at,state,version,scope_json,
+                    selections_json)
+                VALUES('00000000-0000-0000-0000-000000978091','{}','{}',now(),now() + interval '1 day','FAILED',0,
+                    '{"identities":[]}','%s');
+            WITH fence AS MATERIALIZED (
+                SELECT pg_advisory_xact_lock(hashtext('account-export-sources'), hashtext('978003') & 63) AS taken)
+            INSERT INTO account_export(account_id,status,expires_at,payload)
+                SELECT 978003,'READY',now() + interval '1 day','\\x01' FROM fence""".formatted(selections);
+    }
 
     @Test
     void shouldApplyEveryRegisteredTransitionOnTheMigratedSchema() {
         var database = PostgreSQLTestContainer.createMigratedDatabase("stored_transitions");
+        NativePracticeFixture.seedFeedbackParent(database);
         assertThat(refusals(database, TRANSITIONS)).isEmpty();
     }
 
@@ -282,7 +530,7 @@ class StoredTransitionQualificationTest {
      * One state change of a stored row.
      *
      * @param arrange SQL that inserts the row, and any row it needs, in the source state
-     * @param transition the update that the server runs to reach the target state
+     * @param transition the write that the server runs to reach the target state
      * @param reached a query of one boolean row: whether the arranged row is in the target state
      */
     record StoredTransition(String name, String arrange, String transition, String reached) {}

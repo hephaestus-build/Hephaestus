@@ -68,6 +68,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "PullRequestReview",
             "PullRequestReviewComment",
             "PullRequestReviewThread",
+            "DeletedItem",
             "IssueComment",
             "Label",
             "Milestone",
@@ -100,6 +101,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Product feedback and copies each carry the tenant independently.
             "Feedback", // direct workspace_id scalar
             "FeedbackCopy", // direct workspace_id scalar
+            "FeedbackCopyLocation", // direct workspace_id scalar
             // Slack integration — every table carries a direct workspace_id scalar and is therefore
             // auto-classified scoped by WorkspaceScopedTables (absent from GLOBAL_TABLES). Listed here
             // so a future refactor that drops the column trips slackEntitiesCarryDirectWorkspaceId().
@@ -174,7 +176,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "MentorSource", // The personal mentor's intake rows: account-owned under row-level security
             "MentorEvent",
             "MentorRequest",
-            "SupportShare", // A person shares one turn with one instance admin; account-scoped (ADR 0164)
             "MentorOwner",
             "MentorAttempt",
             "MentorAttemptBasis",

@@ -95,8 +95,20 @@ public final class ScmCaptureFixtures {
                         .integration(integration.kind())
                         .build())
                 .build();
-        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.1.0", 3);
+        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.2.0", 3);
         return new ScmCaptureContext(snapshot, request, work, fetched(), Instant.now());
+    }
+
+    /** The same capture, leaving out the words of these mirror users. */
+    public static ScmCaptureContext leavingOut(ScmCaptureContext context, Long... userIds) {
+        return new ScmCaptureContext(
+                context.pinned(),
+                context.request(),
+                context.work(),
+                context.preparation(),
+                context.capturedAt(),
+                context.occasion(),
+                Set.of(userIds));
     }
 
     /** A preparation whose fetch already ran, as a capture runs it before its transaction. */

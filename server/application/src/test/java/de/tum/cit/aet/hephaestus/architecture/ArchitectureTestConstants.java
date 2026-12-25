@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetups;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -129,7 +128,6 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".practices..",
                     BASE_PACKAGE + ".reviews..",
                     BASE_PACKAGE + ".workspaces.mcp..",
-                    BASE_PACKAGE + ".workspaces.practices..",
                     BASE_PACKAGE + ".workspaces.review..")
             .or(belongToAnyOf(
                     FeedbackDestination.class,
@@ -143,10 +141,7 @@ public final class ArchitectureTestConstants {
                     TeamReviewSetupPractices.class,
                     TeamReviewSetups.class));
 
-    /** The two old top packages that hold only the eight migrations which a released changelog names. */
-    public static final Set<String> RELEASED_MIGRATIONS = Set.of("core", "integration");
-
-    /** Where production Java lies: the modules, and the released migrations beside them. */
+    /** Where production Java lies: the modules, and the Java migrations beside them. */
     public static final List<Path> PRODUCTION_SOURCES =
             List.of(Path.of("src/main/java"), Path.of("src/migrations/java"));
 

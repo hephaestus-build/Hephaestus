@@ -10,49 +10,28 @@ const scriptName = (run: Pick<PracticeScriptRun, "scriptKind">) =>
 	run.scriptKind === "BUILTIN" ? "Built-in review" : "Practice script";
 
 export const PRACTICE_SCRIPT_STOP_REASON_DEFS = {
-	UNAVAILABLE: {
-		sentence: "evidence, a model or a check it needed was unavailable",
-		result: "Evidence, model or check unavailable",
-	},
-	BUDGET: { sentence: "it used up its budget", result: "Out of budget" },
-	DEADLINE: { sentence: "it ran out of time", result: "Ran out of time" },
-	TOO_LARGE: { sentence: "a call was too large", result: "Call too large" },
-	OFF_FORMAT: { sentence: "a model answered in the wrong format", result: "Wrong format" },
-	REFUSED: { sentence: "a read or a model call was refused", result: "Read or model call refused" },
-	ERROR: { sentence: "it raised an error", result: "Error" },
-	CANCELLED: { sentence: "the review was cancelled", result: "Cancelled" },
-	INVALID_SCRIPT: {
-		sentence: "it is not a script the review can run",
-		result: "Not a runnable script",
-	},
-	INVALID_CANDIDATE: {
-		sentence: "what it returned is not a candidate observation",
-		result: "Returned no candidate observation",
-	},
-	UNREAD_EVIDENCE: {
-		sentence: "it decided without evidence that it asked for and did not get",
-		result: "Decided without its evidence",
-	},
-	UNCHECKED_ANSWER: {
-		sentence: "an answer to a practice question failed its check after one correction",
-		result: "Answer failed its check",
-	},
-} satisfies Record<PracticeScriptStopReason, { sentence: string; result: string }>;
+	UNAVAILABLE: "evidence, a model or a check it needed was unavailable",
+	BUDGET: "it used up its budget",
+	DEADLINE: "it ran out of time",
+	TOO_LARGE: "a call was too large",
+	OFF_FORMAT: "a model answered in the wrong format",
+	REFUSED: "a read or a model call was refused",
+	ERROR: "it raised an error",
+	CANCELLED: "the review was cancelled",
+	INVALID_SCRIPT: "it is not a script the review can run",
+	INVALID_CANDIDATE: "what it returned is not a candidate observation",
+	UNREAD_EVIDENCE: "it decided without evidence that it asked for and did not get",
+	UNCHECKED_ANSWER: "an answer to a practice question failed its check after one correction",
+} satisfies Record<PracticeScriptStopReason, string>;
 
 /** What the server proved about a review session that ended without a candidate observation; it says more than the stop reason. */
 export const PRACTICE_SCRIPT_NO_RESULT_CAUSE_DEFS = {
-	EVIDENCE_NOT_READ: {
-		sentence:
-			"its candidate observation was refused because it had not read the evidence it needed",
-		result: "Evidence not read",
-	},
-	SESSION_ENDED: {
-		sentence: "its review session ended without an accepted candidate observation",
-		result: "No accepted candidate observation",
-	},
-} satisfies Record<PracticeScriptNoResultCause, { sentence: string; result: string }>;
+	EVIDENCE_NOT_READ:
+		"its candidate observation was refused because it had not read the evidence it needed",
+	SESSION_ENDED: "its review session ended without an accepted candidate observation",
+} satisfies Record<PracticeScriptNoResultCause, string>;
 
-function failedReason(run: PracticeScriptRun): { sentence: string; result: string } | undefined {
+function failedReason(run: PracticeScriptRun): string | undefined {
 	if (run.noResultCause !== null) {
 		return definitionFor(
 			PRACTICE_SCRIPT_NO_RESULT_CAUSE_DEFS,
@@ -65,61 +44,30 @@ function failedReason(run: PracticeScriptRun): { sentence: string; result: strin
 		: definitionFor(PRACTICE_SCRIPT_STOP_REASON_DEFS, run.stopReason, UNKNOWN_SCRIPT_REASON_DEF);
 }
 
-interface PracticeScriptRunStatusDef {
-	/** The first sentence of the trace line under "What it saw". */
-	sentence: (run: PracticeScriptRun) => string;
-	/** The *Run* cell of the review's *Practice scripts* section. */
-	result: (run: PracticeScriptRun) => string;
-}
+export const UNKNOWN_SCRIPT_REASON_DEF = "this version of Hephaestus does not recognize the reason";
 
-export const UNKNOWN_SCRIPT_REASON_DEF = {
-	sentence: "this version of Hephaestus does not recognize the reason",
-	result: "Unknown reason",
-};
-
-export const UNKNOWN_SCRIPT_RUN_DEF: PracticeScriptRunStatusDef = {
-	sentence: () => "This version of Hephaestus does not recognize the script run status.",
-	result: () => "Unknown status",
-};
-
-// Script execution is an operating fact; a status badge would imply a practice outcome.
-export const PRACTICE_SCRIPT_RUN_STATUS_DEFS = {
-	OK: {
-		sentence: (run) => `${scriptName(run)} returned a candidate observation.`,
-		result: () => "Returned a candidate observation",
+/** How each run ended, as a sentence in the list of practices of its review. */
+export const PRACTICE_SCRIPT_RUN_SENTENCES = {
+	OK: (run) => `${scriptName(run)} returned a candidate observation.`,
+	WITHHELD: (run) => `${scriptName(run)} did not run: the practice was withheld.`,
+	FAILED: (run) => {
+		const reason = failedReason(run);
+		return reason === undefined
+			? `${scriptName(run)} stopped without a candidate observation.`
+			: `${scriptName(run)} stopped without a candidate observation: ${reason}.`;
 	},
-	WITHHELD: {
-		sentence: (run) => `${scriptName(run)} did not run: the practice was withheld.`,
-		result: () => "Withheld",
-	},
-	FAILED: {
-		sentence: (run) => {
-			const reason = failedReason(run);
-			return reason === undefined
-				? `${scriptName(run)} stopped without a candidate observation.`
-				: `${scriptName(run)} stopped without a candidate observation: ${reason.sentence}.`;
-		},
-		result: (run) => {
-			const reason = failedReason(run);
-			return reason === undefined ? "Failed" : `Failed: ${reason.result.toLowerCase()}`;
-		},
-	},
-	NOT_REACHED: {
-		sentence: (run) => `The review ended before the ${scriptName(run).toLowerCase()} started.`,
-		result: () => "Not reached",
-	},
-	NOT_FINISHED: {
-		sentence: (run) => `${scriptName(run)} did not finish.`,
-		result: () => "Did not finish",
-	},
-} satisfies Record<PracticeScriptRunStatus, PracticeScriptRunStatusDef>;
+	NOT_REACHED: (run) => `The review ended before the ${scriptName(run).toLowerCase()} started.`,
+	// A lost report leaves this status too, so the words claim nothing about the script itself.
+	NOT_FINISHED: (run) =>
+		`The review has no record of how the ${scriptName(run).toLowerCase()} ended.`,
+} satisfies Record<PracticeScriptRunStatus, (run: PracticeScriptRun) => string>;
 
 export function practiceScriptRunSentence(run: PracticeScriptRun): string {
 	return definitionFor(
-		PRACTICE_SCRIPT_RUN_STATUS_DEFS,
+		PRACTICE_SCRIPT_RUN_SENTENCES,
 		run.status,
-		UNKNOWN_SCRIPT_RUN_DEF,
-	).sentence(run);
+		() => "This version of Hephaestus does not recognize the script run status.",
+	)(run);
 }
 
 interface PracticeScriptGuideDef {
@@ -130,7 +78,7 @@ interface PracticeScriptGuideDef {
 }
 
 export const PRACTICE_SCRIPT_GUIDE_DEFS = {
-	/** Why a program ran out of time or budget, or did not finish, and what to raise or speed up. */
+	/** Why a program ran out of time or budget, or left no record of its end, and what to raise or speed up. */
 	STOPPED_EARLY: { label: "Why scripts stop early", doc: "practiceScriptTraceLine" },
 } satisfies Record<string, PracticeScriptGuideDef>;
 

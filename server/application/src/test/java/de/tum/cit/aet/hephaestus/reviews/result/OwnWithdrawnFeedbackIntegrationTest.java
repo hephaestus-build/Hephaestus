@@ -9,11 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
+import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -38,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -59,7 +58,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
-    FeedbackStore store;
+    ApplicationContext context;
 
     @Autowired
     IdentityRepository identities;
@@ -102,7 +101,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveWithdrawnFeedbackOffEveryOwnSurfaceAndReturnItWithItsResponseAndStandingCommentsOnRestore() {
+    void shouldLeaveWithdrawnFeedbackOffEveryOwnSurfaceAndShowRestoredFeedbackWithItsResponseAndStandingComments() {
         var withdrawn = feedback(scenario, result);
         var summary = copy(scenario, withdrawn, FeedbackCopyKind.SUMMARY, 0, "summary");
         var lineNote = copy(scenario, withdrawn, FeedbackCopyKind.LINE_NOTE, 1, "line");
@@ -119,11 +118,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk();
 
-        store.decide(
-                scenario.workspace().getId(),
-                withdrawn,
-                admin(),
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The wording was wrong."));
+        EarlierDecisions.withdraw(context, scenario.workspace().getId(), withdrawn, admin());
         // What the queued correction records once the provider confirms it (PostedCopyCorrector): the summary and
         // the line note each edited to the withdrawal notice.
         state(scenario, summary, "RETRACTED");
@@ -135,11 +130,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(409);
         assertOwnFeedback(elsewhere, elsewhereResult, List.of(elsewhereFeedback));
 
-        store.decide(
-                scenario.workspace().getId(),
-                withdrawn,
-                admin(),
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The wording was right."));
+        EarlierDecisions.restore(context, scenario.workspace().getId(), withdrawn, admin());
         // A restore edits the summary back; the line note is not restored and keeps its withdrawal notice.
         state(scenario, summary, "POSTED");
 
@@ -272,14 +263,14 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .update();
     }
 
-    /** The decision's actor: the controller, not the store, checks that it is an admin. */
+    /** The admin who decided. */
     private long admin() {
         var actor = data.member(scenario.workspace().getId());
         identify(actor);
         return Objects.requireNonNull(actor.getId());
     }
 
-    /** Response and decision writes use the real native identity admission fence. */
+    /** Response writes use the real native identity admission fence. */
     private void identify(Account account) {
         var identity = new Identity();
         identity.setAccount(account);
@@ -300,7 +291,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .uri("/workspaces/" + owner.workspace().getWorkspaceSlug() + "/practices/feedback/" + feedback
                         + "/response")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(owner)))
-                .bodyValue(new FeedbackResponseRequestDTO(FeedbackUsefulness.HELPFUL, resolution, null))
+                .bodyValue(new FeedbackResponseRequestDTO(FeedbackUsefulness.HELPFUL, resolution, null, null))
                 .exchange();
     }
 }

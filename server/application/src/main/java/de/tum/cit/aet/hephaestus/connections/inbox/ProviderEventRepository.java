@@ -323,10 +323,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Param("handlerKey") String handlerKey,
             @Param("supported") boolean supported);
 
+    /** Nothing reads the payload of a handled event again. The row stays, so a repeated delivery finds it. */
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event e SET state = 'DONE', leased_until = NULL, lock_wait_started_at = NULL, ended_at = clock_timestamp()
+            UPDATE provider_event e SET state = 'DONE', payload = ''::bytea, leased_until = NULL,
+                   lock_wait_started_at = NULL, ended_at = clock_timestamp()
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
               AND NOT EXISTS (SELECT 1 FROM workspace_standing w
                               WHERE w.workspace_id = e.workspace_id AND\s""" + WAITS_FOR_RESUME + """
@@ -559,8 +561,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     int deleteWaitingForResume(@Param("before") Instant before);
 
     /**
-     * Ends each other event that no server handled yet and that carries the header, without its payload. The row stays, so
-     * the provider cannot deliver the event again. A handler that holds the event loses its lease before its next write.
+     * Ends each other event that no server handled yet and that has the value in its header, without its payload. A header
+     * can hold several values, with commas between them. The row stays, so the provider cannot deliver the event again. A
+     * handler that holds the event loses its lease before its next write.
      *
      * <p>A step shares the key of its event, and an update of the other columns does not wait for that. The lock does, so
      * the caller sees what an open step stored.
@@ -570,7 +573,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WITH unhandled AS MATERIALIZED (
               SELECT id FROM provider_event
               WHERE workspace_id = :workspaceId AND provider = :provider AND state <> 'DONE'
-                AND headers ->> :key = :value AND id <> :handledEvent
+                AND :value = ANY(string_to_array(headers ->> :key, ',')) AND id <> :handledEvent
               ORDER BY id FOR UPDATE)
             UPDATE provider_event e SET state = 'DONE', payload = ''::bytea, leased_until = NULL, lock_wait_started_at = NULL,
                    credential_wait_started_at = NULL, error_class = NULL, ended_at = clock_timestamp()

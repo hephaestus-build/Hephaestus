@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.mentor.feedback.MarkRemovalScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -74,7 +74,7 @@ public class FeedbackSendTransactions {
     private final AgentActions actions;
     private final FeedbackVisibilityService visibility;
     private final Clock clock;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final FeedbackSendQueue sendQueue;
     private final ItemIndexService itemLocks;
     private final FeedbackPublicationContext publication;
@@ -93,9 +93,24 @@ public class FeedbackSendTransactions {
                     .toList();
         }
 
-        /** Whether a write of a copy started before this attempt, also one by an earlier action. */
-        boolean wroteBefore() {
-            return copies.stream().anyMatch(copy -> copy.getWriteStartedAt() != null);
+        /**
+         * Whether an earlier attempt, also one of an earlier action, wrote a copy or ended without writing it. A copy
+         * that the provider did not take has no write fence, and only its readback tells of that end. A copy that ended
+         * before its first write has the same readback and counts too, so its edit fails and can be retried.
+         */
+        boolean triedBefore() {
+            return copies.stream()
+                    .anyMatch(copy ->
+                            copy.getWriteStartedAt() != null || copy.getReadback() == FeedbackCopyReadback.ABSENT);
+        }
+
+        /** Whether the send acts on what can be on the work already, whatever the version of the work is now. */
+        boolean actsOnTheWork() {
+            return switch (action) {
+                case RETRACT -> true;
+                case EDIT -> triedBefore();
+                case POST, READBACK -> copies.stream().anyMatch(copy -> copy.getWriteStartedAt() != null);
+            };
         }
     }
 
@@ -115,6 +130,9 @@ public class FeedbackSendTransactions {
      * can only resolve a write this decision already saw as unresolved. The same transaction holds the developer's
      * person-data write fence and commits before the provider call, so no erasure or account change waits on the
      * provider. A refused hold withholds the feedback and returns false: the writers swallow an exception from here.
+     * A new create also holds the developer's place in the workspace, so a leave comes before the check or after the
+     * commit. It never waits for that hold: {@link FirstWrite.DeveloperBusy} rolls the fence back, and the send comes
+     * back later.
      * A send calls it inside the action's write fence ({@link FirstWrite}), so the copies' fences commit with the
      * action's start in one transaction, or neither commits. The generation floor is locked after the feedback rows
      * so enqueue, restore and a first write take those locks in the same order.
@@ -167,7 +185,7 @@ public class FeedbackSendTransactions {
             publication.itemOf(workspaceId, feedbackId).ifPresent(itemId -> itemLocks.lock(workspaceId, itemId));
         var recipient = feedback.developerOf(feedbackId, workspaceId);
         if (recipient.isEmpty()) return false;
-        boolean admitted = privacy.holdForAccountWrite(recipient.get());
+        boolean admitted = removals.holdForAccount(recipient.get(), Removals.AccountWrite.CONTENT);
         feedback.lockCorrectionFamily(workspaceId, feedbackId);
         var row = store.lock(workspaceId, feedbackId);
         if (row.getDeveloperId() != recipient.get())
@@ -208,9 +226,10 @@ public class FeedbackSendTransactions {
                 }
             }
         }
-        var check = store.check(row);
-        if (!check.allowed()) {
-            store.withhold(row, Objects.requireNonNull(check.reason()));
+        if (!attempting.isEmpty() && !store.hold(row)) throw new FirstWrite.DeveloperBusy();
+        var refused = refusalOfUnposted(row);
+        if (refused != null) {
+            store.withhold(row, refused);
             return false;
         }
         var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
@@ -222,6 +241,11 @@ public class FeedbackSendTransactions {
             }
         }
         if (sendQueue.overtaken(workspaceId, owner)) return false;
+        if (edited != null && copies.removalAskedOfComment(workspaceId, feedbackId, edited.externalRef())) {
+            for (UUID id : attempting)
+                copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.REACTED_DISAGREE.name());
+            return false;
+        }
         for (UUID id : attempting) {
             if (copies.beginWrite(
                             workspaceId,
@@ -261,7 +285,7 @@ public class FeedbackSendTransactions {
     private void record(Feedback row, List<CopyReceipt> receipts) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
-        var absence = new Absence(row);
+        var unwritten = new Unwritten(row);
         for (CopyReceipt receipt : receipts) {
             var copy = copies.findByIdAndWorkspaceId(receipt.copyId(), workspaceId)
                     .filter(c -> c.getFeedbackId().equals(feedbackId))
@@ -300,7 +324,7 @@ public class FeedbackSendTransactions {
                 // Before the fence, failUnstarted settles the planned copy and keeps this detail.
                 if (copy.getState() == FeedbackCopyState.PLANNED)
                     copies.recordPlannedError(workspaceId, feedbackId, List.of(copy.getId()), error);
-                else if (copy.getState() == FeedbackCopyState.WRITE_STARTED) absence.settle(copy.getId(), error);
+                else if (copy.getState() == FeedbackCopyState.WRITE_STARTED) unwritten.settle(copy.getId(), error);
             } else
                 copies.recordError(
                         workspaceId,
@@ -365,7 +389,7 @@ public class FeedbackSendTransactions {
         if (!owns(owner)) return;
         var refusal = reason == null ? store.check(row).reason() : reason;
         var named = refusal == null ? FeedbackStopReason.DELIVERY_UNCONFIRMED : refusal;
-        copies.withholdAbsent(workspaceId, feedbackId, copyId, named.name());
+        copies.withholdNotWritten(workspaceId, feedbackId, copyId, named.name());
         if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, named));
     }
 
@@ -414,44 +438,55 @@ public class FeedbackSendTransactions {
     }
 
     /**
-     * Settles a copy that a provider read starting at {@code readAt} found absent. Returns false while a write of its
-     * package may still land after that read: the copy stays unresolved, and readback looks again later.
+     * Settles a copy that a provider read starting at {@code readAt} did not find. Returns false while a write of its
+     * package may still land after that read: the copy stays unresolved, and readback looks again later. The copy can
+     * have been on the work, and a person can have removed it. So it ends failed with its write fence, also when the
+     * gate refuses the feedback now: withheld would say that Hephaestus never sent it.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean absent(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, Instant readAt) {
-        var row = store.lock(workspaceId, feedbackId);
+        store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return true;
         var copy = copies.findByIdAndWorkspaceId(copyId, workspaceId)
                 .filter(c -> c.getFeedbackId().equals(feedbackId))
                 .orElseThrow();
         var sent = copy.getWriteSentAt();
         if (sent != null && readAt.isBefore(sent.plus(WRITE_SETTLED))) return false;
-        new Absence(row).settle(copy.getId(), "Provider readback proved the copy is absent.");
+        copies.recordAbsent(workspaceId, feedbackId, copy.getId(), "The read of the work did not find the copy.");
         return true;
     }
 
     /**
-     * Settles started copies that the writer or readback knows were not created. The gate decides when the absence is
-     * known: a piece it refuses now ends withheld for that reason, such as a check before the final write that refused
-     * after staging; any other copy failed and can be retried.
+     * Why the copies of the feedback that have no recorded post cannot be sent now, or null when they can. It asks for
+     * the stop also when another copy was posted, and at the write that publishes staged copies.
      */
-    private final class Absence {
-        private final Feedback row;
-        private @Nullable FeedbackCheck check;
+    private @Nullable FeedbackStopReason refusalOfUnposted(Feedback row) {
+        var check = store.check(row);
+        if (!check.allowed()) return Objects.requireNonNull(check.reason());
+        return store.stoppedSinceReview(row) ? FeedbackStopReason.PRACTICE_STOPPED : null;
+    }
 
-        Absence(Feedback row) {
+    /**
+     * Settles started copies that the writer knows the provider never took. The gate decides at that time: a piece it
+     * refuses now ends withheld for that reason, such as a check before the final write that refused after staging; any
+     * other copy failed and can be retried.
+     */
+    private final class Unwritten {
+        private final Feedback row;
+        private boolean asked;
+        private @Nullable FeedbackStopReason refusal;
+
+        Unwritten(Feedback row) {
             this.row = row;
         }
 
         void settle(UUID copyId, String error) {
-            if (check == null) check = store.check(row);
-            if (check.allowed()) copies.recordAbsent(row.getWorkspaceId(), row.getId(), copyId, error);
-            else
-                copies.withholdAbsent(
-                        row.getWorkspaceId(),
-                        row.getId(),
-                        copyId,
-                        Objects.requireNonNull(check.reason()).name());
+            if (!asked) {
+                refusal = refusalOfUnposted(row);
+                asked = true;
+            }
+            if (refusal == null) copies.recordNotWritten(row.getWorkspaceId(), row.getId(), copyId, error);
+            else copies.withholdNotWritten(row.getWorkspaceId(), row.getId(), copyId, refusal.name());
         }
     }
 
@@ -467,13 +502,17 @@ public class FeedbackSendTransactions {
         if (sendQueue.overtaken(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
         boolean retract = FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
         boolean unresolved = children.stream()
+                .filter(c -> !untouched.contains(c.getId()))
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         // Another attempt meets the same account, so only a new request tries that copy again.
                         || (retract
                                 && c.getReadback() == FeedbackCopyReadback.TRANSIENT
                                 && c.getStopReason() != FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT));
-        if (!unresolved) unresolved = !PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
+        var reconciled = owner.payload().path("reconciles");
+        if (!unresolved && reconciled.isString())
+            unresolved = !PriorWrites.resolve(actions, workspaceId, UUID.fromString(reconciled.asString()), children);
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
     }
@@ -490,17 +529,14 @@ public class FeedbackSendTransactions {
      * change. The same is true of a copy that a removed mark no longer withholds. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
      * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
      *
-     * <p>An edit can end uncertain between two comments, for example when it loses its lease. If each write that it
-     * started is known, this end holds nothing back, so the next send of the work can go on.
+     * <p>However the send ended, the feedback's uncertain write settles here once its copies are known: the send can
+     * store the last receipt and then end without {@link #finish}, or an edit can lose its lease between two
+     * comments, and a write that nothing settles holds its work. The lane lets no send write while an
+     * earlier write is uncertain, so a feedback has at most one.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void ended(
-            long workspaceId,
-            UUID feedbackId,
-            UUID actionId,
-            ActionState state,
-            ActionStopReason reason,
-            boolean foundDuringRestore) {
+            long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason, boolean foundDuringRestore) {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) {
             // The feedback was deleted while its edit ran, so nothing can prove that write any more.
@@ -508,6 +544,8 @@ public class FeedbackSendTransactions {
             return;
         }
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        actions.unresolvedWithKeyPrefix(workspaceId, FeedbackSendQueue.ownerPrefix(feedbackId))
+                .ifPresent(id -> PriorWrites.resolve(actions, workspaceId, id, children));
         if (reason == ActionStopReason.SUPERSEDED) {
             if (row.get().getState() == FeedbackState.READY || row.get().getDeliveredAt() != null) {
                 store.replaceUnsent(row.get());
@@ -517,6 +555,12 @@ public class FeedbackSendTransactions {
             } else {
                 marks.restoreUnmarked(workspaceId, feedbackId);
             }
+            return;
+        }
+        if (reason == ActionStopReason.WORKSPACE_INACTIVE
+                && row.get().getState() == FeedbackState.READY
+                && children.stream().noneMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED)) {
+            store.withhold(row.get(), FeedbackStopReason.WORKSPACE_DISABLED);
             return;
         }
         if ((reason == ActionStopReason.EXPIRED || reason == ActionStopReason.RESTORE_HELD)
@@ -532,7 +576,6 @@ public class FeedbackSendTransactions {
             return;
         }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
-        if (state == ActionState.UNCERTAIN) PriorWrites.resolve(actions, workspaceId, actionId, children);
         if (state != ActionState.DONE) project(row.get(), children, unresolved, true);
         if (unresolved) return;
         var settled = copies.lockByFeedbackId(workspaceId, feedbackId);
@@ -586,34 +629,50 @@ public class FeedbackSendTransactions {
     }
 
     /**
-     * Whether a mark changed under this send. A copy with a recorded error had its correction tried, so it asks no
-     * more, which ends the sequence of sends.
+     * Whether a mark changed or a removal was asked under this send. A copy with a recorded error had its correction
+     * tried, so it asks no more, which ends the sequence of sends.
      */
     private boolean asksForCorrection(Feedback row, List<FeedbackCopy> children) {
         long workspaceId = row.getWorkspaceId();
         boolean withdrawn = visibility.withdrawn(workspaceId, row.getId());
-        var incorrect = copies.incorrectCopyIds(workspaceId, row.getId());
+        var removed = copies.copyIdsToRemove(workspaceId, row.getId());
         boolean remove = children.stream()
-                .anyMatch(c -> c.getState() == FeedbackCopyState.POSTED
-                        && c.getLastError() == null
-                        && (withdrawn || incorrect.contains(c.getId())));
+                .anyMatch(c -> c.getLastError() == null
+                        && (c.getState() == FeedbackCopyState.POSTED
+                                ? withdrawn || removed.contains(c.getId())
+                                : c.getRemovalAskedAt() != null && c.restoreUnconfirmed()));
         if (remove) return true;
         return !withdrawn
                 && children.stream()
                         .anyMatch(c -> c.getState() == FeedbackCopyState.RETRACTED
                                 && c.getStopReason() == null
                                 && c.getLastError() == null
-                                && !incorrect.contains(c.getId()))
+                                && !removed.contains(c.getId()))
                 && store.check(row).allowed();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void error(long workspaceId, UUID feedbackId, ActionAttempt owner) {
-        store.lock(workspaceId, feedbackId);
+        var row = store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return;
         if (FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT) {
-            for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId)) {
-                if (CopyCorrectionTransactions.restoreBlocked(copy)) continue;
+            boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
+            var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
+            var children = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId);
+            boolean removalAsked = children.stream().anyMatch(c -> c.getRemovalAskedAt() != null);
+            var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
+            for (var copy : children) {
+                if (untouched.contains(copy.getId()) || CopyCorrectionTransactions.restoreBlocked(copy)) continue;
+                // A removal that a developer asked says nothing about the comments that stay. Without one, the edit of
+                // a withdrawal or mark that was undone meanwhile can have reached any comment, so each keeps the error.
+                if (copy.getState() == FeedbackCopyState.POSTED
+                        && removalAsked
+                        && !withdrawn
+                        && !removed.contains(copy.getId())) continue;
+                // A removal that the provider confirmed stays confirmed.
+                if (copy.getState() == FeedbackCopyState.RETRACTED
+                        && copy.getRemovalAskedAt() != null
+                        && !copy.restoreUnconfirmed()) continue;
                 if (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED)
                     copies.recordError(
                             workspaceId,

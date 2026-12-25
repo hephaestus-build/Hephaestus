@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
@@ -135,7 +136,11 @@ public class CommitDetailsPersister {
                         .findByShaAndRepositoryId(details.sha(), repositoryId)
                         .orElseThrow(() -> new IllegalStateException("Commit missing after upsert"));
         commit.getFileChanges().clear();
-        for (CommitDetails.FileChange change : details.fileChanges()) {
+        // The file list of an erased author goes with their message, and Git still has both.
+        var files = commitRepository.isAuthoredTextErased(repositoryId, details.sha())
+                ? List.<CommitDetails.FileChange>of()
+                : details.fileChanges();
+        for (CommitDetails.FileChange change : files) {
             CommitFileChange fileChange = new CommitFileChange();
             fileChange.setFilename(fit(change.filename(), CommitFileChange.FILENAME_LENGTH));
             fileChange.setChangeType(change.changeType());
@@ -146,7 +151,7 @@ public class CommitDetailsPersister {
             fileChange.setPreviousFilename(previous == null ? null : fit(previous, CommitFileChange.FILENAME_LENGTH));
             commit.addFileChange(fileChange);
         }
-        if (!details.fileChanges().isEmpty()) commitRepository.save(commit);
+        if (!files.isEmpty()) commitRepository.save(commit);
 
         origin.enrichment().apply(commit, details, authorId, committerId);
         if (existing == null) publishCreated(commit, repository, origin);

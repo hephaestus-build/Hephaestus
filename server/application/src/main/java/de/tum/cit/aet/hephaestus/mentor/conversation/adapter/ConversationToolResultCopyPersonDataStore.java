@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.Collection;
 import java.util.HashMap;
@@ -75,15 +76,19 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             """;
 
     /**
-     * The turn {@code t} names one of the {@code :sources} in {@code outline_context}. A source without a team, from an
+     * The turn {@code t} names the source {@code k} in {@code outline_context}. A source without a team, from an
      * identity of the whole instance, names every team of that instance. {@code LegacyOutlineContextRemovalTest} says
      * when this selection can go.
      */
-    private static final String NAMES_A_SOURCE = """
-            EXISTS (SELECT 1 FROM jsonb_array_elements(CAST(:sources AS jsonb)) AS k(value)
-                    WHERE t.outline_context @> jsonb_build_array(
-                        CASE WHEN k.value ->> 'team' = '' THEN k.value - 'team' ELSE k.value END))
+    private static final String NAMES_THE_SOURCE = """
+            t.outline_context @> jsonb_build_array(
+                CASE WHEN k.value ->> 'team' = '' THEN k.value - 'team' ELSE k.value END)
             """;
+
+    /** The turn {@code t} names one of the {@code :sources}. */
+    private static final String NAMES_A_SOURCE = """
+            EXISTS (SELECT 1 FROM jsonb_array_elements(CAST(:sources AS jsonb)) AS k(value) WHERE %s)
+            """.formatted(NAMES_THE_SOURCE);
 
     private static final TypeReference<Set<UUID>> SANDBOX_IDS = new TypeReference<>() {};
     private static final TypeReference<List<OutlinePersonCopyScope.Source>> OUTLINE_SOURCES = new TypeReference<>() {};
@@ -95,6 +100,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     private final ConversationContextFence contextFence;
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
+    private final PersonChannelWorkspaces channelWorkspaces;
     private final Optional<OutlinePersonCopyScope> outline;
     private final ConversationBasis basis;
 
@@ -106,6 +112,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             ConversationContextFence contextFence,
             ConversationSandboxCopies sandboxCopies,
             WorkspaceMemberships memberships,
+            PersonChannelWorkspaces channelWorkspaces,
             Optional<OutlinePersonCopyScope> outline,
             ConversationBasis basis) {
         super(
@@ -125,6 +132,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         this.contextFence = contextFence;
         this.sandboxCopies = sandboxCopies;
         this.memberships = memberships;
+        this.channelWorkspaces = channelWorkspaces;
         this.outline = outline;
         this.basis = basis;
     }
@@ -134,15 +142,17 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         boolean onlyOutline =
                 outline.filter(source -> source.onlyOutline(person)).isPresent();
         Set<Long> broad = onlyOutline
-                ? Set.of()
+                ? new TreeSet<>()
                 : new TreeSet<>(jdbc.query(
                         """
                 SELECT person.workspace_id FROM (%s) person
                 WHERE person.workspace_id IS NOT NULL
                 """.formatted(PERSON_WORKSPACES), parameters(person, mapper), (rs, row) -> rs.getLong(1)));
-        Map<Long, List<OutlinePersonCopyScope.Source>> sources = legacySources(person);
+        broad.addAll(channelWorkspaces.find(person));
+        List<OutlinePersonCopyScope.Source> identities = identitySources(person);
+        Set<Long> legacy = legacySources(identities).keySet();
         var found = new TreeSet<>(broad);
-        found.addAll(sources.keySet());
+        found.addAll(legacy);
         found.addAll(documentWorkspaces(person));
         // The person's personal space too: no other person's conversation runs there, but its sandboxes hold the
         // person's own copies, and the space's erasure step relies on this store to delete them.
@@ -157,7 +167,10 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 .map(workspace -> new PersonDataSelection.RowKey(Map.of(
                         "workspace_id", workspace.toString(),
                         "broad", Boolean.toString(broad.contains(workspace)),
-                        "outline_sources", mapper.writeValueAsString(sources.getOrDefault(workspace, List.of())),
+                        // Every source of the person, not only those that a turn names: the release before this one
+                        // stops at a row that lacks one.
+                        "outline_sources",
+                                mapper.writeValueAsString(legacy.contains(workspace) ? identities : List.of()),
                         "sandbox_ids",
                                 mapper.writeValueAsString(Objects.requireNonNull(copies.get(workspace)).stream()
                                         .sorted()
@@ -181,9 +194,11 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         outline.ifPresent(source -> {
             if (!source.selectSources(frozenScope).complete())
                 throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline documents");
-            Map<Long, List<OutlinePersonCopyScope.Source>> required = legacySources(frozenScope);
+            // An Outline server that was connected after the selection adds a source to the person. The selection may
+            // lack it as long as no turn names it: there is no copy to leave behind.
+            Map<Long, Set<OutlinePersonCopyScope.Source>> required = legacySources(identitySources(frozenScope));
             for (var row : perWorkspace(selection)) {
-                if (!outlineSources(row).containsAll(required.getOrDefault(workspace(row), List.of())))
+                if (!outlineSources(row).containsAll(required.getOrDefault(workspace(row), Set.of())))
                     throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy sources");
             }
             if (!copies.keySet().containsAll(required.keySet())
@@ -245,21 +260,26 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 mapper.readValue(row.columns().getOrDefault("outline_sources", "[]"), OUTLINE_SOURCES));
     }
 
+    private List<OutlinePersonCopyScope.Source> identitySources(PersonScope person) {
+        return outline.map(source -> source.identitySources(person)).orElseGet(List::of);
+    }
+
     /**
-     * The workspaces where a turn from before documents were bound to their basis could read one of the person's Outline
-     * instances and teams, with those sources. Such a turn names them in {@code outline_context}.
+     * Which of the {@code sources} the turns of each workspace name. Only a turn from before documents were bound to
+     * their basis names the Outline instances and teams that it could read, in {@code outline_context}.
      */
-    private Map<Long, List<OutlinePersonCopyScope.Source>> legacySources(PersonScope person) {
-        List<OutlinePersonCopyScope.Source> identities =
-                outline.map(source -> source.identitySources(person)).orElseGet(List::of);
-        if (identities.isEmpty()) return Map.of();
-        List<Long> workspaces = jdbc.query(
-                """
-                SELECT DISTINCT t.workspace_id FROM conversation_turn t WHERE %s
-                """.formatted(NAMES_A_SOURCE),
-                Map.of("sources", mapper.writeValueAsString(identities)),
-                (rs, row) -> rs.getLong(1));
-        return workspaces.stream().collect(Collectors.toMap(workspace -> workspace, workspace -> identities));
+    private Map<Long, Set<OutlinePersonCopyScope.Source>> legacySources(List<OutlinePersonCopyScope.Source> sources) {
+        if (sources.isEmpty()) return Map.of();
+        Map<Long, Set<OutlinePersonCopyScope.Source>> named = new TreeMap<>();
+        jdbc.query("""
+                SELECT DISTINCT t.workspace_id, k.value ->> 'origin', k.value ->> 'team'
+                FROM conversation_turn t JOIN jsonb_array_elements(CAST(:sources AS jsonb)) AS k(value) ON %s
+                """.formatted(NAMES_THE_SOURCE), Map.of("sources", mapper.writeValueAsString(sources)), rs -> {
+            named.computeIfAbsent(rs.getLong(1), workspace -> new LinkedHashSet<>())
+                    .add(new OutlinePersonCopyScope.Source(
+                            Objects.requireNonNull(rs.getString(2)), Objects.requireNonNull(rs.getString(3))));
+        });
+        return named;
     }
 
     /**
@@ -336,13 +356,16 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         return new ConversationRedactionSeed(derived, readers);
     }
 
-    /** The tool results of the workspace that can copy anyone's data, which the step redacts with what derives from them. */
+    /**
+     * The tool results of the workspace that can copy anyone's data, which the step redacts with what derives from them.
+     * Also the erased ones: the Slack retention erases a result long before the answers after it.
+     */
     private List<UUID> broadSeed(long workspaceId, @Nullable Long ownerAccountId) {
         var params = new MapSqlParameterSource("workspaceId", workspaceId).addValue("owner", ownerAccountId);
         return jdbc.query(
                 """
                 SELECT e.id FROM conversation_entry e
-                WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL AND %s
+                WHERE e.workspace_id=:workspaceId AND %s
                   AND %s
                 """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA, OWNER),
                 params,

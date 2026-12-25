@@ -4,8 +4,6 @@
 # Format: <file under src/main/java> <name> x<count> | <reason for a new name or higher count>.
 # Use the item kind's descriptor for its traits (ADR 0095). Lower or remove a line when you remove a use.
 de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB x1
-de/tum/cit/aet/hephaestus/work/activity/overview/ActivityPeopleQueryRepository.java GITHUB x2
-de/tum/cit/aet/hephaestus/work/activity/overview/ActivityPeopleQueryRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB x1
 de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain x6
 de/tum/cit/aet/hephaestus/agentruns/adapter/AgentPersonDataCatalog.java scm.issue x1
@@ -62,18 +60,13 @@ de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderClientRegistration
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java FIGMA x1 | A reader cannot assign default scopes before it can register the provider.
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java GITHUB x2
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java GITLAB x4
-de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java OUTLINE x4
+de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java OUTLINE x3
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProviderService.java SLACK x2
-de/tum/cit/aet/hephaestus/core/database/CommitContributorAuthorRelinkChange.java GITHUB x1
-de/tum/cit/aet/hephaestus/core/database/CommitIdentityResolutionSeedChange.java GITHUB x1
-de/tum/cit/aet/hephaestus/core/database/GitLabCommitIdentityResolutionSeedChange.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java SLACK x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java SLACK x1
-de/tum/cit/aet/hephaestus/core/privacy/ScmConnectionServerUrlBackfillChange.java GITHUB x1
-de/tum/cit/aet/hephaestus/core/privacy/ScmConnectionServerUrlBackfillChange.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/spi/PersonCopyIdentity.java OUTLINE x2
@@ -88,18 +81,17 @@ de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.pull x3
 de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.repository x1
 de/tum/cit/aet/hephaestus/work/evidence/SourceKind.java scm.pull x1
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x2
-de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x1
 de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull_request x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x1 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x2 | Declare the submission provider with its provider type.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x2 | Names the provider type of GitHub sign-ins, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x2 | Names the provider type of GitLab sign-ins, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x2 | Names the provider type of Outline links, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x2 | Names the provider type of Slack sign-ins, which no longer names its kind.
 de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK x4
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorAttempts.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectKeys.java SLACK x4
@@ -136,9 +128,9 @@ de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.file x2
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.repository x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewCommandListener.java GITHUB x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request x1
-de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request_review x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewScanStoreService.java scm.file x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewTimingRepository.java scm.pull_request x1
+de/tum/cit/aet/hephaestus/reviews/review/ReviewWriters.java scm.pull_request_review x1 | Moved from ReviewPlanner, which reads it here: the reviewer wrote a submitted review.
 de/tum/cit/aet/hephaestus/reviews/review/admission/ReviewOutputService.java scm.pull x1 | Admission must accept the checkout diff that the runner can read without a source declaration (ADR 0069).
 de/tum/cit/aet/hephaestus/reviews/review/admission/ReviewOutputService.java scm.repository x1 | Admission must accept the checkout tree that the runner can read without a source declaration (ADR 0069).
 de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request x2

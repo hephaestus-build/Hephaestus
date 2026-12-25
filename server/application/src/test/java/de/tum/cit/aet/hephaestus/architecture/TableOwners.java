@@ -27,7 +27,10 @@ final class TableOwners {
             "auth_rate_limit_bucket", "accounts",
             "account_public_activity_hidden_by_default", "accounts",
             "restore_barrier", "delivery",
-            "reply_coverage", "mentor");
+            "card_command", "mentor",
+            "reply_coverage", "mentor",
+            "support_share", "mentor",
+            "workspace_practice_repository", "practices");
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {
@@ -52,21 +55,6 @@ final class TableOwners {
             }
         }
         owners.remove("");
-        return owners;
-    }
-
-    /** Each entity name that JPQL can use and the module of its class. */
-    static Map<String, String> byEntity(ApplicationModules modules) {
-        Map<String, String> owners = new TreeMap<>();
-        for (var module : modules) {
-            for (JavaClass type : module.getBasePackage().stream().toList()) {
-                if (!type.isAnnotatedWith(Entity.class)) continue;
-                String name = type.getAnnotationOfType(Entity.class).name();
-                owners.put(
-                        name.isEmpty() ? type.getSimpleName() : name,
-                        module.getIdentifier().toString());
-            }
-        }
         return owners;
     }
 

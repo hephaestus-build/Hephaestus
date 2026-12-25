@@ -2,16 +2,15 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.ProviderCredentialPauseRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -27,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 
@@ -37,11 +37,10 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
 
-    private final GitLabCalls gitlab;
     private final GitLabGraphQlClientProvider clients;
     private final GitLabSyncProperties properties;
     private final GitLabUserService users;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final SourceConnections connections;
     private final ProviderCredentialPauseRepository pauses;
 
@@ -66,104 +65,107 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     }
 
     @Override
+    public boolean asksAboutNewAuthors() {
+        return true;
+    }
+
+    @Override
     public Batch answer(
             String nameWithOwner, long providerId, long scopeId, SourceConnection asked, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
         String serverUrl = asked.serverUrl();
-        Pause outage = null;
+        CommitIdentityStop outage = null;
         HttpGraphQlClient client;
         try {
             // Before the connection is compared below, so that a later connection answers nothing.
-            client = clients.forReads(gitlab.ofWorkspace(scopeId), properties.graphqlTimeout());
+            client = clients.forScope(scopeId, properties.graphqlTimeout());
         } catch (IllegalStateException | CredentialUnreadableException | MissingCredentialKeyException unusable) {
-            return new Batch(answers, new CredentialLost());
+            return new Batch(answers, CommitIdentityStop.credentialLost());
         }
         for (var question : questions) {
             var current = current(scopeId, serverUrl);
             if (current.isEmpty()) {
-                return new Batch(answers, new CredentialLost());
+                return new Batch(answers, CommitIdentityStop.credentialLost());
             }
-            var connection = current.get().fencingToken();
-            var generation = CredentialGeneration.of(connection);
+            var generation = CredentialGeneration.of(current.get().fencingToken());
             var paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation());
             if (paused.isPresent()) {
-                return new Batch(answers, Pause.alreadyStored(paused.get(), generation));
+                return new Batch(answers, CommitIdentityStop.alreadyStored(paused.get(), generation));
             }
-            boolean answered = false;
+            ClientGraphQlResponse response = null;
+            CommitIdentityStop stop;
             try {
-                var response = client.documentName("GetCommitIdentity")
+                response = client.documentName("GetCommitIdentity")
                         .variable("fullPath", nameWithOwner)
                         .variable("sha", question.sha())
                         .execute()
                         .block();
-                answered = true;
-                if (response == null
-                        || !response.isValid()
-                        || !response.getErrors().isEmpty()) {
-                    continue;
+                stop = CommitIdentityStop.after(replyOf(response), generation);
+            } catch (RuntimeException failure) {
+                stop = CommitIdentityStop.after(failure, generation);
+                logFailure(providerId, failure);
+            }
+            if (stop != null && stop.isOutage()) {
+                // One failing SHA must not prevent the next question. Stop after a second outage.
+                if (outage != null) return new Batch(answers, outage);
+                outage = stop;
+            } else if (stop != null) {
+                return new Batch(answers, stop);
+            } else if (response != null) {
+                try {
+                    var answer = answer(providerId, question, response);
+                    if (answer != null) answers.put(question, answer);
+                } catch (RuntimeException failure) {
+                    logFailure(providerId, failure);
                 }
-                var field = response.field("project.repository.commit");
-                if (!(field.getValue() instanceof Map<?, ?> raw)
-                        || !raw.containsKey("author")
-                        || !raw.containsKey("authorEmail")) {
-                    continue;
-                }
-                var commit = field.toEntity(CommitNode.class);
-                if (commit == null
-                        || !question.sha().equals(commit.sha())
-                        || !question.email().equalsIgnoreCase(commit.authorEmail())) {
-                    continue;
-                }
-                var actor = commit.author();
-                if (actor == null) {
-                    answers.put(question, new Answer.NoAccount());
-                    continue;
-                }
-                long nativeId = GitLabSyncConstants.extractNumericId(actor.id());
-                if (suppression.isSuppressed(providerId, Long.toString(nativeId), null)) {
-                    answers.put(question, new Answer.Erased());
-                    continue;
-                }
-                var local = users.findOrCreateUser(
-                        new GitLabUserLookup(
-                                actor.id(),
-                                actor.username(),
-                                actor.name(),
-                                actor.avatarUrl(),
-                                actor.webUrl(),
-                                actor.publicEmail(),
-                                actor.bot()),
-                        providerId);
-                if (local != null && local.getId() != null) {
-                    answers.put(question, new Answer.Account(local.getId(), nativeId));
-                }
-            } catch (RuntimeException exception) {
-                var limited = ProviderReply.causeOf(exception, ProviderReply.ThrottleException.class);
-                if (limited != null) {
-                    return new Batch(answers, new Pause(limited.until(), generation));
-                }
-                if (ProviderReply.causeOf(exception, ConnectionEndedException.class) != null) {
-                    return new Batch(answers, new CredentialLost());
-                }
-                var refusal = ProviderReply.refusalOf(exception);
-                if (refusal != null
-                        && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
-                                instanceof ProviderReply.AuthLost
-                        && !connections.isCurrent(scopeId, connection)) {
-                    return new Batch(answers, new CredentialLost());
-                }
-                if (!answered && TransientFailures.isTransient(exception)) {
-                    // One failing SHA must not prevent the next question. Stop after a second transport failure.
-                    if (outage != null) return new Batch(answers, outage);
-                    outage = Pause.afterOutage(Instant.now().plus(ProviderReply.UNNAMED_WAIT), generation);
-                }
-                log.warn(
-                        "GitLab commit identity read failed: providerId={}, cause={}",
-                        providerId,
-                        exception.getClass().getSimpleName());
             }
         }
         return new Batch(answers, outage);
+    }
+
+    private static ProviderReply replyOf(@Nullable ClientGraphQlResponse response) {
+        return response == null
+                ? new ProviderReply.Failed(ProviderReply.FailureKind.SERVER, "no response")
+                : ProviderReply.classify(ProviderReply.graphQlSignal(response, null, error -> false), Instant.now());
+    }
+
+    private static void logFailure(long providerId, RuntimeException failure) {
+        log.warn(
+                "GitLab commit identity read failed: providerId={}, cause={}",
+                providerId,
+                failure.getClass().getSimpleName());
+    }
+
+    /** Null when GitLab's answer does not settle the email. */
+    private @Nullable Answer answer(long providerId, Question question, ClientGraphQlResponse response) {
+        if (!response.isValid() || !response.getErrors().isEmpty()) return null;
+        var field = response.field("project.repository.commit");
+        if (!(field.getValue() instanceof Map<?, ?> raw)
+                || !raw.containsKey("author")
+                || !raw.containsKey("authorEmail")) {
+            return null;
+        }
+        var commit = field.toEntity(CommitNode.class);
+        if (commit == null
+                || !question.sha().equals(commit.sha())
+                || !question.email().equalsIgnoreCase(commit.authorEmail())) {
+            return null;
+        }
+        var actor = commit.author();
+        if (actor == null) return new Answer.NoAccount();
+        long nativeId = GitLabSyncConstants.extractNumericId(actor.id());
+        if (removals.isRemoved(providerId, Long.toString(nativeId), null)) return new Answer.Erased();
+        var local = users.findOrCreateUser(
+                new GitLabUserLookup(
+                        actor.id(),
+                        actor.username(),
+                        actor.name(),
+                        actor.avatarUrl(),
+                        actor.webUrl(),
+                        actor.publicEmail(),
+                        actor.bot()),
+                providerId);
+        return local == null || local.getId() == null ? null : new Answer.Account(local.getId(), nativeId);
     }
 
     /** The scope's connection to this server, if it still has one with a token that reads. */

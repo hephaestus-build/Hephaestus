@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -7,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
@@ -140,6 +143,7 @@ public class OAuthCallbackController {
         this.properties = properties;
     }
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/{kind}")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> callbackGet(
@@ -369,6 +373,8 @@ public class OAuthCallbackController {
         try {
             if (connection == null) callbackService.completeFirstConnection(binding, completed);
             else callbackService.completeConnection(connection, completed, binding.actorAccountId());
+        } catch (ConnectRefusedException e) {
+            return handleFailed(kind, binding, e.refusal(), wantsJson);
         } catch (ConnectionCompletion.InstanceConnectedElsewhereException | ConnectionDataKeptException e) {
             return refusedTarget(kind, e, wantsJson);
         } catch (ResponseStatusException pendingResource) {
@@ -397,7 +403,7 @@ public class OAuthCallbackController {
         return failure(
                 kind.name(),
                 ConnectFailure.WORKSPACE_NOT_FOUND,
-                "The workspace no longer exists.",
+                "The workspace was deleted or is being deleted.",
                 HttpStatus.NOT_FOUND,
                 wantsJson);
     }

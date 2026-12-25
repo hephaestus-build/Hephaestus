@@ -97,7 +97,9 @@ The item event records why an event waits or does not start a review:
 | `COALESCED` | A newer event of the same window started the review. |
 | `CONCURRENT_DUPLICATE` | An earlier event of the same kind already recorded this version of the work. |
 | `REVIEW_IN_PROGRESS` | An earlier review of the same work still measures a practice that the event selects. Or an earlier automatic review has not started, and its work has not changed. When a newer event changes that work, the earlier review ends as `REPLACED`. |
-| `CONSENT_WITHHELD` | Hephaestus does not have consent to read the work. For Slack, the channel can be paused or a participant can withhold consent. If consent returns before the event expires, its review can start only if the recorded version still matches. If the resumed Slack channel has a history gap, the event does not start a review. The next sweep can review the current thread. |
+| `NO_ACTIVE_PRACTICE` | No practice could review on the event, or Hephaestus may not read the work. The reason does not say which. For a Slack thread, check in the channel settings whether the channel is paused. After you resume the channel, the event can start its review until it expires, but only if the recorded version still matches. If the channel has a history gap, the event does not start a review. The next sweep can review the current thread. |
+| `COMMIT_AUTHOR_UNKNOWN` | A commit names an author, a committer or a co-author whose email address leads to no user of the provider, or to more than one. If a sync links the address before the event expires, the review starts. [Practice feedback](/user/ai-code-review#an-email-address-in-the-commits) says what the person can do. |
+| `COMMITS_UNREADABLE` | The server could not fetch or read the commits of the pull request. The log line `Review waits for commits that cannot be read` names the workspace, the repository and the error type. Check the connection of the repository. The event tries again until it expires. |
 | `CHECKS_PENDING`, `CHECKS_AWAITING_APPROVAL`, `NO_CHECKS_REPORTED` | A practice needs the work's checks, and the checks have not finished. The next event on the work selects the practice again. |
 | `EVIDENCE_TOO_LARGE` | The evidence of the work is larger than a review holds. The event ends at once, and a newer version of the work starts a new event. |
 | `ALREADY_CURRENT` | Each practice that the event selects already has a current observation. |
@@ -105,10 +107,22 @@ The item event records why an event waits or does not start a review:
 
 [Select a review](/contributor/practice-review-pipeline#select-a-review) explains the selection.
 
+### Stopped practices
+
+A workspace admin can stop a practice in **Practice setup**.
+An event starts no review of a stopped practice.
+A queued review that starts after the stop leaves the practice out with the reason `PRACTICE_STOPPED`. Its other practices continue.
+
+Feedback that was not sent before the stop is refused with the same reason.
+A send that is already in progress at the time of the stop can still arrive.
+If only a part of the feedback was posted, the rest is not sent. A retry of a copy that failed before the stop is refused.
+A resume does not send that feedback and does not start those reviews. The next event or request on the work reviews the practice again.
+
 ### Review batch reports
 
-Workspace admins can read the skip counts in [Past work](/user/practice-reviews#review-past-work) or beside the [recurring check](/user/scans#schedule-scans) in **Review settings**.
+Workspace admins can read the skip counts in [Past work](/user/practice-reviews#review-past-work) or beside the [recurring check](/user/repository-reviews#review-repositories-on-a-schedule) in **Review settings**.
 Use the reason to check the workspace's practices or its review scope.
+A batch does not wait. It skips a pull request that must wait for a person in its commits, and a later batch can review it.
 
 ### Temporary evidence on the server [#temporary-evidence-and-restarts]
 
@@ -162,24 +176,44 @@ The server exports these meters.
 | `agent.job.composition.inputs.read` | The time to read a composition's retained inputs from the database. Each server that serves a composition reads them once for it. |
 | `agent.job.retention.stripped`, `agent.job.retention.deleted` | Rows that the retention sweep pruned. |
 | `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls of a running job that the model proxy refused. |
-| `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. |
+| `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. The reason `EVENT_HEAD_NOT_STORED` counts GitLab webhooks of a new comment that starts a discussion on a diff line. It counts only those that name another commit than the stored merge request has. If such a webhook creates a review, the review gets no feedback. The reason `VERSION_UNAVAILABLE` counts that review too. |
 | `practice_review_items_ended_total{state="withheld",reason="evidence_too_large"}` | The evidence exceeded a capture or read limit. Check the script report for `too-large`. For a scoped diff, compare `scope_lines` with `diff_lines` and `call_budget` in `practice.scope`. Check the practice criteria if this recurs on small changes. The next readiness edge selects the practice again. |
-| `agent.review.practice_scripts` | One count for each practice in the report of a review attempt, by `status`: `ok`, `withheld`, `failed`, `too_large`, `not_reached` or `not_finished`. The counter separates `too-large` stops from failures. |
+| `agent.review.practice_scripts` | One count for each practice that a sandbox received, by `status`: `ok`, `withheld`, `failed`, `too_large`, `not_reached` or `not_finished`. The counter separates `too-large` stops from failures. The status `not_finished` means that the review has no record of how the script ended. The server counts only when it [records the script's trace line](./practice-review-operations.mdx#the-trace-line). |
 
-A growing share of `failed`, `not_reached` or `not_finished` in `agent.review.practice_scripts` means that scripts stop before they return a result.
+A growing share of `failed` or `not_reached` in `agent.review.practice_scripts` means that scripts stop before they return a result.
+A growing share of `not_finished` means that the runner in the sandbox stops before it writes its report, or that the server cannot read the report.
+The counter `agent.pi.result.parse.failure` with `stage="practice_script_report"` counts the defects of reports that the server read.
 
 ## Why practice scripts stop early [#the-trace-line]
 
 Each practice of a review runs one script: its practice script, or the built-in review.
-The review's sheet under **Practice reviews → Reviews** has one trace line for each practice that ran a script.
-The line starts with how the script ended:
+The review's sheet under **Practice reviews → Reviews** lists each practice under **Every practice**.
+The line of a practice without a result says how its script ended.
+The server records how a script ended when a sandbox sends its result and that work is not tried again. This applies to each sandbox of a scan.
+It records nothing in these cases:
 
-| The line starts with | Meaning | Fix |
+- The sandbox is lost.
+- The review is cancelled while the sandbox runs.
+- The model provider stays unavailable, and the review ends before any practice has a result.
+- The practice ended in an attempt that returned to the queue for the other practices.
+
+A review can end early, after the run of a practice may have begun.
+If such a practice has no result and no record, its line says **This review has no record of its run**.
+If the reason of the practice names what ended it, such as a cancellation or an unavailable model provider, the line gives only that reason.
+A practice that was withheld before a run also gives only its reason.
+A finished practice with a result shows the result, and does not say that the record is missing.
+
+Otherwise the line says how the script ended:
+
+| The line says | Meaning | Fix |
 | --- | --- | --- |
-| **… returned a candidate observation** | The script returned a valid candidate observation. Admission can still withhold it. | None. |
+| **… returned a candidate observation** | The script returned a valid candidate observation, and admission has not finished. | None. |
 | **… stopped without a candidate observation** | The script stopped, for the reason that the line gives, such as `it raised an error` or `it ran out of time`. | For an error, select **Edit the script**, and [test the script locally](/contributor/practice-script-runner#test-a-script-locally). For time or budget, see below. |
 | **The review ended before … started** | The attempt ran out of time or budget, or was cancelled, before it reached this practice. | See below. |
-| **… did not finish** | The review's report does not name the script, for example because the sandbox stopped. | See below. If it continues, read the sandbox log that the job keeps. |
+| **The review has no record of how … ended** | The review's report is missing, is not valid, or does not say how the script ended. For example, the runner in the sandbox stopped before it wrote the report. The script can still have returned a result. | See below. If it continues, read the sandbox log that the job keeps. |
+
+A personal review does not show the error of a script, because it can say what the review found.
+To read the error of a script, [try the practice](./mcp-clients.mdx#read-a-trial) and open the review with the origin **Trial** in **Practice reviews → Reviews**.
 
 The practices of a review share the timeout of the **Practice reviews** assignment.
 If many practices of one review run out of time, raise that timeout on the **AI models** page.
@@ -194,10 +228,10 @@ It is not a claim about the developer's work.
 
 - **Current results and open problems.**
   The server compares up to 4,096 distinct practice versions with the current versions in one selection.
-  This limit also applies to open problems in scan reports and to counts across a page of scans.
+  This limit also applies to the open problems in the report of a repository review.
   If a selection exceeds the limit, the server returns HTTP 422 before it counts or pages the results.
   Check `http_server_requests_seconds_count{status="422"}` by route and confirm the reason in the response.
-  Filter results by practice or date, or request fewer scans per page.
+  Filter results by practice or date.
   A smaller result page does not reduce the number of versions in the selection.
 - **Repository capture.**
   A capture holds every file at the reviewed commit and the Git history that it can reach.
@@ -218,4 +252,4 @@ It is not a claim about the developer's work.
   The prompts ship with the release. No screen changes them.
 
 [Data retention](./data-retention) gives how long jobs, item events, results and usage records stay.
-[Scans](/user/scans) gives the limits of a scan.
+[Repository reviews](/user/repository-reviews) gives the limits of a repository review.

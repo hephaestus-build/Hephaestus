@@ -57,5 +57,5 @@ public interface ScmDiscussionSource {
         return null;
     }
 
-    Outcome read(long workspaceId, Target target);
+    ScmDiscussionRead read(long workspaceId, Target target);
 }

@@ -24,15 +24,14 @@ class PracticeScriptInputsTest extends BaseUnitTest {
                         RuntimeReviewTestData.review(ReviewKind.ITEM, assignment),
                         assignment,
                         mapper.createObjectNode().put("title", "A document"),
-                        Instant.EPOCH,
-                        null);
+                        Instant.EPOCH);
         var input = mapper.readTree(files.values().iterator().next());
         assertThat(input.path("contractVersion").asInt()).isEqualTo(3);
         assertThat(input.path("scope").path("item").path("id").asString()).isEqualTo("2");
         assertThat(input.path("scope").path("version").asString()).isEqualTo("docs:one");
         assertThat(input.path("about").path("developerId").asString()).isEqualTo(Long.toString(Long.MAX_VALUE));
         assertThat(input.path("practice").path("versionId").asString()).isEqualTo("32");
-        assertThat(input.path("previous").isNull()).isTrue();
+        assertThat(input.has("previous")).isFalse();
     }
 
     @Test
@@ -44,8 +43,7 @@ class PracticeScriptInputsTest extends BaseUnitTest {
                         RuntimeReviewTestData.review(ReviewKind.SCAN, assignment),
                         assignment,
                         mapper.createObjectNode(),
-                        Instant.EPOCH,
-                        null);
+                        Instant.EPOCH);
         var input = mapper.readTree(files.values().iterator().next());
         assertThat(input.path("about").isNull()).isTrue();
         assertThat(input.path("scope").path("kind").asString()).isEqualTo("SCAN");
@@ -61,8 +59,7 @@ class PracticeScriptInputsTest extends BaseUnitTest {
                         RuntimeReviewTestData.review(ReviewKind.SCAN, assignment),
                         assignment,
                         mapper.createObjectNode(),
-                        Instant.EPOCH,
-                        null);
+                        Instant.EPOCH);
         var input = mapper.readTree(files.values().iterator().next());
         assertThat(input.path("scope").path("kind").asString()).isEqualTo("ITEM");
         assertThat(input.path("about").isNull()).isTrue();
@@ -83,8 +80,7 @@ class PracticeScriptInputsTest extends BaseUnitTest {
                                 RuntimeReviewTestData.review(ReviewKind.ITEM, assigned),
                                 foreign,
                                 mapper.createObjectNode(),
-                                Instant.EPOCH,
-                                null))
+                                Instant.EPOCH))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

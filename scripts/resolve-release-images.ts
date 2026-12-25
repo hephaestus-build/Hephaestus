@@ -2,7 +2,8 @@
  * Resolves the first-party release images a CI/CD run published to their index digests.
  *
  * Both release paths resolve through the commit tag the image build publishes, so a re-run of a
- * failed job resolves the artefact its own run produced.
+ * failed job resolves the artefact its own run produced. A test job of the run that builds an image
+ * passes the digest in `BUILT_IMAGES` instead, because the tag follows the scan.
  *
  * The image set itself is not redefined here: `planSubjects` derives it from
  * `security/release-images.json`, the same file the release evidence gate validates the finished
@@ -12,6 +13,7 @@ import { appendFile, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import { builtImages } from "./lib/built-images.ts";
 import { isSet } from "./lib/env.ts";
 import type { Subject } from "./lib/image-scan.ts";
 import { readJsonFile } from "./lib/json.ts";
@@ -20,7 +22,7 @@ import { planSubjects } from "./scan-main-images.ts";
 
 const DIGEST = /^sha256:[a-f0-9]{64}$/u;
 
-/** One first-party image and the multi-architecture index this run published for it. */
+/** One first-party image and the multi-architecture index, or the one platform, that this run published for it. */
 export interface ResolvedImage {
 	readonly image: string;
 	readonly indexDigest: string;
@@ -30,6 +32,8 @@ export interface ResolvedImage {
 export interface ResolveOptions {
 	/** Reads a reference's index digest; injected so the retry loop is testable without a registry. */
 	readonly inspect?: (reference: string) => Promise<string>;
+	/** The digests that this run's build handed over, by image name. They are not looked up. */
+	readonly built?: ReadonlyMap<string, string>;
 	/** Total attempts per image. The default spans two minutes at the default delay. */
 	readonly attempts?: number;
 	readonly delayMs?: number;
@@ -65,6 +69,11 @@ export async function resolveReleaseImages(
 	const pause = options.sleep ?? sleep;
 	const resolved: ResolvedImage[] = [];
 	for (const subject of subjects) {
+		const built = options.built?.get(subject.image);
+		if (built !== undefined) {
+			resolved.push({ image: subject.image, indexDigest: built, repository: subject.repository });
+			continue;
+		}
 		let digest = "";
 		for (let attempt = 1; attempt <= attempts; attempt += 1) {
 			const inspected = await inspect(subject.reference).catch(() => "");
@@ -153,7 +162,9 @@ if (import.meta.main) {
 		namespace,
 		sourceTag,
 	);
-	const images = await resolveReleaseImages(selectSubjects(subjects, values.subject ?? []));
+	const images = await resolveReleaseImages(selectSubjects(subjects, values.subject ?? []), {
+		built: builtImages(process.env.BUILT_IMAGES),
+	});
 	await writeFile(outputPath, formatResolvedImages(images));
 	process.stdout.write(formatResolvedImages(images));
 	const githubOutput = process.env.GITHUB_OUTPUT;

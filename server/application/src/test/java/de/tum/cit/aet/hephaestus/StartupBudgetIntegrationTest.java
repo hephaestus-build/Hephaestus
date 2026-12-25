@@ -6,6 +6,9 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.function.Function;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,15 +66,27 @@ class StartupBudgetIntegrationTest {
                 .as("startup events must contain the exempt bean %s", JPA_WARM_UP_BEAN)
                 .contains(JPA_WARM_UP_BEAN);
 
+        // A step contains each bean that Spring creates on demand inside it. Without this subtraction, the first bean
+        // that needs a long chain answers for the whole chain, and a slow runner pushes the sum over the budget.
+        var ofInnerBeans = new HashMap<Long, Duration>();
+        for (var bean : beans) {
+            Long outer = bean.getStartupStep().getParentId();
+            if (outer != null) {
+                ofInnerBeans.merge(outer, bean.getDuration(), Duration::plus);
+            }
+        }
+        Function<StartupTimeline.TimelineEvent, Duration> ownTime = e -> e.getDuration()
+                .minus(ofInnerBeans.getOrDefault(e.getStartupStep().getId(), Duration.ZERO));
+
         var slowest = beans.stream()
                 .filter(e -> !JPA_WARM_UP_BEAN.equals(beanNameOf(e)))
-                .max((a, b) -> a.getDuration().compareTo(b.getDuration()))
+                .max(Comparator.comparing(ownTime))
                 .orElseThrow(() -> new AssertionError("no " + BEAN_INSTANTIATE + " events captured"));
 
-        assertThat(slowest.getDuration())
+        assertThat(ownTime.apply(slowest))
                 .as(
-                        "slowest bean instantiation %s (%s); budget %s",
-                        slowest.getDuration(), beanNameOf(slowest), PER_BEAN_CEILING)
+                        "own time of the slowest bean %s (%s with the beans inside it); budget %s",
+                        beanNameOf(slowest), slowest.getDuration(), PER_BEAN_CEILING)
                 .isLessThan(PER_BEAN_CEILING);
     }
 

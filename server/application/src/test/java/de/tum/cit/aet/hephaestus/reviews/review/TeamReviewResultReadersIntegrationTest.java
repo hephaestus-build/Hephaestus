@@ -5,6 +5,11 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCounts;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
@@ -12,18 +17,24 @@ import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.hibernate.SessionFactory;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +44,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The admin result readers serve a team review's results to the readers that the content audience guard lets read the
@@ -41,6 +53,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * results out. An operational result is the positive control for the staff routes.
  */
 class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
+
+    private static final String SCRIPT_STARTED = "2026-01-02T03:04:05Z";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -62,6 +76,12 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private List<UsageCounts> figures;
+
+    @Autowired
+    private List<ResearchDatasetSource> researchSources;
 
     @Autowired
     private AccountRepository accounts;
@@ -199,6 +219,125 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveTheOutcomeOfAPersonalReviewOutOfEveryStaffViewOfTheReview() {
+        var personal = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        role(admin, "ADMIN");
+        for (var reader : List.of(ReviewIntegrationData.memberToken(scm), "mock-jwt-member-" + admin)) {
+            for (var result : List.of(personal, shown)) {
+                boolean counted = result.getId().equals(shown.getId());
+                var review = "/practices/reviews/" + result.getReviewId();
+                for (var view : Map.of(
+                                "/practices/reviews?reviewId=" + result.getReviewId(), "$.content[0]", review, "$")
+                        .entrySet()) {
+                    var body = get(view.getKey(), reader).expectStatus().isOk().expectBody();
+                    body.jsonPath(view.getValue() + ".contentState")
+                            .isEqualTo("SHOWN")
+                            .jsonPath(view.getValue() + ".practices[0].status")
+                            .isEqualTo("DONE")
+                            .jsonPath(view.getValue() + ".practices[0].itemCounts.reviewed")
+                            .isEqualTo(1);
+                    for (var counts : List.of(".results", ".practices[0].results")) {
+                        if (counted)
+                            body.jsonPath(view.getValue() + counts + ".notMet").isEqualTo(1);
+                        else body.jsonPath(view.getValue() + counts).isEmpty();
+                    }
+                }
+                var pair = get(review + "/coverage", reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.practices[0].item.status")
+                        .isEqualTo("JUDGED");
+                if (counted)
+                    pair.jsonPath("$.practices[0].item.resultId")
+                            .isEqualTo(result.getId().toString());
+                else pair.jsonPath("$.practices[0].item.resultId").isEmpty();
+                var trace = get("/practices/items/" + result.getItemId() + "/trace", reader)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.practices[0].review.id")
+                        .isEqualTo(result.getReviewId().toString());
+                if (counted) trace.jsonPath("$.practices[0].results.notMet").isEqualTo(1);
+                else trace.jsonPath("$.practices[0].results").isEmpty();
+            }
+        }
+    }
+
+    /** A refusal can name the outcome that the review tried to record, so it stays out as the outcome does. */
+    @Test
+    void shouldTellStaffWhyAResultWasWithheldOnlyWhenTheyReadTheResultsOfTheReview() {
+        var other = data.onOtherWork(scm);
+        var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
+        data.withheldAtCreation(other, personal);
+        data.withheldAtCreation(scm, shown);
+        String refusal = CandidateRefusal.PROBLEM_UNCONFIRMED.wireValue();
+        for (var result : List.of(personal, shown)) {
+            for (var update : List.of(
+                    "UPDATE review_item SET reason = :reason WHERE review_id = :review AND state = 'WITHHELD'",
+                    "UPDATE review_practice SET status = 'WITHHELD', reason = :reason"
+                            + " WHERE review_id = :review AND status = 'QUEUED'"))
+                assertThat(jdbc.sql(update)
+                                .param("reason", refusal)
+                                .param("review", result.getReviewId())
+                                .update())
+                        .isEqualTo(1);
+        }
+
+        for (var result : List.of(personal, shown)) {
+            var expected = result.getId().equals(shown.getId()) ? refusal : ReviewStopReason.RESULT_WITHHELD.name();
+            var review = "/practices/reviews/" + result.getReviewId();
+            get(review)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[?(@.status == 'WITHHELD')].reason")
+                    .isEqualTo(expected);
+            get("/practices/reviews?reviewId=" + result.getReviewId())
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].practices[?(@.status == 'WITHHELD')].reason")
+                    .isEqualTo(expected);
+            get(review + "/coverage")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[?(@.item.status == 'WITHHELD')].item.reason")
+                    .isEqualTo(expected);
+            get("/practices/items/" + result.getItemId() + "/trace")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.practices[*].withheldReasons[*].reason")
+                    .isEqualTo(expected);
+        }
+    }
+
+    /** The runner writes into the error why it refused an observation, which can name the outcome. */
+    @Test
+    void shouldShowTheErrorAndStartOfARunToStaffOnEachReviewButAPersonalOne() {
+        String error = "met_coverage_incomplete: a MET result needs complete coverage";
+        var other = data.onOtherWork(scm);
+        var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
+        // A trial of one person's work has this audience too (NoSetupAudience).
+        var operational = data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        for (var result : List.of(personal, operational, shown)) scriptFailed(result, "INVALID_CANDIDATE", error);
+
+        for (var result : List.of(personal, operational, shown)) {
+            for (var route : List.of(
+                    "/practices/reviews?reviewId=" + result.getReviewId(),
+                    "/practices/reviews/" + result.getReviewId())) {
+                var body = assertThat(body(route)).contains("\"stopReason\":\"INVALID_CANDIDATE\"");
+                if (result.getId().equals(personal.getId()))
+                    body.doesNotContain("met_coverage_incomplete", SCRIPT_STARTED);
+                else body.contains(error, "\"startedAt\":\"" + SCRIPT_STARTED + "\"");
+            }
+        }
+    }
+
+    @Test
     void shouldListAndCountATeamReviewsResultsAndProblemsOnlyForTeamMembers() {
         assertThat(body("/practices/reviews/results?size=100"))
                 .contains(shown.getId().toString())
@@ -269,6 +408,14 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         for (var path : List.of(
                 "/practices/reviews/results/" + ofTeam.getId(), "/practices/reviews/problems/" + teamProblem.getId()))
             get(path).expectStatus().isOk().expectBody(Void.class);
+        get("/practices/reviews/" + ofTeam.getReviewId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results.notMet")
+                .isEqualTo(1)
+                .jsonPath("$.practices[0].results.notMet")
+                .isEqualTo(1);
         assertThat(body("/practices/reviews/results/" + ofTeam.getId() + "/marks"))
                 .contains(mark.getId().toString());
         readsAsUnknown("/practices/results/%s", ofTeam.getId());
@@ -409,6 +556,87 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(other);
     }
 
+    /**
+     * A member's private review counts nowhere: in no standing and its trend, no list of the person, no cohort of the
+     * workspace, no public figure and no research export. The same review moves each of them while it is an ordinary
+     * one. Its results name nobody; the first check keeps the person, so the audience alone must leave it out.
+     */
+    @Test
+    void shouldCountAPrivateReviewInNoStandingTrendActivityFigureOrResearchExport() {
+        var member = data.member(ws);
+        long person = Objects.requireNonNull(member.getId());
+        var at = Instant.parse("2025-06-01T10:00:00Z");
+        var none = countsWith(person, at);
+        var result = data.result(
+                new Scenario(
+                        scm.workspace(),
+                        member,
+                        scm.practice(),
+                        data.onOtherWork(scm).item()),
+                ResultOutcome.NOT_MET,
+                at);
+
+        var ordinary = countsWith(person, at);
+        assertThat(ordinary.keySet()).isEqualTo(none.keySet());
+        ordinary.forEach((reader, value) ->
+                assertThat(value).as("%s reads an ordinary review", reader).isNotEqualTo(none.get(reader)));
+
+        rows.audience(result.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.PERSONAL, null);
+        assertThat(countsWith(person, at)).as("a private review").isEqualTo(none);
+
+        jdbc.sql("SET LOCAL session_replication_role = replica;"
+                        + " UPDATE result SET person_account_id = NULL WHERE id = :id;"
+                        + " SET LOCAL session_replication_role = origin")
+                .param("id", result.getId())
+                .update();
+        assertThat(countsWith(person, at))
+                .as("a private review whose result names nobody")
+                .isEqualTo(none);
+    }
+
+    /** What each reader that counts or lists results holds of the person's reviews. */
+    private Map<String, Object> countsWith(long person, Instant at) {
+        var period = LocalDateTime.parse("2025-04-01T00:00:00");
+        var window = new ResearchWindow(ws, List.of(person), at.minusSeconds(600), at.plusSeconds(600));
+        var research = ResearchRows.NONE;
+        for (var source : researchSources.stream()
+                .sorted(Comparator.comparing(ResearchDatasetSource::phase))
+                .toList()) research = source.read(window, research);
+        var token = "mock-jwt-member-" + person;
+        return Map.of(
+                "standing and trend",
+                results.forDevelopersSince(ws, List.of(person), Instant.EPOCH, false, false).stream()
+                        .map(row -> row.id())
+                        .toList(),
+                "first opportunities",
+                profile.firstOpportunities(ws, person).size(),
+                "the person's results",
+                ids(body("/practices/results?size=100", token), "/id"),
+                "the person's reviews",
+                ids(body("/practice-profile/reviews?size=100", token), "/review/id"),
+                "activity of the workspace",
+                results.developersSince(ws, Instant.EPOCH).contains(person),
+                "public figures",
+                figures.stream()
+                        .flatMap(owner -> owner.count(period, period).stream())
+                        .filter(count -> count.total() > 0)
+                        .collect(Collectors.toMap(UsageCount::figure, UsageCount::total)),
+                "research results",
+                research.results().stream().map(ResearchRows.ResultRow::id).toList(),
+                "research reviews",
+                research.reviews().stream().map(ResearchRows.ReviewRow::id).toList());
+    }
+
+    /** The ids of a page, because its other values can change between two reads. */
+    private static List<String> ids(String page, String id) {
+        return JsonMapper.shared()
+                .readTree(page)
+                .path("content")
+                .valueStream()
+                .map(row -> row.at(id).asString())
+                .toList();
+    }
+
     @Test
     void shouldShowNoTeamReviewAsTheActiveReview() {
         Review active = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
@@ -530,6 +758,23 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         .returnResult()
                         .getResponseBody())
                 .replaceAll("\"requestId\":\"[^\"]*\"", "");
+    }
+
+    private void scriptFailed(Result result, String stop, String error) {
+        assertThat(jdbc.sql("""
+                INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
+                    script_kind,stop_reason,error,started_at,finished_at)
+                VALUES(:job,1,:practice,:ws,:version,'FAILED','CUSTOM',:stop,:error,CAST(:started AS timestamptz),now())
+                """)
+                        .param("job", data.job(result))
+                        .param("practice", result.getPracticeId())
+                        .param("ws", ws)
+                        .param("version", result.getPracticeVersionId())
+                        .param("stop", stop)
+                        .param("error", error)
+                        .param("started", SCRIPT_STARTED)
+                        .update())
+                .isEqualTo(1);
     }
 
     private String body(String path, String token) {

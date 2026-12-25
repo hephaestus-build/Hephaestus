@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
@@ -40,6 +42,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.dto.GitLabIssueEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -101,12 +105,20 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 gitLabUserService,
                 issueRepository,
                 new IssueWriter(issueRepository),
-                milestoneRepository,
+                new GitLabMilestoneProcessor(
+                        gitLabUserService,
+                        userRepository,
+                        labelRepository,
+                        () -> "https://gitlab.example.com",
+                        milestoneRepository,
+                        issueRepository,
+                        eventPublisher),
                 issueTypeRepository,
                 userRepository,
                 labelRepository,
                 eventPublisher,
-                new GitLabItemIdentity(new SimpleMeterRegistry()));
+                new GitLabItemIdentity(new SimpleMeterRegistry()),
+                mock(DeletedItems.class));
 
         gitLabProvider = new IdentityProvider();
         gitLabProvider.setId(PROVIDER_ID);
@@ -1040,7 +1052,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     0,
                     null,
                     null,
-                    3,
+                    milestoneOfItem(3),
                     null,
                     null);
             processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
@@ -1073,13 +1085,17 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         }
 
         @Test
-        void processFromSyncMilestoneNotFound() {
+        void shouldStoreAndLinkTheMilestoneOfTheAnswerWhenItIsNotKnownYet() {
             Issue issue = createIssueEntity();
             when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
                     .thenReturn(Optional.empty())
                     .thenReturn(Optional.of(issue));
 
-            when(milestoneRepository.findByNumberAndRepositoryId(99, REPO_ID)).thenReturn(Optional.empty());
+            Milestone milestone = new Milestone();
+            milestone.setId(43L);
+            when(milestoneRepository.findByNumberAndRepositoryId(99, REPO_ID))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(milestone));
 
             var syncData = new GitLabIssueProcessor.SyncIssueData(
                     "gid://gitlab/Issue/422296",
@@ -1101,7 +1117,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     0,
                     null,
                     null,
-                    99,
+                    milestoneOfItem(99),
                     null,
                     null);
             processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
@@ -1124,17 +1140,33 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            eq((Long) null),
+                            eq(43L),
                             any(),
                             any(),
                             any(),
                             any(),
                             any(),
                             anyBoolean());
+            verify(milestoneRepository)
+                    .insertIfAbsent(
+                            eq(7099L),
+                            eq(PROVIDER_ID),
+                            eq(99),
+                            eq("Sprint"),
+                            any(),
+                            eq("OPEN"),
+                            any(),
+                            any(),
+                            anyInt(),
+                            anyInt(),
+                            eq(REPO_ID),
+                            any(),
+                            any(),
+                            any());
         }
 
         @Test
-        void processFromSyncNullMilestoneIid() {
+        void processFromSyncWithoutMilestone() {
             Issue issue = createIssueEntity();
             when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
                     .thenReturn(Optional.empty())
@@ -1586,6 +1618,11 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
 
     private ProcessingContext createContext() {
         return ProcessingContext.forWebhook(1L, testRepo, "open", IdentityProviderType.GITLAB);
+    }
+
+    private static GitLabMilestoneDTO milestoneOfItem(int iid) {
+        return new GitLabMilestoneDTO(
+                7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null, null, null);
     }
 
     private Issue createIssueEntity() {

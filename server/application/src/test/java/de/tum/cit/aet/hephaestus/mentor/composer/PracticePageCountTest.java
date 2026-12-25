@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -87,6 +88,8 @@ class PracticePageCountTest extends BaseUnitTest {
         lenient().when(candidate.developerId()).thenReturn(5L);
         lenient().when(candidate.practiceId()).thenReturn(31L);
         lenient().when(candidate.itemId()).thenReturn(7L);
+        lenient().when(candidate.summary()).thenReturn("The menu view loads its own data");
+        lenient().when(candidate.explanation()).thenReturn("The view requests and decodes the menu.");
         lenient().when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
         var earlier = mock(ResultHistoryEntry.class);
         lenient().when(earlier.resultId()).thenReturn(UUID.fromString(prior));
@@ -94,8 +97,8 @@ class PracticePageCountTest extends BaseUnitTest {
         lenient().when(earlier.practiceId()).thenReturn(31L);
         lenient().when(earlier.itemId()).thenReturn(6L);
         var admitted = List.of(new AdmittedResultSnapshot(UUID.fromString(current), candidate, List.of()));
-        return () ->
-                FeedbackDraftBuilder.build(RuntimeReviewTestData.job(), request, admitted, List.of(earlier), Map.of());
+        return () -> FeedbackDraftBuilder.build(
+                RuntimeReviewTestData.job(), request, admitted, Set.of(), List.of(earlier), Map.of());
     }
 
     private static PrivateFeedback.Draft draft(CompositionEvalCases.PrivateScenario scenario) {

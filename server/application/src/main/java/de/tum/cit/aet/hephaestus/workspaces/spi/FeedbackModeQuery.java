@@ -10,8 +10,9 @@ import java.util.Map;
  */
 public interface FeedbackModeQuery {
     /**
-     * Each practice's mode and where its feedback may appear, for the delivery gate, the contact policy and the
-     * composer. A practice outside the workspace has no entry; callers treat it as {@link FeedbackMode#OFF}.
+     * Each practice's mode and where its feedback may appear, for the delivery gate and the composer. A stopped
+     * practice keeps its mode and has no place. A practice outside the workspace has no entry; callers treat it as
+     * {@link FeedbackMode#OFF}.
      */
     Map<Long, FeedbackPlaces> effectivePlaces(long workspaceId, Collection<Long> practiceIds);
 

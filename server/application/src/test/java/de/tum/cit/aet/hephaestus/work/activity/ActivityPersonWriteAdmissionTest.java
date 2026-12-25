@@ -5,8 +5,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
@@ -21,7 +21,7 @@ class ActivityPersonWriteAdmissionTest extends BaseUnitTest {
     private ActivityScmFacts users;
 
     @Mock
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Test
     void shouldAdmitOnlyTheExactNativeIdentityInAMixedSuppressedBatch() {
@@ -30,19 +30,19 @@ class ActivityPersonWriteAdmissionTest extends BaseUnitTest {
         var first = new PersonIdentity(8L, "4242", null);
         var second = new PersonIdentity(8L, "4243", null);
         when(users.users(List.of(91L, 92L))).thenReturn(List.of(permitted, suppressed));
-        when(fence.holdForWrite(List.of(first, second))).thenReturn(false);
-        when(fence.holdForWrite(List.of(first))).thenReturn(true);
-        when(fence.holdForWrite(List.of(second))).thenReturn(false);
-        assertThat(new ActivityPersonWriteAdmission(users, fence).holdActors(List.of(91L, 92L)))
+        when(removals.holdForWrite(List.of(first, second))).thenReturn(false);
+        when(removals.holdForWrite(List.of(first))).thenReturn(true);
+        when(removals.holdForWrite(List.of(second))).thenReturn(false);
+        assertThat(new ActivityPersonWriteAdmission(users, removals).holdActors(List.of(91L, 92L)))
                 .containsExactly(91L);
     }
 
     @Test
     void shouldRefuseAMissingActorWithoutInventingAnIdentity() {
         when(users.user(91L)).thenReturn(Optional.empty());
-        assertThat(new ActivityPersonWriteAdmission(users, fence).holdActor(91L))
+        assertThat(new ActivityPersonWriteAdmission(users, removals).holdActor(91L))
                 .isFalse();
-        verifyNoInteractions(fence);
+        verifyNoInteractions(removals);
     }
 
     @Test
@@ -50,9 +50,9 @@ class ActivityPersonWriteAdmissionTest extends BaseUnitTest {
         var first = actor(91L, 8L, 4242L);
         var second = actor(92L, 9L, 4242L);
         when(users.users(List.of(91L, 92L))).thenReturn(List.of(first, second));
-        when(fence.holdForWrite(List.of(new PersonIdentity(8L, "4242", null), new PersonIdentity(9L, "4242", null))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(8L, "4242", null), new PersonIdentity(9L, "4242", null))))
                 .thenReturn(true);
-        assertThat(new ActivityPersonWriteAdmission(users, fence).holdActors(List.of(91L, 92L)))
+        assertThat(new ActivityPersonWriteAdmission(users, removals).holdActors(List.of(91L, 92L)))
                 .containsExactly(91L, 92L);
     }
 

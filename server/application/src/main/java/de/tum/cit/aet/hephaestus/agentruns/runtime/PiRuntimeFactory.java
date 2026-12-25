@@ -235,5 +235,10 @@ public class PiRuntimeFactory {
             Objects.requireNonNull(jobToken, "jobToken");
             Objects.requireNonNull(promptDigest, "promptDigest");
         }
+
+        @Override
+        public String toString() {
+            return "PiPlan[jobToken=***, promptDigest=" + promptDigest + "]";
+        }
     }
 }

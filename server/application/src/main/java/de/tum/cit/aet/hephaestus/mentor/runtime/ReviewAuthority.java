@@ -4,17 +4,19 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSeals;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Whether a scope may still act on a sealed review: database only, and it denies by default. The personal scope needs
- * what the seal needed (ADR 0160): the account's write fence, an active account with an explicit AI choice, a current,
+ * what the seal needed (ADR 0160): the account's write fence, an active account that did not choose No AI, a current,
  * visible membership, and the review still pinned to the mentor by this event's own job. Comments on the work do not
  * count: they govern only the copy on the work, which the feedback gate checks. It takes the fence, then the membership
  * row, both shared, so a leave, a hide or a change of the AI choice commits after the caller or refuses it.
@@ -37,13 +39,14 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewAuthority {
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final CommittedConsentQuery consents;
     private final AccountMembershipQuery memberships;
     private final ReviewSeals seals;
     private final ProjectTeams teams;
     private final WorkspaceQueries workspaces;
     private final TeamAiReviewCheck teamAi;
+    private final ReviewAssignmentQuery assignments;
 
     /** Why the scope may not act on the review now, or empty when it may. MANDATORY. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -51,12 +54,25 @@ class ReviewAuthority {
         return switch (scope) {
             case ReviewScope.Personal(long account) -> personal(account, review);
             case ReviewScope.Team team -> team(team, review);
-            // A work place has no person to ask: only the pin of this event's own job admits it.
-            case ReviewScope.WorkPlace ignored ->
-                seals.sealedFor(review, FeedbackProducer.WORK_PLACE)
-                        ? Optional.empty()
-                        : Optional.of(Reason.EVENT_MISMATCH);
+            case ReviewScope.WorkPlace ignored -> workPlace(review);
         };
+    }
+
+    /**
+     * A work place acts for no person, so the pin of this event's own job admits it. Yet its call sends the work of the
+     * people that the review is about: one who chose No AI since the seal stops it, as they stop the review's own calls.
+     */
+    private Optional<Reason> workPlace(SealedReviewRef review) {
+        if (!seals.sealedFor(review, FeedbackProducer.WORK_PLACE)) return Optional.of(Reason.EVENT_MISMATCH);
+        return noAiChosen(review.workspaceId(), review.reviewId())
+                ? Optional.of(Reason.AUTHOR_NOT_CONSENTING)
+                : Optional.empty();
+    }
+
+    private boolean noAiChosen(long workspace, UUID review) {
+        return assignments.people(workspace, review).stream()
+                .flatMap(person -> consents.committedConsent(person).stream())
+                .anyMatch(consent -> consent.aiChoice() == AiChoice.NO_AI);
     }
 
     /**
@@ -97,14 +113,32 @@ class ReviewAuthority {
         return Optional.empty();
     }
 
+    /**
+     * Whether the people of the scope still allow feedback from the review. It only names why a request that ran out of
+     * time wrote nothing, so it holds no membership row and a control pass waits for none. MANDATORY.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean stillAllowed(ReviewScope scope, long workspace, UUID review) {
+        return switch (scope) {
+            case ReviewScope.Personal(long account) ->
+                removals.holdForAccount(account, Removals.AccountWrite.CONTENT)
+                        && consenting(account)
+                        && memberships.isActiveVisibleMember(workspace, account);
+            case ReviewScope.WorkPlace ignored -> !noAiChosen(workspace, review);
+            case ReviewScope.Team ignored -> true;
+        };
+    }
+
+    /** The caller holds the account row through the fence, so the answer holds until the caller commits. */
+    private boolean consenting(long account) {
+        return consents.committedConsent(account)
+                .filter(consent -> consent.status() == Account.Status.ACTIVE && consent.aiChoice() != AiChoice.NO_AI)
+                .isPresent();
+    }
+
     private Optional<Reason> personal(long account, SealedReviewRef review) {
-        if (!fence.holdForAccountWrite(account)) return Optional.of(Reason.OWNER_REFUSED);
-        // The fence holds the account row, so these values hold until the caller commits.
-        var consent = consents.committedConsent(account).orElse(null);
-        if (consent == null
-                || consent.status() != Account.Status.ACTIVE
-                || consent.aiChoice() == null
-                || consent.aiChoice() == AiChoice.NO_AI) return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
+        if (!removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return Optional.of(Reason.OWNER_REFUSED);
+        if (!consenting(account)) return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
         if (!seals.sealedFor(review, FeedbackProducer.MENTOR)) return Optional.of(Reason.EVENT_MISMATCH);
         if (!memberships.holdActiveVisibleMember(review.workspaceId(), account))
             return Optional.of(Reason.AUTHOR_NOT_MEMBER);

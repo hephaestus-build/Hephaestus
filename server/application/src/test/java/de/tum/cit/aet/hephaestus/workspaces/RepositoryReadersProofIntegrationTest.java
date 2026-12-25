@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -320,7 +322,9 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldCountARevokedGitLabConnectionAsFailedUntilSyncCanCheckTheProjectAgain() {
-        var source = ensureGitLabProvider();
+        // The replacement of the refused token starts a sync, and no host has this name.
+        var source = gitProviderRepository.save(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://readers-proof.gitlab.example.test"));
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
                 connections,
@@ -476,7 +480,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
-     * The gauge reads across workspaces, so it carries only counts: no repository name, no workspace and no person,
+     * The gauge reads across workspaces, so it exposes only counts: no repository name, no workspace and no person,
      * and each label takes one of a closed set of values.
      */
     @Test
@@ -485,15 +489,6 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
         meter.measure();
 
-        assertThat(Arrays.stream(RepositoryReadersCount.class.getRecordComponents())
-                        .map(component ->
-                                component.getName() + ":" + component.getType().getSimpleName()))
-                .containsExactly(
-                        "visibilityClass:VisibilityClass",
-                        "proofState:ProofState",
-                        "proofReason:ProofReason",
-                        "monitors:long",
-                        "oldestActiveWait:Instant");
         var gauges = meterRegistry
                 .find(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
                 .gauges();

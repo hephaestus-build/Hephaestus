@@ -93,7 +93,7 @@ Feedback that is based on them and was not sent yet is not sent.
 | **People** | A developer, peer, or mentor reviews the practice. No automated review runs. Describe what the review cannot support. |
 | **Nobody** | The practice offers guidance without a review. |
 
-With **People** or **Nobody**, the practice keeps its read sources, practice script and scan settings, unused.
+With **People** or **Nobody**, the practice keeps its read sources, practice script and repository review settings, unused.
 Choose **Hephaestus** again, and the practice reviews as it did before.
 
 To change who reviews many practices at once, open **Review settings**.
@@ -104,7 +104,7 @@ A practice that Hephaestus cannot review, or that someone changed meanwhile, sta
 
 Your own practice runs beside the catalog practices, and nothing compares them.
 Two practices that judge the same concern can give opposite results on the same work.
-Keep one of them, and set **Reviewed by** of the other to **Nobody**.
+Keep one of them, and [stop](#stop-a-practice) the other.
 The feedback mode **Off** stops feedback, but reviews still run.
 
 ### When this practice is reviewed
@@ -120,6 +120,10 @@ A check that starts later can add a new review.
 If the checks never finish, or the push has none, no review starts for this event.
 Add **Opened** or **New commits pushed** if the practice must always run.
 Only GitHub reports checks. On GitLab, a practice that needs them is not reviewed.
+
+**Review submitted** starts a review when a person reviews the work.
+On GitLab, only a comment that starts a discussion on a line of the diff does this.
+An approval does not, because GitLab does not say which commit the person approved.
 
 **About** selects whose work an observation is about: **Author**, **Reviewer**, **Assignee**, or **Whoever merged it**.
 Choose **The work** when the observation is about no developer.
@@ -234,11 +238,32 @@ The catalog's version is saved as a new version of your practice.
 Earlier versions and their observations stay.
 On a group, **Reset to catalog** under **More actions** brings back the catalog's name, description, icon, and color.
 
+## Stop a practice
+
+Stop a practice when Hephaestus should not review it for a while.
+You need the workspace admin role.
+
+1. Open **More actions** on the practice, or open the practice.
+2. Select **Stop practice**, and confirm.
+
+The practice shows **Stopped**. It keeps its version, observations, feedback mode, and group.
+
+- Hephaestus starts no new review of it, and a review that still waits runs without it.
+- A review that already runs finishes, but sends no feedback about this practice.
+- A scan that already runs skips this practice in the files that it has not started.
+- Feedback that people already received stays.
+- You can still change the practice and try it.
+
+To start it again, select **Resume practice**.
+Work that changes from then on is reviewed again.
+Feedback that waited when you stopped the practice is not sent, even after you resume it.
+If only a part of the feedback was already posted, the rest is not sent.
+
 ## Delete a practice
 
 You can delete a practice only if it was never reviewed or tried.
 When a practice has a review or a trial, Hephaestus refuses to delete it and keeps its observations.
-To stop such a practice, set **Reviewed by** to **Nobody**.
+Use [Stop](#stop-a-practice) instead.
 
 1. Open **More actions** on the practice.
 2. Select **Delete practice**, and confirm. You cannot undo this.

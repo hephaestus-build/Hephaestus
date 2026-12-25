@@ -9,12 +9,6 @@ erDiagram
 
     direction LR
 
-    BasisAdviceEdge {
-        UUID basis_id PK
-        UUID revision_id PK,FK
-        BIGINT workspace_id "NOT NULL"
-    }
-
     BasisEdge {
         UUID basis_id PK
         UUID source_id PK,FK
@@ -32,18 +26,6 @@ erDiagram
         UUID turn_id FK "NOT NULL"
         BIGINT workspace_id FK "NOT NULL"
         VARCHAR(64) source_revision
-    }
-
-    CardCommand {
-        UUID operation_id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID feedback_id FK "NOT NULL"
-        UUID copy_feedback_id FK "NOT NULL"
-        VARCHAR(16) command "NOT NULL"
-        VARCHAR(8) state "NOT NULL"
-        VARCHAR(16) reason
-        TIMESTAMPTZ confirmed_at "NOT NULL"
-        TIMESTAMPTZ settled_at
     }
 
     ComposerTranscriptPart {
@@ -175,6 +157,7 @@ erDiagram
         VARCHAR(255) subject "NOT NULL"
         VARCHAR(255) team_id
         BIGINT workspace_id FK "NOT NULL"
+        BOOLEAN only_named "NOT NULL"
     }
 
     FeedbackCopy {
@@ -206,6 +189,20 @@ erDiagram
         TIMESTAMPTZ write_sent_at
         TEXT edited_ref
         TEXT edited_url
+        TIMESTAMPTZ removal_asked_at
+    }
+
+    FeedbackCopyLocation {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID copy_id "NOT NULL"
+        TEXT locator "NOT NULL"
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        BIGINT person_account_id FK
+        VARCHAR(16) provider_type
+        VARCHAR(1024) provider_origin
+        VARCHAR(255) subject
+        VARCHAR(255) team_id
     }
 
     FeedbackDecision {
@@ -491,55 +488,50 @@ erDiagram
         UUID team_id PK,FK
     }
 
-    PracticeAdvice {
-        UUID id PK,UK
+    MentoringPlan {
+        UUID id PK,FK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT person_account_id FK,UK "NOT NULL"
-        BIGINT practice_id FK,UK "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(24) retire_reason
-        TIMESTAMPTZ retired_at
-        TIMESTAMPTZ dismissed_at
-        ARRAY dismissed_items
-        BIGINT version "NOT NULL"
-        INTEGER latest_revision
+        JSONB draft "NOT NULL"
+        BIGINT revision "NOT NULL"
+        VARCHAR(16) audience "NOT NULL"
+        INTEGER published_version FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    MentoringPlanPerson {
+        UUID plan_id PK,FK
+        VARCHAR(16) role PK
+        BIGINT account_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
-    PracticeAdviceReceipt {
-        UUID advice_id PK,FK
-        UUID review_id PK
-        BIGINT workspace_id PK,FK
-        BIGINT person_account_id FK "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        BYTEA content_digest "NOT NULL"
-        BIGINT version "NOT NULL"
-        TIMESTAMPTZ written_at "NOT NULL"
-    }
-
-    PracticeAdviceRevision {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT person_account_id FK,UK "NOT NULL"
-        UUID advice_id FK,UK "NOT NULL"
-        INTEGER number UK "NOT NULL"
-        TEXT text
-        UUID review_id "NOT NULL"
-        INTEGER cited_count "NOT NULL"
-        INTEGER source_count "NOT NULL"
-        TIMESTAMPTZ written_at "NOT NULL"
-        TIMESTAMPTZ stale_at
-    }
-
-    PracticeAdviceSource {
-        UUID id PK
+    MentoringPlanPersonMilestone {
+        BIGINT account_id PK,FK
+        UUID plan_id PK,FK
+        VARCHAR(64) milestone PK
         BIGINT workspace_id FK "NOT NULL"
-        BIGINT person_account_id FK "NOT NULL"
-        UUID revision_id FK,UK "NOT NULL"
-        UUID result_id FK,UK "NOT NULL"
-        UUID problem_id FK,UK
-        BOOLEAN cited "NOT NULL"
-        INTEGER ordinal "NOT NULL"
+        INTEGER days_later "NOT NULL"
+        BOOLEAN left_out "NOT NULL"
+        TIMESTAMPTZ done_at
+    }
+
+    MentoringPlanVersion {
+        UUID plan_id PK,FK
+        INTEGER number PK
+        BIGINT workspace_id FK "NOT NULL"
+        JSONB document "NOT NULL"
+        TIMESTAMPTZ published_at "NOT NULL"
+    }
+
+    PersonalGoal {
+        BIGINT account_id PK,FK
+        UUID goal_id UK
+        VARCHAR(500) words
+        BIGINT revision "NOT NULL"
+        BIGINT workspace_id
+        BIGINT workspace_revision
     }
 
     ProvenanceSigningKey {
@@ -547,6 +539,17 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         BYTEA public_key "NOT NULL"
         BYTEA private_key "NOT NULL"
+    }
+
+    ReviewFeedback {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        VARCHAR(16) audience UK "NOT NULL"
+        BIGINT account_id FK,UK
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) reason
+        TIMESTAMPTZ changed_at "NOT NULL"
     }
 
     SlackChannelConsentEvent {
@@ -632,20 +635,6 @@ erDiagram
         VARCHAR(32) last_reviewed_ts
     }
 
-    SupportShare {
-        UUID id PK
-        BIGINT account_id FK "NOT NULL"
-        BIGINT recipient_account_id FK "NOT NULL"
-        BIGINT workspace_id FK "NOT NULL"
-        UUID turn_id "NOT NULL"
-        VARCHAR(64) text_digest
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        TIMESTAMPTZ revoked_at
-        INTEGER read_count "NOT NULL"
-        TIMESTAMPTZ last_read_at
-    }
-
     TeamAdvice {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -691,14 +680,6 @@ erDiagram
         UUID version_id "NOT NULL"
         BOOLEAN cited "NOT NULL"
         INTEGER ordinal "NOT NULL"
-    }
-
-    TeamFeedback {
-        UUID review_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(32) stop_reason
-        TIMESTAMPTZ recorded_at "NOT NULL"
     }
 
     TeamMessage {
@@ -792,16 +773,13 @@ erDiagram
     Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
-    Review ||--|| TeamFeedback : has
+    MentoringPlanVersion ||--|| MentoringPlan : has
+    Account ||--|| PersonalGoal : has
     Review ||--|| TeamThread : has
 
     %% One-to-Many relationships
-    PracticeAdviceRevision ||--o{ BasisAdviceEdge : has
     ConversationEntry ||--o{ BasisEdge : references
     ConversationTurn ||--o{ BasisSourceEdge : has
-    Feedback ||--o{ CardCommand : copy_feedback_id
-    Feedback ||--o{ CardCommand : feedback_id
-    Workspace ||--o{ CardCommand : has
     AgentRun ||--o{ ComposerTranscriptPart : has
     Review ||--o{ CompositionRecord : has
     Account ||--o{ Conversation : has
@@ -822,6 +800,8 @@ erDiagram
     ConversationTurn ||--o{ FeedbackCopy : has
     Feedback ||--o{ FeedbackCopy : has
     Workspace ||--o{ FeedbackCopy : has
+    Account ||--o{ FeedbackCopyLocation : has
+    Workspace ||--o{ FeedbackCopyLocation : has
     Account ||--o{ FeedbackDecision : has
     Feedback ||--o{ FeedbackDecision : has
     Workspace ||--o{ FeedbackDecision : has
@@ -855,14 +835,14 @@ erDiagram
     ProjectTeam ||--o{ MentorRequest : has
     Review ||--o{ MentorSource : has
     ProjectTeam ||--o{ MentorSource : has
-    Account ||--o{ PracticeAdvice : has
-    Practice ||--o{ PracticeAdvice : has
-    Workspace ||--o{ PracticeAdvice : has
-    PracticeAdvice ||--o{ PracticeAdviceReceipt : has
-    PracticeAdvice ||--o{ PracticeAdviceRevision : has
-    Problem ||--o{ PracticeAdviceSource : has
-    Result ||--o{ PracticeAdviceSource : has
-    PracticeAdviceRevision ||--o{ PracticeAdviceSource : has
+    Workspace ||--o{ MentoringPlan : has
+    Account ||--o{ MentoringPlanPerson : has
+    MentoringPlan ||--o{ MentoringPlanPerson : has
+    Account ||--o{ MentoringPlanPersonMilestone : has
+    MentoringPlan ||--o{ MentoringPlanPersonMilestone : has
+    MentoringPlan ||--o{ MentoringPlanVersion : has
+    Account ||--o{ ReviewFeedback : reviewed
+    Review ||--o{ ReviewFeedback : reviewed
     Account ||--o{ SlackChannelConsentEvent : has
     Workspace ||--o{ SlackChannelConsentEvent : has
     Membership ||--o{ SlackMessage : references
@@ -872,9 +852,6 @@ erDiagram
     Account ||--o{ SlackPersonalContextGrant : has
     Connection ||--o{ SlackPersonalContextGrant : has
     Workspace ||--o{ SlackThread : has
-    Account ||--o{ SupportShare : account_id
-    Account ||--o{ SupportShare : recipient_account_id
-    Workspace ||--o{ SupportShare : has
     Practice ||--o{ TeamAdvice : has
     TeamAdviceRevision ||--o{ TeamAdviceDecisionSource : has
     TeamAdvice ||--o{ TeamAdviceRevision : has

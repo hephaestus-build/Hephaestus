@@ -12,13 +12,16 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentifierClaim;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +43,12 @@ public class AccountProvisioningService {
     /** The sign-in refusal code for an account that an instance admin blocked. */
     public static final String ACCOUNT_BLOCKED = "account_blocked";
 
+    /** The refusal code for a stored identity that may belong to an earlier holder of the provider's user ID. */
+    public static final String IDENTITY_UNCERTAIN = "identity_uncertain";
+
+    /** The provider's clock and ours can differ, and a member sync can file a person seconds after their account. */
+    private static final Duration CLOCK_DIFFERENCE = Duration.ofMinutes(5);
+
     private static final Logger log = LoggerFactory.getLogger(AccountProvisioningService.class);
 
     private final AccountRepository accountRepository;
@@ -51,7 +60,7 @@ public class AccountProvisioningService {
     private final AdminBootstrapPolicy adminBootstrapPolicy;
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final PeopleRegistryService people;
     private final AuthProperties auth;
 
@@ -68,7 +77,7 @@ public class AccountProvisioningService {
             AdminBootstrapPolicy adminBootstrapPolicy,
             Clock clock,
             ApplicationEventPublisher eventPublisher,
-            PersonDataWriteFence writeFence,
+            Removals removals,
             PeopleRegistryService people,
             AuthProperties auth) {
         this.auth = auth;
@@ -81,7 +90,7 @@ public class AccountProvisioningService {
         this.adminBootstrapPolicy = adminBootstrapPolicy;
         this.clock = clock;
         this.eventPublisher = eventPublisher;
-        this.writeFence = writeFence;
+        this.removals = removals;
         this.people = people;
     }
 
@@ -130,12 +139,14 @@ public class AccountProvisioningService {
         }
 
         var verifiedIdentity = new PersonIdentity(providerId, subject, teamId);
-        if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
+        if (!removals.holdForWrite(List.of(verifiedIdentity))) {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
+        // Before any read of the identity, and held until the transaction ends. No other sign-in, link or member sync
+        // can store or claim the identity between what this one reads and what it writes.
+        identityRepository.lockOwnership(
+                new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.providerTeamId()});
         if (provider.getType().linksDirectly()) {
-            identityRepository.lockOwnership(
-                    new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.providerTeamId()});
             if (mode != AuthIntentCookie.Intent.Mode.LINK)
                 return signInDirectly(provider, verifiedIdentity, allowCreation);
             if (intent == null || intent.linkingAccountId() == null)
@@ -235,14 +246,17 @@ public class AccountProvisioningService {
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
         String bootstrapLogin = oidc ? null : loginOf(principal);
+        boolean statesCreation = provider.getType().datesAccountCreation();
+        Instant accountCreatedAt = statesCreation ? accountCreatedAt(principal) : null;
         @Nullable Long linkingAccountId = null;
         if (mode == AuthIntentCookie.Intent.Mode.LINK) {
             if (intent == null || intent.linkingAccountId() == null) {
                 throw new IllegalStateException("auth.link: link mode requires an authenticated account binding");
             }
             linkingAccountId = intent.linkingAccountId();
-            people.releaseDisconnectedLinks(verifiedIdentity, linkingAccountId);
         }
+        if (statesCreation) requireSamePerson(verifiedIdentity, accountCreatedAt, linkingAccountId);
+        if (linkingAccountId != null) people.releaseDisconnectedLinks(verifiedIdentity, linkingAccountId);
         Identity link = identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
                 .orElseGet(() ->
@@ -274,6 +288,8 @@ public class AccountProvisioningService {
             requireActiveAccountForWrite(accountId);
             // The account was read before its row was locked, and another sign-in can have changed it since.
             Objects.requireNonNull(entityManager).refresh(account);
+            // A restore recovery makes an unclaimed account from an identity alone, without a name.
+            if (account.getDisplayName().isBlank()) account.setDisplayName(displayName(principal, subject));
             identityRepository.touchLastLogin(link.getId(), clock.instant());
             if (linkingAccountId == null) saveVerifiedEmail(account, provider.getType(), principal);
             log.info("auth.success: returning login provider={} accountId={}", registrationId, accountId);
@@ -287,6 +303,8 @@ public class AccountProvisioningService {
         if (linkingAccountId != null) {
             long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject))
                     .requireAccountId();
+            // Before the join, which records the date of the link in the privacy journal.
+            storedNotBefore(accountCreatedAt, verifiedIdentity);
             requireActiveAccountForWrite(linkingAccountId);
             if (sourceId != linkingAccountId) {
                 people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));
@@ -314,6 +332,7 @@ public class AccountProvisioningService {
         }
         Identity newLink = newIdentity(account, providerId, subject, teamId);
         Account created = accountJitCreator.create(account, newLink);
+        storedNotBefore(accountCreatedAt, verifiedIdentity);
         log.info(
                 "auth.success: resolved accountId={} via provider={} emailVerified={}",
                 created.getId(),
@@ -401,6 +420,52 @@ public class AccountProvisioningService {
                     registrationId);
         }
         return account;
+    }
+
+    /**
+     * Refuses an identity that can belong to an earlier holder of the provider's user ID. A provider creates an account
+     * before Hephaestus stores its identity, so a later creation date names another provider account. Without a date, an
+     * identity stays with the account that its person already uses, so that a fault at the provider locks nobody out.
+     * Nobody else gets it.
+     */
+    private void requireSamePerson(
+            PersonIdentity identity, @Nullable Instant accountCreatedAt, @Nullable Long linkingAccountId) {
+        for (Identity stored : identityRepository.findByExactKey(
+                identity.providerId(), identity.subject(), identity.providerTeamId())) {
+            if (accountCreatedAt != null) {
+                if (accountCreatedAt.isAfter(stored.getLinkedAt().plus(CLOCK_DIFFERENCE)))
+                    throw uncertain(stored, "the provider account is newer than the stored identity");
+                continue;
+            }
+            Account owner = stored.getAccount();
+            if (owner.getStatus() == Account.Status.UNCLAIMED
+                    || (linkingAccountId != null && !linkingAccountId.equals(owner.getId())))
+                throw uncertain(stored, "the provider stated no creation date");
+            log.warn("auth.claim: not compared, the provider stated no creation date identityId={}", stored.getId());
+        }
+    }
+
+    private static OAuth2AuthenticationException uncertain(Identity stored, String reason) {
+        log.warn("auth.claim: refused, {} identityId={}", reason, stored.getId());
+        return new OAuth2AuthenticationException(IDENTITY_UNCERTAIN);
+    }
+
+    /** For an identity that this sign-in stored itself: if the provider's clock is ahead, the next sign-in agrees. */
+    private void storedNotBefore(@Nullable Instant accountCreatedAt, PersonIdentity identity) {
+        if (accountCreatedAt != null)
+            identityRepository.raiseLinkedAt(
+                    identity.providerId(), identity.subject(), identity.providerTeamId(), accountCreatedAt);
+    }
+
+    /** The date that the provider states, or null if it states none that can be read. */
+    private static @Nullable Instant accountCreatedAt(OAuth2User principal) {
+        String createdAt = stringAttr(principal, "created_at");
+        if (createdAt == null) return null;
+        try {
+            return Instant.parse(createdAt);
+        } catch (DateTimeException notADate) {
+            return null;
+        }
     }
 
     private static @Nullable String loginOf(OAuth2User principal) {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -9,6 +10,8 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -83,7 +86,7 @@ public class McpClientGrant {
     @Column(name = "resource", nullable = false, length = URL_LENGTH)
     private String resource;
 
-    /** Space-separated, as OAuth writes scopes. */
+    /** Space-separated, as OAuth writes scopes: what the client asked for, and from the approval on what it got. */
     @Column(name = "scopes", nullable = false, length = 128)
     private String scopes;
 
@@ -187,7 +190,13 @@ public class McpClientGrant {
         this.endedAt = now;
     }
 
-    boolean grants(McpScope scope) {
-        return McpScope.parse(scopes).stream().anyMatch(granted -> granted.implies(scope));
+    /** Keeps only the scopes that the account chose on the consent page. */
+    void narrowTo(List<McpScope> chosen) {
+        this.scopes = McpScope.format(chosen);
+    }
+
+    /** The scopes whose tools the client may call. */
+    Set<McpScope> allowedScopes() {
+        return McpScope.withIncluded(McpScope.parse(scopes));
     }
 }

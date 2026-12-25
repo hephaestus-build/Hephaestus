@@ -11,7 +11,7 @@
 
 **Builds on:** [ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 4, [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) and [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 7
 
-**Relates to:** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) (team growth), [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (the basis of a turn), [ADR 0168](0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) (plan intent)
+**Relates to:** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) (team growth), [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (the basis of a turn), [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (plans)
 
 ## Context
 
@@ -78,7 +78,7 @@ Option 7.
    - The turn reads the goal only through the typed read of ADR 0157 decision 6. The route rules of its update of 2026-11-27 apply.
    - The match is part of that answer.
    - No row stores the match. It grants no read and changes no authority. A persisted link stays the person's act (ADR 0157, update of 2026-11-28).
-   - After the person edits a goal, an answer that an earlier revision shaped stays visible. It is marked as given under an earlier goal. No model turn reads it as current context again. This amends ADR 0157 decision 6.
+   - After the person edits a goal, an answer that an earlier revision shaped stays visible. It is marked as given under an earlier goal. No model turn reads it as current context again. This amends ADR 0157 decision 6. The [update of 2026-12-24](#update--2026-12-24-an-earlier-answer-stays-in-context-after-a-goal-edit) replaces this rule.
 5. **Out of view is not an outcome, and it is never non-application.** Every mentoring read keeps five states distinct:
 
    | State | Source | What Hephaestus may say |
@@ -114,7 +114,7 @@ Option 7.
 - ADR 0130 decision 9: the help mode is the default or stepped back. Only the person's act sets it (decision 3).
 - ADR 0130 decision 10: the three pieces of work are later work with `NONE_RECORDED` (decision 3).
 - ADR 0157 decision 5: the goal line names a review as later work only under decision 1. A review of a new version of an earlier item shows as a revision of that item.
-- ADR 0157 decision 6: an answer under an earlier goal is never current context again (decision 4).
+- ADR 0157 decision 6: an answer under an earlier goal is never current context again (decision 4). The update of 2026-12-24 replaces this.
 - ADR 0157 decision 17: a dated goal follow-up with no later work in view still comes (decision 6). Its notice stays neutral. Other templates keep the skip rule.
 - ADR 0157 decision 18: an accepted step-back sets the help mode to stepped back. There are no steps between explain and step back (decision 3).
 
@@ -130,7 +130,7 @@ Option 7.
 - Bad: a self-report never counts. A person whose work stays out of view never gets a step-back offer from evidence.
 - Bad: the on-demand match runs a model on each request. Its result can differ between requests.
 - Bad: the class of a stop needs a stop record that tells an execution stop from a permanent one. Today a failed attempt ends with one generic reason.
-- Bad: after a goal edit, independent advice in an earlier answer also leaves current context. The person can ask again.
+- Bad: after a goal edit, a later answer can still build on an earlier answer (update of 2026-12-24).
 
 ## Confirmation
 
@@ -149,7 +149,6 @@ Not enforced. Nothing of it is built yet. Each implementing pull request adds it
 - GoalFollowUpOutOfViewTest fails when an agreed dated goal follow-up is skipped only because no later work is in view.
   It also fails when its notice holds a question or a claim.
 - HelpModeTest fails when growth sets the help mode, or when a direct request in a turn does not win.
-- EarlierGoalAnswerTest fails when an answer that an earlier revision of a goal shaped reaches a model turn.
 - GoalMatchPersistsNothingTest fails when a goal match writes a row other than the turn's own messages and basis.
 - TeamLaterWorkNoMemberCreditTest fails when a team revisit on later work names a member as the one who applied the practice.
 
@@ -186,3 +185,16 @@ The reviews left three points open. This update settles them:
    The order is `EARLIER_FEEDBACK`, then `PRIVATE_CHECK`, then `CONVERSATION`.
    Text names the recorded value.
    The order changes no count, because fading counts only `NONE_RECORDED` (decision 3).
+
+## Update — 2026-12-24: An earlier answer stays in context after a goal edit
+
+This update replaces the last rule of decision 4.
+
+- After an edit or a **Forget**, an answer under the earlier goal stays in the conversation.
+- An edit puts no mark on that answer.
+- Later turns can read that answer, as they read the rest of the conversation. The person can delete it.
+- Each turn says which goal is in use, or that none is. So an earlier answer does not supply the current goal.
+
+The reason: one conversation holds advice about many things.
+To hide each answer whose turn read the goal would remove most of the recent conversation after a small edit.
+[ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-12-24-a-private-answer-uses-the-goal-in-the-workspace-that-the-person-chose) has the complete rules.

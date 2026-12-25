@@ -30,7 +30,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
@@ -51,7 +50,7 @@ class ReviewProviderCloseTest {
         when(jobs.failCompositionUnconfirmed(eq(jobId), eq(fence.runId()), eq(job.getAttempt()), any(), any()))
                 .thenAnswer(call -> {
                     ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
-                    job.setOutput(call.getArgument(4, JsonNode.class));
+                    job.dropReport(call.getArgument(4, RefusalOutcome.class));
                     return 1;
                 });
         var runs = mock(AgentRuns.class);
@@ -70,7 +69,6 @@ class ReviewProviderCloseTest {
                 mock(PracticeReviewProperties.class),
                 mock(ReviewJobAssignments.class),
                 receipts,
-                mapper,
                 mock(ReviewStart.class),
                 CompositionEndFixture.forReviews(repairs),
                 new SimpleMeterRegistry(),

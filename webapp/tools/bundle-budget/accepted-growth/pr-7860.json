@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId.tsx?tsr-split=component",
+			"growthBytes": 1740,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7860",
+			"reason": "The page of a plan gets the dialog in which an admin chooses the person to ask."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/mentoring-plans.tsx?tsr-split=component",
+			"growthBytes": 32319,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7860",
+			"reason": "A new page: a person's own Mentoring Plans. 7 KiB are its own code. The rest is shared with other pages, mostly the form field and the number input of the dialog that moves a milestone."
+		}
+	]
+}

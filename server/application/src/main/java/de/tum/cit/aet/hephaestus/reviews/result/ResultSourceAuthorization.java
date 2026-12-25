@@ -3,9 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -40,7 +41,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -54,13 +54,13 @@ import org.springframework.web.server.ResponseStatusException;
  * is about.
  *
  * <p>An AI choice governs processing of a person's own work and the feedback about them (ADR 0178, amendment of
- * 2026-12-10). For a current result, this check applies the developer's <b>No AI</b> or blocked account only to the
- * developer's own words that the capture copied; a history read checks the developer directly. Delivery
- * ({@code FeedbackGate}) and review admission apply the developer's choice to every result, so a new AI reader must
- * not rely on this check alone for it. A person whom the capture only quotes has no such say: their later choice or
- * account block does not refuse another developer's result. Their erasure does: a copied person whose account is being
- * erased or was erased, or whom a suppression covers, refuses it. The work item's source owner applies its own rules
- * to the people on that item ({@link ItemSourceAccess}).
+ * 2026-12-10). The developer whom the result is about refuses it with <b>No AI</b>, for a read by or for AI, or while
+ * their account is blocked ({@link ResultWorkRefusals#developerPermits}). A person whom the capture only quotes has no
+ * such say: their later No AI choice or account block does not refuse another developer's result. A person who made the
+ * change that the result could read does. An erasure refuses for both: a copied person whose account is being erased or
+ * was erased, or whom a suppression covers, refuses it. The work item's
+ * source owner applies its own rules to the people on that item ({@link ItemSourceAccess}). A person who keeps a part of
+ * the work from AI refuses each result that could read that part ({@link ResultWorkRefusals#readsWithheldPart}).
  */
 @Component
 @ConditionalOnServerRole
@@ -73,12 +73,12 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final ResultRepository results;
     private final ReviewItemCustody custodies;
     private final ClasspathSourceCatalogRegistry sources;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final PersonIdentityResolver people;
     private final AccountDirectory accounts;
     private final ProblemRepository problems;
     private final ProductItemRepository itemRows;
-    private final List<ItemSourceAccess> access;
+    private final ResultWorkRefusals refusals;
 
     public HistoryCustody custody(ResultFacts result) {
         return custody(result, lookups(result.workspaceId()));
@@ -109,7 +109,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             SourceReadAudience audience,
             Lookups lookups) {
         if (!facts.complete()) return false;
-        if (!sourceAuthorized(result, purpose, audience, lookups)) return false;
+        if (!ResultWorkRefusals.developerPermits(result, audience, lookups)) return false;
+        if (!sourceAuthorized(result, facts, purpose, audience, lookups)) return false;
         return custodyAuthorized(result, facts, purpose, audience, lookups);
     }
 
@@ -260,7 +261,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     }
 
     // Only processing by or for AI honours the AI choice; every source owner reads the same audience.
-    private static boolean refusesAi(SourceReadAudience audience, @Nullable AiChoice choice) {
+    static boolean refusesAi(SourceReadAudience audience, @Nullable AiChoice choice) {
         return audience == SourceReadAudience.PROCESSING && choice == AiChoice.NO_AI;
     }
 
@@ -269,7 +270,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
      * work item checks its source, every copy of a person resolves the same account. Each answer is read once per
      * read and dropped with it, so no later read can see a stale answer.
      */
-    private final class Lookups {
+    private final class Lookups implements ResultWorkRefusals.Reads {
         private final Map<Long, Optional<ItemRef>> items = new HashMap<>();
         private final Map<RepositoryKey, List<Long>> repositoryItems = new HashMap<>();
         private final Map<SourceKey, Boolean> sources = new HashMap<>();
@@ -278,6 +279,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Set<Long> suppressionOffered = new HashSet<>();
         private final Map<SourceKey, BooleanSupplier> ownerChecks = new HashMap<>();
         private final Set<SourceKey> ownerOffered = new HashSet<>();
+        private final Map<PartKey, Boolean> partlyWithheld = new HashMap<>();
+        private final Map<Long, Boolean> partlyErased = new HashMap<>();
         private final Map<Long, Optional<AccountDirectory.AccountView>> accounts = new HashMap<>();
         private final Map<Long, Boolean> suppressedAccounts = new HashMap<>();
         private final Map<UUID, Boolean> suppressedJobs = new HashMap<>();
@@ -286,6 +289,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
         private final Map<PersonKey, List<AccountDirectory.AccountView>> accountsElsewhere = new HashMap<>();
         private final Map<UUID, HistoryCustody> receipts = new HashMap<>();
+        // The sources that each practice version declares; empty when its definition cannot be read.
+        private final Map<Long, Optional<Set<SourceKind>>> declaredSources = new HashMap<>();
+        // Registered by prefetchChecks and read in one batch, as the items below are.
+        private final Set<Long> pendingVersions = new LinkedHashSet<>();
         private @Nullable List<PersonIdentityResolver.Provider> providers;
         // Filled by prefetch for a read of many rows; a row it has not seen reads its own, as a single check does.
         private final Set<UUID> prefetchedReviews = new HashSet<>();
@@ -349,6 +356,11 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         void prefetchChecks(long workspaceId, List<ResultFacts> owned, Collection<HistoryCustody> custody) {
             pendingWorkspace = workspaceId;
             owned.stream()
+                    .map(ResultFacts::practiceVersionId)
+                    .filter(Objects::nonNull)
+                    .filter(id -> !declaredSources.containsKey(id))
+                    .forEach(pendingVersions::add);
+            owned.stream()
                     .map(ResultFacts::itemId)
                     .filter(id -> !items.containsKey(id))
                     .forEach(pendingItems::add);
@@ -361,6 +373,23 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .map(ResultFacts::reviewId)
                     .filter(job -> !suppressedJobs.containsKey(job))
                     .forEach(pendingJobs::add);
+        }
+
+        /** Reads the practice versions that prefetchChecks registered in the same batch as this one. */
+        @Override
+        public Optional<Set<SourceKind>> declaredSources(ResultFacts result) {
+            var version = result.practiceVersionId();
+            if (version == null) return Optional.empty();
+            if (!declaredSources.containsKey(version)) {
+                var unread = new LinkedHashSet<Long>();
+                unread.add(version);
+                if (result.workspaceId() == pendingWorkspace) unread.addAll(pendingVersions);
+                pendingVersions.removeAll(unread);
+                unread.forEach(id -> declaredSources.put(id, Optional.empty()));
+                for (var chunk : chunks(List.copyOf(unread)))
+                    declaredSources.putAll(refusals.declaredSources(result.workspaceId(), chunk));
+            }
+            return Objects.requireNonNull(declaredSources.get(version));
         }
 
         private void readPendingItems(long workspaceId) {
@@ -384,7 +413,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             var unread = List.copyOf(pendingJobs);
             pendingJobs.clear();
             for (var chunk : chunks(unread)) {
-                var suppressed = suppression.suppressedReviewJobs(chunk);
+                var suppressed = removals.held(Removals.Held.REVIEW_JOB, chunk);
                 chunk.forEach(job -> suppressedJobs.put(job, suppressed.contains(job)));
             }
         }
@@ -413,11 +442,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     members.stream()
                             .filter(m -> !storedCustody.containsKey(ReviewItemCustody.id(m)))
                             .toList());
-            return members.stream()
+            return HistoryCustody.eachOnce(members.stream()
                     .map(m -> storedCustody.get(ReviewItemCustody.id(m)))
                     .flatMap(Optional::stream)
-                    .distinct()
-                    .toList();
+                    .toList());
         }
 
         /** Reads the custody of these members in one statement; a member without one records an empty value. */
@@ -443,7 +471,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             return retained.getOrDefault(result.id(), List.of());
         }
 
-        List<Problem> problems(ResultFacts result) {
+        @Override
+        public List<Problem> problems(ResultFacts result) {
             if (!prefetchedResults.contains(result.id()))
                 return problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(result.workspaceId(), result.id());
             return children.getOrDefault(result.id(), List.of());
@@ -456,23 +485,24 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     key -> itemRows.activeRepositoryIds(key.workspaceId(), key.repositoryId()));
         }
 
-        Optional<ItemRef> item(long workspaceId, long itemId) {
+        @Override
+        public Optional<ItemRef> item(long workspaceId, long itemId) {
             if (!items.containsKey(itemId) && pendingItems.contains(itemId)) readPendingItems(workspaceId);
             return items.computeIfAbsent(itemId, id -> ResultSourceAuthorization.this.items.find(workspaceId, id));
         }
 
-        Optional<AccountDirectory.AccountView> account(long accountId) {
+        @Override
+        public Optional<AccountDirectory.AccountView> account(long accountId) {
             return accounts.computeIfAbsent(accountId, ResultSourceAuthorization.this.accounts::find);
         }
 
         boolean sourceSuppressed(ItemRef item) {
-            var source = item.sourceId();
-            if (source == null) return false;
+            if (item.sourceId() == null) return false;
             if (!suppressedSources.containsKey(item.itemId())) readSuppressedSources(item.workspaceId(), item.kind());
             return suppressedSources.computeIfAbsent(
                     item.itemId(),
-                    ignored -> suppression.isSourceSuppressed(
-                            item.workspaceId(), item.kind().value(), source));
+                    ignored -> !refusals.suppressedItems(item.workspaceId(), item.kind(), List.of(item))
+                            .isEmpty());
         }
 
         /**
@@ -485,14 +515,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .filter(ref -> suppressionOffered.add(ref.itemId()))
                     .toList();
             if (known.isEmpty()) return;
-            var suppressed = suppression.suppressedSources(
-                    workspaceId,
-                    kind.value(),
-                    known.stream()
-                            .map(ref -> Objects.requireNonNull(ref.sourceId()))
-                            .collect(Collectors.toSet()));
-            known.forEach(ref ->
-                    suppressedSources.put(ref.itemId(), suppressed.contains(Objects.requireNonNull(ref.sourceId()))));
+            var suppressed = refusals.suppressedItems(workspaceId, kind, known);
+            known.forEach(ref -> suppressedSources.put(ref.itemId(), suppressed.contains(ref.itemId())));
         }
 
         /** Prepare the owner's checks together and run only the one this result reaches. */
@@ -513,6 +537,35 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             return ownerChecks.get(key);
         }
 
+        /** Asks the owner about all of its items of the read at once; {@code item} is one that this read looked up. */
+        @Override
+        public boolean partlyWithheld(ItemSourceAccess owner, ItemRef item, SourceReadAudience audience) {
+            var key = new PartKey(item.itemId(), audience);
+            if (!partlyWithheld.containsKey(key)) {
+                var unread = knownItems(item.workspaceId()).stream()
+                        .filter(ref -> owner.kinds().contains(ref.kind()))
+                        .filter(ref -> !partlyWithheld.containsKey(new PartKey(ref.itemId(), audience)))
+                        .toList();
+                var withheld = owner.partlyWithheld(unread, audience);
+                unread.forEach(ref -> partlyWithheld.put(new PartKey(ref.itemId(), audience), withheld.contains(ref)));
+            }
+            return Objects.requireNonNull(partlyWithheld.get(key));
+        }
+
+        /** Asked for all of the owner's items at once, as {@link #partlyWithheld} is. */
+        @Override
+        public boolean partlyErased(ItemSourceAccess owner, ItemRef item) {
+            if (!partlyErased.containsKey(item.itemId())) {
+                var unread = knownItems(item.workspaceId()).stream()
+                        .filter(ref -> owner.kinds().contains(ref.kind()))
+                        .filter(ref -> !partlyErased.containsKey(ref.itemId()))
+                        .toList();
+                var erased = owner.partlyErased(unread);
+                unread.forEach(ref -> partlyErased.put(ref.itemId(), erased.contains(ref)));
+            }
+            return Objects.requireNonNull(partlyErased.get(item.itemId()));
+        }
+
         /** Every item the read has registered or looked up, and their parents, as stored in the workspace. */
         private List<ItemRef> knownItems(long workspaceId) {
             while (workspaceId == pendingWorkspace && !pendingItems.isEmpty()) readPendingItems(workspaceId);
@@ -522,8 +575,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .toList();
         }
 
-        boolean accountSuppressed(long accountId) {
-            return suppressedAccounts.computeIfAbsent(accountId, suppression::isAccountSuppressed);
+        @Override
+        public boolean accountSuppressed(long accountId) {
+            return suppressedAccounts.computeIfAbsent(
+                    accountId, key -> removals.removedAccounts(Set.of(key)).contains(key));
         }
 
         /**
@@ -537,7 +592,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .distinct()
                     .toList();
             if (ids.isEmpty()) return;
-            var frozen = suppression.suppressedResults(ids);
+            var frozen = removals.held(Removals.Held.RESULT, ids);
             var live = ids.stream().filter(id -> !frozen.contains(id)).toList();
             var stored = new HashSet<UUID>();
             for (var chunk : chunks(live)) stored.addAll(results.findStoredIds(workspaceId, chunk));
@@ -552,12 +607,30 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
         boolean jobSuppressed(UUID job) {
             if (!suppressedJobs.containsKey(job) && pendingJobs.contains(job)) readPendingJobs();
-            return suppressedJobs.computeIfAbsent(job, suppression::isReviewJobSuppressed);
+            return suppressedJobs.computeIfAbsent(
+                    job,
+                    id -> removals.held(Removals.Held.REVIEW_JOB, Set.of(id)).contains(id));
         }
 
         boolean personSuppressed(PersonKey person) {
             return suppressedPeople.computeIfAbsent(
-                    person, key -> suppression.isSuppressed(key.providerId(), key.subject(), key.teamId()));
+                    person, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
+        }
+
+        /** Whom a copy names on this server; empty when no provider, or more than one, has the copy's origin. */
+        Optional<PersonKey> person(PersonCopyIdentity copy) {
+            var matches = providers().stream()
+                    .filter(p -> p.type().equals(copy.providerType())
+                            && p.serverUrl().equals(copy.providerOrigin()))
+                    .toList();
+            return matches.size() == 1
+                    ? Optional.of(new PersonKey(matches.getFirst().id(), copy.subject(), copy.teamId()))
+                    : Optional.empty();
+        }
+
+        @Override
+        public Optional<Optional<Long>> accountOf(PersonCopyIdentity copy) {
+            return person(copy).filter(person -> !personSuppressed(person)).flatMap(this::owner);
         }
 
         /** The person's account, none for an unlinked person, or empty when the resolver cannot attribute them. */
@@ -606,6 +679,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     // The audience is part of the answer, so a human read never reuses a processing answer or the reverse.
     private record SourceKey(long itemId, SourceUsePurpose purpose, SourceReadAudience audience) {}
 
+    private record PartKey(long itemId, SourceReadAudience audience) {}
+
     private record RepositoryKey(long workspaceId, long repositoryId) {}
 
     private record PersonKey(
@@ -620,12 +695,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         if (facts.refused()) return false;
         if (facts.sourceJobIds().stream().anyMatch(lookups::jobSuppressed)) return false;
         for (var copy : facts.copiedIdentities()) {
-            var providers = lookups.providers().stream()
-                    .filter(p -> p.type().equals(copy.providerType())
-                            && p.serverUrl().equals(copy.providerOrigin()))
-                    .toList();
-            if (providers.size() != 1) return false;
-            var person = new PersonKey(providers.getFirst().id(), copy.subject(), copy.teamId());
+            var found = lookups.person(copy);
+            if (found.isEmpty()) return false;
+            var person = found.orElseThrow();
             if (lookups.personSuppressed(person)) return false;
             // Capture admits a contributor without an account, so only a linked owner adds controls.
             // The exact closure includes disabled links, which the enabled-link query cannot see.
@@ -639,13 +711,11 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                 if (copied.status() == Account.Status.DELETING
                         || copied.status() == Account.Status.DELETED
                         || lookups.accountSuppressed(copied.id())) return false;
-                // The developer's own words stay under their account and choice. Anyone else the capture quotes has
-                // no say.
+                // The developer's own account is asked for every result. Only the identity in this copy leads to their
+                // account at another address of the team, and there only the AI choice counts.
                 if (Objects.equals(result.developerId(), copied.id())
-                        && (copied.status() == Account.Status.BLOCKED
-                                || refusesAi(audience, copied.aiChoice())
-                                || lookups.accountsAtOtherAddresses(person).stream()
-                                        .anyMatch(other -> refusesAi(audience, other.aiChoice())))) return false;
+                        && lookups.accountsAtOtherAddresses(person).stream()
+                                .anyMatch(other -> refusesAi(audience, other.aiChoice()))) return false;
             }
         }
         for (var repositoryId : facts.repositoryIds()) {
@@ -685,25 +755,22 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         // A partial erasure deletes the review items that name copied people before their results (#5223): a result it
         // froze stays closed until the erasure completes, and one it deleted since the rows were read is not served.
         if (lookups.erasedHistory(result)) return false;
-        var developerId = result.developerId();
-        if (developerId != null) {
-            var developer = lookups.account(developerId);
-            if (developer.isEmpty()
-                    || lookups.accountSuppressed(developerId)
-                    || refusesAi(audience, developer.orElseThrow().aiChoice())
-                    || (developer.orElseThrow().status() != Account.Status.ACTIVE
-                            && developer.orElseThrow().status() != Account.Status.UNCLAIMED)) return false;
-        }
+        if (!ResultWorkRefusals.developerPermits(result, audience, lookups)) return false;
         return visibleSource(result, purpose, audience, lookups)
+                && !refusals.readsWithheldPart(result, result.sourceKinds(), facts, audience, lookups)
                 && custodyAuthorized(result, facts, purpose, audience, lookups);
     }
 
     private boolean sourceAuthorized(
-            ResultFacts result, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
+            ResultFacts result,
+            HistoryCustody facts,
+            SourceUsePurpose purpose,
+            SourceReadAudience audience,
+            Lookups lookups) {
         if (!visibleSource(result, purpose, audience, lookups)) return false;
         // Null when a cited or consulted source is not named, which withholds the result.
         var own = result.sourceKinds();
-        if (own == null) return false;
+        if (own == null || refusals.readsWithheldPart(result, own, facts, audience, lookups)) return false;
         try {
             for (var kind : own) if (!sources.isSourceUsePermitted(new SourceKind(kind), purpose)) return false;
             for (var problem : lookups.problems(result))
@@ -756,15 +823,13 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private boolean sourcePermits(
             ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
         if (lookups.sourceSuppressed(item)) return false;
-        if (item.parentId() != null) {
+        var found = refusals.owner(item);
+        if (found.isEmpty()) return false;
+        var owner = found.orElseThrow();
+        if (!owner.checksParents() && item.parentId() != null) {
             var parent = lookups.item(item.workspaceId(), item.parentId());
             if (parent.isEmpty() || !source(parent.orElseThrow(), purpose, audience, lookups)) return false;
         }
-        var owners = access.stream()
-                .filter(owner -> owner.kinds().contains(item.kind()))
-                .toList();
-        if (owners.size() != 1) return false;
-        var owner = owners.getFirst();
         var batched = lookups.ownerCheck(owner, item, purpose, audience);
         if (batched != null) return batched.getAsBoolean();
         // Processing keeps the one check every AI reader uses; only the human read asks the typed one.

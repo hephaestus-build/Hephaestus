@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -35,7 +34,6 @@ public class FeedbackMarkListener {
     private final FeedbackOutcomes outcomes;
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
-    private final FeedbackDecisionRepository decisionHistory;
     private final FeedbackVisibilityService visibility;
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
@@ -85,9 +83,8 @@ public class FeedbackMarkListener {
     }
 
     /**
-     * Restores what no mark withholds any more. A mark that is removed while a send runs, or while the feedback is
-     * withdrawn, restores nothing at that time. So the end of the send and the end of the withdrawal call this, in
-     * their transaction.
+     * Restores what no mark withholds any more. A mark that is removed while a send runs restores nothing at that
+     * time. So the end of the send calls this, in its transaction.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void restoreUnmarked(long workspaceId, UUID id) {
@@ -101,6 +98,7 @@ public class FeedbackMarkListener {
         if (copies.lockByFeedbackId(workspaceId, id).stream()
                 .anyMatch(copy -> copy.getState() == FeedbackCopyState.WITHHELD
                         && copy.getStopReason() == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                        && copy.getRemovalAskedAt() == null
                         && !incorrect.contains(copy.getId()))) restore(row);
     }
 
@@ -117,7 +115,7 @@ public class FeedbackMarkListener {
             return;
         }
         if (visibility.withdrawn(workspaceId, id)) {
-            // The end of the withdrawal restores the copies, which still name the removed mark.
+            // Withdrawn feedback stays withdrawn, so its copies keep the reason of the removed mark.
             if (!waiting) return;
             recordWaiting(row, false);
             if (row.getState() == FeedbackState.WITHHELD)
@@ -145,6 +143,11 @@ public class FeedbackMarkListener {
             if (!canRestoreUnsent(row, children, waiting)) {
                 if (waiting) recordWaiting(row, false);
                 joinOtherCopies(row, sendDone ? Optional.empty() : send);
+                return;
+            }
+            if (!children.isEmpty() && children.stream().allMatch(copy -> copy.getRemovalAskedAt() != null)) {
+                if (waiting) recordWaiting(row, false);
+                policy.withhold(row, FeedbackStopReason.REACTED_DISAGREE);
                 return;
             }
             if (sendQueue.superseded(row)) {
@@ -195,20 +198,18 @@ public class FeedbackMarkListener {
             return;
         }
 
-        FeedbackState state = policy.restoredState(decisionHistory.findLatestApproval(workspaceId, id));
-        if (state == FeedbackState.READY && target.isEmpty()) {
+        if (target.isEmpty()) {
             if (!waiting) defer(row, false);
             return;
         }
         if (waiting) recordWaiting(row, false);
         copies.restoreUnsent(workspaceId, id);
-        outcomes.update(row, state, null, row.getDeliveredAt());
-        if (state == FeedbackState.READY)
-            sendQueue.queueForMarkRestoration(
-                    row,
-                    FeedbackSendAction.POST,
-                    target.orElseThrow(),
-                    sendDone ? null : send.orElseThrow().getExpiresAt());
+        outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
+        sendQueue.queueForMarkRestoration(
+                row,
+                FeedbackSendAction.POST,
+                target.get(),
+                sendDone ? null : send.orElseThrow().getExpiresAt());
     }
 
     /**
@@ -223,11 +224,7 @@ public class FeedbackMarkListener {
                 || row.getStopReason() != FeedbackStopReason.RESULT_MARKED_INCORRECT
                 || basis.isIncorrect(workspaceId, id)) return;
         copies.restoreUnsent(workspaceId, id);
-        outcomes.update(
-                row,
-                policy.restoredState(decisionHistory.findLatestApproval(workspaceId, id)),
-                null,
-                row.getDeliveredAt());
+        outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
     }
 
     /** Brings the restored copies of feedback that no mark withheld as a whole to where its other copies are. */
@@ -239,7 +236,9 @@ public class FeedbackMarkListener {
             var reason = row.getStopReason();
             if (row.getState() == FeedbackState.WITHHELD)
                 copies.withholdPlanned(workspaceId, id, reason == null ? null : reason.name());
-            else if (row.getState() == FeedbackState.FAILED) copies.failUnstarted(workspaceId, id);
+            // No send comes for these copies, so they end as the others did. An open write returned before this.
+            else if (row.getState() == FeedbackState.FAILED || row.getState() == FeedbackState.UNCONFIRMED)
+                copies.failUnstarted(workspaceId, id);
             return;
         }
         // Without its work, the send cannot be queued again. It then posts the other copies, and its end decides. A
@@ -269,9 +268,7 @@ public class FeedbackMarkListener {
                 && children.stream()
                         .allMatch(copy -> copy.getPostedAt() == null
                                 && copy.getExternalRef() == null
-                                && copy.getState() != FeedbackCopyState.WRITE_STARTED
-                                && (copy.getWriteStartedAt() == null
-                                        || copy.getReadback() == FeedbackCopyReadback.ABSENT));
+                                && copy.getWriteStartedAt() == null);
     }
 
     private static boolean waitingForWork(Feedback row) {

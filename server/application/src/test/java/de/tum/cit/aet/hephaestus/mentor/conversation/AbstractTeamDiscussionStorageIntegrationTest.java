@@ -128,7 +128,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
         UUID id = UUID.randomUUID();
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board',"
-                        + " nextval(pg_get_serial_sequence('team_item', 'id'))) RETURNING id",
+                        + " nextval('submitted_work_id_seq')) RETURNING id",
                 Long.class,
                 in.id()));
         copyReview(in, in.baseReview(), id, item, audience, teamId, versionKind);

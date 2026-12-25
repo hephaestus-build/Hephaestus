@@ -229,11 +229,10 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 }
             }
         }
-        LegacyBoundaryBaseline.assertMatches(
-                "connection-provider-uses",
-                found,
-                "Only a package with the name of a provider uses its folder in Connections. Shared code asks an interface"
-                        + " that every provider answers");
+        assertThat(found)
+                .as("Only a package with the name of a provider uses its folder in Connections. Shared code asks an"
+                        + " interface that every provider answers")
+                .isEmpty();
     }
 
     @Test
@@ -370,10 +369,9 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                     .filter(call -> writes(call, writers))
                     .forEach(call -> found.add(type.getName() + " calls " + call.getName()));
         }
-        LegacyBoundaryBaseline.assertMatches(
-                "connection-writers",
-                found,
-                "Only connections.connection reads the rows and changes a connection. Ask a service of that folder");
+        assertThat(found)
+                .as("Only connections.connection reads the rows and changes a connection. Ask a service of that folder")
+                .isEmpty();
     }
 
     /** A repository over the entity counts as a use of it. */
@@ -383,14 +381,12 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .filter(type -> !providerFolder(type).isEmpty())
                 .toList();
         assertThat(adapters).as("the classes of the providers").isNotEmpty();
-        LegacyBoundaryBaseline.assertMatches(
-                "connection-provider-rows",
-                adapters.stream()
+        assertThat(adapters.stream()
                         .filter(type -> used(type).stream().anyMatch(used -> used.isEquivalentTo(Connection.class)))
-                        .map(type -> type.getName() + " uses the stored connection")
-                        .toList(),
-                "An adapter asks its provider and reports the answer. Only connections.connection reads and changes the"
-                        + " stored connection. Ask a service of that folder");
+                        .map(JavaClass::getName))
+                .as("An adapter asks its provider and reports the answer. Only connections.connection reads and changes"
+                        + " the stored connection. Ask a service of that folder")
+                .isEmpty();
     }
 
     /** "Workspace" alone is a workspace of Hephaestus. A provider's name before it means the provider's own. */

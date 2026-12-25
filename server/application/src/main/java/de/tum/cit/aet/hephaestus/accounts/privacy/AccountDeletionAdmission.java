@@ -16,10 +16,19 @@ public class AccountDeletionAdmission {
     private final PersonDataService personData;
     private final AccountDeletion accounts;
 
+    /** Who finishes an accepted deletion. */
+    public enum Finish {
+        HEPHAESTUS,
+        INSTANCE_ADMIN
+    }
+
+    /** Deletes the account: puts it on hold, revokes its sessions and starts the erasure of its data. */
     @Transactional
-    public boolean needsAdministrator(long accountId) {
+    public Finish requestDeletion(long accountId) {
         var request = personData.admitAccountErasure(accountId);
         accounts.softDelete(accountId);
-        return request != null && request.getState() == PersonDataRequest.State.FAILED;
+        return request != null && request.getState() == PersonDataRequest.State.FAILED
+                ? Finish.INSTANCE_ADMIN
+                : Finish.HEPHAESTUS;
     }
 }

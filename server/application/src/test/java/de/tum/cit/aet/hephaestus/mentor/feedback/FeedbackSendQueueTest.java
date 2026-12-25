@@ -7,18 +7,15 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -34,12 +31,10 @@ class FeedbackSendQueueTest {
             mock(FeedbackRepository.class),
             mock(FeedbackCopyRepository.class),
             mock(FeedbackVisibilityService.class),
-            mock(ConfigAuditPort.class),
             Optional.empty(),
             mock(WorkDeliveryTarget.class),
             mock(FeedbackBasisRepository.class),
-            generations,
-            new StaticListableBeanFactory().getBeanProvider(CardCommandSettlement.class));
+            generations);
 
     @BeforeEach
     void everyLaneHasALaterSend() {
@@ -84,6 +79,7 @@ class FeedbackSendQueueTest {
                 1,
                 1,
                 writeStarted,
+                false,
                 null,
                 proof -> proof.getAsBoolean(),
                 null);

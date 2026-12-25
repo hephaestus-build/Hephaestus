@@ -21,10 +21,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -41,6 +41,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentSe
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
@@ -49,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncSe
 import de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService.SyncedOrganization;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.RepositoryIdentityMismatchException;
@@ -61,8 +64,11 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
@@ -71,12 +77,14 @@ import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
@@ -89,6 +97,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.stubbing.Answer;
+import org.springframework.dao.TransientDataAccessResourceException;
 
 /**
  * Unit tests for {@link GitHubDataSyncService#syncSyncTarget}, guarding two data-loss hazards in the
@@ -181,10 +190,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private GitHubExceptionClassifier exceptionClassifier;
 
     @Mock
-    private SourceConnections sources;
-
-    @Mock
-    private GitHubApp app;
+    private GitHubTokenAccounts tokenAccounts;
 
     @Mock
     private GitHubGraphQlClientProvider graphQlClientProvider;
@@ -224,8 +230,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 commitAuthorEnrichmentService,
                 commitMetadataEnrichmentService,
                 exceptionClassifier,
-                sources,
-                app,
+                tokenAccounts,
                 graphQlClientProvider,
                 activityLedgerRepair,
                 commentSyncService,
@@ -303,6 +308,43 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     private static final long NATIVE_ID = 555L;
 
+    @Test
+    void shouldRecordTheAccountThatTheOrganizationSyncRead() {
+        organizationSyncReadsAccount(4242L);
+
+        service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
+
+        verify(tokenAccounts).recordAccount(SCOPE_ID, 4242L);
+    }
+
+    @Test
+    void shouldKeepTheListedMembersWhenTheAccountCannotBeRecorded() {
+        organizationSyncReadsAccount(4242L);
+        var failure = new TransientDataAccessResourceException("The connection changed");
+        doThrow(failure).when(tokenAccounts).recordAccount(SCOPE_ID, 4242L);
+        when(exceptionClassifier.classifyWithDetails(failure))
+                .thenReturn(ClassificationResult.of(Category.UNKNOWN, "The connection changed"));
+
+        service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
+
+        verify(organizationMembershipListener)
+                .onOrganizationMembershipsSynced(new OrganizationSyncedEvent(3L, "acme", true, Set.of(9L)));
+        verify(syncTargetProvider).updateUsersSyncTimestamp(eq(SCOPE_ID), any());
+    }
+
+    private void organizationSyncReadsAccount(long accountId) {
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID))
+                .thenReturn(List.of(recentlySynced().build()));
+        when(syncTargetProvider.getSyncMetadata(SCOPE_ID))
+                .thenReturn(Optional.of(
+                        new SyncTargetProvider.SyncMetadata(SCOPE_ID, "Acme", "acme", null, null, null, null)));
+        var organization = new Organization();
+        organization.setId(3L);
+        organization.setNativeId(accountId);
+        when(organizationSyncService.syncOrganization(SCOPE_ID, "acme"))
+                .thenReturn(new SyncedOrganization(organization, true, Set.of(9L)));
+    }
+
     /** The first sync of a connection and the full sync at the start of the server run through here. */
     @Test
     void shouldGoOnWithEveryStepWhenTheTokenIsReplacedDuringIt() {
@@ -315,7 +357,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(issueTypeSyncService.syncIssueTypesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
         when(issueSyncService.syncForRepository(any(), any(), any(), any()))
                 .thenAnswer(endedOnce(new RecentSyncResult(SyncResult.completed(3), null)));
-        when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme")).thenAnswer(endedOnce(0));
+        when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme")).thenAnswer(endedOnce(OptionalInt.of(0)));
         when(issueDependencySyncService.syncDependenciesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
         when(subIssueSyncService.syncSubIssuesForScope(SCOPE_ID)).thenAnswer(endedOnce(0));
         var handle = mock(SyncExecutionHandle.class);
@@ -329,6 +371,41 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(issueDependencySyncService, times(2)).syncDependenciesForScope(SCOPE_ID);
         verify(subIssueSyncService, times(2)).syncSubIssuesForScope(SCOPE_ID);
         verify(handle, never()).reportCancelled();
+        verify(handle, never()).reportWarnings(any());
+    }
+
+    @Test
+    void shouldLeaveTheOtherRepositoriesWhenTheWorkspacePausesDuringTheSync() {
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID))
+                .thenReturn(List.of(
+                        recentlySynced().lastIssuesSyncedAt(Instant.EPOCH).build(),
+                        recentlySynced()
+                                .id(SYNC_TARGET_ID + 1)
+                                .repositoryNameWithOwner("acme/second")
+                                .lastIssuesSyncedAt(Instant.EPOCH)
+                                .build()));
+        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID)).thenReturn(true, true, true, false);
+        var handle = mock(SyncExecutionHandle.class);
+
+        service.syncAllRepositories(SCOPE_ID, handle);
+
+        verify(issueSyncService).syncForRepository(any(), any(), any(), any());
+        verify(handle).progress(eq(1), eq(2), any());
+        verify(handle, never()).progress(eq(2), eq(2), any());
+        verify(handle)
+                .reportWarnings(SyncProgress.ofResource(
+                        SyncPhase.REPOSITORIES, "Repository refresh did not complete.", "acme/second", null, null));
+    }
+
+    @Test
+    void shouldReportNoWarningWhenThePauseLeavesOnlyRepositoriesThatAreNotDue() {
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID))
+                .thenReturn(List.of(recentlySynced().build()));
+        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID)).thenReturn(true, false);
+        var handle = mock(SyncExecutionHandle.class);
+
+        service.syncAllRepositories(SCOPE_ID, handle);
+
         verify(handle, never()).reportWarnings(any());
     }
 
@@ -637,6 +714,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         // The sub-syncs still run rather than being skipped as "repoUnchanged".
         verify(issueSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
+        verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
         assertThat(result).isTrue();
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
     }
@@ -705,6 +783,22 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
     }
 
+    /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
+    @Test
+    void shouldRecordTheTeamSyncOnlyWhenGitHubListedEveryTeam() {
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID)).thenReturn(List.of(syncTarget(null, null)));
+        when(syncTargetProvider.getSyncMetadata(SCOPE_ID))
+                .thenReturn(Optional.of(new SyncMetadata(SCOPE_ID, "Workspace", "acme", null, null, null, null)));
+        when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme"))
+                .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
+
+        service.syncAllRepositories(SCOPE_ID);
+        verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(any(), any());
+
+        service.syncAllRepositories(SCOPE_ID);
+        verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(SCOPE_ID), any());
+    }
+
     @Test
     void shouldNotResumeIncrementalSyncFromBackfillCursor() {
         // Mid-backfill state: the backfill's cursor columns hold CREATED_AT-ordered checkpoints.
@@ -746,6 +840,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         service.syncSyncTarget(target);
 
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), eq("cursor-1"), any());
+        verify(pullRequestSyncService, never()).readUnknownCounts(any(), any());
         verify(syncTargetProvider)
                 .updateRecentWindow(
                         SYNC_TARGET_ID,

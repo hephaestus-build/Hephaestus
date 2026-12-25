@@ -25,6 +25,7 @@ ActivityRepositoryDTO.id  # identifier
 ActivitySparklineWeekDTO.contributions
 ActivityTeamDTO.id  # identifier
 ActivityTeamDTO.parentId  # identifier
+ActivityWorkReferenceDTO.number
 AdminAccountViewDTO.id  # identifier
 AdminWorkspaceLlmUsageDTO.events
 AdminWorkspaceLlmUsageDTO.instanceMonthlyBudgetUsd
@@ -38,6 +39,7 @@ AdmittedProblemDTO.position
 AdmittedResultDTO.evidence  # opaque: the evidence of one observation
 AdmittedResultDTO.example  # opaque: an example from one observation
 AgentRunController.context()  # opaque: a sandbox run reads its own context
+AroundMilestone.days
 Assignment.epoch
 AuthAuditAccountDTO.id  # identifier
 AuthEventViewDTO.accountId  # identifier
@@ -98,9 +100,12 @@ DispatchHoldEvidenceDTO.full  # review queue holds
 DispatchHoldEvidenceDTO.spacing  # review queue holds
 DispatchHoldEvidenceDTO.starting  # review queue holds
 DutyBasis.event
+EmailStatusDTO.waitingForRetry  # emails that wait for another try
 ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
 EvidenceCitationDTO.startLine
+EvidencePlaceDTO.endLine
+EvidencePlaceDTO.startLine
 ExportCreatedDTO.id  # identifier
 ExportStatusDTO.id  # identifier
 ExternalDeliveryDTO.workspaceId  # identifier
@@ -136,6 +141,7 @@ HostCoverage.reads
 HostCoverage.truncatedReads
 HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
+HostPracticeChoiceDTO.practiceId  # identifier
 HostReviewDTO.itemId  # identifier
 HostReviewDTO.sequence  # version number
 HostReviewSummaryDTO.sequence  # version number
@@ -144,7 +150,6 @@ HostSubmittedVersionDTO.itemId  # identifier
 HostSubmittedVersionDTO.sequence  # version number
 HostTeamItemDTO.itemId  # identifier
 HostTeamItemDTO.newestSequence  # version number
-IdentityDTO.providerId  # identifier
 IdentityViewDTO.id  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
@@ -205,6 +210,12 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
+MentoringPlanDTO.publishedVersion
+MentoringPlanDTO.revision
+MentoringPlanPreviewDTO.revision
+MentoringPlanVersionDTO.number
+MentoringPlanVersionSummaryDTO.number
+Milestone.daysAfterJoining
 Model.maxOutputTokens
 Model.temperature
 ModelAssignmentDTO.instanceModelId  # identifier
@@ -212,6 +223,7 @@ ModelAssignmentDTO.timeoutSeconds
 ModelAssignmentDTO.workspaceModelId  # identifier
 ModelDTO.id  # identifier
 MyProductFeedbackDTO.issueNumber
+NewWorkspaceBudgetDTO.monthlyBudgetUsd  # monthly budget in USD
 OAuthCallbackController.callbackGet()  # opaque: an OAuth redirect
 OffsetPageDTO.page
 OffsetPageDTO.size
@@ -223,10 +235,9 @@ OutcomeVectorDTO.notMet
 OutlineCollectionDTO.documentCount
 OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
+OwnMilestoneDTO.daysLater  # the reader's own change
 OwnerDTO.connectionId  # identifier
 PersonDataProviderDTO.id  # identifier
-PersonDataRequestDTO.completed
-PersonDataRequestDTO.counts  # rows of one named person, for their data request
 PersonDataScopeDTO.accountId  # identifier
 PersonalAiSettingsDTO.cloudModelId  # identifier
 PersonalAiSettingsDTO.inHouseModelId  # identifier
@@ -306,6 +317,7 @@ ReleaseStartDTO.revision # the Deployment revision of a server rollout
 RemovalGuardDTO.previousFiles
 RemovalGuardDTO.wouldRemove
 RepositoryInfoDTO.id  # identifier
+ResolvedIdentityDTO.providerId  # identifier
 ResourceCountsDTO.errored
 ResourceCountsDTO.pending
 ResourceCountsDTO.stale
@@ -407,6 +419,7 @@ ReviewTimingDTO.waitingLong
 ReviewTimingStageDTO.count
 ReviewTimingStageDTO.medianSeconds
 ReviewTimingStageDTO.p90Seconds
+ReviewTraceResultsDTO.total
 ReviewUsageAttemptDTO.attempt
 ReviewUsageAttemptDTO.cacheReadTokens
 ReviewUsageAttemptDTO.cacheWriteTokens
@@ -433,24 +446,15 @@ ScanCountsDTO.reused
 ScanCountsDTO.reviewed
 ScanCountsDTO.withheld
 ScanExcludedFileDTO.sizeBytes
-ScanPracticeRefDTO.number
 ScanPracticeReportDTO.number
-ScanProgressDTO.activeJobs
-ScanProgressDTO.listedPairs
-ScanProgressDTO.queuedJobs
-ScanProgressDTO.terminalPairs
-ScanSummaryDTO.practiceCount
 ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
+StoppedPracticesEvidenceDTO.practicesStopped  # practices
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
-SupportShareDTO.readCount  # reads of the caller's own share by its one recipient
-SupportSharePreviewDTO.validForDays
-SupportShareTurnDTO.attempt
-SupportShareTurnDTO.failedCallStatus  # an HTTP status
 SyncJobDTO.id  # identifier
 SyncJobDTO.itemsProcessed
 SyncJobDTO.itemsTotal

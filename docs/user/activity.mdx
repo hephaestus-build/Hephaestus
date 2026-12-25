@@ -5,7 +5,8 @@ page_type: feature
 ---
 
 Activity counts and lists your team’s work in GitHub or GitLab.
-Use it to find work that needs you, to prepare a record of your recent work, or to compare work across the workspace.
+Use it to find work that needs you, or to prepare a record of your recent work.
+It also shows who works on what in the workspace.
 Every workspace member can use it.
 
 ## The two activity pages
@@ -26,7 +27,7 @@ On GitLab, the list of a private project includes access through a group that wa
 
 Each member must also have linked their GitHub or GitLab account.
 
-If Hephaestus cannot confirm one member, the repository does not appear in counts, positions, filters or timelines for anyone.
+If Hephaestus cannot confirm one member, the repository does not appear in counts, filters or timelines for anyone.
 The repository appears again when a recent, complete list confirms every member.
 
 On GitLab, the pages say *merge request* where this page says *pull request*.
@@ -128,28 +129,30 @@ When your work is in more than one repository, **Repositories** shows your count
 
 Planning, pairing, and help in chat do not appear here.
 
-## Copy your timeline as Markdown
+## Copy your timeline as text
 
 **Timeline** lists your work in the range, newest first and grouped by day.
 Each pull request or issue has one row with its events, such as *Merged*, *Approved*, or your number of comments.
 Its rows for a range add up to the tiles.
 
 1. Choose the range.
-2. Select **Copy as Markdown**.
-3. Paste the result into a standup note, a 1:1 document, or a work record.
+2. Select **Copy as text** and read the text.
+3. Select the button that copies the items, such as **Copy 12 items**. Then paste the text into a standup note, a 1:1 document, or a work record.
 
-The copy holds the whole timeline for the range, not only the visible rows.
-It has a heading with the range and one line for each pull request or issue, with its link and events.
+The text holds the whole timeline for the range, not only the visible rows.
+It starts with the range, the number of items, the time zone, and what is missing.
+Then it has one line for each pull request or issue, with its link and events.
+If the range has more than 1,000 items, nothing is copied. Choose a shorter range.
 
-## Compare work across the workspace
+## See what the workspace works on
 
 1. Under **Workspace**, select **Workspace activity**.
 2. In the team list, select **Everyone** or one team.
 3. Choose the range, as on your own page.
 4. Optional: To count only some repositories, select them under **Repository**.
-5. Optional: In **People**, select a column heading to sort the table. Select it again to change the direction.
+5. Optional: In **Activity by person**, select a column heading to sort the table. Select it again to change the direction.
 6. Optional: Open a person to see their tiles, repositories, and timeline.
-7. Optional: Select **Timeline** to see the work of everyone in the view, with **Copy as Markdown**.
+7. Optional: Select **Timeline** to see the work of everyone in the view, with **Copy as text**.
 
 The list includes people without a workspace role who worked in the repositories of the workspace.
 A team includes its sub-teams and counts the repositories that its settings include.
@@ -157,23 +160,34 @@ If a team filters reviews by label, it counts only reviews of pull requests with
 
 Below the title, the page says how far back the counts are complete, such as *History since 3 March 2024 for 12 of 14 repositories*.
 
-### People
+### The newest work
 
-The table sorts by **Contributions**, most first.
+**Overview** opens with **Moved last**: up to five pull requests or issues with the newest activity in the range.
+Each has one row, however much happened on it, with its events, the people who took part, and a link to the work.
+Work that is gone from GitHub or GitLab [has no link](#a-row-has-no-link).
+Work moves up when a person acts on it. A bot alone does not move it up.
+Select **Timeline** to see all the work.
+
+### Activity by person
+
+The table starts with the person who worked last.
+Select another column heading to sort by it.
+People with the same number stay in name order, and nobody has a position number.
+
 Contributions are the pull requests a person opened, the pull requests they reviewed, and the issues they opened.
 Each reviewed pull request counts once in the range.
 Merges and comments are not in the total, and no kind of work counts more than another.
 
 | Column | What it shows |
 | --- | --- |
-| **Contributions** | The sum above |
+| **Last work** | The pull request or issue that the person worked on last in the range, and when |
 | **Pull requests** | Pull requests opened, then pull requests merged in the range |
 | **Reviews** | Pull requests reviewed, then how many people’s work these reviews were on |
 | **Issues** | Issues opened |
-| **Weeks** | Active weeks: weeks with any work that this page counts, comments included |
-| **Weekly** | A small chart of contributions in each week |
+| **Contributions** | The sum above |
 
 Point to a figure to read what it counts. A dash means none.
+Open a person to see their weeks.
 A **New** badge marks a first contribution to the workspace in the range.
 It appears only when Hephaestus has the complete history of the selected repositories.
 The address of the page keeps the view, so you can share it.
@@ -217,7 +231,7 @@ Requests to a hidden team appear under **Requested from your team** for its memb
 
 ### Workspace activity counts look lower than the real work
 
-Counts and positions can leave out repositories that not every member may read.
+Counts and lists can leave out repositories that not every member may read.
 [The two activity pages](#the-two-activity-pages) says when a repository counts.
 
 The counts are also complete only as far back as the line below the Workspace activity title says.

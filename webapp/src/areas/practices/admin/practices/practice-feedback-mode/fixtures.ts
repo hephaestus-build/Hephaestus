@@ -7,7 +7,7 @@ import type {
 	PracticeReviewSettings,
 } from "@/api/types.gen";
 import { reviewSettings } from "@/areas/practices/admin/practices/review/fixtures";
-import type { CountedFeedbackMode, FeedbackMode } from "@/lib/practice-feedback-mode";
+import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { mockPullRequestReviewedBy, mockPullRequestReviewFields } from "@/mocks/fixtures/practice";
 
 export interface PracticeSpec {
@@ -90,10 +90,10 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 		id: String(position + 1),
 		slug,
 		kind: spec.kind ?? "scm.pull_request",
+		state: "ACTIVE" as const,
 		groupSlug,
 		position,
 		catalogOrigin: CATALOG_ORIGIN,
-		editedIn: "HEPHAESTUS" as const,
 		identity: { key: `local/1/${position + 1}`, comparabilityClass: `digest-${position + 1}` },
 		portable: false,
 		createdAt: new Date("2026-01-01T00:00:00Z"),
@@ -127,7 +127,7 @@ export function buildFeedbackModeFixture({
 	const effectiveDefault: FeedbackMode = workspaceDefault ?? "AUTOMATIC";
 	const practices: Practice[] = [];
 	const practiceGroups: PracticeGroup[] = [];
-	const counts: Record<CountedFeedbackMode, number> = {
+	const counts: Record<FeedbackMode, number> = {
 		OFF: 0,
 		ON_REQUEST: 0,
 		AUTOMATIC: 0,
@@ -165,7 +165,7 @@ export function buildFeedbackModeFixture({
 			if (spec.override) {
 				source = "PRACTICE";
 			}
-			counts[effective === "APPROVE_FIRST" ? "AUTOMATIC" : effective] += 1;
+			counts[effective] += 1;
 			practices.push({
 				...practiceOf(
 					spec,

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -68,7 +69,8 @@ interface EventIntakeContract {
         var connections = mock(ConnectionQueries.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
         when(connections.findActive(WORKSPACE, manifest.kind()))
-                .thenReturn(Optional.of(mock(ConnectionQueries.ConnectionView.class)))
+                .thenReturn(Optional.of(
+                        new ConnectionQueries.ConnectionView(1, manifest.kind(), ConnectionState.ACTIVE, null, null)))
                 .thenReturn(Optional.empty());
 
         var event = webhook().reviewEvent();

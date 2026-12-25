@@ -4,10 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
+import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
+import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorsenedBasis;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +29,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -103,6 +119,90 @@ class CandidateFixturesTest extends BaseUnitTest {
                 .hasMessageContaining("question");
     }
 
+    /** A new text of a result fails here until {@link Candidate#withWords} changes it or this test names it as exact. */
+    @Test
+    void shouldChangeEachTextThatTheSessionWroteAndNoOtherWhenTheWordsChange() {
+        var source = new SourceKind("scm.pull-request.diff");
+        var cited = new EvidenceCitation(
+                source, "context/diff.patch", "src/App.java", CitationSide.NEW, null, 1, 1, "a quote", null, null);
+        var coverage = new HostCoverage(
+                true,
+                List.of(),
+                1,
+                0,
+                0,
+                List.of(new ReadReceipt(
+                        source, "repos/HEAD", ".", "v1", ReadReceiptStatus.SEARCHED, null, null, null, "word", 0)));
+        var search = new SearchWarrant(List.of(source), "looked for", "a boundary", "the hits");
+        var example = new ResultExample(cited, "a note");
+        var questions = List.of(new OpenQuestion("a question", "what settles it", cited));
+        var problems = Stream.of(
+                        new IntroducedBasis(0, "a reason"),
+                        new WorsenedBasis(0, 0, "a reason"),
+                        new DutyBasis("a criterion", 0, "a reason"),
+                        new StateBasis("a reason"))
+                .map(basis -> new CandidateProblem(
+                        "a-key", Severity.MINOR, "a problem", "why it is one", List.of(cited), basis, "a next step"))
+                .toList();
+        var changed = new TreeSet<String>();
+        var exact = new TreeSet<String>();
+
+        Stream.of(
+                        new MetCandidate("a summary", "why", List.of(cited), coverage, example, search),
+                        new NotMetCandidate(
+                                "a summary", "why", List.of(), coverage, problems, example, search, questions),
+                        new DoesNotApplyCandidate(
+                                "a summary",
+                                "why",
+                                List.of(cited),
+                                coverage,
+                                new InapplicabilityWarrant(
+                                        List.of(source), "a prerequisite", "what rules it out", "the hits")),
+                        new CouldNotDetermineCandidate("a summary", "why", List.of(cited), coverage, search, questions))
+                .map(candidate -> candidate.withWords(words -> "changed"))
+                .forEach(candidate -> texts("", MAPPER.valueToTree(candidate), (field, text) -> {
+                    if (text.equals("changed")) changed.add(field);
+                    else exact.add(field);
+                }));
+
+        assertThat(changed)
+                .containsExactlyInAnyOrder(
+                        "summary",
+                        "explanation",
+                        "nextStep",
+                        "note",
+                        "openQuestion",
+                        "wouldSettleIt",
+                        "lookedFor",
+                        "boundary",
+                        "hits",
+                        "ruledOutBy");
+        assertThat(exact)
+                .containsExactlyInAnyOrder(
+                        "quote",
+                        "criterionQuote",
+                        "prerequisite",
+                        "pattern",
+                        "key",
+                        "path",
+                        "sourcePath",
+                        "sourceKind",
+                        "consulted",
+                        "side",
+                        "version",
+                        "status",
+                        "severity",
+                        "type",
+                        "source");
+    }
+
+    /** Each text of a JSON value with the name of its field; a text in a list has the name of the list. */
+    private static void texts(String field, JsonNode json, BiConsumer<String, String> found) {
+        if (json.isString()) found.accept(field, json.asString());
+        else if (json.isArray()) json.forEach(item -> texts(field, item, found));
+        else json.properties().forEach(entry -> texts(entry.getKey(), entry.getValue(), found));
+    }
+
     private static final Map<String, Class<? extends Candidate>> CANDIDATES = Map.of(
             "candidate-met-with-example.json", MetCandidate.class,
             "candidate-not-applicable.json", DoesNotApplyCandidate.class,
@@ -172,7 +272,7 @@ class CandidateFixturesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseInvalidWireValuesAndDeferQuoteOverlapToVerification() throws IOException {
+    void shouldRefuseInvalidWireValues() throws IOException {
         Map<String, JsonNode> invalid = resources("invalid-*.json");
         JsonNode sidecar = Objects.requireNonNull(invalid.remove("invalid-refusals.json"), "invalid-refusals.json");
         Map<String, String> codes = new LinkedHashMap<>();
@@ -181,17 +281,11 @@ class CandidateFixturesTest extends BaseUnitTest {
 
         assertThat(codes.keySet()).as("the sidecar names every invalid fixture").isEqualTo(invalid.keySet());
         invalid.forEach((name, fixture) -> {
-            if (CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM.wireValue().equals(codes.get(name))) {
-                assertThat(CandidateParser.parse(fixture)).as(name).isInstanceOf(NotMetCandidate.class);
-            } else {
-                assertThatThrownBy(() -> CandidateParser.parse(fixture))
-                        .as(name)
-                        .isInstanceOfSatisfying(
-                                CandidateRefusedException.class,
-                                refused -> assertThat(refused.reasonCode())
-                                        .as(name)
-                                        .isEqualTo(codes.get(name)));
-            }
+            assertThatThrownBy(() -> CandidateParser.parse(fixture))
+                    .as(name)
+                    .isInstanceOfSatisfying(
+                            CandidateRefusedException.class,
+                            refused -> assertThat(refused.reasonCode()).as(name).isEqualTo(codes.get(name)));
         });
     }
 

@@ -24,16 +24,22 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -101,6 +107,11 @@ public class ScmWorkCapture {
                         || RepositoryTreeContentSource.readsClone(sources));
     }
 
+    /** Whether a review of this kind reads the commits of a pull request. */
+    boolean readsCommits(ItemKind kind) {
+        return retains(kind) && preparer.isEnabled();
+    }
+
     /** The reviewed repository of {@code pinned}: the occasion's work for an event review, else the current work. */
     ReviewRepositoryPreparer.Remote reviewedRepository(ItemSnapshot pinned, @Nullable UUID eventId) {
         var item = pinned.item();
@@ -136,9 +147,37 @@ public class ScmWorkCapture {
     }
 
     /**
-     * Captures {@code work} as pinned, or what {@code occasion} retained of it. Every contributor must consent,
-     * including the people only the occasion still names. {@code preparation} holds the fetch that ran before the
-     * transaction.
+     * {@code labels} as a model may read them: a capture would leave out the words of a person who refuses, and a
+     * review is titled after its pull request, whose title is the words of the pull request's author.
+     */
+    Map<Long, ItemLabel> modelLabels(Map<Long, ItemLabel> labels, Collection<ItemRef> refs) {
+        var readable = new HashMap<>(labels);
+        var titled = refs.stream()
+                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) && ref.sourceId() != null)
+                .toList();
+        var reviews = workLookup.withPullRequestAuthor(titled.stream()
+                .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                .collect(Collectors.toSet()));
+        var contributor = contributors.contributorsFor(reviews.values().stream()
+                .map(PullRequestReview::getPullRequest)
+                .filter(Objects::nonNull)
+                .map(PullRequest::getAuthor)
+                .filter(Objects::nonNull)
+                .toList());
+        for (var ref : titled) {
+            var review = reviews.get(Objects.requireNonNull(ref.sourceId()));
+            var pull = review == null ? null : review.getPullRequest();
+            var author = pull == null ? null : pull.getAuthor();
+            if (author == null || !contributors.mayRead(contributor.apply(author)))
+                readable.computeIfPresent(ref.itemId(), (id, label) -> label.withoutTitle());
+        }
+        return Map.copyOf(readable);
+    }
+
+    /**
+     * Captures {@code work} as pinned, or what {@code occasion} retained of it. Every subject must consent, including
+     * one only the occasion still names; the capture leaves out the words of anyone else who refuses.
+     * {@code preparation} holds the fetch that ran before the transaction.
      */
     CaptureContribution capture(
             ItemSnapshot pinned,
@@ -147,30 +186,61 @@ public class ScmWorkCapture {
             @Nullable PullRequestReview review,
             @Nullable ScmOccasionEvidence occasion,
             ScmCapturePreparation preparation) {
-        List<ScmCaptureConsent.Contributor> retained = occasion == null
-                ? List.of()
-                : occasion.participants().stream()
-                        .map(ScmOccasionEvidence.Participant::contributor)
-                        .toList();
-        contributors.require(work, review, request.sources(), retained);
+        List<ScmCaptureConsent.Contributor> retained = new ArrayList<>();
+        List<ScmCaptureConsent.Contributor> retainedOthers = new ArrayList<>();
+        if (occasion != null)
+            for (var participant : occasion.participants())
+                (occasion.subject(participant) ? retained : retainedOthers).add(participant.contributor());
+        var stored = occasion != null ? occasion.work() : ScmCapturedWork.of(work, review);
+        var captured = occasion == null ? null : occasion.captured();
+        var capturedAt = clock.instant();
+        var commitPeople = commitPeople(
+                new ScmCaptureContext(pinned, request, stored, preparation, capturedAt, captured, Set.of()));
+        var leftOut = contributors.require(work, review, request.sources(), commitPeople, retained);
+        contributors.requireNamed(retainedOthers);
+        // The retained author can differ from the author the stored work names now, so decide by the identity kept.
+        if (occasion != null
+                && captured != null
+                && occasion.participants().stream()
+                        .anyMatch(participant -> !occasion.subject(participant)
+                                && occasion.authored(participant)
+                                && !contributors.admits(participant.contributor())))
+            captured = captured.withAuthorLeftOut();
         var permittedRequest = request;
         if (request.sources().contains(PullRequestContentSource.CORE)
                 && !request.sources().contains(PullRequestContentSource.DIFF)
                 && request.permittedSources().contains(PullRequestContentSource.DIFF)
-                && !contributors.permitsCommitRecords(work, review, retained)) {
+                && !(commitPeople.complete()
+                        && contributors.permitsCommitRecords(work, review, commitPeople, retained))) {
             // Withheld commit words do not withdraw the separately permitted pull request metadata.
             var permitted = new HashSet<>(request.permittedSources());
             permitted.remove(PullRequestContentSource.DIFF);
             permittedRequest = request.withPermittedSources(permitted);
         }
-        ScmCaptureContext context = new ScmCaptureContext(
-                pinned,
-                permittedRequest,
-                occasion != null ? occasion.work() : ScmCapturedWork.of(work, review),
-                preparation,
-                clock.instant(),
-                occasion != null ? occasion.captured() : null);
-        return compose(context);
+        return compose(
+                new ScmCaptureContext(pinned, permittedRequest, stored, preparation, capturedAt, captured, leftOut));
+    }
+
+    /**
+     * The people of the commits whose words or changes this capture holds; nobody when it holds none, or when the clone is
+     * not available. The request checked the same range ({@link ScmReviewHold}). When a link went since, a capture of the changes
+     * refuses the version: its practices did not run, and the next request gives the reason.
+     */
+    private ScmRangeAuthors.People commitPeople(ScmCaptureContext context) {
+        var sources = context.request().sources();
+        boolean changes =
+                sources.contains(PullRequestContentSource.DIFF) || RepositoryTreeContentSource.readsClone(sources);
+        if (!readsCommits(context.pinned().item().kind())
+                || !(changes
+                        || PullRequestContentSource.readsClone(
+                                sources, context.request().permittedSources()))) return ScmRangeAuthors.People.NONE;
+        var range = context.preparation().prepare(preparer, context);
+        if (range == null) return ScmRangeAuthors.People.NONE;
+        var people = contributors.commitPeople(range);
+        if (changes && !people.complete())
+            throw new ItemCaptureException(
+                    ItemCaptureCode.VERSION_UNAVAILABLE, "A person of the pinned commits is no longer known");
+        return people;
     }
 
     @SuppressWarnings("ReferenceEquality") // Throwable.addSuppressed rejects the same exception instance.

@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Instant;
@@ -44,6 +45,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -67,6 +69,9 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Mock
     private WorkspaceSummaryQuery workspaces;
+
+    @Mock
+    private WorkspaceProviderAccounts accounts;
 
     @Mock
     private InstallationConnector connector;
@@ -95,6 +100,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                 copies,
                 gitHubInstallations,
                 workspaces,
+                accounts,
                 connector,
                 scopeFilter,
                 connections,
@@ -128,12 +134,20 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldChangeNothingWhileTheInstallationIsMarkedSuspended() {
-        when(appTokens.isInstallationMarkedSuspended(INSTALLATION)).thenReturn(true);
-
-        assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
+    void shouldBindNothingWhenGitHubSuspendsTheReportedInstallation() {
+        binding.reportSuspended(installation(AccountType.ORGANIZATION));
 
         verifyNoInteractions(gitHubInstallations, work, connector, connections, workspaces);
+    }
+
+    @Test
+    void shouldRecordTheFilterWhenGitHubSuspendsAnInstallationOfAFilteredOrganization() {
+        when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(false);
+
+        binding.reportSuspended(installation(AccountType.ORGANIZATION));
+
+        verify(gitHubInstallations).recordFiltered(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
+        verifyNoInteractions(work, connector, connections, workspaces);
     }
 
     /**
@@ -194,7 +208,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveNoRequestWhenTheWorkspaceOfTheOrganizationIsPurged() {
-        when(work.lockForOrganization(ACCOUNT)).thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, true)));
+        when(work.lockForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, true, false)));
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
@@ -203,9 +218,64 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         assertNothingRecorded();
     }
 
+    /** Also when the workspace reads GitHub with a token: after the deletion, nothing else reports the installation. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveTheInstallationWaitingWhileTheWorkspaceOfTheOrganizationIsBeingDeleted(boolean token) {
+        when(work.lockForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, true)));
+        lenient().when(connector.usesToken(WORKSPACE)).thenReturn(token);
+
+        assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
+
+        verify(work, never()).provision(any(), any(), any(), any());
+        assertNothingBound();
+        verify(gitHubInstallations).recordPending(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        // policy asks, organization has a workspace, it uses a token, filter allows
+        "true,  false, false, true,  APPROVAL",
+        "true,  true,  false, true,  CONNECTION",
+        "true,  true,  true,  true,  APPROVAL",
+        "true,  true,  false, false, APPROVAL",
+        "false, false, false, true,  CONNECTION",
+        "false, true,  false, true,  CONNECTION",
+        "false, false, false, false, APPROVAL",
+    })
+    void shouldForeseeAnApprovalOnlyWhenNothingElseGivesTheInstallationItsWorkspace(
+            boolean policyAsks, boolean hasWorkspace, boolean token, boolean allowed, GitHubInstallationWait expected) {
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(policyAsks);
+        when(work.findForOrganization(ACCOUNT))
+                .thenReturn(
+                        hasWorkspace
+                                ? Optional.of(new OrganizationWorkspace(WORKSPACE, false, false))
+                                : Optional.empty());
+        lenient().when(connector.usesToken(WORKSPACE)).thenReturn(token);
+        when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(allowed);
+
+        assertThat(binding.foresee(ACCOUNT, "acme", AccountType.ORGANIZATION))
+                .isEqualTo(new GitHubInstallationBinding.Outlook(expected, hasWorkspace));
+        verify(work, never()).lockForOrganization(anyLong());
+    }
+
+    /** Under each policy: the deletion comes first, and an adoption before its end is refused. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldForeseeTheDeletionOfTheOrganizationsWorkspaceUnderEachPolicy(boolean policyAsks) {
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(policyAsks);
+        when(work.findForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, true)));
+
+        assertThat(binding.foresee(ACCOUNT, "acme", AccountType.ORGANIZATION))
+                .isEqualTo(new GitHubInstallationBinding.Outlook(GitHubInstallationWait.DELETION, false));
+    }
+
     @Test
     void shouldReturnTheWorkspaceUnchangedWhenItReadsGitHubWithAToken() {
-        when(work.lockForOrganization(ACCOUNT)).thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false)));
+        when(work.lockForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, false)));
         when(connector.usesToken(WORKSPACE)).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isEqualTo(WORKSPACE);
@@ -217,8 +287,9 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheWorkspaceOfTheOrganizationWhenApprovalIsNeededForANewOne() {
-        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
-        when(work.lockForOrganization(ACCOUNT)).thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false)));
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
+        when(work.lockForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, false)));
         when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isEqualTo(WORKSPACE);
@@ -228,9 +299,36 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldBindTheEarlierWorkspaceOfAPersonalAccountWhenApprovalIsNeededForANewOne() {
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
+        when(gitHubInstallations.lockWorkspaceOfPerson(ACCOUNT)).thenReturn(Optional.of(WORKSPACE));
+        when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
+
+        assertThat(report(AccountType.USER).workspaceId()).isEqualTo(WORKSPACE);
+
+        verify(gitHubInstallations).reopen(WORKSPACE);
+        verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, AccountType.USER, WORKSPACE);
+    }
+
+    @Test
+    void shouldReopenNoWorkspaceWhenTheInstallationIsDeclinedOrItsPersonIsErased() {
+        lenient().when(gitHubInstallations.lockWorkspaceOfPerson(ACCOUNT)).thenReturn(Optional.of(WORKSPACE));
+        when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
+        assertThat(report(AccountType.USER).workspaceId()).isNull();
+
+        when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(false);
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        assertThat(report(AccountType.USER).workspaceId()).isNull();
+
+        verify(gitHubInstallations, never()).lockWorkspaceOfPerson(anyLong());
+        assertNothingBound();
+    }
+
+    @Test
     void shouldLeaveNoRequestWhenTheInstallationIsDecided() {
         when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
-        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
@@ -241,7 +339,16 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldOnlyRecordARequestWhenANewWorkspaceNeedsApproval() {
-        when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        when(gitHubInstallations.requiresApproval()).thenReturn(true);
+
+        assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
+
+        assertOnlyRequested();
+    }
+
+    @Test
+    void shouldOnlyRecordARequestWhileSomeoneIsConnectingAWorkspace() {
+        when(gitHubInstallations.isSomeoneConnecting()).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
@@ -271,7 +378,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @Test
     void shouldCreateTheWorkspaceForTheAdminWhoAdoptsADeclinedInstallation() {
         lenient().when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
-        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
         when(work.provision(any(), any(), any(), eq(4L))).thenReturn(Optional.of(WORKSPACE));
 
         assertThat(binding.adopt(installation(AccountType.ORGANIZATION), RepositorySelection.ALL, 4L))
@@ -309,12 +416,65 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         new VerifiedInstallation(installation, RepositorySelection.ALL), WORKSPACE, connection))
                 .isEqualTo("stored");
 
-        var order = inOrder(gitHubInstallations, work, connection);
+        var order = inOrder(gitHubInstallations, workspaces, connections, work, connection);
         order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION);
+        order.verify(workspaces).findStateForUpdate(WORKSPACE);
+        order.verify(connections).findAll(WORKSPACE, IntegrationKind.GITHUB);
         order.verify(work).provision(installation, RepositorySelection.ALL, WORKSPACE, null);
         order.verify(connection).get();
         order.verify(gitHubInstallations, times(recordable ? 1 : 0))
                 .recordBound(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION, WORKSPACE);
+    }
+
+    /** The erasure can have missed the workspace, so each way to bind an erased person's account leaves it to the purge. */
+    @Test
+    void shouldLeaveTheLoginToThePurgeWhenTheAccountBelongsToAnErasedPerson() {
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        when(work.provision(any(), any(), any(), any())).thenReturn(Optional.of(WORKSPACE));
+
+        report(AccountType.USER);
+
+        var order = inOrder(connector);
+        order.verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        order.verify(connector).leaveLoginToPurge(WORKSPACE);
+        assertNothingRecorded();
+    }
+
+    @Test
+    void shouldLeaveTheLoginToThePurgeWhenAnErasedPersonsConnectionWaitsForAPerson() {
+        known("ACTIVE");
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        when(gitHubInstallations.awaitsPerson(WORKSPACE, INSTALLATION)).thenReturn(true);
+
+        report(AccountType.USER);
+
+        verify(connector).leaveLoginToPurge(WORKSPACE);
+    }
+
+    @Test
+    void shouldLeaveTheLoginToThePurgeAfterTheConnectionRowWhenAPersonConnectsAnErasedPersonsAccount() {
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        Supplier<String> connection = mock();
+        when(connection.get()).thenReturn("stored");
+
+        binding.connect(
+                new VerifiedInstallation(installation(AccountType.USER), RepositorySelection.ALL),
+                WORKSPACE,
+                connection);
+
+        var order = inOrder(connection, connector);
+        order.verify(connection).get();
+        order.verify(connector).leaveLoginToPurge(WORKSPACE);
+    }
+
+    @Test
+    void shouldLeaveNothingToThePurgeWhenTheReportDoesNotNameTheAccountById() {
+        when(work.provision(any(), any(), any(), any())).thenReturn(Optional.of(WORKSPACE));
+
+        binding.report(new InstallationData(INSTALLATION, null, "acme", AccountType.USER, null, List.of()), null);
+
+        verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        verify(connector, never()).leaveLoginToPurge(anyLong());
     }
 
     @Test
@@ -355,6 +515,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         binding.reportSuspension(INSTALLATION, suspended);
 
         verify(recorder).report(CONNECTION, WORKSPACE, ConnectionProblemType.PROVIDER_SUSPENDED, !suspended);
+        verify(appTokens).forget(INSTALLATION);
     }
 
     @ParameterizedTest

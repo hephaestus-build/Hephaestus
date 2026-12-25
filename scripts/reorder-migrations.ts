@@ -183,6 +183,36 @@ function git(cwd: string, ...args: string[]): string[] {
 const changelogsAt = (cwd: string, revision: string, directory: string): string[] =>
 	git(cwd, "ls-tree", "-r", "--name-only", `${revision}^{tree}`, "--", `${directory}/`);
 
+/**
+ * Whether a blob of a `next/` file is the one where HEAD left a revision. The branch did not add such a file, also when
+ * main has removed it since. A file that the branch changed stays the branch's own.
+ */
+function inheritedFrom(cwd: string, revisions: readonly string[]) {
+	const entries = new Set(
+		revisions
+			.flatMap((revision) => {
+				// Unrelated histories have no merge base.
+				const fork = spawnSync("git", ["merge-base", "HEAD", revision], {
+					cwd,
+					encoding: "utf8",
+					env: environmentWithoutGitRepository(),
+				});
+				return fork.status === 0
+					? git(
+							cwd,
+							"ls-tree",
+							"-r",
+							`${fork.stdout.trim()}^{tree}`,
+							"--",
+							`${NEXT_CHANGELOG_DIRECTORY}/`,
+						)
+					: [];
+			})
+			.map((entry) => entry.split(" ")[2]),
+	);
+	return (file: string, blob: string | undefined) => entries.has(`${blob ?? ""}\t${file}`);
+}
+
 /** The order problem for additions committed between the ownership base and HEAD. */
 export function committedOrderProblem(
 	eventBase: string,
@@ -221,11 +251,15 @@ export function committedOrderProblem(
 	const changedFromMain = new Set(
 		mainRevision === undefined ? added : changes(mainRevision, "AMT"),
 	);
-	const pending = added.filter((file) => changedFromMain.has(file));
+	const revisions = mainRevision === undefined ? [base] : [mainRevision, base];
+	const inherited = inheritedFrom(cwd, revisions);
+	const pending = added.filter(
+		(file) => changedFromMain.has(file) && !inherited(file, branchBlob(cwd, file)),
+	);
 	for (const file of pending) {
 		migrationTime(file);
 	}
-	const history = (mainRevision === undefined ? [base] : [mainRevision, base]).flatMap((revision) =>
+	const history = revisions.flatMap((revision) =>
 		changelogsAt(cwd, revision, NEXT_CHANGELOG_DIRECTORY).filter((file) => file.endsWith(".xml")),
 	);
 	const plan = planReorder(history, pending, 0, queued);
@@ -308,9 +342,13 @@ function branchOrder(base: string, cwd: string, queued: readonly string[]) {
 	const mainBlobs = new Map(
 		onMain.map((file) => [file, git(cwd, "rev-parse", `origin/main:${file}`)[0]]),
 	);
+	const inherited = inheritedFrom(
+		cwd,
+		hasCommit(cwd, "origin/main") ? [base, "origin/main"] : [base],
+	);
 	const own = found.branch.filter((file) => {
-		const blob = mainBlobs.get(file);
-		return blob === undefined || branchBlob(cwd, file) !== blob;
+		const blob = branchBlob(cwd, file);
+		return !inherited(file, blob) && mainBlobs.get(file) !== blob;
 	});
 	const plan = planReorder([...found.base, ...onMain], own, Date.now(), queued);
 	if (plan === undefined) {

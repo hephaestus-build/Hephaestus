@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.validation.Validator;
 import java.time.Duration;
@@ -85,6 +86,7 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
                         capacity.modelOutageWindow()),
                 new SimpleMeterRegistry(),
                 beans.getBean(AuthorityGenerations.class),
+                beans.getBean(Members.class),
                 beans.getBean(AgentRunTiming.class),
                 List.of());
     }

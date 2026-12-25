@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -137,7 +140,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     @Test
     void shouldEndAQueuedEventReviewBeforeItsSandboxWhenANewerReviewTakesOverEveryPractice() {
         var scenario = data.scenario();
-        long account = Objects.requireNonNull(scenario.account().getId());
+        long account = known(scenario.account());
         var older = data.activeReview(
                 scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(120), null);
         var newer = data.activeReview(
@@ -167,6 +170,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         older.getId()))
                 .containsExactly("WITHHELD/REPLACED");
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+        assertThat(recorded(older.getId()))
+                .as("the review took the person up, though every practice ended before the review did")
+                .containsExactly("PERSON SILENT NEWER_REVIEW", "WORK SILENT NEWER_REVIEW");
         var again = transactions.execute(ignored -> starts.endBeforeStart(workspace, older.getId()));
         assertThat(again).as("an ended review is never ended twice").isNull();
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
@@ -178,6 +184,64 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         workspace,
                         newer.getId()))
                 .isEqualTo("QUEUED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"repository", "person"})
+    void shouldEndAQueuedEventReviewWithTheScopeAsTheReasonOnlyWhenTheScopeNoLongerCoversIt(String left) {
+        var scenario = data.scenario();
+        var review = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.QUEUED,
+                Instant.now().minusSeconds(60),
+                null);
+        long workspace = review.getWorkspaceId();
+        inARepository(workspace, review.getItemId());
+        jdbc.update("UPDATE workspace SET practice_rollout_revision=practice_rollout_revision+1 WHERE id=?", workspace);
+        var kept = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+        assertThat(kept)
+                .as("a setting that is not about the review ends nothing")
+                .isNull();
+
+        switch (left) {
+            case "repository" ->
+                jdbc.update("UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?", workspace);
+            default -> jdbc.update("UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?", workspace);
+        }
+        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+
+        assertThat(stopped).isEqualTo(ReviewStopReason.STALE_ROLLOUT_REVISION);
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .isEqualTo("CANCELLED/STALE_ROLLOUT_REVISION");
+        assertThat(jdbc.queryForList(
+                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/OUTSIDE_REVIEW_SCOPE");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/OUTSIDE_REVIEW_SCOPE");
+    }
+
+    private void inARepository(long workspace, long itemId) {
+        // An item never changes its parent, so the test sets it past the guard.
+        transactions.executeWithoutResult(ignored -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update("""
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
+                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
+                """, workspace, workspace, itemId);
+        });
     }
 
     @Test
@@ -363,6 +427,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         id))
                 .containsExactly("WITHHELD/ROLE_UNAVAILABLE");
         assertThat(ended("partial", "readiness_refused")).isEqualTo(before + 1);
+        assertThat(recorded(id))
+                .as("a review that never took a person up has no record of them")
+                .containsExactly("WORK SILENT NO_FEEDBACK");
     }
 
     @Test
@@ -404,7 +471,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     @Test
     void shouldWithholdAQueuedPracticeWhenAReviewWithoutAJobIsCancelled() {
-        var pending = admissions.pending(data.scenario(), Instant.now(), null);
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
         jdbc.update(
                 "UPDATE review_item SET job_id=NULL WHERE review_id=?",
                 pending.review().getId());
@@ -420,6 +488,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
         assertClosedWithheld(pending, "CANCELLED");
         assertThat(ended("cancelled", "cancelled")).isEqualTo(before + 1);
+        assertThat(recorded(pending.review().getId()))
+                .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
     }
 
     /**
@@ -432,7 +502,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         "PERSON_DATA_ERASED, CANCELLED/CANCELLED"
     })
     void shouldSettleAReviewFromItsJobsRecordedPersonDataCancellation(String cause, String ended) {
-        var pending = admissions.pending(data.scenario(), Instant.now(), null);
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
         RuntimeJobTestData.updateJobs(
                 jdbc,
                 "UPDATE review_job SET status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason=?"
@@ -452,11 +523,68 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         pending.review().getWorkspaceId(),
                         pending.review().getId()))
                 .isEqualTo(ended);
+        assertThat(recorded(pending.review().getId()))
+                .as("the review does not read as cancelled when nobody cancelled it")
+                .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+    }
+
+    /** No mentor writes to a person whose practices selection left out, so nothing would end a record of them. */
+    @Test
+    void shouldOpenARecordOnlyForThePersonThatTheReviewTookUp() {
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
+        var review = pending.review();
+        jdbc.update("UPDATE review SET feedback_producer='MENTOR' WHERE id=?", review.getId());
+        data.withheldAtCreation(scenario, review);
+        jdbc.update(
+                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint)"
+                        + " WHERE review_id=? AND state='WITHHELD'",
+                known(data.member(review.getWorkspaceId())),
+                review.getId());
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
+                pending.jobId());
+        var now = Instant.now();
+
+        reviews.complete(
+                review.getWorkspaceId(), review.getId(), new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now));
+
+        assertThat(recorded(review.getId())).containsExactly("PERSON OPEN", "WORK OPEN");
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT account_id FROM review_feedback WHERE review_id=? AND audience='PERSON'",
+                                Long.class,
+                                review.getId()))
+                .isEqualTo(scenario.account().getId());
+    }
+
+    /** Links an identity, without which an account gets no record. */
+    private long known(Account account) {
+        long id = Objects.requireNonNull(account.getId());
+        jdbc.update(
+                "WITH provider AS (INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB',?) RETURNING id)"
+                        + " INSERT INTO identity(account_id,provider_id,provider_user_key,linked_via)"
+                        + " SELECT ?,id,?,'MANUAL' FROM provider",
+                "https://" + UUID.randomUUID() + ".example.test",
+                id,
+                Long.toString(id));
+        return id;
+    }
+
+    /** What the review left as records of its feedback: the audience, the state and the reason. */
+    private static List<@Nullable String> recorded(UUID review) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT concat_ws(' ', audience, state, reason) FROM review_feedback WHERE review_id=?"
+                                + " ORDER BY audience",
+                        String.class,
+                        review);
     }
 
     /**
      * A deleted issue or repository removes the item while its review can still run (#5550). However the job ended, its
-     * settlement must finish: retention and workspace removal wait for it. Every session hides a draft practice, but its
+     * settlement must finish: retention and workspace removal wait for it. Selection never sees a draft practice, but its
      * trial settles the same.
      */
     @ParameterizedTest

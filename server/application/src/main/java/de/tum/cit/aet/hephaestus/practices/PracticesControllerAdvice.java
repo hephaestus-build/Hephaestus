@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices;
 
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewPreconditionRequiredException;
@@ -24,16 +25,19 @@ public class PracticesControllerAdvice {
                 HttpStatus.CONFLICT,
                 "Practice version changed",
                 Objects.toString(exception.getMessage(), "The practice version changed."));
+        detail.setType(ProblemType.PRACTICE_VERSION_CHANGED.uri());
         detail.setProperty("currentVersionId", exception.currentVersionId());
         return detail;
     }
 
     @ExceptionHandler(PracticeSlugConflictException.class)
     ProblemDetail handleSlugConflict(PracticeSlugConflictException exception) {
-        return problem(
+        var detail = problem(
                 HttpStatus.CONFLICT,
                 "Practice slug conflict",
                 Objects.toString(exception.getMessage(), "Request failed"));
+        detail.setType(ProblemType.PRACTICE_SLUG_CONFLICT.uri());
+        return detail;
     }
 
     @ExceptionHandler(PracticeGroupSlugConflictException.class)

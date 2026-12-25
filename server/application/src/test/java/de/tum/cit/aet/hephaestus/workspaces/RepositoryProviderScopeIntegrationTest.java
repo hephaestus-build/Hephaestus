@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
@@ -79,6 +80,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -89,6 +91,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -144,6 +147,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private RepositorySyncTargets syncTargets;
+
+    @Autowired
+    private RepositoryScopeProvider repositoryScopes;
 
     @Autowired
     private ItemIndexService itemWriter;
@@ -523,7 +529,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         own.getId(),
                         IntegrationKind.GITLAB,
                         config -> ((GitLabConfig) config)
-                                .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH)));
+                                .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null)));
             }));
             try {
                 assertThat(loaded.await(10, TimeUnit.SECONDS)).isTrue();
@@ -532,7 +538,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 assertThat(writer.get(20, TimeUnit.SECONDS)).isPresent();
                 var saved = (GitLabConfig)
                         connections.findById(connection.getId()).orElseThrow().getConfig();
-                assertThat(saved.tokenMetadata()).isEqualTo(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
+                assertThat(saved.tokenMetadata())
+                        .isEqualTo(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null));
                 assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
                 assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
                         .isEmpty();
@@ -1063,6 +1070,34 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
+    void shouldNameTheUsableWorkspacesOfSeveralRepositoriesOfOneProvider() {
+        User owner = persistUser("scopes-owner");
+        IdentityProvider source = provider("https://scopes.example.test");
+        IdentityProvider foreign = provider("https://foreign-scopes.example.test");
+        Workspace first = workspace("scopes-first", owner);
+        Workspace second = workspace("scopes-second", owner);
+        Workspace refused = workspace("scopes-refused", owner);
+        Workspace elsewhere = workspace("scopes-elsewhere", owner);
+        connect(first, source);
+        connect(second, source);
+        Connection refusedByProvider = connect(refused, source);
+        ConnectionFixtures.report(refusedByProvider, ConnectionProblemType.CREDENTIAL_REFUSED, Instant.now());
+        connections.saveAndFlush(refusedByProvider);
+        connect(elsewhere, foreign);
+        monitor(first, NATIVE_ID);
+        monitor(elsewhere, NATIVE_ID);
+        monitor(second, NATIVE_ID + 1);
+        monitor(refused, NATIVE_ID + 2);
+
+        assertThat(repositoryScopes.getActiveScopesForRepositories(
+                        Objects.requireNonNull(source.getId()),
+                        List.of(NATIVE_ID, NATIVE_ID + 1, NATIVE_ID + 2, NATIVE_ID + 3)))
+                .containsOnly(
+                        Map.entry(NATIVE_ID, List.of(Objects.requireNonNull(first.getId()))),
+                        Map.entry(NATIVE_ID + 1, List.of(Objects.requireNonNull(second.getId()))));
+    }
+
+    @Test
     void shouldHealOnlyMonitorsOnTheRenamedRepositoriesProvider() {
         User owner = persistUser("scope-owner");
         Workspace own = workspace("rename-a", owner);
@@ -1433,8 +1468,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         long workspaceId = workspace.getId();
         var access = mock(GitLabCalls.Access.class);
         when(gitlab.ofWorkspace(workspaceId)).thenReturn(access);
-        when(clients.forReads(eq(access), any()))
-                .thenAnswer(invocation -> clients.forScope(workspaceId, invocation.getArgument(1)));
+        when(access.graphQl(any())).thenAnswer(invocation -> clients.forScope(workspaceId, invocation.getArgument(0)));
         return ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
@@ -1494,7 +1528,18 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private GitLabScopeSync scopeSyncWithIssuesOnly(Repository... stored) {
         var projectSync = mock(GitLabProjectSyncService.class);
         for (Repository repository : stored) {
-            var metadata = mock(GitLabProjectResponse.class);
+            var metadata = new GitLabProjectResponse(
+                    "gid://gitlab/Project/" + repository.getNativeId(),
+                    repository.getNameWithOwner(),
+                    repository.getName(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
             when(projectSync.fetchProjectById(anyLong(), eq(repository.getNativeId())))
                     .thenReturn(Optional.of(metadata));
             when(projectSync.persistProject(eq(metadata), anyLong(), any())).thenReturn(Optional.of(repository));

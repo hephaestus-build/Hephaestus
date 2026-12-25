@@ -147,6 +147,34 @@ groups:
         annotations:
           summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A missing repository and a refused read are normal for some repositories, and a refused credential has
+      # its own alert. The full sync runs at least once a day by default, so the rule asks for the others in two windows.
+      # Each holds a daily run, and the six hours between them keep one bad run out of the second one.
+      - alert: HephaestusSyncErrors
+        expr: >-
+          sum by (provider) (label_replace(increase(github_sync_errors_total{job="hephaestus",category=~"retryable|unavailable|client_error|unknown"}[30h]), "provider", "github", "", "")
+          or label_replace(increase(gitlab_sync_errors_total{job="hephaestus",category=~"retryable|client_error|unknown"}[30h]), "provider", "gitlab", "", "")) >= 20
+          and
+          sum by (provider) (label_replace(increase(github_sync_errors_total{job="hephaestus",category=~"retryable|unavailable|client_error|unknown"}[30h] offset 36h), "provider", "github", "", "")
+          or label_replace(increase(gitlab_sync_errors_total{job="hephaestus",category=~"retryable|client_error|unknown"}[30h] offset 36h), "provider", "gitlab", "", "")) >= 20
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.provider }} sync keeps failing, so the stored work can be out of date
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A sweep that cannot prove the provider's listing complete deletes nothing, so what was deleted at the
+      # provider stays. One bad run can be a passing fault, so the rule asks for skips in two windows with six
+      # hours between them.
+      - alert: HephaestusDeletionSweepsSkipped
+        expr: >-
+          sum by (provider) (increase(scm_deletion_sweep_skipped_total{job="hephaestus"}[30h])) > 0
+          and
+          sum by (provider) (increase(scm_deletion_sweep_skipped_total{job="hephaestus"}[30h] offset 36h)) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.provider }} deletion sweeps keep being skipped, so deleted items stay visible
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The daily sync proves and renews each repository's readers; a proof that waits 26 hours missed a sync.
       - alert: HephaestusRepositoryReadersWaiting
         expr: max(monitored_repository_readers_waiting_seconds{job="hephaestus"}) > 93600
@@ -157,13 +185,45 @@ groups:
           summary: A monitored repository has waited more than 26 hours for proof, or renewed proof, of who can see it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The daily erasure keeps a closed workspace while GitHub does not confirm that the app is gone; two days is two runs.
+      # The gauge also counts a workspace that its owner deleted, from the time of the deletion.
       - alert: HephaestusClosedWorkspaceErasureOverdue
         expr: max(workspace_erasure_overdue_seconds{job="hephaestus"}) > 172800
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: A closed workspace has waited more than two days past its erasure date
+          summary: A closed or deleted workspace has waited more than two days for its erasure
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An hour leaves time to reopen a workspace after a short uninstall.
+      - alert: HephaestusClosedWorkspaceOwnersUnreachable
+        expr: max(workspace_closed_owners_unreachable{job="hephaestus"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: A closed workspace has no owner that Hephaestus can email
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An instance admin appoints an owner by hand, and an hour covers a handover that is under way. A new process has no
+      # number until its first pass, so the rule keeps the last number of all servers for ten minutes, and waits for the hour
+      # and those ten. A zero is a number, so it ends the wait at once.
+      - alert: HephaestusWorkspaceWithoutOwner
+        expr: last_over_time((max(workspace_ownerless{job="hephaestus"}) >= 0)[10m:1m]) > 0
+        for: 70m
+        labels:
+          severity: warning
+        annotations:
+          summary: For an hour, one workspace or more had no owner with an active account
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The check runs once a day. A limited run alerts at once, because the next run closes more workspaces. One failure
+      # can be a short interruption of GitHub; 50 hours hold two runs, and 1.5 allows for the extrapolation of increase.
+      - alert: HephaestusGitHubUninstallCheckIncomplete
+        expr: >-
+          sum(increase(github_uninstall_checks_total{job="hephaestus",result="limited"}[1d])) > 0
+          or sum(increase(github_uninstall_checks_total{job="hephaestus",result="failed"}[50h])) > 1.5
+        labels:
+          severity: warning
+        annotations:
+          summary: The daily check for missed uninstalls of the GitHub App did not finish
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
       # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a failed event from just before
@@ -202,9 +262,10 @@ groups:
         annotations:
           summary: Durable server work failed every attempt and is retried no more
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The gauge exists only while the job is enabled. A queue that does not shrink means provider answers stopped.
+      # The gauge exists only while the job is enabled. It leaves out the emails that wait for a connection. A connection
+      # that works again adds its emails at once, so the rule looks for any decrease and not for a lower value.
       - alert: HephaestusCommitIdentityResolutionStalled
-        expr: commit_identity_pending{job="hephaestus"} > 0 and delta(commit_identity_pending{job="hephaestus"}[6h]) >= 0
+        expr: commit_identity_pending{job="hephaestus"} > 0 and resets(commit_identity_pending{job="hephaestus"}[6h]) == 0
         for: 1h
         labels:
           severity: warning
@@ -212,7 +273,7 @@ groups:
           summary: Commit link correction made no progress for 6 hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # An email leaves the queue after its last attempt, so replies without an answer shrink the queue and the alert
-      # above stays quiet. An outage never spends the last attempt.
+      # above stays quiet. Only a reply of the provider spends the last attempt.
       - alert: HephaestusCommitIdentityResolutionUnanswered
         expr: >-
           sum(increase(commit_identity_resolutions_total{job="hephaestus",outcome="unanswered"}[6h]))
@@ -530,6 +591,14 @@ groups:
         annotations:
           summary: At least three feedback deliveries to one destination failed in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # Only a failure has this reason. not_composed also says that the workspace's team AI rule allowed no text.
+      - alert: HephaestusFeedbackNotWritten
+        expr: sum by (destination) (increase(practice_feedback_settled_total{job="hephaestus",state="withheld",reason="not_written"}[1h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: Hephaestus could not write at least three pieces of feedback for one destination in one hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMcpToolsFailing
         expr: sum(increase(mcp_tool_calls_total{job="hephaestus",outcome="failed"}[1h])) >= 3
         labels:
@@ -542,7 +611,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "At least three reads of a pull request or issue across workspaces failed in one hour ({{ $labels.part }})"
+          summary: "At least three reads of one part of a piece of work or a review failed in one hour ({{ $labels.part }})"
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusClientSessionRotationGraceHigh
         expr: sum by (client_kind) (increase(auth_client_session_rotation_grace_total{job="hephaestus"}[1h])) >= 30
@@ -566,7 +635,7 @@ groups:
           summary: One step of the mentor's review pass failed at least ten times in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A review whose seal chose the mentor closes at the seal and has no feedback row until the mentor answers, so no
-      # other alert sees it stall. A wait at stage attempt cannot pass two hours, when the request ends. A wait at stage
+      # other alert sees it stall. A wait at stage attempt cannot pass 24 hours, when the request ends. A wait at stage
       # event can: with the review pass off, each event stays pending. See the runbook cause.
       - alert: HephaestusMentorReviewStalled
         expr: max by (stage) (mentor_review_waiting_seconds{job="hephaestus"}) > 1800
@@ -592,13 +661,14 @@ groups:
         annotations:
           summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # Each count is a request that failed for good after three claims, so one is enough.
+      # Each count is one failed call. A request calls again about every ten minutes, so the window holds three calls of
+      # one request. The rule sums the requests of an owner, so three reviews that fail in one short outage fire it too.
       - alert: HephaestusMentorProviderUnavailable
-        expr: sum by (owner) (increase(mentor_request_provider_unavailable_total{job="hephaestus"}[15m])) > 0
+        expr: sum by (owner) (increase(mentor_request_provider_unavailable_total{job="hephaestus"}[45m])) >= 3
         labels:
           severity: warning
         annotations:
-          summary: The AI provider was unavailable for the last try of at least one mentor request in 15 minutes
+          summary: The AI provider failed at least three of the mentor's review calls in 45 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorAnswerTextMissing
         expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0
@@ -765,7 +835,6 @@ groups:
         annotations:
           summary: Review attempts kept failing before their sandbox started, so they run again
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A stage that never ends has no sample: the attempt's deadline ends it, and HephaestusAgentJobsFailing reports that.
       - alert: HephaestusReviewZeroEvaluated
         expr: (max(max_over_time(agent_review_last_zero_evaluated_timestamp_seconds{job="hephaestus"}[1h])) > 0) > time() - 3600
         labels:
@@ -773,19 +842,17 @@ groups:
         annotations:
           summary: A review attempt had eligible practices and evaluated none in the last hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A stage that never ends has no sample: the attempt's deadline ends it, and HephaestusAgentJobsFailing reports that.
       - alert: HephaestusReviewStageSlow
         expr: >-
           (
-            sum by (stage) (increase(agent_job_stage_duration_seconds_count{job="hephaestus",stage!="sandbox"}[6h]))
-            - sum by (stage) (increase(agent_job_stage_duration_seconds_bucket{job="hephaestus",stage!="sandbox",le="600.0"}[6h]))
-            or
-            sum by (stage) (increase(agent_job_stage_duration_seconds_count{job="hephaestus",stage="sandbox"}[6h]))
-            - sum by (stage) (increase(agent_job_stage_duration_seconds_bucket{job="hephaestus",stage="sandbox",le="1800.0"}[6h]))
+            sum by (stage) (increase(agent_job_stage_duration_seconds_count{job="hephaestus"}[6h]))
+            - sum by (stage) (increase(agent_job_stage_duration_seconds_bucket{job="hephaestus",le="600.0"}[6h]))
           ) >= 3
         labels:
           severity: warning
         annotations:
-          summary: One stage of review attempts ran past its bound at least three times in six hours
+          summary: One stage of review attempts took more than 10 minutes at least three times in six hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewHolderLost
         expr: sum(increase(agent_run_reaped_total{job="hephaestus",kind="review",outcome="attempts_exhausted"}[1h])) > 0
@@ -1005,6 +1072,46 @@ groups:
         annotations:
           summary: An outbox action ended uncertain, so its write may have reached the provider and nothing confirms it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An email that keeps failing tries about once an hour, so three hours hold two of its attempts. The day covers an
+      # instance that sends little: a refused email ends at once, and the next one can be hours away. One refused email
+      # stays silent. The seventh attempt comes about 32 minutes after the first, so 45 minutes keep an outage silent that
+      # is over by then. A longer outage can fire, and the alert ends once an email leaves.
+      - alert: HephaestusEmailNotSent
+        expr: >-
+          (sum(increase(notification_email_delivery_total{job="hephaestus",outcome=~"unavailable|rejected"}[3h])) >= 2
+          unless sum(increase(notification_email_delivery_total{job="hephaestus",outcome="sent"}[3h])) > 0)
+          or (sum(increase(notification_email_delivery_total{job="hephaestus",outcome=~"unavailable|rejected"}[1d])) >= 2
+          unless sum(increase(notification_email_delivery_total{job="hephaestus",outcome="sent"}[1d])) > 0)
+        for: 45m
+        labels:
+          severity: warning
+        annotations:
+          summary: Attempts to send email fail, and none succeeds
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A recipient or target that the server finds missing ends an action for a normal reason, and does not count. A
+      # relay that refuses a deleted mailbox ends it as REJECTED, and does. Three failures show that sends of the kind
+      # do not work. An instance without email ends each email as NOT_CONFIGURED, which is normal for it.
+      - alert: HephaestusOutboxFailing
+        expr: >-
+          sum by (kind) (
+            increase(action_ended_total{job="hephaestus",state="FAILED",reason=~"REJECTED|ATTEMPTS_EXHAUSTED"}[24h])
+            or increase(action_ended_total{job="hephaestus",state="FAILED",reason="NOT_CONFIGURED",kind!="EMAIL"}[24h])
+          ) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: At least three outbox actions of one kind failed for good in one day
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An action that is put off again becomes due again later, so HephaestusOutboxStalled never sees it. The daily
+      # email limit and a paused workspace can defer an action. A large batch of emails can take more than two days.
+      - alert: HephaestusOutboxWaitingLong
+        expr: max by (kind) (action_oldest_open_seconds{job="hephaestus"}) > 172800
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: An outbox action was admitted more than two days ago and has not ended
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The barrier is up while a migration's session holds its lock. A session that outlived its migration stops all
       # new work, and only the alerts on waiting work show it indirectly.
       - alert: HephaestusMaintenanceBarrierStuck
@@ -1085,7 +1192,7 @@ groups:
       # These sweeps run at least each hour, and an empty backlog also counts as a run.
       - alert: HephaestusPrivacyJobNotRunning
         expr: >-
-          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
         for: 90m
         labels:
           severity: warning
@@ -1411,16 +1518,6 @@ groups:
         annotations:
           summary: A due copy on the work waits for proof of a write that ended more than six hours ago
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A command that a person confirmed on the card of their feedback, and that did not take effect. Three in one
-      # hour point at the send it queued, not at one person.
-      - alert: HephaestusCardCommandsRefused
-        expr: >-
-          sum by (command) (increase(practice_card_commands_total{job="hephaestus",outcome="refused"}[1h])) > 2
-        labels:
-          severity: warning
-        annotations:
-          summary: Three or more {{ $labels.command }} commands on feedback cards were refused in one hour
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A thread that Hephaestus asked to resolve or reopen, where no attempt confirmed the change. The provider's state
       # is unknown: a write can apply and lose its answer, so read the thread on the provider. A series that first
       # appears above zero counts too.
@@ -1452,13 +1549,13 @@ groups:
         annotations:
           summary: A thread event that resembled Hephaestus's own write named another account on {{ $labels.provider }}
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A review that a push or a request started, and whose feedback no person approves first. The objective is 90 %
-      # within 30 minutes; more than 30 % late spends its budget three times as fast.
+      # A review that a push or a request started. The objective is 90 % within 30 minutes; more than 30 % late spends
+      # its budget three times as fast.
       - alert: HephaestusFeedbackDeliverySlow
         expr: >-
-          1 - sum(increase(practice_review_first_delivery_seconds_bucket{job="hephaestus",trigger=~"event|request",approval="none",le="1800.0"}[6h]))
-            / sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request",approval="none"}[6h])) > 0.3
-          and sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request",approval="none"}[6h])) >= 4
+          1 - sum(increase(practice_review_first_delivery_seconds_bucket{job="hephaestus",trigger=~"event|request",le="1800.0"}[6h]))
+            / sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request"}[6h])) > 0.3
+          and sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request"}[6h])) >= 4
         for: 15m
         labels:
           severity: warning
@@ -1548,10 +1645,16 @@ groups:
           summary: A database transaction has been open for more than 5 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The floor keeps a small table, where a few deleted rows are a large share, quiet.
+      # A hard stop of PostgreSQL loses the counters. Then n_live_tup counts only the rows written since, while
+      # autovacuum still knows the size of the table. A vacuum or an analyze counts all rows again.
       - alert: HephaestusDatabaseDeadRowsHigh
         expr: >-
           pg_stat_user_tables_n_dead_tup{job="postgresql"} > 10000
           and pg_stat_user_tables_n_dead_tup{job="postgresql"} > 0.2 * pg_stat_user_tables_n_live_tup{job="postgresql"}
+          and (
+            pg_stat_user_tables_autovacuum_count{job="postgresql"} + pg_stat_user_tables_vacuum_count{job="postgresql"}
+            + pg_stat_user_tables_autoanalyze_count{job="postgresql"} + pg_stat_user_tables_analyze_count{job="postgresql"}
+          ) > 0
         for: 1h
         labels:
           severity: warning
@@ -1812,12 +1915,4 @@ groups:
           severity: warning
         annotations:
           summary: No host reports the reconciler's metrics
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusDeployToolingPending
-        expr: hephaestus_deploy_tooling_pending == 1
-        for: 1h
-        labels:
-          severity: warning
-        annotations:
-          summary: A host runs reconciler tooling that no apply has recorded
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

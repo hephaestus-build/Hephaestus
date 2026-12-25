@@ -782,6 +782,20 @@ const LIST_END = /^(?:and|or|nor)[ \t\r\n\u00A0]+/iu;
 const SENTENCE_END = /[.;:]$/u;
 
 const PLAIN_SEARCH = new RegExp(`^(?:${ABSENCE_PLAIN_SEARCH})$`, "u");
+/** What a plain search does not hold, once its leading flag and its word boundaries are gone. */
+const OTHER_SYNTAX = /[^\p{L}\p{N}_|-]/gu;
+const SYNTAX_NAMES: Readonly<Record<string, string>> = {
+	" ": "a space",
+	"/": "a slash",
+	"\\": "a backslash",
+	".": "a dot",
+	"(": "a bracket",
+	")": "a bracket",
+	"[": "a bracket",
+	"]": "a bracket",
+	"{": "a bracket",
+	"}": "a bracket",
+};
 const WORD_BREAK = /(?<=\p{Ll})(?=\p{Lu})|[^\p{L}\p{N}]+/u;
 const TOKEN_BREAK = /[^\p{L}\p{N}_-]+/u;
 const WORD_CHARACTER = /[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]/u;
@@ -832,6 +846,34 @@ function termsOf(pattern: string): SearchTerm[] {
 			bounded: word.endsWith(String.raw`\b`),
 		}))
 		.filter(({ word }) => content(word).length > 0 && !/^[_-]|[_-]$/u.test(word));
+}
+
+/**
+ * Why a search names nothing, in words that tell the session what to change; undefined when it names a word.
+ * `AbsenceClaims.java` gives the same reasons at admission, and `search-count-cases.json` holds on both sides.
+ */
+export function uncountedSearch(pattern: string): string | undefined {
+	if (PLAIN_SEARCH.test(pattern)) {
+		return termsOf(pattern).length === 0
+			? "each of its words is too short, too general, or starts or ends with _ or -"
+			: undefined;
+	}
+	const words = withoutFlag(pattern).replaceAll(String.raw`\b`, "");
+	const other = [
+		...new Set(
+			(words.match(OTHER_SYNTAX) ?? []).map(
+				(found) => SYNTAX_NAMES[found] ?? `the character "${found}"`,
+			),
+		),
+	].slice(0, 3);
+	return other.length === 0
+		? "it is not a list of single words"
+		: `it holds ${other.join(" and ")}`;
+}
+
+/** A pattern without its leading flag, which can stand for an option that the session gave the grep tool. */
+function withoutFlag(pattern: string): string {
+	return pattern.startsWith("(?i)") ? pattern.slice("(?i)".length) : pattern;
 }
 
 /**
@@ -1064,8 +1106,8 @@ function scopeOf(claim: string): string {
 }
 
 /**
- * The session's own search patterns, as an ask quotes them: plain ones first, because only they name anything, then
- * at most five, each cut to 120 code points.
+ * The session's own search patterns, as an ask quotes them, each with the reason if it does not count: plain ones
+ * first, because only they name anything, then at most five, each cut to 120 code points.
  */
 function searchList(patterns: readonly string[]): string {
 	const unique = [...new Set(patterns.filter((pattern) => pattern !== ""))].toSorted(
@@ -1073,7 +1115,9 @@ function searchList(patterns: readonly string[]): string {
 	);
 	const shown = unique.slice(0, 5).map((pattern) => {
 		const points = codePoints(pattern);
-		return `"${points.length > 120 ? `${points.slice(0, 120).join("")}…` : pattern}"`;
+		const quoted = `"${points.length > 120 ? `${points.slice(0, 120).join("")}…` : pattern}"`;
+		const reason = uncountedSearch(pattern);
+		return reason === undefined ? quoted : `${quoted} (does not count, because ${reason})`;
 	});
 	return unique.length > shown.length
 		? `${shown.join(", ")} and ${String(unique.length - shown.length)} more`
@@ -1266,7 +1310,7 @@ export function unreadCheckoutClaim(
 			const field = claimField(unsearched, search !== undefined, inapplicability !== undefined);
 			return {
 				kind: "untied",
-				text: `no search of the whole checkout names what ${field} says is absent: "${unsearched.text}". Your searches of the checkout were ${searchList(searches)}, and a search names only the plain words of its pattern. Either reword ${field} to hold a word of the search that looked for it, or call the grep tool with ignoreCase and a plain word that ${field} holds, alternatives joined by |. Never add a word that you searched for something else. A pattern with any other syntax names nothing. If you can do neither, remove the claim and keep only what the cited lines show.`,
+				text: `no search of the whole checkout names what ${field} says is absent: "${unsearched.text}". Your searches of the checkout were ${searchList(searches)}, and a search names only the plain words of its pattern. Either reword ${field} to hold a word of the search that looked for it, or call the grep tool with ignoreCase and a plain word that ${field} holds, alternatives joined by |. Never add a word that you searched for something else. Search with single words: a pattern with a space, a slash, a dot, a bracket or any other syntax names nothing. If you can do neither, remove the claim and keep only what the cited lines show.`,
 			};
 		}
 		const unexplained = claimWithHits(subject, textsOf(submission), withMatches, consulted);
@@ -1304,6 +1348,6 @@ export function unreadCheckoutClaim(
 		: "If you cannot, remove the claim about the rest of the repository and keep only what the cited lines show.";
 	return {
 		// A grep in bash runs, but it leaves no receipt that admission can read, so the model must hear which tool counts.
-		text: `${claim}${first === undefined ? "" : `: "${first}"`}, but this session ran no search of the whole checkout. Call the grep tool, not grep in bash, with ignoreCase, a plain word that the claim holds, alternatives joined by |, and path "${checkout.root}", without a glob. A pattern with any other syntax names nothing, and a search in bash proves nothing to admission. If the search is cut, raise limit or use a longer word of the claim. Or reword the claim to name what you searched for. ${exit}`,
+		text: `${claim}${first === undefined ? "" : `: "${first}"`}, but this session ran no search of the whole checkout. Call the grep tool, not grep in bash, with ignoreCase, a plain word that the claim holds, alternatives joined by |, and path "${checkout.root}", without a glob. Search with single words: a pattern with a space, a slash, a dot, a bracket or any other syntax names nothing, and a search in bash proves nothing to admission. If the search is cut, raise limit or use a longer word of the claim. Or reword the claim to name what you searched for. ${exit}`,
 	};
 }

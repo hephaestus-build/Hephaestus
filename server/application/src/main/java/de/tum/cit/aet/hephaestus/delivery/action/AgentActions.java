@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -59,8 +60,8 @@ public class AgentActions {
     }
 
     /**
-     * Removes terminal outcomes after their domain source has been erased, or before the same effect is enqueued again.
-     * Live actions still settle.
+     * Removes terminal outcomes after their domain source has been erased. Live actions still settle, and a removal
+     * keeps its outcome. The caller locks the keys first ({@link ActionRevisions#lockByKeys}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void forgetEnded(long workspaceId, Collection<String> keys) {
@@ -103,6 +104,16 @@ public class AgentActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return store.newestWithKeyPrefix(workspaceId, prefix);
+    }
+
+    /**
+     * {@link #newestWithKeyPrefix} among the actions whose key does not end with {@code suffix}, and that were created
+     * before this time of the database's clock if there is one.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LaneAction> newestWithKeyPrefixExcept(
+            long workspaceId, String prefix, String suffix, @Nullable Instant before) {
+        return store.newestWithKeyPrefixExcept(workspaceId, prefix, suffix, before);
     }
 
     /** {@link #newestWithKeyPrefix} of many owners in one read. */
@@ -181,5 +192,11 @@ public class AgentActions {
     @Transactional(readOnly = true)
     public int maxLiveAttempts(Collection<ActionKind> kinds) {
         return store.maxLiveAttempts(kinds);
+    }
+
+    /** The newest attempt of a kind on this instance; empty while no attempt is on record. */
+    @Transactional(readOnly = true)
+    public Optional<LastAttempt> lastAttempt(ActionKind kind) {
+        return store.lastAttempt(kind);
     }
 }

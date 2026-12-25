@@ -268,7 +268,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
 
         String index = loader.index(workspace.getId(), reader);
         assertThat(index)
-                .contains("`repos/gitlab.checkouts.example/owner/repo`, default branch `main`, open: #7")
+                .contains("`repos/gitlab.checkouts.example/owner/repo`, default branch `main`, open: !7")
                 .contains("@merge-request/<number>")
                 .doesNotContain("owner/hidden", "other/repo", "owner/unmonitored");
 
@@ -452,9 +452,9 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         var team = new Team();
         team.setNativeId(301L);
         team.setProviderId(Objects.requireNonNull(provider.getId()));
+        team.setOrganizationMissingSince(Instant.now());
         team.setName("Hidden work");
         team.setSlug("hidden-work");
-        team.setOrganization("owner");
         team.setHtmlUrl(SERVER_URL + "/groups/owner/hidden-work");
         team.setPrivacy(Team.Privacy.VISIBLE);
         var settings = new WorkspaceTeamRepositorySettings(workspace, teams.save(team), repository);

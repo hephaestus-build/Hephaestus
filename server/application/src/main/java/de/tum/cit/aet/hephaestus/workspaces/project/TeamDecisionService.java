@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -60,7 +60,7 @@ class TeamDecisionService {
     private final AccountDirectory accounts;
     private final WorkspaceQueries workspaces;
     private final WorkspaceLocks workspaceLocks;
-    private final PersonDataWriteFence writes;
+    private final Removals removals;
 
     /**
      * The current decision of each problem of the team, newest first. With {@code problemId}, only the one about that
@@ -92,7 +92,7 @@ class TeamDecisionService {
     public TeamDecisionDTO record(long workspaceId, UUID teamId, RecordTeamDecisionRequestDTO request, long writer) {
         boolean admitted = workspaceLocks.holdActive(workspaceId)
                 && teamMentoring(workspaceId)
-                && writes.holdForAccountRecordWrite(writer)
+                && removals.holdForAccount(writer, Removals.AccountWrite.RECORD)
                 && teams.lockCurrentMember(workspaceId, teamId, writer);
         // One answer for each refusal, as for a team project that does not exist.
         if (!admitted) throw teamNotFound(teamId);
@@ -212,7 +212,7 @@ class TeamDecisionService {
     }
 
     /**
-     * Team projects exist only while team mentoring is on, as in {@link TeamProjectService}. A read asks the audience
+     * A team records and reads decisions only while team mentoring is on. A read asks the audience
      * guard, which holds the same rule. A record asks here, after its workspace lock, so the setting holds until the
      * record commits: a toggle waits for that lock.
      */

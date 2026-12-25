@@ -296,7 +296,7 @@ function feedback(
 		readAt: null,
 		response: null,
 		unverifiedHistory: false,
-		copy: { state: "POSTED", deadline: null },
+		copy: { state: "POSTED", deadline: null, removable: true },
 		whatGoodLooksLike: null,
 		whyItMatters: null,
 		withdrawn: false,
@@ -413,7 +413,7 @@ const membership = (role: WorkspaceMembership["role"]) =>
 		joinedAt: daysAgo(120),
 	});
 
-const onboarding: WorkspaceOnboarding = {
+export const onboarding: WorkspaceOnboarding = {
 	...workspaceOnboarding("Orbit Labs"),
 	aiChoice: "IN_HOUSE_ONLY",
 	aiOptions: [
@@ -431,6 +431,8 @@ const onboarding: WorkspaceOnboarding = {
 		},
 	],
 	enabled: true,
+	// A returning reader, who hid Get started, so no button or line covers or moves a page.
+	getStartedHidden: true,
 };
 
 const consent: ConsentStatus = {

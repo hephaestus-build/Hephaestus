@@ -33,13 +33,23 @@ on:
         required: false
         type: string
         default: "true"
+      alert_rules_changed:
+        description: "Whether the alert rules, their promtool cases or the check itself changed"
+        required: false
+        type: string
+        default: "true"
       evals_changed:
         description: "Whether the evals package changed"
         required: false
         type: string
         default: "false"
       windows_changed:
-        description: "Whether the run selects the Windows leg"
+        description: "Whether the change can behave differently on Windows"
+        required: false
+        type: string
+        default: "true"
+      clean_install_changed:
+        description: "Whether the change reaches a first install"
         required: false
         type: string
         default: "true"
@@ -91,6 +101,10 @@ on:
 
 permissions: {}
 
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   quality:
     name: Server
@@ -99,7 +113,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -109,10 +122,17 @@ jobs:
       NODE_TEST_SHARD: ""
     steps: &quality-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The contract and prose gates compare paths with the base branch. Keep that history.
-          fetch-depth: 0
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with: &full-history
+          # The contract and prose gates compare paths with the base branch. Keep that history. The web tests
+          # and their report compare nothing, so they take only the commit and the base that a later step reads.
+          fetch-depth: ${{ startsWith(env.QUALITY_LEG, 'webapp-') && 2 || 0 }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history
 
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -120,7 +140,7 @@ jobs:
 
       # The alert-rule checks run Prometheus: scripts/check-alert-rules.ts pins the same reference.
       - uses: ./.github/actions/pinned-images
-        if: env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD == ''
+        if: env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD == '' && inputs.alert_rules_changed != 'false'
         with:
           images: prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e
       - uses: ./.github/actions/setup-ci-tool
@@ -201,14 +221,17 @@ jobs:
           # judges the pull requests ahead of it too, each against the entry before it. A pull request uses
           # its merge base.
           BUNDLE_BASE: ${{ inputs.merge_group_base }}
+          ALERT_RULES_CHANGED: ${{ inputs.alert_rules_changed }}
           HEPHAESTUS_NODE_TEST_SHARD: ${{ env.NODE_TEST_SHARD }}
         # 15 minutes, under the job's 20: a hung task is named in the log and the summary before the
         # job limit cancels the run, which can lose its log. The step takes 5 to 11 minutes.
         run: |
           deadline() { node scripts/ci-deadline.ts 900 "$@"; }
+          # A half of the tooling tests runs one suite after the other: beside each other, half of the runner waits
+          # once the shorter one ends. A failure in one suite does not hide the result of the other.
           case "$LEG" in
             server) deadline vp run ci:server ;;
-            tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then deadline vp run ci:tooling-tests; else deadline vp run ci:tooling; fi ;;
+            tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then VP_RUN_CONCURRENCY_LIMIT=1 deadline vp run --no-bail ci:tooling-tests; elif [ "$ALERT_RULES_CHANGED" != false ]; then deadline vp run ci:tooling-and-alerts; else deadline vp run ci:tooling; fi ;;
             webapp) deadline vp run ci:webapp ;;
             webapp-tests) deadline vp run ci:webapp-tests ;;
             webapp-report) deadline vp run ci:webapp-test-report ;;
@@ -265,7 +288,7 @@ jobs:
             echo "::error::commit-msg accepted a message commitlint rejects"
             exit 1
           fi
-          git commit --allow-empty --quiet -m "chore(ci): probe the commit-msg hook"
+          git commit --allow-empty --quiet -m "chore: probe the commit-msg hook"
 
       # The hook launcher prepends node_modules/.bin to PATH, so the launcher is shadowed there; the
       # gate itself must not run a second time.
@@ -367,7 +390,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -384,7 +406,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -401,7 +422,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -418,7 +438,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -438,7 +457,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -455,7 +473,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -472,7 +489,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -489,7 +505,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -506,7 +521,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -516,7 +530,6 @@ jobs:
       NODE_TEST_SHARD: "2/2"
     steps: *quality-steps
 
-  # cicd.yml leaves this leg out of a merge group. quality-nightly.yml runs it on main.
   windows:
     name: Windows
     if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.windows_changed != 'false'
@@ -524,7 +537,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -536,7 +548,7 @@ jobs:
 
   clean-install:
     name: "Clean install"
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Clean install"')
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.clean_install_changed != 'false' && !contains(inputs.verified_legs, '"Quality / Clean install"')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -679,69 +691,42 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: vp run gate:client-generators
 
-  webapp-stories:
-    name: "Webapp stories"
-    # A layer of a stack (light tier) and a draft (draft tier) still build their Storybook. The browser
-    # checks wait for the merge group or the ready run. ci-visual-review.yml publishes the preview,
-    # outside the gate.
-    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
-    # Browser rasterization depends on the OS; keep the canonical generated assets on one version.
+  # The story tests run in two halves beside the Storybook build. A layer of a stack (light tier) and a
+  # draft (draft tier) leave them to the merge group or the ready run; `Webapp Storybook build` says so.
+  webapp-stories-1:
+    name: "Webapp stories (1 of 2)"
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
-    steps:
+    env:
+      STORY_HALF: "1"
+    steps: &story-test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A merge group can include more than one pull request. Compare the entire group to its base.
-          fetch-depth: 0
+          fetch-depth: 2
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-browsers
-        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
-      - name: Run story tests and generated-asset check
+      - name: Run the story tests of this half
         id: tests
-        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
-        continue-on-error: true
-        run: |
-          timeout --kill-after=30s 15m node scripts/ci-browser.ts vp run test:webapp:stories
-          node scripts/ci-browser.ts vp run --filter webapp export:assets
-          BRAND_ASSETS=(webapp/brand webapp/public extension/public/icon docs/images/readme docs/public/img/brand docs/public/img/favicon.png docs/public/img/hephaestus-social-card.png)
-          if [[ -n "$(git status --porcelain --untracked-files=all -- "${BRAND_ASSETS[@]}")" ]]; then
-            echo "::error::Brand assets are stale. Run 'vp run --filter webapp export:assets' and commit the result."
-            git status --short --untracked-files=all -- "${BRAND_ASSETS[@]}"
-            exit 1
-          fi
-      # The story tests run from source, so only this build proves that `storybook build` still works.
-      - name: Build Storybook with dependency stats
-        run: |
-          vp run --filter webapp build-storybook
-          test -s webapp/storybook-static/preview-stats.json
-      - name: Check affected story renders
-        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
         env:
-          # A pull request has no value here and diffs from HEAD^1, the base its merge commit merged into. Its
-          # base.sha stays where the base stood at the last base update, and its `before` is the previous head.
-          BASE_SHA: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}
-        run: |
-          set -euo pipefail
-          mkdir -p .context
-          git diff --no-renames -z --name-only "${BASE_SHA:-HEAD^1}" HEAD > .context/story-paths
-          node scripts/ci-browser.ts node scripts/visual-review.ts check webapp/storybook-static .context/story-paths --concurrency "$(nproc)"
+          HEPHAESTUS_NODE_TEST_SHARD: ${{ env.STORY_HALF }}/2
+        run: timeout --kill-after=30s 12m node scripts/ci-browser.ts vp run test:webapp:stories
       - name: Upload Storybook test results
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
         with:
-          name: "Test Results - Webapp stories"
+          name: "Test Results - Webapp stories (${{ env.STORY_HALF }} of 2)"
           path: "webapp/test-results/junit-storybook.xml"
           reporter: java-junit
           list-suites: failed
           list-tests: failed
           # Source lookup is needed only for failure annotations, not successful summaries.
-          max-annotations: ${{ (job.status == 'failure' || steps.tests.outcome == 'failure') && 50 || 0 }}
+          max-annotations: ${{ job.status == 'failure' && 50 || 0 }}
           fail-on-error: false
           fail-on-empty: ${{ job.status == 'success' }}
       - name: Retain full Storybook test diagnostics
@@ -749,49 +734,111 @@ jobs:
         uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
-          name: storybook-reports-${{ github.run_attempt }}
-          path: |
-            webapp/test-results
-            docs/images/readme
+          name: storybook-${{ env.STORY_HALF }}-reports-${{ github.run_attempt }}
+          path: webapp/test-results
           retention-days: 14
           if-no-files-found: warn
-      - name: Evaluate stories checks
-        if: always()
-        env:
-          LIGHT_TIER: ${{ inputs.light_tier }}
-          DRAFT_TIER: ${{ inputs.draft_tier }}
-          STORYBOOK_TESTS: ${{ steps.tests.outcome }}
+
+  webapp-stories-2:
+    name: "Webapp stories (2 of 2)"
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      STORY_HALF: "2"
+    steps: *story-test-steps
+
+  # The story tests run from source, so only this build proves that `storybook build` still works. The
+  # asset check and the affected stories open this same build.
+  webapp-storybook-build:
+    name: "Webapp Storybook build"
+    # A layer of a stack (light tier) and a draft (draft tier) still build their Storybook. The browser
+    # checks wait for the merge group or the ready run. ci-visual-review.yml publishes the preview,
+    # outside the gate.
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
+    # Browser rasterization depends on the OS; keep the canonical generated assets on one version.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        # A merge group can include more than one pull request. Compare the entire group to its base.
+        with: &full-history-2
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history-2
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-browsers
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
+      - name: Build Storybook with dependency stats
+        id: build
         run: |
-          message=""
-          if [ "$LIGHT_TIER" = true ]; then
-            message="Storybook render and interaction tests did not run. This pull request is a layer of a stack (light tier). The merge group runs them."
-          elif [ "$DRAFT_TIER" = true ]; then
-            message="Storybook render and interaction tests did not run. This pull request is a draft (draft tier). Marking it ready for review runs them."
-          fi
-          if [ -n "$message" ]; then
-            echo "::notice::$message"
-            echo "$message" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [ "$STORYBOOK_TESTS" != success ]; then
-            echo "::error::Storybook tests or the generated asset check failed."
+          vp run --filter webapp build-storybook
+          test -s webapp/storybook-static/preview-stats.json
+      - name: Check the generated assets
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
+        run: |
+          node scripts/ci-browser.ts vp run --filter webapp export:assets --storybook storybook-static
+          BRAND_ASSETS=(webapp/brand webapp/public extension/public/icon docs/images/readme docs/public/img/brand docs/public/img/favicon.png docs/public/img/hephaestus-social-card.png)
+          if [[ -n "$(git status --porcelain --untracked-files=all -- "${BRAND_ASSETS[@]}")" ]]; then
+            echo "::error::Brand assets are stale. Run 'vp run --filter webapp export:assets' and commit the result."
+            git status --short --untracked-files=all -- "${BRAND_ASSETS[@]}"
             exit 1
           fi
+      # A stale asset does not hide a broken story, so this also runs after a failed asset check.
+      - name: Check affected story renders
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' }}
+        env:
+          # A merge group diffs from where it leaves main: a group that passes also merges the entries ahead of it.
+          # A pull request has no value here and diffs from HEAD^1, the base its merge commit merged into. Its
+          # base.sha stays where the base stood at the last base update, and its `before` is the previous head.
+          BASE_SHA: ${{ inputs.merge_group_base || github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p .context
+          git diff --no-renames -z --name-only "${BASE_SHA:-HEAD^1}" HEAD > .context/story-paths
+          node scripts/ci-browser.ts node scripts/visual-review.ts check webapp/storybook-static .context/story-paths --concurrency "$(nproc)"
+      - name: Retain the generated images
+        if: always()
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: storybook-images-${{ github.run_attempt }}
+          path: docs/images/readme
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Name the checks that this run leaves out
+        if: inputs.light_tier == 'true' || inputs.draft_tier == 'true'
+        env:
+          LIGHT_TIER: ${{ inputs.light_tier }}
+        run: |
+          if [ "$LIGHT_TIER" = true ]; then
+            message="Storybook render and interaction tests did not run. This pull request is a layer of a stack (light tier). The merge group runs them."
+          else
+            message="Storybook render and interaction tests did not run. This pull request is a draft (draft tier). Marking it ready for review runs them."
+          fi
+          echo "::notice::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
 
   # The story tests run each play in Vitest, inside React's act. The Storybook interface and Chromatic
   # open it in a plain frame of the built Storybook, where it can fail although the tests pass (#5911).
   # Only the Storybook setup can make the two disagree, so this runs when that setup changes and
-  # nightly on main (story-plays-nightly.yml). Each shard builds Storybook itself, so no shard waits
-  # for another.
+  # nightly on main (story-plays-nightly.yml).
   webapp-story-plays:
     name: Webapp story plays
     if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     permissions:
       contents: read
     steps:
@@ -804,8 +851,6 @@ jobs:
       - uses: ./.github/actions/setup-browsers
       - name: Build Storybook
         run: vp run --filter webapp build-storybook
-      # The deadline leaves room above the slowest shard and stays under the job's 20 minutes.
+      # The deadline names a hung check before the job's 20 minutes end.
       - name: Open every story in a plain frame
-        env:
-          HEPHAESTUS_NODE_TEST_SHARD: ${{ matrix.shard }}/4
         run: node scripts/ci-browser.ts node scripts/ci-deadline.ts 900 vp run ci:webapp-story-plays

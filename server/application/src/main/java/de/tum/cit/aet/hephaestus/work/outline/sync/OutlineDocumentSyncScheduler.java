@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -22,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.util.List;
 import java.util.function.BiConsumer;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -191,27 +189,13 @@ public class OutlineDocumentSyncScheduler {
     }
 
     /** Webhook targeted document refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void refreshDocumentNow(Grant grant, String eventName, String documentId, EventAttempt attempt) {
-        syncService.refreshDocument(grant, eventName, documentId, attempt);
-    }
-
-    /**
-     * Webhook targeted document refresh carrying the delivery's pre-parsed {@code payload.model} (already
-     * authenticated by the envelope's HMAC), letting the sync service skip its own {@code documents.info}
-     * round-trip when the model is usable. Workspace-scoped, no bypass — see {@link #syncWorkspaceNow}.
-     */
     public void refreshDocumentNow(
-            Grant grant,
-            String eventName,
-            String documentId,
-            @Nullable OutlineDocumentModel prefetchedMeta,
-            EventAttempt attempt) {
-        syncService.refreshDocument(grant, eventName, documentId, prefetchedMeta, attempt);
+            Grant grant, String eventName, String documentId, OutlineDocumentNotice notice, EventAttempt attempt) {
+        syncService.refreshDocument(grant, eventName, documentId, notice, attempt);
     }
 
     /** Webhook collection-event catalog refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void refreshCollectionCatalogNow(
-            Grant grant, String eventName, @Nullable String collectionId, EventAttempt attempt) {
-        syncService.refreshCollectionCatalog(grant, eventName, collectionId, attempt);
+    public void refreshCollectionCatalogNow(Grant grant, EventAttempt attempt) {
+        syncService.refreshCollectionCatalog(grant, attempt);
     }
 }

@@ -89,8 +89,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets, GitLabCalls gitlab) {
         return new GitLabLineNoteWriter(
-                provider.provider(),
-                gitlab,
+                GitLabCallsFixture.withGraphQlOf(provider.graphQl(), gitlab),
                 new GitLabNotesApi(guard),
                 guard,
                 targets,
@@ -115,7 +114,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                 .hasSize(3)
                 .allSatisfy(note -> assertThat(note.body())
                         .contains(
-                                "AI-generated",
+                                "This feedback is AI-generated and can be inaccurate.",
                                 "Answer or disagree",
                                 "settings#practice-feedback",
                                 "<!-- hephaestus:v1 lane="));
@@ -775,7 +774,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldWaitForTheHeadWhenGitLabLimitsItsRead() {
-        when(provider.provider().forScope(eq(1L), any()))
+        when(provider.graphQl().graphQl(any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
                         "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
 
@@ -884,7 +883,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     private static String delivered(String text, String key) {
         return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
-                + "<sub>AI-generated feedback. Answer or disagree in"
+                + "<sub>This feedback is AI-generated and can be inaccurate. Answer or disagree in"
                 + " [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"
                 + "<sub>[Why you see this and how to stop"

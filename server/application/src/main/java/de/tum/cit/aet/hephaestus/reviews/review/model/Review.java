@@ -179,6 +179,7 @@ public class Review {
     private @Nullable UUID lineageSetupId;
 
     /** What the review pinned, set once at creation. The database requires it ({@code ck_review_audience_required}). */
+    @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "version_kind", length = 24, updatable = false)
     private ReviewVersionKind versionKind;
@@ -207,8 +208,8 @@ public class Review {
     private JsonNode checks = JsonNodeFactory.instance.objectNode();
 
     /**
-     * Whether this is a trial that someone other than {@code accountId} started. A trial can quote the work it read, and
-     * only the admin who started it learns that it exists: to anyone else it reads as unknown (ADR 0118).
+     * Whether this is a trial that someone other than {@code accountId} started. A trial can quote the work it read, so
+     * to anyone else it reads as unknown. The other admins see only the trial state of its practice (ADR 0118).
      */
     public boolean isTrialOfAnother(long accountId) {
         return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);

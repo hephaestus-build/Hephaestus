@@ -74,6 +74,7 @@ class FeedbackOwnCopyEditorTest {
             1,
             1,
             false,
+            false,
             null,
             proof -> proof.getAsBoolean(),
             null);
@@ -147,6 +148,18 @@ class FeedbackOwnCopyEditorTest {
         verify(transactions).editLimited(WORKSPACE, edit, owner, first.getId());
         verify(transactions, never()).unconfirmed(anyLong(), any(), any(), any(), any());
         verify(transactions, never()).fenceEdit(anyLong(), any(), any(), eq(second.getId()), any());
+    }
+
+    @Test
+    void shouldKeepBothNotesForLaterWhenSomebodyChangesTheDevelopersPlaceNow() {
+        when(transactions.fenceEdit(anyLong(), any(), any(), any(), any())).thenThrow(new FirstWrite.DeveloperBusy());
+
+        assertThat(edit()).isNull();
+
+        verify(transactions, times(FirstWrite.TRIES)).fenceEdit(anyLong(), any(), any(), eq(first.getId()), any());
+        verify(transactions, never()).fenceEdit(anyLong(), any(), any(), eq(second.getId()), any());
+        verify(transactions, never()).withholdCopies(anyLong(), any(), any(), anyList(), any());
+        verify(writer, never()).editOwn(any(), anyList());
     }
 
     @Test

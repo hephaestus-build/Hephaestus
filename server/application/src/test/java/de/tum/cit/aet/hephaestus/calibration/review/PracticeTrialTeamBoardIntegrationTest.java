@@ -15,6 +15,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -30,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -141,6 +145,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private PracticeTrialService trials;
 
     @Autowired
+    private PracticeTrials practiceTrials;
+
+    @Autowired
+    private StoppedPractices stoppedPractices;
+
+    @Autowired
     private ReviewMemberAiPolicy aiPolicy;
 
     @Autowired
@@ -197,12 +207,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("requested_by_id", course.account().getId());
         assertThat(jdbc.queryForObject(
                         "SELECT (SELECT count(*) FROM result WHERE review_id = ?)"
-                                + " + (SELECT count(*) FROM feedback WHERE review_id = ?)"
-                                + " + (SELECT count(*) FROM team_feedback WHERE review_id = ?)",
+                                + " + (SELECT count(*) FROM feedback WHERE review_id = ?)",
                         Long.class,
                         trial.id(),
-                        trial.id(),
                         trial.id()))
+                .isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM review_feedback WHERE review_id = ?", Long.class, trial.id()))
                 .isZero();
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_event WHERE review_id = ?", Long.class, trial.id()))
@@ -465,6 +476,33 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         var body = web(id);
         assertWithheldBody(body);
         assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    /** The state is about the practice: whether any trial of its question gave an answer. It does not open a trial. */
+    @Test
+    void shouldGiveAnAdminWhoLeftTheTeamTheTrialStateOfThePracticeAndWithholdEachTrial() {
+        UUID refused = refused();
+        leave();
+
+        assertThat(practiceTrialState()).isEqualTo(PracticeTrialState.NO_ANSWER);
+        assertMcpWithheld(mcp(trials.get(workspace(), refused, requester())));
+
+        join(team, requester());
+        UUID answered = completed(started(trialOf(board(submit(student, team, null)), null)));
+        leave();
+
+        assertThat(practiceTrialState()).isEqualTo(PracticeTrialState.ANSWERED);
+        assertWithheld(answered);
+        assertMcpWithheld(mcp(trials.get(workspace(), refused, requester())));
+    }
+
+    private PracticeTrialState practiceTrialState() {
+        long version =
+                Objects.requireNonNull(course.practice().getCurrentVersion().getId());
+        return Objects.requireNonNull(practiceTrials
+                        .tried(workspace(), Set.of(version), requester())
+                        .get(version))
+                .state();
     }
 
     @Test
@@ -892,7 +930,21 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         refused(body, "trial.refused.other-kind");
     }
 
-    /** A stopped practice is reviewed by nobody, so a version copied from it cannot be tried until that changes. */
+    /** An admin asks for a trial, so a stop leaves no practice out of it. The stop holds back a requested review. */
+    @Test
+    void shouldTryAStoppedPracticeWithoutWithholdingIt() {
+        var first = submit(student, team, null);
+        long practice = course.practice().getId();
+        jdbc.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice);
+
+        var trial = started(trialOf(board(first), null));
+
+        assertThat(trial.practiceState()).isEqualTo(PracticeState.STOPPED);
+        jdbc.update("UPDATE practice SET stopped_at = clock_timestamp() WHERE id = ?", practice);
+        assertThat(stoppedPractices.ofReview(workspace(), trial.id())).isEmpty();
+    }
+
+    /** A version copied from a practice that nobody reviews cannot be tried until that changes. */
     @Test
     void shouldRefuseATrialOfAVersionThatHephaestusDoesNotReviewAndSaySo() {
         var first = submit(student, team, null);
@@ -1011,6 +1063,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 new HostCoverage(true, null, 1, 0, 0, List.of()),
                 List.of());
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
+        jdbc.update("UPDATE review_practice SET status = 'DONE' WHERE review_id = ?", trial.id());
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE id = ?",
                 mapper.writeValueAsString(new TrialReport(

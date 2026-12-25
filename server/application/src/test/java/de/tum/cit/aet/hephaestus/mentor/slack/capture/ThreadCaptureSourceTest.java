@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -79,7 +81,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         when(activeConnections.findActiveRefs(7L, IntegrationKind.SLACK))
                 .thenReturn(List.of(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 22L)));
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
         var captured = captureSource().capture(snapshot(new ItemVersion("frozen", null)), request);
         assertThat(captured.files()).isEmpty();
         assertThat(captured.citableTexts()).isEmpty();
@@ -104,7 +106,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
         var pinned = snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS));
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
 
         assertThatThrownBy(() -> captureSource().capture(pinned, request))
                 .isInstanceOfSatisfying(
@@ -118,7 +120,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         when(candidate.getSlackTeamId()).thenReturn("T2");
         when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.of(candidate));
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
         var captured = captureSource().capture(snapshot(new ItemVersion("frozen", null)), request);
         assertThat(captured.files()).isEmpty();
         verifyNoInteractions(projection);
@@ -134,7 +136,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
         when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
         var captured = captureSource()
                 .capture(snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS)), request);
         assertThat(captured.files()).isEmpty();
@@ -150,7 +152,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         when(projection.threadReadability(7L, "C1", THREAD_TS))
                 .thenReturn(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
         var captured = captureSource().capture(snapshot(new ItemVersion("frozen", null)), request);
         assertThat(captured.files()).isEmpty();
         assertThat(captured.citableTexts()).isEmpty();
@@ -168,7 +170,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
                 .thenReturn(ThreadProjection.ThreadReadability.NOT_FOUND);
 
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
         var captured = captureSource().capture(snapshot(new ItemVersion("frozen", null)), request);
         assertThat(captured.files()).isEmpty();
         assertThat(captured.stateOverrides())
@@ -181,7 +183,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         when(projection.threadReadability(7L, "C1", THREAD_TS))
                 .thenReturn(ThreadProjection.ThreadReadability.WORDS_ERASED);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
         var captured = captureSource().capture(snapshot(new ItemVersion("frozen", null)), request);
         assertThat(captured.files()).isEmpty();
         assertThat(captured.citableTexts()).isEmpty();
@@ -189,6 +191,35 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
                 .containsEntry(
                         ThreadCaptureSource.SOURCE,
                         new SourceCaptureState.Unavailable(SourceAbsenceReason.WORDS_ERASED));
+    }
+
+    @Test
+    void shouldNameEachCauseOfAPartialThreadSoThatLeftOutWordsHideNoOtherGap() {
+        var payload = mapper.createObjectNode().put("channel", "C1").put("threadTs", THREAD_TS);
+        payload.putArray("messages").addObject().put("text", LeftOutWords.MARKER);
+        payload.put("messageCount", 1).put("truncated", true);
+        thread.setLastTs(THREAD_TS);
+        when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
+        var request = new CaptureRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                Set.of(ThreadCaptureSource.SOURCE),
+                ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                3);
+
+        var captured = captureSource()
+                .capture(snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS)), request);
+
+        assertThat(captured.captureLimitations())
+                .containsEntry(
+                        ThreadCaptureSource.SOURCE,
+                        List.of(ThreadCaptureSource.THREAD_NOT_STORED_WHOLE, LeftOutWords.LIMITATION));
+        assertThat(captured.stateFor(ThreadCaptureSource.SOURCE, Instant.now()))
+                .isInstanceOfSatisfying(
+                        SourceCaptureState.Available.class,
+                        state -> assertThat(state.readsAsComplete()).isFalse());
     }
 
     @Test
@@ -227,7 +258,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
             });
             Set<SourceKind> selected = reads.stream().map(read -> read.source()).collect(Collectors.toSet());
             var captured = captureSource()
-                    .capture(pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.1.0", 3));
+                    .capture(pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.2.0", 3));
 
             var record = mapper.readTree(Objects.requireNonNull(captured.files().get(ThreadCaptureSource.OUTPUT_KEY)));
             assertThat(record.path("messages"))

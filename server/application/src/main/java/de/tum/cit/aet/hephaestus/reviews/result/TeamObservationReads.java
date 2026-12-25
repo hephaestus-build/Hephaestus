@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
@@ -40,7 +40,7 @@ public class TeamObservationReads {
     private final ReviewPracticeQueries practices;
     private final SubmittedVersions versions;
     private final ContentAudienceGuard audience;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final TeamItemAttribution attribution;
 
     @Transactional(readOnly = true)
@@ -54,7 +54,7 @@ public class TeamObservationReads {
             return Map.of();
         var readable = new HashSet<>(audience.readableObservations(workspaceId, resultIds, accountId));
         // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223).
-        readable.removeAll(suppression.suppressedResults(readable));
+        readable.removeAll(removals.held(Removals.Held.RESULT, readable));
         if (readable.isEmpty()) return Map.of();
         var candidates =
                 results

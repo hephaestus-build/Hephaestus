@@ -200,18 +200,23 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 question.turn().getId());
     }
 
-    private void linkSyncedOrg(Workspace ws, IdentityProvider provider) {
-        Organization org = new Organization();
-        org.setNativeId(800_000L + ws.getId());
-        org.setLogin(ws.getAccountLogin());
-        org.setHtmlUrl("https://example.com/" + ws.getAccountLogin());
-        org.setProviderId(Objects.requireNonNull(provider.getId()));
-        org = organizationRepository.save(org);
+    private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
+        Organization org = storeOrganization(800_000L + ws.getId(), provider);
         ws.setOrganizationId(org.getId());
         workspaceRepository.save(ws);
+        return org;
     }
 
-    private Team seedTeam(String name, long nativeId, String organization, IdentityProvider provider) {
+    private Organization storeOrganization(long nativeId, IdentityProvider provider) {
+        Organization org = new Organization();
+        org.setNativeId(nativeId);
+        org.setLogin(SHARED_LOGIN);
+        org.setHtmlUrl("https://example.com/" + SHARED_LOGIN);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
+        return organizationRepository.save(org);
+    }
+
+    private Team seedTeam(String name, long nativeId, Organization organization) {
         Team team = new Team();
         team.setNativeId(nativeId);
         team.setName(name);
@@ -219,7 +224,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         team.setOrganization(organization);
         team.setHtmlUrl("https://example.com/teams/" + name);
         team.setPrivacy(Team.Privacy.VISIBLE);
-        team.setProviderId(Objects.requireNonNull(provider.getId()));
+        team.setProviderId(organization.getProviderId());
         return teamRepository.save(team);
     }
 
@@ -522,7 +527,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var model = llmModels.save(
                 LlmCatalogTestFixtures.cloudModel(connection, "ask-" + ws.getWorkspaceSlug(), "ask-model"));
         modelAssignments.save(LlmCatalogTestFixtures.conversationBinding(ws, model));
-        accountDirectory.setAiChoice(accountId(overlapUser), AiChoice.CLOUD);
+        accountDirectory.setAiChoice(accountId(overlapUser), AiChoice.CLOUD, "2026-12-23");
     }
 
     /** One of Hephaestus's answers in the shared developer's main conversation of {@code ws}. */
@@ -563,7 +568,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void shouldListOnlyWorkspaceContributorsWhenOrganizationsOverlap() {
-            Team sharedTeam = seedTeam("shared-team", 900_100L, SHARED_LOGIN, ensureGitHubProvider());
+            Team sharedTeam = seedTeam("shared-team", 900_100L, linkSyncedOrg(workspaceB, ensureGitHubProvider()));
             teamMembershipRepository.save(new TeamMembership(sharedTeam, bobOnlyB, TeamMembership.Role.MEMBER));
 
             seedActivity(
@@ -634,9 +639,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void listIsScopedToWorkspaceProvider() {
-            linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            seedTeam("own-team", 900_200L, SHARED_LOGIN, ensureGitHubProvider());
-            seedTeam("foreign-team", 900_201L, SHARED_LOGIN, ensureGitLabProvider());
+            Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
+            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            seedTeam("own-team", 900_200L, own);
+            seedTeam("foreign-team", 900_201L, foreign);
 
             webTestClient
                     .get()
@@ -655,9 +661,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void memberRosterExposesOnlyOwnWorkspaceTeams() {
-            linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Team ownTeam = seedTeam("own-team", 900_400L, SHARED_LOGIN, ensureGitHubProvider());
-            Team foreignTeam = seedTeam("foreign-team", 900_401L, SHARED_LOGIN, ensureGitLabProvider());
+            Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
+            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Team ownTeam = seedTeam("own-team", 900_400L, own);
+            Team foreignTeam = seedTeam("foreign-team", 900_401L, foreign);
             teamMembershipRepository.save(new TeamMembership(ownTeam, overlapUser, TeamMembership.Role.MEMBER));
             teamMembershipRepository.save(new TeamMembership(foreignTeam, overlapUser, TeamMembership.Role.MEMBER));
 
@@ -679,9 +686,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @WithAdminUser
         void visibilityWriteIsScopedToWorkspaceProvider() {
             ensureAdminMembership(workspaceA);
-            linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Team ownTeam = seedTeam("own-team", 900_300L, SHARED_LOGIN, ensureGitHubProvider());
-            Team foreignTeam = seedTeam("foreign-team", 900_301L, SHARED_LOGIN, ensureGitLabProvider());
+            Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
+            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Team ownTeam = seedTeam("own-team", 900_300L, own);
+            Team foreignTeam = seedTeam("foreign-team", 900_301L, foreign);
 
             expectVisibilityWriteStatus(ownTeam.getId()).isOk().expectBody(Void.class);
             expectVisibilityWriteStatus(foreignTeam.getId()).isNotFound().expectBody(Void.class);

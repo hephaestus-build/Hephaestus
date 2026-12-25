@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -47,7 +47,7 @@ public class ConversationEntryService {
     private final ConversationTurnRepository turns;
     private final ConversationRedaction redaction;
     private final ConversationContextPathBuilder paths;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final ApplicationEventPublisher events;
     private final TurnRuns runs;
     private final Clock clock;
@@ -165,7 +165,7 @@ public class ConversationEntryService {
         long accountId = conversations
                 .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
-        ConversationService.holdWrite(writeFence, accountId);
+        ConversationService.holdWrite(removals, accountId);
         return accountId;
     }
 
@@ -227,7 +227,8 @@ public class ConversationEntryService {
                 turns.findActiveByWorkspaceIdAndSurface(workspaceId, ConversationTurn.Surface.SLACK)) {
             turns.lockById(turn.getId()).ifPresent(this::stop);
         }
-        redaction.redactWithDerived(
+        // redactCopyingToolResults takes the later answers that could have used a channel message.
+        redaction.redactWithReaders(
                 entries.findIdsByWorkspaceIdAndSurface(workspaceId, ConversationEntry.Surface.SLACK));
     }
 
@@ -237,19 +238,23 @@ public class ConversationEntryService {
      * have read leaves the workspace. No record says which source a result copied.
      *
      * @param cutoff the recorded copy-erasure cutoff on replay, or null to erase all existing results
-     * @param withDerivedAnswers whether the answers that may have used the results go too, with what derives from them:
-     *     only when the source held data that a result could have copied
+     * @param answersSince since when a result could have copied the source, or null if none could. The answers after a
+     *     result from then on go too, with what derives from them, also when an earlier redaction erased the result
+     *     itself. The answers after an older result stay.
      * @return the latest creation time of the selected results, if any
      */
     @Transactional
     public Optional<Instant> redactCopyingToolResults(
-            long workspaceId, @Nullable Instant cutoff, boolean withDerivedAnswers) {
-        var results = entries.findUnredactedCopyingToolResults(workspaceId, cutoff);
-        var ids = results.stream()
+            long workspaceId, @Nullable Instant cutoff, @Nullable Instant answersSince) {
+        var results = entries.findCopyingToolResults(workspaceId, cutoff, answersSince);
+        redaction.redact(results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getId)
-                .toList();
-        if (withDerivedAnswers) redaction.redactWithDerived(ids);
-        else redaction.redact(ids);
+                .toList());
+        if (answersSince != null)
+            redaction.redactWithDerived(results.stream()
+                    .filter(result -> !result.getCreatedAt().isBefore(answersSince))
+                    .map(ConversationEntryRepository.CopyingToolResult::getId)
+                    .toList());
         return results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getCreatedAt)
                 .max(Instant::compareTo);

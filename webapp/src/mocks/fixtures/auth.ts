@@ -12,7 +12,7 @@ import type {
 	IdentityView,
 	SessionView,
 } from "@/api/types.gen";
-import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
 import type { Wire } from "@/lib/dates";
 
 export const currentUser: CurrentUserView = {

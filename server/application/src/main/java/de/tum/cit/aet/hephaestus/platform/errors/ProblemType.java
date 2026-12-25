@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import java.net.URI;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Every RFC 9457 problem {@code type} that a client can branch on. The slug is the machine-readable
@@ -15,20 +17,18 @@ import org.springframework.http.ProblemDetail;
  */
 public enum ProblemType {
     ACCOUNT_CHANGED,
-    ACCOUNT_ERASURE_ACCEPTED,
     ACCOUNT_NOT_ACTIVE,
     ATTEMPT_LIMIT,
+    BUDGET_CHOICE_REQUIRED,
+    CAPTURE_STORAGE_FULL,
     MODEL_ASSIGNMENT_SLOT_MISMATCH,
     AGENT_JOB_STATE_CONFLICT,
     CONCURRENT_MODIFICATION,
     CSRF_TOKEN_REJECTED,
     DOCUMENT_REFUSED,
-    FEEDBACK_WITHHELD,
     GRANT_INVALID,
     INVALID_INPUT,
     JOURNAL_PENDING,
-    LLM_CALL_POOL_IN_USE,
-    LLM_CALL_POOL_SLUG_CONFLICT,
     LLM_CONNECTION_IN_USE,
     LLM_CONNECTION_SLUG_CONFLICT,
     LLM_MODEL_IN_USE,
@@ -40,16 +40,22 @@ public enum ProblemType {
     CONVERSATION_REJECTED,
     CHANGED_SINCE_SHOWN,
     TURNED_OFF,
+    NO_AI_CHOICE,
     NO_MODEL,
     CHECK_IN_REJECTED,
     NOTICE_REQUIRED,
-    CARD_COMMAND_REJECTED,
     OAUTH_CALLBACK_FAILED,
     OUTLINE_RATE_LIMITED,
     OUTLINE_UNREACHABLE,
+    OWN_AI_CHOICE,
     PAIRING_UNAVAILABLE,
     PASSKEY_REQUIRED,
     PERSONAL_MODEL_UNUSABLE,
+    PRACTICE_HAS_REVIEW_HISTORY,
+    PRACTICE_NOT_A_DRAFT,
+    PRACTICE_SLUG_CONFLICT,
+    PRACTICE_VERSION_CHANGED,
+    PRIVATE_REVIEWS_OFF,
     PUBLIC_ADDRESS_NOT_CONFIRMED,
     REQUEST_KEY_REUSED,
     RESEARCH_TOO_FEW_PARTICIPANTS,
@@ -57,6 +63,7 @@ public enum ProblemType {
     RETENTION_ENDED,
     RETENTION_SHORTENS,
     SESSION_REFUSED,
+    SHARED_WORK_AI_OFF,
     REVIEW_BATCH_CONFLICT,
     REVIEW_REFUSED,
     REVIEW_SCHEDULE_CONFLICT,
@@ -67,6 +74,7 @@ public enum ProblemType {
     UNKNOWN_OUTLINE_COLLECTION,
     UNKNOWN_ITEM,
     UNKNOWN_TEAM,
+    UNKNOWN_WORKSPACE,
     UNSUPPORTED_KIND,
     WORK_UNREADABLE,
     WORKSPACE_BUDGET_EXCEEDED,
@@ -88,6 +96,13 @@ public enum ProblemType {
 
     public URI uri() {
         return uri;
+    }
+
+    /** A 409 refusal of this type, for a service that has no exception of its own for it. */
+    public ResponseStatusException conflict(String reason, @Nullable Throwable cause) {
+        var refused = new ResponseStatusException(HttpStatus.CONFLICT, reason, cause);
+        refused.getBody().setType(uri);
+        return refused;
     }
 
     /** A problem with an open reason code and a fallback for clients that only read detail. */

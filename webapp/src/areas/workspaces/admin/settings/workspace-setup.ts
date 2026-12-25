@@ -7,7 +7,7 @@ import type { WorkspaceSetupStatus } from "@/areas/workspaces/vocabulary/workspa
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
-	type CountedFeedbackMode,
+	type FeedbackMode,
 } from "@/lib/practice-feedback-mode";
 import { andList } from "@/lib/text";
 
@@ -202,7 +202,7 @@ function reviewModelRow(fact: ReviewModelFact): WorkspaceSetupRow {
 				"reviewModel",
 				title,
 				"done",
-				"Ready. It reviews every member’s work, except for members who chose No AI.",
+				"Ready. Members who chose No AI get no review. Members who chose In-house get one only from an In-house model.",
 			)
 		: row("reviewModel", title, "to-do", "No review model is ready, so no review can start.");
 }
@@ -222,7 +222,7 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 			"No default mode is chosen yet, so nothing is posted on the work.",
 		);
 	}
-	const counts: [CountedFeedbackMode, number][] = [
+	const counts: [FeedbackMode, number][] = [
 		["AUTOMATIC", fact.automatic + fact.automaticWorkCopyOff],
 		["OFF", fact.off],
 		["ON_REQUEST", fact.onRequest],

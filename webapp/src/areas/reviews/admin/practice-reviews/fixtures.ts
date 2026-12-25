@@ -46,6 +46,7 @@ import type {
 	ReviewResultDetail,
 	ReviewSummary,
 	ReviewTiming,
+	ReviewTrace,
 	ReviewUsage,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -62,7 +63,10 @@ import {
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { deniedFeedbackCheck, itemTrace } from "@/areas/reviews/practice-trace/fixtures";
-import type { KnownDeliveryState } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import {
+	DELIVERY_STATE_DEFS,
+	type KnownDeliveryState,
+} from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { definitionFor, isKnownValue } from "@/components/common/status-def";
@@ -354,7 +358,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 			"Logic that lives in a controller can only be tested through HTTP, so it tends not to be tested at all.",
 		whatGoodLooksLike:
 			"The controller method reads as a list of three steps and names a service that does the work.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "2",
@@ -393,7 +397,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 		whyItMatters:
 			"A red build should say what broke before anyone opens the file; a name like testCache2 makes the reader run the test to find out.",
 		whatGoodLooksLike: "The failure line of a broken build reads as a sentence about the system.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "5",
@@ -406,7 +410,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 			"Six months later the diff still says what changed. Nothing else records why, so the next person reverses the decision without knowing there was one.",
 		whatGoodLooksLike:
 			"A reviewer who was not in the room can tell what problem the change is answering.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "6",
@@ -585,7 +589,6 @@ const diff = (
 	verification: {
 		status: "VERIFIED",
 		itemSha256: "8f14e45fceea167a5a36dedd4bea2543",
-		quoteSha256: "c9f0f895fb98ab9159f51fd0297e236d",
 	},
 });
 
@@ -601,7 +604,7 @@ const cited = (sourceKind: string, path: string, quote: string, line = 1): Evide
 	verification: null,
 });
 
-export const POSTED_SUMMARY_COMMENT = [
+const POSTED_SUMMARY_COMMENT = [
 	"<!-- hephaestus:practice-review:774b9e9b-2c40-4d6b-9e76-7094dda3a7a2 -->",
 	"The description needs its purpose and coverage. Use the description to name the need behind this change and identify which of the linked item's Done-when points it covers or defers.",
 	"",
@@ -958,7 +961,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				composedAt: "2026-07-28T13:42:00Z",
 				deliveredAt: "2026-07-28T13:43:00Z",
 				from: ["55555555-5555-5555-5555-555555555555"],
-				decisions: [{ action: "APPROVE", by: reviewAccounts.grace, at: "2026-07-28T13:42:40Z" }],
 			},
 			LONG_FEEDBACK,
 			{
@@ -1035,15 +1037,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				state: "REJECTED",
 				composedAt: "2026-07-28T13:41:20Z",
 				from: ["77777777-7777-7777-7777-777777777777"],
-				decisions: [
-					{
-						action: "REJECT",
-						by: reviewAccounts.grace,
-						at: "2026-07-28T14:05:00Z",
-						reasonCode: "UNHELPFUL",
-						note: "The long comment already covers the test names.",
-					},
-				],
 			},
 			{
 				id: "eeeeeeee-3333-3333-3333-333333333333",
@@ -2116,8 +2109,6 @@ export function feedbackDecisions(feedbackId: string): FeedbackDecision[] {
 }
 
 const ALLOWED_FACTS: FeedbackCheckFacts = {
-	admittedRolloutRevision: "5",
-	evaluatedRolloutRevision: "5",
 	inScope: true,
 	evidenceAllowed: true,
 	incorrectBasis: false,
@@ -2158,9 +2149,6 @@ function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
 		return checks;
 	}
 	checks.push(check("AUTOMATIC", 5));
-	if (spec.decisions?.some((decision) => decision.action === "APPROVE") === true) {
-		checks.push(check("APPROVED", 40));
-	}
 	if (spec.state !== "READY" && spec.state !== "REJECTED") {
 		checks.push(check("EGRESS", 50, null, { writeStarted: true }));
 	}
@@ -2232,7 +2220,7 @@ export function feedbackDetail(
 		sends: sendsOf(item, copies),
 		decisions: decisionsOf(item),
 		checks: checksOf(item),
-		contentDigest: contentDigestOf(item),
+		markedComment: null,
 		...(typeof input === "string" ? {} : input),
 	};
 }
@@ -2254,7 +2242,7 @@ export const uncertainWriteFeedbackDetail: ReviewFeedbackDetail = feedbackDetail
 	"bbbbbbbb-6666-6666-6666-666666666666",
 );
 
-export const approvedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
+export const deliveredFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"33333333-3333-3333-3333-333333333333",
 );
 
@@ -2280,10 +2268,6 @@ export const failedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 
 export const unconfirmedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"33333333-4444-4444-4444-444444444444",
-);
-
-export const markedIncorrectFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"eeeeeeee-3333-3333-3333-333333333333",
 );
 
 export function boundFeedbackOf(feedback: ReviewFeedback): ReviewBoundFeedback {
@@ -2413,7 +2397,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		return {
 			practiceSlug,
 			practiceName: practiceNameOf(practiceSlug),
-			editedIn: practice.editedIn,
 			practiceVersionId: practice.currentVersion.id,
 			number: practice.currentVersion.number,
 			status: results.length > 0 ? "DONE" : PRACTICE_STATUS_OF[review.status],
@@ -2433,7 +2416,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 	const withheld = (review.withheld ?? []).map(({ practiceSlug, reason }): ReviewPractice => ({
 		practiceSlug,
 		practiceName: practiceNameOf(practiceSlug),
-		editedIn: practiceOf(practiceSlug).editedIn,
 		practiceVersionId: practiceOf(practiceSlug).currentVersion.id,
 		number: practiceOf(practiceSlug).currentVersion.number,
 		status: "WITHHELD",
@@ -2494,10 +2476,8 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		// No review stores a setup or an audience yet: each reads as older (ADR 0167).
 		setup: null,
 		versionKind: scan ? "REPOSITORY_COMMIT" : "ITEM_REVISION",
-		audience: {
-			kind: scan || originOf(review) === "TRIAL" ? "OPERATIONAL" : "PERSONAL",
-			teamProjectId: null,
-		},
+		// The server counts no outcome of a personal review: see personalReview.
+		audience: { kind: "OPERATIONAL", teamProjectId: null },
 		reviewedVersion: null,
 		coverage: coverageOf(practices),
 		change: null,
@@ -2529,6 +2509,16 @@ function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"
 			})),
 		}
 	);
+}
+
+/** The review of one person's work, as staff read it: every practice with its state, and no outcome. */
+export function personalReview<T extends ReviewSummary>(review: T): T {
+	return {
+		...review,
+		audience: { kind: "PERSONAL", teamProjectId: null },
+		practices: review.practices.map((practice) => ({ ...practice, results: null })),
+		results: null,
+	};
 }
 
 /**
@@ -2672,7 +2662,6 @@ function detailOf(summary: ReviewSummary, jobs: ReviewJob[] | null): ReviewDetai
 		runtime: jobs === null ? null : { jobs },
 		usage: usageOf(jobs ?? []),
 		generatedPaths: null,
-		evidence: [],
 	};
 }
 
@@ -2683,6 +2672,81 @@ export function reviewDetail(input: string | Partial<ReviewDetail> = {}): Review
 	return {
 		...detailOf(summary, spec.runtimeExpired === true ? null : jobsOf(summary, spec.jobs ?? 1)),
 		...(typeof input === "string" ? {} : input),
+	};
+}
+
+/** What the server's trace adds to a review: what each result says and the feedback that rests on it. */
+export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
+	const shown = reviewResults
+		.filter(({ reviewId }) => reviewId === review.id)
+		.map(({ id, item, outcome, practiceSlug, recordedAt, severity, summary }) => ({
+			id,
+			item,
+			outcome,
+			practiceSlug,
+			recordedAt,
+			severity,
+			summary,
+			anchors: [],
+			places: [],
+			problems: [],
+			evidenceHidden: false,
+		}));
+	const feedbackOf = (destination: ReviewFeedback["destination"]) =>
+		reviewFeedback
+			.filter((feedback) => feedback.reviewId === review.id && feedback.destination === destination)
+			.map((feedback) => ({
+				feedback,
+				resultIds: shown
+					.map((result) => result.id)
+					.filter((resultId) => feedbackIdsFrom(resultId).has(feedback.id)),
+			}));
+	return {
+		reviewId: review.id,
+		status: review.status,
+		contentState: review.contentState,
+		audience: review.audience.kind,
+		day: utcDayOf(review.createdAt),
+		content: {
+			completedAt: review.completedAt,
+			createdAt: review.createdAt,
+			item: review.item,
+			itemVersion: review.itemVersion,
+			model: review.model,
+			origin: review.origin,
+			practices: review.practices,
+			runtime: review.runtime,
+			startedBy: review.startedBy,
+			stopReason: review.stopReason,
+			usage: review.usage,
+			results: { shown, total: shown.length },
+			feedback: {
+				loaded: true,
+				onWork: feedbackOf("ON_WORK").map(({ feedback, resultIds }) => ({
+					id: feedback.id,
+					resultIds,
+					state: isKnownValue(DELIVERY_STATE_DEFS, feedback.state) ? feedback.state : "FAILED",
+					deliveredAt: feedback.deliveredAt,
+					text: null,
+					textHidden: false,
+					comments:
+						feedback.state === "DELIVERED"
+							? [
+									{
+										kind: "SUMMARY" as const,
+										state: "POSTED" as const,
+										postedAt: feedback.deliveredAt,
+										url: `${review.item.url ?? ""}#issuecomment-1`,
+									},
+								]
+							: [],
+				})),
+				onPracticePage: feedbackOf("PRACTICE_PAGE").map(({ feedback, resultIds }) => ({
+					id: feedback.id,
+					resultIds,
+				})),
+			},
+		},
 	};
 }
 
@@ -2825,30 +2889,6 @@ export const reviewUsageTwoAttempts: ReviewUsage = {
 	outputTokens: 914,
 	costUsd: "0.0425",
 	priced: true,
-	includesUpperBound: false,
-};
-
-export const reviewUsageUnpriced: ReviewUsage = {
-	attempts: [
-		{
-			attempt: 0,
-			jobId: "11111111-1111-1111-1111-111111111000",
-			pricingState: "UNPRICED",
-			includesUpperBound: false,
-			costUsd: null,
-			calls: 7,
-			inputTokens: 24_000,
-			outputTokens: 914,
-			reasoningTokens: 120,
-			cacheReadTokens: 0,
-			cacheWriteTokens: 0,
-		},
-	],
-	calls: 7,
-	inputTokens: 24_000,
-	outputTokens: 914,
-	costUsd: null,
-	priced: false,
 	includesUpperBound: false,
 };
 
@@ -3328,6 +3368,7 @@ const scriptRun = (
 		practiceVersionId: practice?.currentVersion.id ?? "99901",
 		stopReason: null,
 		noResultCause: null,
+		startedAt: new Date("2026-07-28T13:36:00Z"),
 		finishedAt: new Date("2026-07-28T13:39:30Z"),
 		durationMs: 4200,
 		error: null,
@@ -3391,11 +3432,13 @@ export const reviewPracticeScripts = {
 	notFinished: scriptRun("decisions-are-written-down", {
 		scriptKind: "CUSTOM",
 		status: "NOT_FINISHED",
+		startedAt: null,
 		durationMs: null,
 	}),
 	notReached: scriptRun("decisions-are-written-down", {
 		scriptKind: "CUSTOM",
 		status: "NOT_REACHED",
+		startedAt: null,
 		durationMs: null,
 		reviewModelCalls: 0,
 	}),
@@ -3406,3 +3449,34 @@ export const reviewPracticeScripts = {
 		durationMs: 15_000,
 	}),
 } satisfies Record<string, PracticeScriptRun>;
+
+/** The completed review with the time and the model calls of each practice, which ran side by side. */
+export const reviewDetailTimed: ReviewDetail = {
+	...reviewDetailCompleted,
+	runtime: reviewDetailCompleted.runtime && {
+		jobs: reviewDetailCompleted.runtime.jobs.map((job) => ({
+			...job,
+			completedAt: new Date(reviewDetailCompleted.createdAt.getTime() + 290_000),
+		})),
+	},
+	usage: {
+		...reviewDetailCompleted.usage,
+		calls: 18,
+		attempts: reviewDetailCompleted.usage.attempts.map((attempt) => ({ ...attempt, calls: 18 })),
+	},
+	practices: reviewDetailCompleted.practices.map((practice, index) =>
+		practice.status === "WITHHELD"
+			? practice
+			: {
+					...practice,
+					script: {
+						...reviewPracticeScripts.builtIn,
+						startedAt: new Date(
+							reviewDetailCompleted.createdAt.getTime() + (45 + index * 6) * 1000,
+						),
+						durationMs: 60_000 + index * 40_000,
+						reviewModelCalls: 3 + index,
+					},
+				},
+	),
+};

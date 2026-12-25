@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff.Refusal;
@@ -45,7 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class MentorReviewSealedIntake {
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final PersonDataCopyFence copies;
     private final CommittedConsentQuery consents;
     private final AccountMembershipQuery memberships;
@@ -60,14 +60,14 @@ public class MentorReviewSealedIntake {
         // The seal holds the copy fence shared, so an erasure that starts now waits for this event's commit.
         if (!copies.heldForCapture())
             throw new IllegalStateException("A sealed review's event needs the seal's copy fence");
-        if (!fence.holdForAccountWrite(account)) return new Outcome.Refused(Refusal.OWNER_REFUSED);
+        if (!removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+            return new Outcome.Refused(Refusal.OWNER_REFUSED);
         // The fence share-locks the account row, so the committed values hold until the seal commits. A cached account
         // that the seal loaded earlier could predate a withdrawn choice, so this reads the row itself.
         var consent = consents.committedConsent(account).orElse(null);
         if (consent == null || consent.status() != Account.Status.ACTIVE)
             return new Outcome.Refused(Refusal.AUTHOR_INACTIVE);
-        if (consent.aiChoice() == null || consent.aiChoice() == AiChoice.NO_AI)
-            return new Outcome.Refused(Refusal.AUTHOR_NOT_CONSENTING);
+        if (consent.aiChoice() == AiChoice.NO_AI) return new Outcome.Refused(Refusal.AUTHOR_NOT_CONSENTING);
         if (!memberships.holdActiveVisibleMember(sealed.workspaceId(), account))
             return new Outcome.Refused(Refusal.AUTHOR_NOT_MEMBER);
         owners.ofJob(account);

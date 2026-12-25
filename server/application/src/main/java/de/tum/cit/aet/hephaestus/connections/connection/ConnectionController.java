@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -91,6 +93,7 @@ public class ConnectionController {
         this.strategies = strategies;
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Operation(
             summary = "Connect or reconnect an integration",
@@ -248,8 +251,7 @@ public class ConnectionController {
                         "disconnect-" + connection.getId() + "-" + UUID.randomUUID(),
                         null),
                 strategies.find(connection.getKind()).orElse(null),
-                locked -> EntityTagPrecondition.requireExact(
-                        precondition, Long.toString(locked.getLifecycleGeneration())));
+                precondition);
         return ResponseEntity.noContent().build();
     }
 }

@@ -22,6 +22,12 @@ public record PracticeScriptRunDTO(
         @Nullable
         ScriptNoResultCause noResultCause,
 
+        @Schema(
+                description = "When the practice started. Absent when it was cut off before it ended, when no start was"
+                        + " recorded, and in the review of a person's own work.")
+        @Nullable
+        Instant startedAt,
+
         Instant finishedAt,
         @Nullable Long durationMs,
         @Nullable String error,
@@ -31,4 +37,23 @@ public record PracticeScriptRunDTO(
                         + " the proxy billed: those are counted for the whole review. Absent when the runner did not"
                         + " record them.")
         @Nullable
-        Integer reviewModelCalls) {}
+        Integer reviewModelCalls) {
+
+    /** Without what staff do not learn of the review of a person's own work: its error and its start. */
+    public PracticeScriptRunDTO ofPersonalReview() {
+        return new PracticeScriptRunDTO(
+                jobId,
+                attempt,
+                practiceId,
+                practiceVersionId,
+                status,
+                scriptKind,
+                stopReason,
+                noResultCause,
+                null,
+                finishedAt,
+                durationMs,
+                null,
+                reviewModelCalls);
+    }
+}

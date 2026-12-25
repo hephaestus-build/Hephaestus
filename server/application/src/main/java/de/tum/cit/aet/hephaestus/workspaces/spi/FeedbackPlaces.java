@@ -11,8 +11,10 @@ import java.util.Set;
  *
  * @param destinations the places its feedback may appear at all
  * @param onlyOnRequest its feedback appears there only after the person asks, never unasked
+ * @param stopped an admin stopped the practice, so it has no place now
  */
-public record FeedbackPlaces(FeedbackMode mode, Set<FeedbackDestination> destinations, boolean onlyOnRequest) {
+public record FeedbackPlaces(
+        FeedbackMode mode, Set<FeedbackDestination> destinations, boolean onlyOnRequest, boolean stopped) {
     public FeedbackPlaces {
         destinations = Set.copyOf(destinations);
     }
@@ -32,16 +34,24 @@ public record FeedbackPlaces(FeedbackMode mode, Set<FeedbackDestination> destina
         if (workCopyOn || !places.destinations().contains(FeedbackDestination.ON_WORK)) return places;
         var kept = EnumSet.copyOf(places.destinations());
         kept.remove(FeedbackDestination.ON_WORK);
-        return new FeedbackPlaces(mode, kept, places.onlyOnRequest());
+        return new FeedbackPlaces(mode, kept, places.onlyOnRequest(), false);
+    }
+
+    /** The places of a stopped practice: none. It keeps its mode, so a resume opens the same places again. */
+    public static FeedbackPlaces stopped(FeedbackMode mode) {
+        return new FeedbackPlaces(mode, Set.of(), false, true);
     }
 
     private static FeedbackPlaces modeOnly(FeedbackMode mode) {
         return switch (mode) {
-            case OFF -> new FeedbackPlaces(mode, Set.of(), false);
+            case OFF -> new FeedbackPlaces(mode, Set.of(), false, false);
             case ON_REQUEST ->
                 new FeedbackPlaces(
-                        mode, EnumSet.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION), true);
-            case APPROVE_FIRST, AUTOMATIC -> new FeedbackPlaces(mode, EnumSet.allOf(FeedbackDestination.class), false);
+                        mode,
+                        EnumSet.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION),
+                        true,
+                        false);
+            case AUTOMATIC -> new FeedbackPlaces(mode, EnumSet.allOf(FeedbackDestination.class), false, false);
         };
     }
 

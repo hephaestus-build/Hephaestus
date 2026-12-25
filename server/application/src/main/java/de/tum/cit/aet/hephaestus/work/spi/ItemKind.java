@@ -27,4 +27,20 @@ public record ItemKind(String value) {
     public boolean isTeamWork() {
         return value.startsWith(TEAM_WORK_PREFIX);
     }
+
+    /** A board that one member captured for a private review. It belongs to that person, and no team has it. */
+    public static final String CAPTURED_BOARD = "design.board";
+
+    /** Whether the kind is work that one member captured for a private review: only that member reads it. */
+    public boolean isCapturedWork() {
+        return value.equals(CAPTURED_BOARD);
+    }
+
+    /**
+     * Whether a review reads the kind only as a version that a person sent to Hephaestus and that never changes: the
+     * work of a team project, and the work that one member captured. Ask {@link #isTeamWork} where a team is meant.
+     */
+    public boolean isSubmittedWork() {
+        return isTeamWork() || isCapturedWork();
+    }
 }

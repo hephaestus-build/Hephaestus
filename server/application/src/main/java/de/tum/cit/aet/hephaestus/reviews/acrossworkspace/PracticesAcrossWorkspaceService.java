@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.acrossworkspace;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -54,7 +54,7 @@ public class PracticesAcrossWorkspaceService {
     private final PracticeGroupStandingService groupStandings;
     private final ReviewPracticeQueries practices;
     private final ResultRepository results;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final CurrentDeveloperLookup currentDeveloper;
     private final ProfileFeedbackFacts feedback;
     private final EvidenceAuthorization evidenceAuthorization;
@@ -174,7 +174,7 @@ public class PracticesAcrossWorkspaceService {
      */
     private Members members(Long workspaceId, Instant since) {
         List<Long> reviewed = results.developersSince(workspaceId, since);
-        Set<Long> suppressed = reviewed.isEmpty() ? Set.of() : suppression.suppressedAccountIds(reviewed);
+        Set<Long> suppressed = reviewed.isEmpty() ? Set.of() : removals.removedAccounts(reviewed);
         Set<Long> counted = reviewed.stream()
                 .filter(developer -> !suppressed.contains(developer))
                 .collect(Collectors.toCollection(LinkedHashSet::new));

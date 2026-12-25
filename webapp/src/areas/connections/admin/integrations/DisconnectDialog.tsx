@@ -2,7 +2,7 @@ import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
-import { type DisconnectTool, disconnectWords, TOOL_WORDS } from "./disconnect-words";
+import { type DisconnectTool, disconnectWords, stopsWords, TOOL_WORDS } from "./disconnect-words";
 
 export interface DisconnectDialogProps {
 	/** The connection as the admin saw it when the dialog opened. `null` closes the dialog. */
@@ -29,8 +29,8 @@ export function DisconnectDialog({
 	onConfirm,
 	onClose,
 }: DisconnectDialogProps) {
-	const { name, stops } = TOOL_WORDS[tool];
-	const before = ended ? "" : `${stops} `;
+	const { name } = TOOL_WORDS[tool];
+	const before = ended ? "" : `${stopsWords(tool, effects)} `;
 	const erases = ended ? "This erases" : "Access ends first, then Hephaestus erases";
 	return (
 		<ConfirmDialog
