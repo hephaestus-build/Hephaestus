@@ -130,6 +130,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         }
 
         @Override
+        public void holdOwner(ActionRef action) {}
+
+        @Override
         public ActionVariants variants() {
             return ActionVariants.keySuffix(List.of(Variant.KNOWN));
         }
@@ -742,6 +745,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             public ActionKind kind() {
                 return scripted.kind();
             }
+
+            @Override
+            public void holdOwner(ActionRef action) {}
 
             @Override
             public ActionVariants variants() {

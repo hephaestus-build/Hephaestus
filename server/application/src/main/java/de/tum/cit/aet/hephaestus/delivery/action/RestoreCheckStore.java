@@ -33,6 +33,7 @@ public class RestoreCheckStore {
             UUID token,
             int checks) {}
 
+    private final AgentActionRepository actions;
     private final RestoreBarrierRepository barrier;
     private final RestoreBarrier restore;
 
@@ -58,10 +59,11 @@ public class RestoreCheckStore {
         return barrier.findSuppressible(RestoreBarrier.SUPPRESS, limit);
     }
 
-    /** Ends one pending action that no provider can prove. {@code onEnd} runs in this transaction. */
+    /** Ends one pending action that no provider can prove. Its owner's row ends in this transaction. */
     @Transactional
-    public Optional<ActionStore.Settled> suppress(UUID id, Consumer<ActionEnded> onEnd) {
-        return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), false, onEnd);
+    public Optional<ActionStore.Settled> suppress(UUID id, ActionOwners owners) {
+        actions.findRef(id).ifPresent(owners::hold);
+        return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), false, owners);
     }
 
     /** Whether the barrier raised at {@code heldSince} still holds now. Not read-only: the read takes a row lock. */
@@ -91,15 +93,16 @@ public class RestoreCheckStore {
 
     /**
      * Ends one pending check of the barrier raised at {@code heldSince} as unproven, for an instance admin who stops
-     * the checks. It takes no check token, so a check that runs now records nothing. {@code onEnd} runs in this
-     * transaction.
+     * the checks. It takes no check token, so a check that runs now records nothing. The row of the action's
+     * owner ends in this transaction.
      *
      * @throws BarrierChanged if that barrier no longer holds; nothing ends then
      */
     @Transactional
-    public Optional<ActionStore.Settled> stop(UUID id, Instant heldSince, Consumer<ActionEnded> onEnd) {
+    public Optional<ActionStore.Settled> stop(UUID id, Instant heldSince, ActionOwners owners) {
+        actions.findRef(id).ifPresent(owners::hold);
         if (barrier.lockIfHolds(heldSince) != 1) throw new BarrierChanged();
-        return ended(barrier.endUnproven(id, "UNPROVEN", null, RestoreChecks.STOPPED), false, onEnd);
+        return ended(barrier.endUnproven(id, "UNPROVEN", null, RestoreChecks.STOPPED), false, owners);
     }
 
     /** Records a completed target read for the barrier named by the check, in its settle transaction. */
@@ -128,14 +131,16 @@ public class RestoreCheckStore {
 
     /**
      * Records what one check proved; empty unless it ended the action. A check whose lease moved on records nothing.
-     * The token-guarded update locks the action. The follow-up and the end hook run under that lock.
+     * The row of the action's owner is locked first. The token-guarded update then locks the action, and the
+     * follow-up and the end run under both locks.
      */
     @Transactional
     public Optional<ActionStore.Settled> settle(
-            CheckClaim claim, CheckResult.Decision decision, Runnable followUp, Consumer<ActionEnded> onEnd) {
-        Consumer<ActionEnded> finish = action -> {
+            CheckClaim claim, CheckResult.Decision decision, Runnable followUp, ActionOwners owners) {
+        owners.hold(new ActionRef(claim.id(), claim.workspaceId(), claim.kind(), claim.idempotencyKey()));
+        ActionOwners finish = action -> {
             followUp.run();
-            onEnd.accept(action);
+            owners.ended(action);
         };
         return switch (decision) {
             case CheckResult.Found found ->
@@ -161,9 +166,9 @@ public class RestoreCheckStore {
     }
 
     private static Optional<ActionStore.Settled> ended(
-            Optional<AgentActionRepository.SettledRow> row, boolean foundDuringRestore, Consumer<ActionEnded> onEnd) {
+            Optional<AgentActionRepository.SettledRow> row, boolean foundDuringRestore, ActionOwners owners) {
         Optional<ActionStore.Settled> settled = row.map(ActionStore::settled);
-        settled.flatMap(result -> result.ended(null, foundDuringRestore)).ifPresent(onEnd);
+        settled.flatMap(result -> result.ended(null, foundDuringRestore)).ifPresent(owners::ended);
         return settled;
     }
 }

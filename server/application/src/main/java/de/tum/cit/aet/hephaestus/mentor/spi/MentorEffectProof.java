@@ -19,9 +19,12 @@ public interface MentorEffectProof {
      * Whether the effect may render and write now, under the observation. It joins the caller's short, lock-capable
      * transaction and writes nothing: before render, and as the write fence's predicate inside {@code beginWrite}. There
      * it binds the stored owner and holds the guards of the request, the effect, the notice, the authority and the basis,
-     * in that order after the action row, until the write marker commits. No provider work runs here.
+     * in that order before the action row, until the write marker commits. No provider work runs here.
      */
     Proof check(EffectRef ref, ProviderObservation observed);
+
+    /** Locks the effect that the action carries, before the outbox locks the action to end it. It can be gone. */
+    void holdAction(UUID actionId);
 
     /**
      * Records the terminal outcome of the outbox action that carried an effect, once, in the outbox's end transaction. The

@@ -254,8 +254,8 @@ public class SlackChannelConsentService {
                 monitoredChannelRepository.save(channel);
             }
             case REVOKED -> {
-                announcements.cancel(workspaceId, channelId);
                 ingestService.eraseChannel(workspaceId, channelId, Instant.now(), EventAttempt.none());
+                announcements.cancel(workspaceId, channelId);
                 channel.setConsentState(ConsentState.REVOKED);
                 channel.setLastSyncError(null);
             }
@@ -419,8 +419,8 @@ public class SlackChannelConsentService {
                 return;
             }
             ConsentState from = channel.getConsentState();
-            announcements.cancel(workspaceId, slackChannelId);
             ingestService.eraseChannel(workspaceId, slackChannelId, erasedAt, attempt);
+            announcements.cancel(workspaceId, slackChannelId);
             recordAudit(workspaceId, slackChannelId, from, ConsentState.REVOKED, reason, null);
         });
     }

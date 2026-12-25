@@ -27,11 +27,7 @@ public interface WorkCopyGenerations {
      * generation, not at {@code observedMax}. Published history is written only when readback confirms the edit:
      * Hephaestus holds no text of the lost post. A package marker counts toward the floor but has no editable copy.
      *
-     * <p>Lock order: the action, then the feedback without waiting, then its copies, then the generation lane. A first
-     * write ({@code ActionStore.beginWrite}, then the copy fence) and a restore check (its settle, then the feedback's
-     * end hook) also take the action before the feedback. A domain change, such as a rejection, takes the feedback and
-     * then withdraws the unstarted action. While another transaction holds the feedback, adoption returns
-     * {@link Adoption#BUSY} and changes nothing, so it never waits in a cycle with that change.
+     * <p>The caller holds the feedback, then the action. Adoption then locks the copies and the generation lane.
      */
     Adoption adoptAfterRestore(
             long workspaceId, UUID actionId, long accountId, String copyLane, int observedMax, List<FoundPart> found);
@@ -56,8 +52,6 @@ public interface WorkCopyGenerations {
         /** The action's write started; readback or reconciliation decides, and nothing changed. */
         STARTED,
         /** The action has ended; nothing changed. */
-        GONE,
-        /** Another transaction holds the feedback; nothing changed, and adoption can run again. */
-        BUSY
+        GONE
     }
 }

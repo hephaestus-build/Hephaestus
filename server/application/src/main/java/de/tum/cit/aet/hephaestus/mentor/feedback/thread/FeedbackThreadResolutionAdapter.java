@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
@@ -62,17 +63,24 @@ class FeedbackThreadResolutionAdapter implements ActionAdapter {
                 mapper.treeToValue(check.payload(), FeedbackThreadResolver.Payload.class));
     }
 
-    /** The key is {@code feedback-thread:<resolution>:<generation>:<direction>}; an ended row keeps no payload. */
+    @Override
+    public void holdOwner(ActionRef action) {
+        service.hold(
+                Objects.requireNonNull(action.workspaceId()),
+                ask(action.idempotencyKey()).resolutionId());
+    }
+
     @Override
     public void ended(ActionEnded ended) {
-        String key = ended.idempotencyKey();
+        service.ended(Objects.requireNonNull(ended.workspaceId()), ask(ended.idempotencyKey()), ended.state());
+    }
+
+    /** The key is {@code feedback-thread:<resolution>:<generation>:<direction>}; an ended row keeps no payload. */
+    private static FeedbackThreadResolver.Payload ask(String key) {
         int resolution = key.indexOf(':') + 1;
         int generation = resolution + 37;
-        service.ended(
-                Objects.requireNonNull(ended.workspaceId()),
-                new FeedbackThreadResolver.Payload(
-                        UUID.fromString(key.substring(resolution, generation - 1)),
-                        Integer.parseInt(key.substring(generation, key.indexOf(':', generation)))),
-                ended.state());
+        return new FeedbackThreadResolver.Payload(
+                UUID.fromString(key.substring(resolution, generation - 1)),
+                Integer.parseInt(key.substring(generation, key.indexOf(':', generation))));
     }
 }

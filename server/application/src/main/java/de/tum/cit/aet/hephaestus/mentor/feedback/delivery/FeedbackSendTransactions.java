@@ -505,6 +505,12 @@ public class FeedbackSendTransactions {
         return sendQueue.overtaken(workspaceId, owner);
     }
 
+    /** Locks the feedback and those that it edits, before the outbox locks the send to end it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(long workspaceId, UUID feedbackId) {
+        feedback.lockCorrectionFamily(workspaceId, feedbackId);
+    }
+
     /**
      * Ends a send's domain side in the transaction that ends its action. A send whose copies are resolved queues the
      * correction of a mark that changed under it, also when it ended without settling. A decision or a mark that commits while the send runs sees the send running and leaves

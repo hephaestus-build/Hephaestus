@@ -56,6 +56,7 @@ public class RestoreChecks {
     private final MeterRegistry meters;
     private final Map<ActionKind, ActionAdapter> adapters = new EnumMap<>(ActionKind.class);
     private final ActionAdmission admission;
+    private final ActionOwners owners;
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     public RestoreChecks(
@@ -65,6 +66,7 @@ public class RestoreChecks {
         this.meters = meters;
         for (ActionAdapter adapter : adapters) this.adapters.put(adapter.kind(), adapter);
         admission = ActionAdmission.of(adapters);
+        owners = new AdapterOwners(this.adapters);
     }
 
     /**
@@ -76,7 +78,7 @@ public class RestoreChecks {
         lift();
         for (var id : store.findSuppressible(SLOTS * 4)) {
             try {
-                store.suppress(id, this::ended).ifPresent(this::recordEnd);
+                store.suppress(id, owners).ifPresent(this::recordEnd);
             } catch (RuntimeException failed) {
                 // The action stays pending and is ended on the next run; the others go on.
                 recordFailed(id, "suppress", failed);
@@ -137,7 +139,7 @@ public class RestoreChecks {
         int stopped = 0;
         for (var id : plan.checks()) {
             try {
-                var settled = store.stop(id, plan.heldSince(), this::ended);
+                var settled = store.stop(id, plan.heldSince(), owners);
                 settled.ifPresent(this::recordEnd);
                 if (settled.isPresent()) stopped++;
             } catch (RestoreCheckStore.BarrierChanged changed) {
@@ -214,7 +216,7 @@ public class RestoreChecks {
             decision = new CheckResult.Unknown();
         }
         try {
-            store.settle(claim, decision, followUp, this::ended).ifPresent(this::recordEnd);
+            store.settle(claim, decision, followUp, owners).ifPresent(this::recordEnd);
         } catch (RuntimeException failed) {
             // Nothing recorded: the check lease runs out, and the action is checked again.
             recordFailed(claim.id(), "check", failed);
@@ -238,10 +240,6 @@ public class RestoreChecks {
     @PreDestroy
     void stop() {
         threads.shutdownNow();
-    }
-
-    private void ended(ActionEnded ended) {
-        Objects.requireNonNull(adapters.get(ended.kind())).ended(ended);
     }
 
     private void recordEnd(ActionStore.Settled settled) {

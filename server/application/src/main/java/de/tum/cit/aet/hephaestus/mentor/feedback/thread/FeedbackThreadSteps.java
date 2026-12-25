@@ -96,6 +96,12 @@ class FeedbackThreadSteps {
         resolutions.lockById(ask.resolutionId(), workspaceId).ifPresent(row -> confirm(row, ask));
     }
 
+    /** Locks the thread's row, before the outbox locks its action to end it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(long workspaceId, UUID resolutionId) {
+        resolutions.lockById(resolutionId, workspaceId);
+    }
+
     private @Nullable FeedbackCopy boundCopy(FeedbackThreadResolution row) {
         return copies.findByIdAndWorkspaceId(row.getCopyId(), row.getWorkspaceId())
                 .filter(copy -> copy.getState() == FeedbackCopyState.POSTED

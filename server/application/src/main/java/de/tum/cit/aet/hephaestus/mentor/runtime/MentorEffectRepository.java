@@ -14,8 +14,7 @@ import org.springframework.data.repository.query.Param;
 /**
  * The SQL of the mentor's effect rows. Only {@link MentorEffects} writes them: inside intake's or the commit's
  * transaction, which already holds the account's owner row and the request, or in a person's erasure, which locks no
- * request. No statement here locks an outbox action: the wire proof takes the action before the request, so a runtime
- * transaction never takes one after it.
+ * request. No statement here locks an outbox action: the outbox locks it after these rows.
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 interface MentorEffectRepository extends Repository<MentorEffect, UUID> {

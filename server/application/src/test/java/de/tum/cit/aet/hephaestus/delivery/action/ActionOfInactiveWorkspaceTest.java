@@ -176,6 +176,9 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
             }
 
             @Override
+            public void holdOwner(ActionRef action) {}
+
+            @Override
             public ActionVariants variants() {
                 return ActionVariants.one(ActionTestSupport.Untyped.class);
             }

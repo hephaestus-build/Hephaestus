@@ -306,6 +306,11 @@ class CleanupService {
         remember(recordId, found.repository(), found.number(), found.nodeId(), found.publicIssue());
     }
 
+    /** Locks the record, before the outbox locks its action to end it. */
+    void hold(UUID recordId) {
+        cleanups.lock(recordId);
+    }
+
     /** A scrub that ends unfinished, after {@link #MANUAL_AFTER} or its attempts, goes to a maintainer. */
     void ended(UUID recordId, ActionState state) {
         if (state == ActionState.DONE) return;

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
@@ -93,7 +94,16 @@ class CleanupIssueAdapter implements ActionAdapter, RestoreFollowUp {
     }
 
     @Override
+    public void holdOwner(ActionRef action) {
+        cleanup.hold(recordOf(action.idempotencyKey()));
+    }
+
+    @Override
     public void ended(ActionEnded ended) {
-        cleanup.ended(UUID.fromString(ended.idempotencyKey().substring(KEY_PREFIX.length())), ended.state());
+        cleanup.ended(recordOf(ended.idempotencyKey()), ended.state());
+    }
+
+    private static UUID recordOf(String key) {
+        return UUID.fromString(key.substring(KEY_PREFIX.length()));
     }
 }

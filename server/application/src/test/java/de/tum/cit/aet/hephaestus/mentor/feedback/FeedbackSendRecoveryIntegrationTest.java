@@ -47,6 +47,8 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -94,6 +96,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
@@ -1579,6 +1584,29 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(sendsOfFeedback()).as("the purge asked for the check").isEqualTo(before + 1);
+    }
+
+    /** The end of a send holds its feedback before its action, and a purge deletes actions last. */
+    @ParameterizedTest(name = "purge first: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldFinishAPurgeThatMeetsTheEndOfASend(boolean purgeFirst) {
+        prepare(true);
+        var send = claimSend(feedbackId);
+        Tx<Boolean> purge = Tx.stopping(
+                () -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)),
+                "DELETE FROM agent_action WHERE workspace_id");
+        Tx<Boolean> end = Tx.stopping(
+                () -> {
+                    ActionTestSupport.record(context, send, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+                    return true;
+                },
+                "WITH RECURSIVE family");
+
+        meetings.meet(purgeFirst ? purge : end, purgeFirst ? end : purge);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Long.class, workspace.getId()))
+                .isZero();
     }
 
     private long recheckAudits() {

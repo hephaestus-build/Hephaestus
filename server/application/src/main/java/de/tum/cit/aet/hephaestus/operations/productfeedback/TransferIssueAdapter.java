@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
@@ -195,15 +196,19 @@ class TransferIssueAdapter implements ActionAdapter {
                         .toString());
     }
 
+    @Override
+    public void holdOwner(ActionRef action) {
+        filings.lock(reportOf(action.idempotencyKey()));
+    }
+
     /** A done move takes the filing to the private repository, in the transaction that ended the action. */
     @Override
     public void ended(ActionEnded ended) {
         String ref = ended.readbackRef();
         if (ended.state() != ActionState.DONE || ref == null) return;
         Ref moved = mapper.readValue(ref, Ref.class);
-        // The key is transfer_issue:<report>:<issue node>:<requested at>.
-        String rest = ended.idempotencyKey().substring("transfer_issue:".length());
-        UUID id = UUID.fromString(rest.substring(0, rest.indexOf(':')));
+        UUID id = reportOf(ended.idempotencyKey());
+        String rest = rest(ended.idempotencyKey());
         String fromNode = rest.substring(rest.indexOf(':') + 1, rest.lastIndexOf(':'));
         var current = filings.lock(id)
                 .filter(filing -> filing.getState() == FilingState.FILED
@@ -234,5 +239,15 @@ class TransferIssueAdapter implements ActionAdapter {
                             false,
                             now)));
         });
+    }
+
+    private static UUID reportOf(String key) {
+        String rest = rest(key);
+        return UUID.fromString(rest.substring(0, rest.indexOf(':')));
+    }
+
+    /** The key is transfer_issue:<report>:<issue node>:<requested at>. */
+    private static String rest(String key) {
+        return key.substring("transfer_issue:".length());
     }
 }

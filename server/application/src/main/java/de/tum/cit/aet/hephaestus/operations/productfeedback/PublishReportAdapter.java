@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
@@ -104,10 +105,19 @@ class PublishReportAdapter implements ActionAdapter, RestoreFollowUp {
                 mapper.treeToValue(check.payload(), Payload.class).feedbackId(), (FollowService.FoundRecipient) data);
     }
 
+    @Override
+    public void holdOwner(ActionRef action) {
+        follow.hold(reportOf(action.idempotencyKey()));
+    }
+
     /** The key is {@code publish_report:<report>:<requested at>}, as {@link #request} writes it. */
     @Override
     public void ended(ActionEnded ended) {
-        String rest = ended.idempotencyKey().substring(KEY_PREFIX.length());
-        follow.publishEnded(UUID.fromString(rest.substring(0, rest.indexOf(':'))), ended.state());
+        follow.publishEnded(reportOf(ended.idempotencyKey()), ended.state());
+    }
+
+    private static UUID reportOf(String key) {
+        String rest = key.substring(KEY_PREFIX.length());
+        return UUID.fromString(rest.substring(0, rest.indexOf(':')));
     }
 }

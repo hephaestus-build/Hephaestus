@@ -31,7 +31,7 @@ public interface ActionAdapter {
 
     /**
      * Whether the source still permits the write that starts now. It runs in the transaction that records the start,
-     * after the action is locked, so it reads what is current at that moment. It locks the domain row until that
+     * before the action is locked, so it reads what is current at that moment. It locks the domain row until that
      * transaction commits, where the domain has one. Returning false withdraws the action.
      *
      * <p>There is no default: an adapter that needs no answer here returns true and says what decides instead.
@@ -50,6 +50,15 @@ public interface ActionAdapter {
     default CheckResult check(ActionCheck check) {
         return new CheckResult.Unknown();
     }
+
+    /**
+     * Locks the domain row that {@link #ended} changes, before the end locks the action, so that a domain change that
+     * holds the row and then writes an action never meets an end in a cycle. It takes its locks in the order of {@code
+     * docs/contributor/transactions.mdx}, and it calls no provider. The row can be gone.
+     *
+     * <p>There is no default: an adapter whose end changes no domain row says so.
+     */
+    void holdOwner(ActionRef action);
 
     /**
      * Ends the domain row of an action that ended, in the same transaction, whoever ended it: an attempt, expiry or

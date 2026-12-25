@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
@@ -69,6 +70,12 @@ public record FeedbackSendAdapter(
     @Override
     public void apply(ActionCheck check, Data data) {
         Objects.requireNonNull(restore).apply(check, data);
+    }
+
+    @Override
+    public void holdOwner(ActionRef action) {
+        transactions.hold(
+                Objects.requireNonNull(action.workspaceId()), FeedbackSendQueue.feedbackOf(action.idempotencyKey()));
     }
 
     @Override
