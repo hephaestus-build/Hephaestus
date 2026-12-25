@@ -67,7 +67,7 @@ void describe("resolve-draft-run", () => {
 			{
 				run,
 				pages: [
-					[changes(), passed("Quality / Server"), passed("Quality / Webapp stories")],
+					[changes(), passed("Quality / Server"), passed("Quality / Webapp Storybook build")],
 					[
 						passed("Security / Dependencies, secrets and policy"),
 						passed("Server tests / Unit"),

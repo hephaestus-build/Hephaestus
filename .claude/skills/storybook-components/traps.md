@@ -35,11 +35,11 @@ The build fails about the directive instead.
 all, and `scripts/check-presentational-components.ts` enforces it. The symptom is a Docs page that
 renders every sibling as the error state while every isolated story stays green.
 
-## 5. `test:storybook` does not run the brand-asset check — CI does, right after
+## 5. `test:storybook` does not run the brand-asset check — another CI job does
 
-The `Quality / Webapp stories` job runs the webapp package's `export:assets` immediately after `test:storybook`.
+The `Quality / Webapp Storybook build` job runs the webapp package's `export:assets` on its Storybook build.
 It fails if any exported asset is dirty afterwards.
-Thus, the job can fail after printing a clean pass line. If a change moves or renames a story that exports an asset, run
+Thus, it can fail while both `Webapp stories` jobs pass. If a change moves or renames a story that exports an asset, run
 `vp run --filter webapp export:assets`.
 For that change, commit the result.
 `/fix-ci` lists the paths.

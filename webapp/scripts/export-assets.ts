@@ -9,10 +9,14 @@ import { parseArgs } from "node:util";
 import { type Browser, chromium, type Page } from "playwright";
 import { build } from "vite";
 
-const { values } = parseArgs({ options: { only: { type: "string" } } });
+const { values } = parseArgs({
+	options: { only: { type: "string" }, storybook: { type: "string" } },
+});
 const MODES = ["extension", "figma", "figure"];
-if (values.only !== undefined && !MODES.includes(values.only)) {
-	throw new Error(`Usage: export:assets [--only ${MODES.join("|")}]`);
+if (values.only !== undefined && (!MODES.includes(values.only) || values.storybook !== undefined)) {
+	throw new Error(
+		`Usage: export:assets [--only ${MODES.join("|")} | --storybook <built Storybook of this checkout>]`,
+	);
 }
 const all = values.only === undefined;
 
@@ -367,8 +371,8 @@ async function exportExtensionAssets(page: Page, large: string, small: string): 
 	});
 }
 
-/** Capture the same static Storybook preview that CI builds, without starting a local server. */
-async function buildStorybook(): Promise<string> {
+/** Build a static Storybook preview, so the captures need no local server. */
+function buildStorybook(): string {
 	const directory = path.join(stagingDirectory, "storybook");
 	const cli = fileURLToPath(import.meta.resolve("storybook/internal/bin/dispatcher"));
 	execFileSync(
@@ -376,6 +380,11 @@ async function buildStorybook(): Promise<string> {
 		[cli, "build", "--output-dir", directory, "--preview-only", "--loglevel", "warn"],
 		{ cwd: webappDirectory, stdio: "inherit" },
 	);
+	return directory;
+}
+
+/** Refuse a Storybook without the captured stories, before a capture waits for one of them. */
+async function requireCapturedStories(directory: string): Promise<void> {
 	const index: unknown = JSON.parse(await readFile(path.join(directory, "index.json"), "utf8"));
 	const entries =
 		index !== null && typeof index === "object" && "entries" in index ? index.entries : undefined;
@@ -384,7 +393,6 @@ async function buildStorybook(): Promise<string> {
 			throw new Error(`Story ${storyId} is not in the Storybook index. Was it renamed?`);
 		}
 	}
-	return directory;
 }
 
 async function captureReadmeImage(
@@ -467,7 +475,9 @@ async function encodeWebp(page: Page, png: Buffer): Promise<Buffer> {
 }
 
 async function exportReadmeImages(activeBrowser: Browser): Promise<void> {
-	const directory = await buildStorybook();
+	const directory =
+		values.storybook === undefined ? buildStorybook() : path.resolve(values.storybook);
+	await requireCapturedStories(directory);
 	for (const capture of readmeCaptures) {
 		for (const theme of ["light", "dark"] as const) {
 			const page = await activeBrowser.newPage({
