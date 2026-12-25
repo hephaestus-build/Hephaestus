@@ -383,6 +383,22 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(live);
     }
 
+    @Test
+    void shouldKeepTheSignerLoginOfThePersonWhomACorrectionNamesWhileTheErasureWaits() {
+        long commit = commit(Place.AUTHOR);
+        long erased = link(commit, Place.AUTHOR);
+        jdbc.update("UPDATE git_commit SET signature_signer_login = 'Live' WHERE id = ?", commit);
+        restrict();
+        var erasure = new Erasure(erased);
+        correct(ERASED, user(961_930_005L, "live"));
+
+        erasure.run();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT signature_signer_login FROM git_commit WHERE id = ?", String.class, commit))
+                .isEqualTo("Live");
+    }
+
     /** The erasure stops after it decided that the text stays, and the co-author's link is cleared before it goes on. */
     @Test
     void shouldKeepTheFileListWithTheMessageWhenALinkIsClearedWhileTheErasureIsStopped() {

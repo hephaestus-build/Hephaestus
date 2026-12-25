@@ -328,8 +328,10 @@ These limits apply:
   If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
   Such a commit can hold the person's email, the message and the file list again.
 - While an erasure waits or is stopped, the provider can link a commit to another person.
-  The erasure then keeps the commit of that person, and its event in Activity.
-  It removes the login of the signer, because the erased person can have signed the commit.
+  The erasure then keeps the commit of that person.
+  It removes the login of the signer, unless the login belongs to a linked author or committer.
+  The erasure removes events in Activity before it removes commit data.
+  Thus, the event of that commit stays only if the answer of the provider came before this.
   It still removes the message and the file list if an author or co-author of the commit has no link.
   That can be the erased person.
   In two cases, the erasure still removes the part of the other person.

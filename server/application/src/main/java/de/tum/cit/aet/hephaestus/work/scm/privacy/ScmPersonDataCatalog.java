@@ -433,15 +433,21 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                     : erased;
         }
 
-        /** A corrected link moves the author or the committer, but not the signer, who can still be the erased person. */
+        /**
+         * A corrected link moves the author or the committer, but not the signer, who can still be the erased person.
+         * Their profile can already be empty, so this keeps the login only of a person whom the commit still links. The
+         * receipt counts no commit that stays.
+         */
         private void clearSigner(PersonDataSelection selection) {
             var commits = selection.rows().stream()
                     .map(row ->
                             Long.valueOf(Objects.requireNonNull(row.columns().get("id"))))
                     .toArray();
             jdbc.update(
-                    "UPDATE git_commit SET signature_signer_login=NULL"
-                            + " WHERE id = ANY(:commits) AND signature_signer_login IS NOT NULL",
+                    "UPDATE git_commit c SET signature_signer_login=NULL"
+                            + " WHERE c.id = ANY(:commits) AND c.signature_signer_login IS NOT NULL"
+                            + " AND NOT EXISTS (SELECT 1 FROM \"user\" linked WHERE linked.id IN (c.author_id, c.committer_id)"
+                            + " AND lower(linked.login) = lower(c.signature_signer_login))",
                     Map.of("commits", new SqlArrayValue("bigint", commits)));
         }
     }
