@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
 import java.util.Collection;
@@ -51,7 +52,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
         FROM feedback f
         WHERE f.workspace_id = :workspaceId AND f.review_id IN (:reviews)
           AND (f.destination = 'ON_WORK' OR f.person_account_id = :accountId)
-        """, nativeQuery = true)
+          AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
     List<Fact> facts(long workspaceId, Collection<UUID> reviews, @Nullable Long accountId);
 
     /** What a record says. */
