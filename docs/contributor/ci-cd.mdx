@@ -1332,10 +1332,13 @@ The selector includes classes named `*IntegrationTest`, classes that extend them
 It leaves out abstract base classes, live tests and classes tagged `database`.
 
 When these classes take more than 15 minutes of recorded time, the job runs only those that the pull request adds or changes.
-When these alone take more than 15 minutes, the job does not run.
+When these alone take more than 15 minutes, the job runs none of them.
 In both cases, a warning in the checks of the pull request says how many classes the job leaves out.
 The log of the Changes job names them.
 The merge group runs every class.
+
+When the pull request changes a Spring Data repository, the job also runs `RepositoryMethodsTenancyIntegrationTest`, whatever the time.
+That class calls each method of every repository, so a change in another package can break it.
 
 **Database migrations** runs when the pull request changes a Spring Data repository.
 The Spring Data type in the source decides, not the file name.
