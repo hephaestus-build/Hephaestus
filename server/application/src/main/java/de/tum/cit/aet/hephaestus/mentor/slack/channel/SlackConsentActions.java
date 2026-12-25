@@ -58,6 +58,6 @@ public class SlackConsentActions {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void cancel(long workspaceId, String channelId) {
-        actions.cancelPending(workspaceId, SlackChannelJoinActions.lane(workspaceId, channelId));
+        actions.withdraw(workspaceId, SlackChannelJoinActions.lane(workspaceId, channelId));
     }
 }

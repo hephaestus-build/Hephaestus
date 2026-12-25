@@ -52,7 +52,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
      * decoding test is NULL, not false, so it counts as undecodable explicitly. It locks the rows in id order, as a
      * claim does that moves the actions of an account, so the two never wait for each other in a cycle. The removal of a
-     * Slack reply repeats, although a reply is checked ({@link ActionKind#restoreScopeRule(Wanted)}).
+     * Slack reply repeats, although a reply is checked ({@link ActionKind#restoreScopeRule(Wanted)}). A withdrawn action
+     * can never have written, so it needs no check and ends after the lift.
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
@@ -60,7 +61,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             value = """
             WITH locked AS MATERIALIZED (
               SELECT id, kind IN (:repeat) OR (kind = 'SLACK_POST' AND wanted = 'GONE') AS repeats
-                FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
+                FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND wanted <> 'NOT_SENT'
+               ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
                    restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
                      , false) THEN 'NOT_DECODED' WHEN locked.repeats THEN 'REPEATS' ELSE 'PENDING' END,

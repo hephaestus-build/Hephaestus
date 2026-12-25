@@ -70,7 +70,8 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
             // Another live action ends first. The next pass asks then.
             if (action.wanted() != Wanted.GONE
                     || action.expiresAt() != null
-                    || actions.cancelPending(workspaceId, key) == 0) return;
+                    || action.state() != ActionState.ADMITTED) return;
+            var _ = actions.withdraw(workspaceId, key);
         } else if (action != null && action.wanted() == Wanted.GONE && action.expiresAt() != null) {
             var outcome = outcome(action);
             // A deleted message is gone for every erasure. Any other end answers only a request before it.
