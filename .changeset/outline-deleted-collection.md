@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-Hephaestus now erases the stored text of a deleted Outline collection also if the event of the deletion did not arrive. The next complete sync asks Outline, and a paused collection is included. This needs Outline 0.85 or later. With an earlier version, select **Remove and erase…** in the actions menu of the collection, as before.
+Hephaestus now erases the stored documents of a deleted Outline collection also if the event of the deletion did not arrive. The next complete sync asks Outline, and a paused collection is included. This needs Outline 0.85 or later. With an earlier version, select **Remove and erase…** in the actions menu of the collection, as before.
 
 **Operators:** Plan a short off-peak stop. Stop every role and verify the database backup before the migration. Start all roles on the new release.
 

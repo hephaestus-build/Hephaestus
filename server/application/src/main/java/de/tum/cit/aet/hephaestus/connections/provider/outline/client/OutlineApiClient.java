@@ -443,12 +443,14 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
 
     /**
      * Outline's own 403 about the one document or collection, and not about the key or from a proxy. Older versions of
-     * Outline name it {@code permission_required}.
+     * Outline name it {@code permission_required}. Outline 1.x also answers {@code authorization_error} when the
+     * scopes of the key do not include the method, and only the message tells the two apart.
      */
     private static boolean hides(OutlineApiException e) {
         if (!isForbidden(e) || !(e.getCause() instanceof WebClientResponseException wire)) return false;
         String body = wire.getResponseBodyAsString();
-        return body.contains("\"authorization_error\"") || body.contains("\"permission_required\"");
+        return (body.contains("\"authorization_error\"") || body.contains("\"permission_required\""))
+                && !body.contains("does not have access to this resource");
     }
 
     /** Exports a document's body as Markdown ({@code documents.export}); {@code null} when Outline responds without a body. */

@@ -114,7 +114,12 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource(
             delimiter = '|',
-            value = {"401 | {\"error\":\"authentication_required\"}", "403 | {\"error\":\"user_suspended\"}", "503 | {}"
+            value = {
+                "401 | {\"error\":\"authentication_required\"}",
+                "403 | {\"error\":\"user_suspended\"}",
+                "403 | {\"error\":\"authorization_error\",\"message\":\"API key does not have access to this resource\"}",
+                "403 | {\"error\":\"authorization_error\",\"message\":\"Access token does not have access to this resource\"}",
+                "503 | {}"
             })
     void shouldNotTakeARefusedKeyOrAFailureForAnAbsence(int status, String body) {
         var client = answering(status, body);
