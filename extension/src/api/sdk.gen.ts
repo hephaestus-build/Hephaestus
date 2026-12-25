@@ -272,9 +272,6 @@ import type {
 	CancelReviewData,
 	CancelReviewErrors,
 	CancelReviewResponses,
-	ChangePracticeEditedInData,
-	ChangePracticeEditedInErrors,
-	ChangePracticeEditedInResponses,
 	CheckPracticeFilesData,
 	CheckPracticeFilesErrors,
 	CheckPracticeFilesResponses,
@@ -646,9 +643,6 @@ import type {
 	GetPracticeReleaseData,
 	GetPracticeReleaseErrors,
 	GetPracticeReleaseResponses,
-	GetPracticeRepositoryData,
-	GetPracticeRepositoryErrors,
-	GetPracticeRepositoryResponses,
 	GetPracticeResponses,
 	GetPracticeReviewSettingsData,
 	GetPracticeReviewSettingsErrors,
@@ -1241,9 +1235,6 @@ import type {
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
-	SetPracticeRepositoryData,
-	SetPracticeRepositoryErrors,
-	SetPracticeRepositoryResponses,
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledErrors,
 	SetReviewScheduleEnabledResponses,
@@ -1268,18 +1259,12 @@ import type {
 	SubmitWorkspaceProductFeedbackData,
 	SubmitWorkspaceProductFeedbackErrors,
 	SubmitWorkspaceProductFeedbackResponses,
-	SyncPracticeRepositoryData,
-	SyncPracticeRepositoryErrors,
-	SyncPracticeRepositoryResponses,
 	TriggerSyncJobData,
 	TriggerSyncJobErrors,
 	TriggerSyncJobResponses,
 	UnlinkIdentityData,
 	UnlinkIdentityErrors,
 	UnlinkIdentityResponses,
-	UnsetPracticeRepositoryData,
-	UnsetPracticeRepositoryErrors,
-	UnsetPracticeRepositoryResponses,
 	UnsubscribeEmailData,
 	UnsubscribeEmailErrors,
 	UnsubscribeEmailResponses,
@@ -9523,132 +9508,6 @@ export const getOwnReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}",
-		...options,
-	});
-
-/**
- * Unset the practice repository
- *
- * Every practice edited there is edited in Hephaestus again. Nothing is deleted.
- */
-export const unsetPracticeRepository = <ThrowOnError extends boolean = false>(
-	options: Options<UnsetPracticeRepositoryData, ThrowOnError>,
-): RequestResult<UnsetPracticeRepositoryResponses, UnsetPracticeRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		UnsetPracticeRepositoryResponses,
-		UnsetPracticeRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository",
-		...options,
-	});
-
-/**
- * Read the practice repository
- */
-export const getPracticeRepository = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeRepositoryData, ThrowOnError>,
-): RequestResult<GetPracticeRepositoryResponses, GetPracticeRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPracticeRepositoryResponses,
-		GetPracticeRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository",
-		...options,
-	});
-
-/**
- * Set the practice repository
- *
- * Choosing another repository or directory moves every practice edited in the old one back to Hephaestus.
- */
-export const setPracticeRepository = <ThrowOnError extends boolean = false>(
-	options: Options<SetPracticeRepositoryData, ThrowOnError>,
-): RequestResult<SetPracticeRepositoryResponses, SetPracticeRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		SetPracticeRepositoryResponses,
-		SetPracticeRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Move a practice to the practice repository, or edit it in Hephaestus
- *
- * Moving to the repository reads the practice's folder at the head of the default branch, and refuses when the folder is missing or invalid. Editing in Hephaestus keeps the current version.
- */
-export const changePracticeEditedIn = <ThrowOnError extends boolean = false>(
-	options: Options<ChangePracticeEditedInData, ThrowOnError>,
-): RequestResult<ChangePracticeEditedInResponses, ChangePracticeEditedInErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		ChangePracticeEditedInResponses,
-		ChangePracticeEditedInErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository/practices/{practiceSlug}/edited-in",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Sync practices from the practice repository
- *
- * Reads every practice folder at the head of the default branch and applies it. A new practice starts with feedback mode Off. A practice edited in Hephaestus does not change. An invalid folder changes nothing. A practice edited in the repository whose folder is gone is reviewed by nobody. A second sync of the same commit changes nothing.
- */
-export const syncPracticeRepository = <ThrowOnError extends boolean = false>(
-	options: Options<SyncPracticeRepositoryData, ThrowOnError>,
-): RequestResult<SyncPracticeRepositoryResponses, SyncPracticeRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		SyncPracticeRepositoryResponses,
-		SyncPracticeRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository/sync",
 		...options,
 	});
 

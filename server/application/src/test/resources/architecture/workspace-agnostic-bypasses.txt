@@ -1,7 +1,5 @@
 # Every @WorkspaceAgnostic bypass, one per line, sorted: a type by its name, a method by its full name (WorkspaceAgnosticRatchetTest).
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
-de.tum.cit.aet.hephaestus.accounts.PersonalGoalController
-de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiSettingsService
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
@@ -459,6 +457,8 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResoluti
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.lockById(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.queueUnlinkedAuthors(java.util.Collection)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.retryLater(long)
+de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemRepository
+de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemRepository.insert(long, java.lang.String, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.clearMilestoneReferences(java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.correctDiscriminator(long, int, java.lang.String, java.lang.String)
@@ -637,6 +637,8 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.workspacesWithExpir
 de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackRepository.workspacesWithExpired(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
+de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalController
+de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository
 de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository.cutoff()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findByIdForUpdate(java.util.UUID)
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findExportedDays()

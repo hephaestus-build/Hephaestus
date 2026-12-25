@@ -103,13 +103,15 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 
 	const upgrade = record(jobs["Database-upgrade"], "Database-upgrade");
 	assert.equal(upgrade.uses, "./.github/workflows/release-upgrade.yml");
-	assert.deepEqual(upgrade.needs, ["detect-changes", "Docker"]);
+	assert.deepEqual(upgrade.needs, ["detect-changes", "Security", "Image-build"]);
 	assert.match(String(upgrade.if), /needs\.detect-changes\.outputs\.seeded-upgrade == 'true'/u);
-	// Without a version or an image, the reusable workflow resolves the last release and the images of the
-	// tagging commit. The drill's own files come from the commit that the images were built from.
+	// Without a version or an image, the reusable workflow resolves the last release, the images that this
+	// run built, and any other image by the tagging commit. The drill's own files come from the commit that
+	// the images were built from.
 	assert.deepEqual(upgrade.with, {
 		"candidate-sha": `\${{ github.event.pull_request.head.sha || github.sha }}`,
 		"candidate-source-sha": `\${{ github.sha }}`,
+		"built-images": `\${{ needs.Image-build.outputs.amd64-digests }}`,
 	});
 
 	const gate = record(jobs["all-ci-passed"], "all-ci-passed");
@@ -119,9 +121,9 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 		JSON.stringify(gate.steps),
 		/needs\.detect-changes\.outputs\.seeded-upgrade == 'true' && needs\.Database-upgrade\.result != 'success'/u,
 	);
-	const docker = record(record(jobs.Docker, "Docker").with, "Docker.with");
+	const images = record(record(jobs["Image-build"], "Image-build").with, "Image-build.with");
 	assert.match(
-		String(docker.postgres),
+		String(images.postgres),
 		/needs\.detect-changes\.outputs\.seeded-upgrade == 'true'/u,
 	);
 
@@ -143,7 +145,11 @@ void test("a workflow-only drill change packages the server and requires both pu
 			filter,
 		});
 	const result = "success";
-	const candidate = { "server-digest": "sha256:server", "postgres-digest": "sha256:postgres" };
+	const candidate = { server: "sha256:server", postgres: "sha256:postgres" };
+	const built = (digests: Record<string, string>) => ({
+		result,
+		outputs: { "amd64-digests": JSON.stringify(digests) },
+	});
 	const needs = {
 		"detect-changes": {
 			result,
@@ -154,28 +160,65 @@ void test("a workflow-only drill change packages the server and requires both pu
 				"server-image": output("server-image"),
 				images: "true",
 				publishable: "true",
+				"queue-images": "[]",
 			},
 		},
 		Security: { result },
 		"vulnerability-database": { result },
 		"server-package": { result },
-		Docker: { result, outputs: candidate },
+		"Image-build": built(candidate),
 	};
 	assert.equal(needs["detect-changes"].outputs["any-code"], "false");
-	for (const job of ["vulnerability-database", "server-package", "Docker", "Database-upgrade"]) {
+	for (const job of [
+		"vulnerability-database",
+		"server-package",
+		"Image-build",
+		"Docker",
+		"Database-upgrade",
+	]) {
 		assert.ok(jobRuns(document, job, event, needs), `${job} must run`);
 	}
 	for (const image of ["server", "postgres"]) {
-		const selected = document.getIn(["jobs", "Docker", "with", image]);
+		const selected = document.getIn(["jobs", "Image-build", "with", image]);
 		assert.equal(expandExpressions(selected, { needs }), "true", `${image} image must build`);
 		assert.ok(
 			!jobRuns(document, "Database-upgrade", event, {
 				...needs,
-				Docker: { result, outputs: { ...candidate, [`${image}-digest`]: "" } },
+				"Image-build": built(
+					Object.fromEntries(Object.entries(candidate).filter(([name]) => name !== image)),
+				),
 			}),
 			`upgrade cannot run without the ${image} image`,
 		);
 	}
+	// A push reuses its merge group's images, which it finds under the commit, or builds the others itself.
+	const push = (
+		queueImages: string[],
+		build: { result: string; outputs: Record<string, string> },
+		security = "success",
+	) =>
+		jobRuns(document, "Database-upgrade", "push", {
+			"detect-changes": {
+				result,
+				outputs: {
+					"seeded-upgrade": "true",
+					publishable: "true",
+					"queue-images": JSON.stringify(queueImages),
+				},
+			},
+			Security: { result: security, outputs: {} },
+			"Image-build": build,
+		});
+	const skipped = { result: "skipped", outputs: { "amd64-digests": "" } };
+	assert.ok(push(["server", "agent", "postgres"], skipped));
+	assert.ok(
+		!push(["server", "agent", "postgres"], skipped, "failure"),
+		"a refused tree runs nothing",
+	);
+	assert.ok(push(["server"], built({ postgres: "sha256:postgres" })));
+	assert.ok(!push(["server"], skipped), "no job of this run or its merge group built PostgreSQL");
+	assert.ok(!push([], skipped));
+	assert.ok(!push(["server", "agent", "postgres"], { ...skipped, result: "failure" }));
 });
 
 void test("ci:full runs the seeded upgrade on a pull request that builds its images", () => {
@@ -204,6 +247,7 @@ void test("ci:full runs the seeded upgrade on a pull request that builds its ima
 			"draft",
 			"images",
 			"publishable",
+			"queue-images",
 			"seeded-upgrade",
 			"server-image",
 			"upgrade-postgres",
@@ -218,23 +262,23 @@ void test("ci:full runs the seeded upgrade on a pull request that builds its ima
 		Security: { result },
 		"vulnerability-database": { result },
 		"server-package": { result },
-		Docker: {
+		"Image-build": {
 			result,
-			outputs: { "server-digest": "sha256:server", "postgres-digest": "sha256:postgres" },
+			outputs: { "amd64-digests": '{"server":"sha256:server","postgres":"sha256:postgres"}' },
 		},
 	};
-	for (const job of ["server-package", "Docker", "Database-upgrade"]) {
+	for (const job of ["server-package", "Image-build", "Docker", "Database-upgrade"]) {
 		assert.ok(jobRuns(document, job, event, needs), `${job} must run`);
 	}
-	const docker = (input: string) =>
-		expandExpressions(document.getIn(["jobs", "Docker", "with", input]), {
+	const build = (input: string) =>
+		expandExpressions(document.getIn(["jobs", "Image-build", "with", input]), {
 			needs,
 		});
 	for (const image of ["server", "postgres"]) {
-		assert.equal(docker(image), "true", `${image} image must build`);
+		assert.equal(build(image), "true", `${image} image must build`);
 	}
 	// The alias job would write the same tag as the build.
-	assert.equal(docker("postgres_image_changed"), "true");
+	assert.equal(build("postgres_image_changed"), "true");
 	assert.equal(run("true", { draft: true, images: "true" })["seeded-upgrade"], "true");
 
 	// The gate requires a selected upgrade, so each run without its images must leave it out.

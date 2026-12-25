@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
@@ -48,6 +50,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigInteger;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -56,10 +59,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.hibernate.Hibernate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.Limit;
@@ -83,6 +89,9 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubIssueCommentProcessor processor;
+
+    @Autowired
+    private GitHubIssueProcessor issueProcessor;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -633,6 +642,21 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getIssue().getId()).isEqualTo(createdIssue.getId());
         }
 
+        @Test
+        void shouldStoreNoStubForAnIssueThatGitHubDeleted() {
+            GitHubIssueDTO issueDto = createIssueDTOForNewIssue(NEW_ISSUE_ID, false);
+            issueProcessor.processDeleted(issueDto, createContext());
+
+            assertThat(processor.processWithParentCreation(
+                            createCommentDTO(TEST_COMMENT_ID, "Written before the deletion"),
+                            issueDto,
+                            createContext()))
+                    .isNull();
+
+            assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 100))
+                    .isEmpty();
+        }
+
         /** A stub names no erased person as assignee (#6188), in the session as in the database. */
         @Test
         void shouldAssignNoErasedPersonToAStub() {
@@ -844,6 +868,64 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             // Verify comment is deleted
             assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
                     .isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldNotStoreADeletedItemAgain(boolean storedBefore) {
+            GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Deleted on GitHub");
+            if (storedBefore)
+                assertThat(processor.process(dto, 42, createContext())).isNotNull();
+            processor.delete(TEST_COMMENT_ID, createContext());
+            eventListener.clear();
+
+            assertThat(processor.process(dto, 42, createContext())).isNull();
+
+            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
+                    .isEmpty();
+            assertThat(processor.process(createCommentDTO(TEST_COMMENT_ID + 1, "Still there"), 42, createContext()))
+                    .isNotNull();
+        }
+
+        @Test
+        void shouldDeleteTheCommentThatASyncStoresAtTheSameTime() {
+            CompletableFuture<Void> deletion = transactionTemplate.execute(status -> {
+                processor.process(createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext());
+                var waiting = CompletableFuture.runAsync(() -> processor.delete(TEST_COMMENT_ID, createContext()));
+                awaitSessionThatWaitsForThisOne();
+                return waiting;
+            });
+            Objects.requireNonNull(deletion).join();
+
+            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldNotStoreTheCommentThatAnEventDeletesAtTheSameTime() {
+            CompletableFuture<Boolean> skipped = transactionTemplate.execute(status -> {
+                processor.delete(TEST_COMMENT_ID, createContext());
+                var waiting = CompletableFuture.supplyAsync(() -> processor.process(
+                                createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext())
+                        == null);
+                awaitSessionThatWaitsForThisOne();
+                return waiting;
+            });
+
+            assertThat(Objects.requireNonNull(skipped).join()).isTrue();
+            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                    .isEmpty();
+        }
+
+        private void awaitSessionThatWaitsForThisOne() {
+            Integer holder = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            holder)));
         }
 
         @Test

@@ -48,5 +48,3 @@ de.tum.cit.aet.hephaestus.practices.PracticeVersionService -> de.tum.cit.aet.hep
 de.tum.cit.aet.hephaestus.practices.model.Practice -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.practices.model.PracticeGroup -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.practices.model.PracticeVersion -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.practices.repository.PracticeRepositoryService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.practices.repository.PracticeRepositorySetting -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3

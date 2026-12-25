@@ -25,7 +25,10 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -45,6 +48,7 @@ import reactor.core.publisher.Mono;
 
 class GitLabDeletedIssuesTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
+    private static final Instant NOW = Instant.parse("2026-01-02T03:04:05Z");
     private static final String PROJECT = "/api/v4/projects/" + NATIVE_ID;
     private static final String TOKEN = "/api/v4/personal_access_tokens/self";
     private static final Answer REFUSED = Answer.of(404);
@@ -106,6 +110,18 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
         assertThat(found.numbers()).containsExactly(NUMBER);
         assertThat(found.complete()).isTrue();
         verifyErased(item, true);
+    }
+
+    /** A replica that is behind says of a new item that it does not exist. */
+    @ParameterizedTest
+    @CsvSource({"ISSUE, 599, false", "ISSUE, 600, true", "MERGE_REQUEST, 599, false", "MERGE_REQUEST, 600, true"})
+    void shouldEraseAnAbsentItemOnlyWhenItsLastWriteIsTenMinutesOld(Item item, long seconds, boolean erased) {
+        fixture.writtenAt(NOW.minusSeconds(seconds));
+        fixture.answer(PROJECT, item.shown());
+        fixture.answer(item.question(), ABSENT);
+
+        assertThat(erase(item, false, true).numbers()).hasSize(erased ? 1 : 0);
+        verifyErased(item, erased);
     }
 
     @ParameterizedTest
@@ -317,7 +333,8 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
                 "token",
                 request -> question(request).flatMap(fixture::answerTo));
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
-        var deleted = new GitLabDeletedIssues(gitlab, properties, fixture.deletedIssues(), admission, links);
+        var deleted = new GitLabDeletedIssues(
+                gitlab, properties, fixture.deletedIssues(), admission, links, Clock.fixed(NOW, ZoneOffset.UTC));
         return switch (item) {
             case ISSUE -> deleted.eraseIssues(read, repository, Set.of(1), () -> cancelled);
             case MERGE_REQUEST -> deleted.eraseMergeRequests(read, repository, Set.of(1), () -> cancelled);

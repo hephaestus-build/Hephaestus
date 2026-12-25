@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -306,6 +308,27 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertPersonal(attempt(ConversationTurnStarts.askAndStart(beans, metrics, workspace, main.getId(), ASK)));
     }
 
+    @Test
+    void shouldOfferRepositoryLoadsOnlyToADeveloperWhoHasARepository() throws IOException {
+        var turn = attempt(ConversationTurnStarts.askAndStart(beans, metrics, workspace, main.getId(), ASK));
+
+        var without = contexts.context(turn).context();
+        assertThat(without.loadContext()).isFalse();
+        assertThat(without.situation()).doesNotContain("Repositories you can load");
+        assertThat(documents(without).get("INDEX.md")).doesNotContain("load_context");
+
+        try (TurnContextLoads folder = spy(ConversationTurnFixtures.folder(beans))) {
+            String repositories = "Repositories you can load now: `repos/github.com/acme/api`.";
+            doReturn(repositories).when(folder).situation(turn);
+            var with = ConversationTurnFixtures.contexts(beans, folder)
+                    .context(turn)
+                    .context();
+            assertThat(with.loadContext()).isTrue();
+            assertThat(with.situation()).contains(repositories);
+            assertThat(documents(with).get("INDEX.md")).contains("load_context");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"C1", "G1", "D2"})
     void shouldRefuseAGrantOutsideTheBoundDirectMessage(String channel) throws IOException {
@@ -349,7 +372,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                         null,
                         null));
         var app = claim(sandboxes, kind);
-        assertThat(kind.context(app).path("loadContext").asBoolean()).isTrue();
+        assertThat(kind.context(app).path("linkFeedback").asBoolean()).isTrue();
         transactions.executeWithoutResult(status -> kind.end(app, SandboxRunKind.Outcome.COMPLETED));
 
         submitSlack(team, "D1", "1.0");
@@ -365,6 +388,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .contains("In Slack, the folder holds only the workspace's practice catalog and name.")
                 .doesNotContain("Personal context is");
         assertThat(served.path("loadContext").asBoolean()).isFalse();
+        assertThat(served.path("linkFeedback").asBoolean()).isFalse();
         try (TurnContextLoads folder = ConversationTurnFixtures.folder(beans)) {
             var controller = new TurnContextController(contexts, held, folder, mock(AgentRunAuthority.class));
             var request = new TurnContextController.LoadRequest("repos/github.com/acme/project");
@@ -490,6 +514,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "inputs/context/practice_catalog.json",
                         "inputs/context/workspace.json");
         assertThat(context.loadContext()).isFalse();
+        assertThat(context.linkFeedback()).isFalse();
         assertThat(files.get("INDEX.md"))
                 .contains("inputs/context/practice_catalog.json", "inputs/context/workspace.json")
                 .doesNotContain(
@@ -523,8 +548,8 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(files.get(ResultHistoryContentSource.OUTPUT_KEY)).contains(MARKER);
         assertThat(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY))
                 .contains(PREPARED);
-        assertThat(context.loadContext()).isTrue();
-        assertThat(files.get("INDEX.md")).contains("load_context", "inputs/context/results_history/");
+        assertThat(context.linkFeedback()).isTrue();
+        assertThat(files.get("INDEX.md")).contains("inputs/context/results_history/");
         assertThat(contexts.admitsResult(turn, resultId)).isTrue();
         assertThat(contexts.document(turn, DeliveredFeedbackContentSource.resourceOf(feedbackId))
                         .orElseThrow()

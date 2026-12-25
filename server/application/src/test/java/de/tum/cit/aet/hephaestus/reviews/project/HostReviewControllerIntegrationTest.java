@@ -835,7 +835,6 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         0,
                         scenario.account().getId(),
                         PracticeState.ACTIVE,
-                        null,
                         null))
                 .getId()));
         setups.offer(workspace(), teamProjectId, List.of(practice), UUID.randomUUID());

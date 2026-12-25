@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -224,12 +225,17 @@ public class GitLabClient implements GitLabCalls {
 
             @Override
             public HttpGraphQlClient graphQl(Duration longest) {
-                return graphQl.client(credentials, longest, null);
+                return graphQl.client(credentials, longest, null, null);
+            }
+
+            @Override
+            public HttpGraphQlClient datedGraphQl(Duration longest, Consumer<Instant> answeredAt) {
+                return graphQl.client(credentials, longest, null, answeredAt);
             }
 
             @Override
             public HttpGraphQlClient graphQl(Duration longest, ProviderWriteGuard guard) {
-                return graphQl.client(credentials, longest, guard);
+                return graphQl.client(credentials, longest, guard, null);
             }
         };
     }

@@ -62,6 +62,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,7 +162,9 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .when(organizationLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
                 .thenReturn(true);
 
-        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
+        lenient()
+                .when(graphQlClientProvider.forScope(eq(SCOPE_ID), any(), any()))
+                .thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
@@ -335,10 +338,12 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 });
         Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
         var longest = new AtomicReference<>(Duration.ZERO);
-        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenAnswer(call -> {
-            longest.set(call.getArgument(1));
-            return client;
-        });
+        lenient()
+                .when(graphQlClientProvider.forScope(eq(SCOPE_ID), any(), any()))
+                .thenAnswer(call -> {
+                    longest.set(call.getArgument(1));
+                    return client;
+                });
         Supplier<Mono<ClientGraphQlResponse>> second = () -> switch (answer) {
             case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
             case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
@@ -550,6 +555,34 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             assertThat(captor.getValue()).containsExactly(2);
             assertThat(outcome.issuesTombstoned()).isEqualTo(1);
             assertThat(outcome.skipped()).isFalse();
+        }
+
+        @Test
+        void shouldHideAtTheTimeWhenGitLabAnsweredWithTheFirstPage() {
+            var listedAt = Instant.parse("2026-01-01T12:00:00Z");
+            AtomicReference<Consumer<Instant>> answeredAt = new AtomicReference<>();
+            when(graphQlClientProvider.forScope(eq(SCOPE_ID), any(), any())).thenAnswer(call -> {
+                answeredAt.set(call.getArgument(2));
+                return client;
+            });
+            stubLocalNumbers(List.of(1, 2, 3), List.of());
+            var first = Mono.just(issuePage(List.of(1), true, 2));
+            var second = Mono.just(issuePage(List.of(3), false, 2));
+            var mergeRequests = Mono.just(mergeRequestPage(List.of(), false, 0));
+            when(requestSpec.execute())
+                    .thenAnswer(call -> {
+                        answeredAt.get().accept(listedAt);
+                        return first;
+                    })
+                    .thenAnswer(call -> {
+                        answeredAt.get().accept(listedAt.plusSeconds(30));
+                        return second;
+                    })
+                    .thenReturn(mergeRequests);
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(issueRepository).tombstoneIssuesByRepositoryIdAndNumbers(REPO_ID, List.of(2), listedAt);
         }
 
         @Test

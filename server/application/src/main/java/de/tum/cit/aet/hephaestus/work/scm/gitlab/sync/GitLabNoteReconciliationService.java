@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.NoteIdProjection;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
@@ -13,10 +15,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -41,6 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitLabNoteReconciliationService {
     private final GitLabOrganizationLinkService organizationLinks;
     private final GitLabProjectAdmission admission;
+    private final DeletedItems deletedItems;
     private final IssueRepository issues;
     private final IssueCommentRepository comments;
     private final PullRequestReviewCommentRepository diffComments;
@@ -61,9 +66,11 @@ public class GitLabNoteReconciliationService {
             GitLabOrganizationLinkService organizationLinks,
             ApplicationEventPublisher events,
             Clock clock,
-            GitLabProjectAdmission admission) {
+            GitLabProjectAdmission admission,
+            DeletedItems deletedItems) {
         this.clock = clock;
         this.admission = admission;
+        this.deletedItems = deletedItems;
         this.organizationLinks = organizationLinks;
         this.events = events;
         this.issues = issues;
@@ -166,9 +173,10 @@ public class GitLabNoteReconciliationService {
                 || !parent.getRepository().getId().equals(repository.getId())
                 || !organizationLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
         // Snapshot candidates before network reads so concurrent inserts cannot be deleted.
-        var localComments = comments.findNoteIdsByParentId(parent.getId());
+        Instant settled = clock.instant().minus(GitLabDeletedIssues.REPLICA_LAG);
+        var localComments = comments.findNoteIdsByParentId(parent.getId(), settled);
         var localDiff = parent instanceof PullRequest
-                ? diffComments.findNoteIdsByParentId(parent.getId())
+                ? diffComments.findNoteIdsByParentId(parent.getId(), settled)
                 : List.<NoteIdProjection>of();
         var localThreads = parent instanceof PullRequest
                 ? threads.findRecentIdsByPullRequestId(parent.getId(), Pageable.unpaged())
@@ -223,6 +231,7 @@ public class GitLabNoteReconciliationService {
                 if (cancellation.stopsHere()
                         || !admission.hold(read)
                         || !organizationLinks.mayWriteRepository(workspaceId, repository)) return 0;
+                deletedItems.add(repository.getId(), DeletedItemKind.NOTE, missingNativeIds);
                 int count = 0;
                 if (!staleComments.isEmpty()) count += comments.deleteReconciled(parent.getId(), staleComments);
                 if (!staleDiff.isEmpty()) {

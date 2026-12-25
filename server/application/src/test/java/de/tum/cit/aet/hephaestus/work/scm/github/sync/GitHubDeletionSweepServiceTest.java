@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
@@ -361,6 +362,24 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             verify(issueRepository).showIssues(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_002L)), any(Instant.class));
             verify(issueRepository)
                     .showPullRequests(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_003L)), any(Instant.class));
+        }
+
+        @Test
+        void shouldShowOnlyWhatWasHiddenBeforeTheListBegan() {
+            AtomicReference<Instant> asked = new AtomicReference<>();
+            var issues = issues(1);
+            scriptedResponses.add(Mono.fromSupplier(() -> {
+                asked.set(Instant.now());
+                return issues;
+            }));
+            scriptedResponses.add(Mono.just(pullRequests()));
+            stubHidden();
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            ArgumentCaptor<Instant> before = ArgumentCaptor.captor();
+            verify(issueRepository).showIssues(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_002L)), before.capture());
+            assertThat(before.getValue()).isBeforeOrEqualTo(asked.get());
         }
 
         @Test

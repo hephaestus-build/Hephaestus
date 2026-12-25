@@ -145,12 +145,15 @@ void describe("ci-contract: release", () => {
 		assert.equal(login.get("uses"), "./.github/actions/ghcr-login");
 		assert.equal(login.getIn(["with", "username"]), `\${{ github.actor }}`);
 		assert.equal(login.getIn(["with", "password"]), `\${{ secrets.GITHUB_TOKEN }}`);
-		const reusable = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
-		for (const name of ["build", "merge"]) {
-			const registry = step(reusable, ["jobs", name], "docker/login-action");
-			assert.equal(registry.get("registry"), `\${{ inputs.registry }}`);
+		for (const [file, names] of [
+			["ci-images.yml", ["build"]],
+			["reusable-docker-build.yml", ["scan", "merge"]],
+		] as const) {
+			const reusable = parseDocument(await readFile(`.github/workflows/${file}`, "utf8"));
+			for (const name of names) {
+				const registry = step(reusable, ["jobs", name], "docker/login-action");
+				assert.equal(registry.get("registry"), `\${{ inputs.registry }}`, `${file}: ${name}`);
+			}
 		}
 	});
 
@@ -164,27 +167,24 @@ void describe("ci-contract: release", () => {
 			workflow.getIn(["jobs", "Docker", "with", "scan-images"]),
 			`\${{ needs.detect-changes.outputs.release-preflight != 'true' }}`,
 		);
-		for (const file of ["reusable-docker-build.yml", "reusable-docker-build.yml"]) {
-			const reusable = parseDocument(await readFile(`.github/workflows/${file}`, "utf8"));
-			assert.equal(
-				reusable.getIn(["on", "workflow_call", "inputs", "scan-images", "default"]),
-				true,
-			);
-			const jobs = reusable.get("jobs");
-			assert.ok(isMap(jobs));
-			for (const { value } of jobs.items) {
-				if (isMap(value) && value.get("uses") === "./.github/workflows/reusable-docker-build.yml") {
-					assert.equal(value.getIn(["with", "scan-images"]), `\${{ inputs.scan-images }}`);
-				}
-			}
-		}
-		const docker = parseDocument(
+		const publication = parseDocument(
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);
 		assert.equal(
-			namedStep(docker, ["jobs", "build"], "Enforce the release vulnerability policy").get("if"),
-			`\${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}`,
+			publication.getIn(["on", "workflow_call", "inputs", "scan-images", "default"]),
+			true,
 		);
+		const scans = (inputs: Record<string, unknown>) =>
+			jobRuns(publication, "scan", "merge_group", {}, false, {
+				publish: true,
+				"scan-images": true,
+				server: true,
+				"reuse-images": "[]",
+				...inputs,
+			});
+		assert.ok(scans({}));
+		assert.ok(!scans({ "scan-images": false }));
+		assert.ok(!scans({ publish: false }));
 	});
 
 	void test("the security scan includes the locked plugin classpath and both Jackson API families", async () => {
@@ -248,77 +248,61 @@ void describe("ci-contract: release", () => {
 		]);
 	});
 
-	void test("enforces the release vulnerability policy where images are built", async () => {
+	void test("enforces the release vulnerability policy before an image enters an index", async () => {
 		const reusable = await readFile(".github/workflows/reusable-docker-build.yml", "utf8");
 		const workflow = parseDocument(reusable);
-		// Each platform is scanned in the job that built it, so an image adds no scan job and no
-		// runner hop. The merge needs the build, so only scanned digests reach an index.
-		assert.equal(workflow.hasIn(["jobs", "scan"]), false);
-		// Other events collect both platform scans; in a merge group, the Images stage's cancel job ends the run.
-		const images = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
-		assert.equal(images.hasIn(["jobs", "build", "strategy"]), false);
-		assert.equal(images.hasIn(["jobs", "build-arm64", "strategy"]), false);
-		const dependencies = images.getIn(["jobs", "merge", "needs"]);
-		assert.ok(isSeq(dependencies));
-		assert.deepEqual(dependencies.toJSON(), ["build", "build-arm64"]);
-		const build = ["jobs", "build"];
-		const steps = workflow.getIn([...build, "steps"]);
+		assert.deepEqual(needsOf(workflow, "merge"), ["scan"]);
+		const scan = ["jobs", "scan"];
+		const steps = workflow.getIn([...scan, "steps"]);
 		assert.ok(isSeq(steps));
 		const names = asArray(steps.toJSON(), "steps").map((item) => asRecord(item, "step").name);
 		const at = (name: string) => names.indexOf(name);
-		// Scanned after the digests are exported and before they are handed to the merge.
-		assert.ok(at("Export digests") < at("Enforce the release vulnerability policy"));
-		assert.ok(at("Enforce the release vulnerability policy") < at("Upload digests"));
-		const enforce = namedStep(workflow, build, "Enforce the release vulnerability policy");
+		const enforce = namedStep(workflow, scan, "Enforce the release vulnerability policy");
 		assert.match(String(enforce.get("run")), /node scripts\/resolve-image-scan-subject\.ts/u);
 		// The same scan, script and policy file the release and the rescan call (lib/image-scan.ts). A second
 		// copy of the policy is the failure this gate exists to prevent.
 		assert.match(
 			String(enforce.get("run")),
-			/node scripts\/scan-built-image\.ts "\$image" "\$SCAN_PLATFORM" "\$digest" "\$repository" reports/u,
+			/node scripts\/scan-built-image\.ts "\$image" "\$platform" "\$digest" "\$repository" reports/u,
 		);
 		assert.match(await readFile("scripts/scan-built-image.ts", "utf8"), /\bscanAll\(/u);
-		assert.equal(enforce.getIn(["env", "SCAN_PLATFORM"]), `\${{ env.IMAGE_PLATFORM }}`);
 		assert.doesNotMatch(String(enforce.get("run")), /github\.(?:run_id|run_attempt)/u);
-		// The scans run on freed disk, with their temporary files on the roomiest volume.
-		const disk = namedStep(workflow, build, "Free disk space for the scans");
+		// The scans keep their temporary files on the roomiest volume.
+		const disk = namedStep(workflow, scan, "Choose the volume of the scans");
 		assert.equal(
-			at("Free disk space for the scans"),
+			at("Choose the volume of the scans"),
 			at("Enforce the release vulnerability policy") - 1,
 		);
 		assert.equal(disk.get("run"), "node scripts/prepare-image-scan-runner.ts");
-		assert.equal(disk.get("if"), enforce.get("if"));
 		assert.equal(enforce.getIn(["env", "TMPDIR"]), `\${{ steps.scan-disk.outputs.directory }}`);
 		// A gate that cannot say what it rejected is not finished.
-		const report = namedStep(workflow, build, "Upload the vulnerability policy results");
+		const report = namedStep(workflow, scan, "Upload the vulnerability policy results");
 		assert.equal(
 			report.getIn(["with", "name"]),
-			`vulnerability-policy-\${{ steps.prep.outputs.platform_pair }}-\${{ github.run_attempt }}`,
+			`vulnerability-policy-images-\${{ github.run_attempt }}`,
 		);
 		assert.equal(
 			report.get("if"),
 			`\${{ !cancelled() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}`,
 		);
 		// Every image is scanned before the step fails, so one refusal does not hide another's.
-		assert.match(String(enforce.get("run")), /refused\+=\("\$name"\)/u);
+		assert.match(String(enforce.get("run")), /refused\+=\("\$name \(\$platform\)"\)/u);
 		// ADR 0174: only a push to main reports a refusal instead of failing; every other event fails.
 		assert.match(
 			String(enforce.get("run")),
 			/if \(\( \$\{#refused\[@\]\} > 0 \)\); then\n[\s\S]*?if \[ "\$GITHUB_EVENT_NAME" = push \]; then\n\s+echo "::warning::[^\n]*\n\s+else\n\s+echo "::error::[^\n]*\n\s+exit 1\n/u,
 		);
-		assert.match(job(reusable, "build"), /uses: \.\/\.github\/actions\/download-trivy-db/u);
+		assert.match(job(reusable, "scan"), /uses: \.\/\.github\/actions\/download-trivy-db/u);
 		// The scanners pull through the registry login, not with the token in their environment.
 		assert.equal(enforce.hasIn(["env", "TRIVY_PASSWORD"]), false);
 		assert.equal(enforce.hasIn(["env", "TRIVY_USERNAME"]), false);
-		// The scan sits in the build because the manifest job holds the signing token and runs no
+		// The scan has a job of its own because the manifest job holds the signing token and runs no
 		// repository code: no checkout, no local action, no repository script.
 		const merge = job(reusable, "merge");
 		assert.doesNotMatch(merge, /uses: actions\/checkout@/u);
 		assert.doesNotMatch(merge, /uses: \.\//u);
 		assert.doesNotMatch(merge, /node (?:\.\/)?scripts\//u);
-		// The tools are installed for the runner's own CPU, since arm64 scans on an arm64 runner.
+		// The tools are installed for the runner's own CPU.
 		const tools = await readFile(".github/actions/setup-release-security-tools/action.yml", "utf8");
 		assert.match(tools, /node scripts\/setup-release-security-tools\.ts/u);
 		const amd64 = await ciToolPin("trivy", "linux-x64");
@@ -379,7 +363,7 @@ void describe("ci-contract: release", () => {
 			}
 		}
 		for (const expected of [
-			".github/workflows/reusable-docker-build.yml#build",
+			".github/workflows/reusable-docker-build.yml#scan",
 			".github/workflows/cicd.yml#upstream-images",
 			".github/workflows/rescan-images.yml#main",
 			".github/workflows/rescan-images.yml#release",

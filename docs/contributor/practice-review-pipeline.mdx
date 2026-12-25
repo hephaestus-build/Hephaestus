@@ -1335,8 +1335,8 @@ If such a result could read the change, an erased commit also refuses it.
 That is a stored commit of its pull request that has the mark `authored_text_erased`.
 
 An erasure sets this mark when it removes the text of a commit.
-A commit whose text an erasure removed before the mark existed does not have it.
-A later sync can still set it.
+For a commit whose text an erasure removed before the mark existed, the upgrade sets it if it recognizes the commit.
+A later sync can also set it.
 
 An erasure looks at each copy record alone (`UnattributedResults`).
 It takes a result that has no such row, or that has an empty row in one of its records.

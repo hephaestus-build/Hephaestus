@@ -87,7 +87,7 @@ type Api = (path: string) => Promise<unknown>;
  * The job that publishes every image of a CI/CD run, and the step that attests each image it built,
  * by the image key that the image builds of a default-branch push read from `reuse_images`.
  */
-export const imageManifestJob = "Images / Manifest";
+export const imageManifestJob = "Image publication / Manifest";
 export const imageAttestations = {
 	server: "Attest the server image",
 	agent: "Attest the agent image",

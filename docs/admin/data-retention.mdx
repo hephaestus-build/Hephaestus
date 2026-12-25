@@ -134,10 +134,15 @@ It handles what a tool no longer lists as follows:
 
 - An issue that the tool no longer lists is deleted with its comments, but only on proof. The tool itself must say that the issue does not exist. It must also still show the repository to the same access.
 - The same rule holds for a merge request in GitLab. It is deleted with its comments, reviews and diff comments.
+- In GitLab, an issue or merge request that Hephaestus stored in the last 10 minutes is not deleted yet. The next reconciliation checks it again.
 - Any other issue or merge request that the tool no longer lists only gets a mark. Examples are an issue that moved, a lost permission or a private repository. Others are a banned author in GitLab, a rate limit or an outage. Hephaestus keeps its text and no longer uses it as current work. The next reconciliation checks it again.
 - A pull request that GitHub no longer lists only gets the mark. Nobody can delete a pull request in the interface or the API of GitHub.
-- A GitLab comment that the tool no longer lists is deleted.
+- A GitLab comment that the tool no longer lists is deleted. A comment of the last 10 minutes waits for the next reconciliation.
 - A GitHub comment has no such check. If its event did not arrive, the comment stays until its issue or pull request goes.
+
+Hephaestus keeps the ID of each issue, merge request and comment that it deleted for one of these reasons, without its text or its author.
+A comment that was deleted with its issue or merge request needs no ID of its own.
+So an event that arrives late does not store the item again. The ID goes with the repository.
 
 A list that stops early removes nothing.
 One reconciliation checks at most 100 issues and 100 merge requests of a repository. The next one can check others.

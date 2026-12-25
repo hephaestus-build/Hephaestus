@@ -33,8 +33,8 @@ void describe("ci-contract: kubernetes", () => {
 		const workflow = parseDocument(source);
 		assert.equal(workflow.getIn(["jobs", "Supported-host-smoke"]), undefined);
 		const cluster = job(source, "Kubernetes");
-		assert.match(cluster, /needs\.Docker\.result == 'success'/u);
-		assert.match(cluster, /needs\.Docker\.outputs\.server-digest != ''/u);
+		assert.match(cluster, /needs\.Image-build\.result == 'success'/u);
+		assert.match(cluster, /built-images: \$\{\{ needs\.Image-build\.outputs\.amd64-digests \}\}/u);
 		assert.doesNotMatch(cluster, /needs\.server-package/u);
 		assert.match(cluster, /outputs\.kubernetes == 'true'/u);
 		assert.match(
@@ -42,22 +42,26 @@ void describe("ci-contract: kubernetes", () => {
 			/commit: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u,
 		);
 		assertNeeds(source, "all-ci-passed", "Kubernetes");
-		assert.deepEqual(needsOf(workflow, "Kubernetes"), ["detect-changes", "Docker"]);
+		assert.deepEqual(needsOf(workflow, "Kubernetes"), ["detect-changes", "Image-build"]);
 		assert.ok(
 			needsClosure(workflow, "Kubernetes").has("server-package"),
 			"Images already waits for the packaged JAR",
 		);
 		assert.doesNotMatch(cluster, /application-artifact:/u);
-		for (const digest of ["", `sha256:${"a".repeat(64)}`]) {
+		for (const digests of [
+			"",
+			JSON.stringify({ agent: `sha256:${"a".repeat(64)}` }),
+			JSON.stringify({ server: `sha256:${"a".repeat(64)}` }),
+		]) {
 			assert.equal(
 				jobRuns(workflow, "Kubernetes", "pull_request", {
 					"detect-changes": {
 						result: "success",
 						outputs: { should_skip: "false", publishable: "true", kubernetes: "true" },
 					},
-					Docker: { result: "success", outputs: { "server-digest": digest } },
+					"Image-build": { result: "success", outputs: { "amd64-digests": digests } },
 				}),
-				digest !== "",
+				digests.includes("server"),
 				"a partial image result without the application image cannot start a cluster",
 			);
 		}
@@ -386,9 +390,9 @@ void test("an explicit eviction dispatch selects Kubernetes without a Kubernetes
 			"queue-run": "",
 		},
 	};
-	completions.Docker = {
+	completions["Image-build"] = {
 		result: "success",
-		outputs: { "server-digest": "sha256:published" },
+		outputs: { "amd64-digests": '{"server":"sha256:built"}' },
 	};
 	for (const eviction of [false, true]) {
 		assert.equal(
@@ -398,7 +402,7 @@ void test("an explicit eviction dispatch selects Kubernetes without a Kubernetes
 			eviction,
 		);
 	}
-	completions.Docker = { result: "failure" };
+	completions["Image-build"] = { result: "failure" };
 	assert.equal(
 		jobRuns(workflow, "Kubernetes", "workflow_dispatch", completions, false, {
 			"eviction-drill": true,
