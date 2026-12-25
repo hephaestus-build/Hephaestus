@@ -62,7 +62,9 @@ public class ReviewHealthService {
                     new QueueBudgetEvidenceDTO(snapshot.heldForBudget()),
                     "get_review_queue"));
         }
-        var practicesInUse = practices.inUse(workspaceId);
+        var practicesInUse = practices.inUse(workspaceId).stream()
+                .filter(practice -> !practice.stopped())
+                .toList();
         problems.addAll(stopped.problems(workspaceId, practicesInUse));
         if (config.deliveryStatus() == PracticeDeliveryStatus.PAUSED) {
             problems.add(new Problem(

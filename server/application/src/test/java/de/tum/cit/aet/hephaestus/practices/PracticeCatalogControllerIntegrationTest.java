@@ -24,13 +24,18 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -57,6 +62,9 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     PracticeGroupRepository groups;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Test
     @WithAdminUser
@@ -316,6 +324,162 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .expectBody()
                 .jsonPath("$.feedbackMode.workCopyEnabled")
                 .isEqualTo(workCopyEnabled);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldStopAndResumeAPracticeWithoutChangingItsVersionModeOrGroup() {
+        var workspace = createWorkspace("wire-stop", "Stop", "wire-stop-org", AccountType.ORG, persistUser("admin"));
+        createGroup(workspace.getWorkspaceSlug(), "stop-group");
+        var practice = created(workspace, "stopped-definition");
+        jdbc.update(
+                "UPDATE practice SET feedback_mode = 'AUTOMATIC',"
+                        + " group_id = (SELECT id FROM practice_group WHERE workspace_id = ? AND slug = 'stop-group')"
+                        + " WHERE id = ?",
+                workspace.getId(),
+                practice.getId());
+        var before = kept(practice);
+        String uri = "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/" + practice.getSlug();
+
+        setState(uri, "STOPPED")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.state")
+                .isEqualTo("STOPPED")
+                .jsonPath("$.currentVersion.id")
+                .isEqualTo(String.valueOf(before.get("current_version_id")));
+
+        assertThat(state(practice)).isEqualTo("STOPPED");
+        assertThat(kept(practice)).isEqualTo(before);
+        assertThat(audits(practice)).isEqualTo(1);
+        var stoppedAt = stoppedAt(practice);
+        assertThat(stoppedAt).isNotNull();
+        // The list still shows it, and it keeps the time of the first stop when the request comes again.
+        client.get()
+                .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[?(@.slug == 'stopped-definition')].state")
+                .isEqualTo("STOPPED");
+        setState(uri, "STOPPED").expectStatus().isOk().expectBody(Void.class);
+        assertThat(stoppedAt(practice)).isEqualTo(stoppedAt);
+        assertThat(audits(practice)).isEqualTo(1);
+
+        setState(uri, "ACTIVE")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.state")
+                .isEqualTo("ACTIVE");
+        assertThat(state(practice)).isEqualTo("ACTIVE");
+        assertThat(kept(practice)).isEqualTo(before);
+        assertThat(stoppedAt(practice)).isEqualTo(stoppedAt);
+        assertThat(audits(practice)).isEqualTo(2);
+        setState(uri, "ACTIVE").expectStatus().isOk().expectBody(Void.class);
+        assertThat(audits(practice)).isEqualTo(2);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseToMakeAPracticeInUseADraftAndToStopADraft() {
+        var workspace = createWorkspace("wire-draft", "Draft", "wire-draft-org", AccountType.ORG, persistUser("admin"));
+        var practice = created(workspace, "in-use");
+        String uri = "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/";
+
+        setState(uri + "in-use", "DRAFT").expectStatus().isBadRequest().expectBody(Void.class);
+        assertThat(state(practice)).isEqualTo("ACTIVE");
+        client.patch()
+                .uri(uri + "in-use/state")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of())
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+
+        jdbc.update("UPDATE practice SET state = 'DRAFT' WHERE id = ?", practice.getId());
+        setState(uri + "in-use", "STOPPED").expectStatus().isNotFound().expectBody(Void.class);
+        setState(uri + "in-use", "ACTIVE").expectStatus().isNotFound().expectBody(Void.class);
+        assertThat(state(practice)).isEqualTo("DRAFT");
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldRefuseToStopAPracticeWhenTheCallerIsAMemberOrAdministersAnotherWorkspace() {
+        var caller = persistUser("mentor");
+        var workspace =
+                createWorkspace("wire-member", "Member", "wire-member-org", AccountType.ORG, persistUser("stop-owner"));
+        ensureMembership(workspace, caller, Membership.WorkspaceRole.MEMBER);
+        var practice = created(workspace, "not-theirs");
+        var own = createWorkspace("wire-other", "Other", "wire-other-org", AccountType.ORG, caller);
+        var foreign = createWorkspace(
+                "wire-foreign", "Foreign", "wire-foreign-org", AccountType.ORG, persistUser("far-owner"));
+        var hidden = created(foreign, "far-away");
+
+        setState("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/not-theirs", "STOPPED")
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        setState("/workspaces/" + own.getWorkspaceSlug() + "/practices/far-away", "STOPPED")
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        setState("/workspaces/" + foreign.getWorkspaceSlug() + "/practices/far-away", "STOPPED")
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+
+        assertThat(state(practice)).isEqualTo("ACTIVE");
+        assertThat(state(hidden)).isEqualTo("ACTIVE");
+    }
+
+    private Practice created(Workspace workspace, String slug) {
+        return versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(),
+                slug,
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
+    }
+
+    private WebTestClient.ResponseSpec setState(String practiceUri, String state) {
+        return client.patch()
+                .uri(practiceUri + "/state")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("state", state))
+                .exchange();
+    }
+
+    private @Nullable String state(Practice practice) {
+        return jdbc.queryForObject("SELECT state FROM practice WHERE id = ?", String.class, practice.getId());
+    }
+
+    private @Nullable Timestamp stoppedAt(Practice practice) {
+        return jdbc.queryForObject("SELECT stopped_at FROM practice WHERE id = ?", Timestamp.class, practice.getId());
+    }
+
+    /** What a stop and a resume leave as it was. */
+    private Map<String, @Nullable Object> kept(Practice practice) {
+        return jdbc.queryForMap(
+                "SELECT p.current_version_id, v.review_digest, p.feedback_mode, p.group_id,"
+                        + " (SELECT count(*) FROM practice_version a WHERE a.practice_id = p.id) AS versions"
+                        + " FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id = ?",
+                practice.getId());
+    }
+
+    private int audits(Practice practice) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM config_audit_event WHERE entity_type = 'PRACTICE_DEFINITION' AND entity_id = ?",
+                Integer.class,
+                practice.getId().toString()));
     }
 
     @Test

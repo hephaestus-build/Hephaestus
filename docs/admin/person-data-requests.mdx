@@ -29,12 +29,15 @@ A member can also delete their own account under [Danger zone](/user/user-settin
    For Outline, the provider instance and user ID cover every Outline workspace on that instance.
 4. To add another verified identity of the same person, select **Add provider identity**.
 5. Select **Preview data**.
-6. Check the resolved identities and the row count of each store.
+6. Check that the name of the account and the login of each identity belong to the person of the request.
+   If the page shows **login not known**, compare the ID with the one in the request.
+   If the page shows **No data found**, an identity can have a typing error. Correct it and preview again.
+   The page does not show how much each store holds, because that would show how the person uses Hephaestus.
 
-   The erasure uses the rows of this preview.
-   The delivery shows only those of them that the account's own identities select.
+   The delivery shows only rows that this preview found and that the account's own identities select.
+   The erasure searches for the data again when it runs.
+   If data that the preview found changes before you start the erasure, Hephaestus can ask for a new preview.
    The preview expires after 48 hours.
-   If the data changes, preview again.
 
 ## Answer an access request
 
@@ -99,11 +102,13 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    The erasure finishes even if the instance admin who approved it later loses the role or deletes their account.
    Keep the address of the page to return to the request after a reload.
 
-7. Wait until the page shows **Erasure complete** and the receipt of each store.
+7. Wait until the page shows **Erasure complete**.
+   To see each store, select **Show … stores**. **Done** says that the step of the erasure ran.
+   Some stores keep a limited record on purpose, as the [personal-data map](./dsms/personal-data-map.mdx) says.
    The erasure first waits until every database write that was open at its start has ended.
    This normally takes less than a second.
    If it takes longer, the page shows **Waiting for earlier changes to finish**.
-   Then the erasure finds the person's data again, so it also erases and counts what those writes stored.
+   Then the erasure finds the person's data again, so it also erases what those writes stored.
    If it finds a new copy outside Hephaestus, it stops and lists the copy. Follow [An erasure stops](#an-erasure-stops).
    While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
    Slack can answer a delete with "not now", for example during Silent Mode or a Slack outage.
@@ -234,19 +239,18 @@ Two limits apply to milestones:
 
 A refresh can name another author for an item, but the mark stays.
 Thus, an item that the person and another person both edited stays erased too.
-A running or stopped erasure erases the text again each time that it continues, and keeps its counts.
+A running or stopped erasure erases the text again each time that it continues.
 It erases only the items that still name the person, so an item that names another author by now keeps its text.
 
 GitHub and GitLab move the items of a deleted account to a shared ghost account.
 If a refresh stores that move before the erasure reaches the item, the text of the item stays readable.
-The receipt of the erasure can then count fewer items than the preview.
 
 A sync can begin before the admission and finish after it.
 The erasure waits for the database transactions that were writing at its start.
-Then it erases what they stored, and counts it in its receipt.
+Then it erases what they stored.
 
 Until the erasure has found the person's data again, the restricted-identity sweep removes only a profile that such a transaction stored.
-It leaves the memberships, item links and item text to the erasure, so that the receipt counts them.
+It leaves the memberships, item links and item text to the erasure.
 If the erasure stops before that, for example for a copy that you must remove, these rows stay until you resume it.
 
 The wait does not cover every transaction that began before the erasure and wrote its first row after it.
@@ -256,7 +260,6 @@ The sweep removes the profile, memberships, item links and item text that it sto
 At the latest, the next scheduled pass removes them, 15 minutes later.
 After the erasure has found the data again, this also holds while it is still running or stopped.
 The sweep does not remove commit text or commit links.
-If the sweep removes such a write first, the receipt does not count it.
 
 An earlier release can have linked an erased person to an issue or pull request again.
 The first passes of the restricted-identity sweep after the upgrade remove such a link.
@@ -401,20 +404,15 @@ Before the request completes, erasure redacts the answers that read the person's
 An answer counts as a reader when Hephaestus opened the documents file that held the document, or ran a command.
 An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and Outline workspace.
 
-The receipt keeps the acting instance admin, the state, the times and the counts.
+The receipt keeps the acting instance admin, the state, the times and the numbers of rows. No page shows the numbers.
 It keeps no erased content and no identity of the person.
 
-**Erased** adds up what each run of a store counted, also across a resumed erasure.
-Most stores count rows. The store of conversation copies counts workspaces.
-For the `result` store, **Erased** can be higher than **Rows**.
-That step also deletes the feedback written from those results after you confirmed the erasure.
+The step of the `result` store also deletes the feedback written from those results after you confirmed the erasure.
 
 ## Check that it worked
 
-1. For an erasure, open the request.
-   It shows **Erasure complete**.
-2. Select **Preview data** again for the same identities.
-   Only the rows that the personal-data map keeps after an erasure remain.
+For an erasure, open the request. It shows **Erasure complete**.
+The erasure completes only after the step of every store ran.
 
 ## Troubleshooting
 
@@ -494,11 +492,10 @@ Copies already posted on a provider stay there.
 
 2. For each row, preview an erasure of that Outline identity, without an Outline workspace.
    The preview must name no account.
-3. If the preview lists only rows that the personal-data map keeps after an erasure, skip this identity.
-   Otherwise, erase the rows as in [Erase the data](#erase-the-data).
+3. Erase the data as in [Erase the data](#erase-the-data), also if you do not know whether rows are left.
    The current release selects the rows that the earlier erasure missed.
 
-**Check:** A new preview of each identity lists only the rows that the personal-data map keeps after an erasure.
+**Check:** The request of each identity shows **Erasure complete**.
 The query still lists the person, because the person stays erased.
 
 ### An old quote can hold a GitLab review ID of an erased person

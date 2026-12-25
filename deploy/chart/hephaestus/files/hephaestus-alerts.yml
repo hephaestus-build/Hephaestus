@@ -1920,11 +1920,3 @@ groups:
         annotations:
           summary: No host reports the reconciler's metrics
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusDeployToolingPending
-        expr: hephaestus_deploy_tooling_pending == 1
-        for: 1h
-        labels:
-          severity: warning
-        annotations:
-          summary: A host runs reconciler tooling that no apply has recorded
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

@@ -59,7 +59,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 class ReviewPlanner {
     private final ReviewRepository reviews;
-    private final ReviewItemRepository memberships;
+    private final OwedPractices owed;
     private final ReviewPracticeQueries practices;
     private final ProductItemQuery items;
     private final PracticeReviewCoverageService coverage;
@@ -113,6 +113,7 @@ class ReviewPlanner {
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SCAN_NEEDS_REPOSITORY);
             versionFor = PracticeFacts::current;
             selected = practices.inUse(request.workspaceId()).stream()
+                    .filter(p -> !p.stopped())
                     .filter(p -> {
                         var d = json.convertValue(p.current().definition(), PracticeDefinition.class);
                         if (d.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return false;
@@ -151,10 +152,8 @@ class ReviewPlanner {
             gatedVersions = List.of(pin);
         } else {
             boolean event = request.origin() == ReviewOrigin.EVENT;
-            Set<Long> carried = event
-                    ? Set.copyOf(memberships.lastWithheldPracticeIds(
-                            request.workspaceId(), request.itemId(), ReviewWithholdings.CARRIED))
-                    : Set.of();
+            Set<Long> carried =
+                    event ? owed.ofItem(request.workspaceId(), request.itemId(), ReviewWithholdings.CARRIED) : Set.of();
             selected = switch (gate.evaluate(
                     workspace, pinned, request.origin(), occasions, carried, request.practiceIds())) {
                 case GateDecision.Skip skip ->

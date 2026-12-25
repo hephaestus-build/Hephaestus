@@ -130,7 +130,10 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
                             : writesOnWork ? SilenceReason.NO_FEEDBACK : silence(end, producer));
     }
 
-    /** Why a review that ended without a text, and without a producer that still writes, has none. */
+    /**
+     * Why a review that ended without a text, and without a producer that still writes, has none. A new stop reason does
+     * not compile until this says whether the review failed.
+     */
     private static SilenceReason silence(End end, @Nullable FeedbackProducer producer) {
         if (producer == FeedbackProducer.OBSERVATIONS) return SilenceReason.OBSERVATIONS_ONLY;
         var stop = end.stopReason();
@@ -144,10 +147,35 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
             // A cancellation and a refusal also stand for causes that only a person may know.
             case CANCELLED, CANCELLED_BY_ADMIN, READINESS_REFUSED -> SilenceReason.NO_FEEDBACK;
             // A setting, and the data of a person: neither is a failure, and nobody learns here which it was.
-            case TEAM_AI_NOT_PERMITTED, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED -> SilenceReason.NO_FEEDBACK;
+            case TEAM_AI_NOT_PERMITTED, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->
+                SilenceReason.NO_FEEDBACK;
             // The review did finish, but its text never came.
             case COMPOSITION_UNCONFIRMED -> SilenceReason.NOT_WRITTEN;
-            default -> SilenceReason.REVIEW_NOT_FINISHED;
+            case TIMED_OUT,
+                    EXECUTION_FAILED,
+                    PREPARATION_FAILED,
+                    PROCESSING_FAILED,
+                    LEGACY_FAILURE,
+                    EXECUTION_INCOMPLETE,
+                    RESULT_WITHHELD,
+                    SUSPECT_LISTING,
+                    BUDGET,
+                    USAGE_UNVERIFIABLE,
+                    DEADLINE,
+                    ENUMERATION_FAILED,
+                    ENUMERATION_LIMIT,
+                    NO_SCAN_PRACTICES,
+                    MODEL_CHANGED,
+                    MODEL_UNAVAILABLE,
+                    ERROR,
+                    LEGACY_SCOPE_UNKNOWN,
+                    CONTRACT_CHANGED,
+                    NO_SANDBOX_ROOM,
+                    PROVIDER_UNAVAILABLE,
+                    EVIDENCE_TOO_LARGE,
+                    NOT_RUN,
+                    AUTHORITY_CHANGED,
+                    PRACTICES_DISABLED -> SilenceReason.REVIEW_NOT_FINISHED;
         };
     }
 

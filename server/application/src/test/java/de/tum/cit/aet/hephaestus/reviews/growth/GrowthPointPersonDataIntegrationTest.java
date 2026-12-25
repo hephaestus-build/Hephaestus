@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -86,7 +86,7 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
         UUID request = eraseThroughARequest(student);
 
         // The store did the work, and not a database cascade: an erasure keeps the account row.
-        var receipts = PersonDataStoreReceipt.counts(
+        var receipts = PersonDataReceiptCounts.of(
                 mapper, Objects.requireNonNull(personData.get(request).request().getCompletedJson()));
         assertThat(receipts).containsEntry("growth_point", 3L);
         assertThat(points(student)).isZero();

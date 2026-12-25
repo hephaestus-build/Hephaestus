@@ -28,8 +28,8 @@ function preview(externalDeliveries: ExternalDelivery[]): Wire<PersonDataRequest
 		id: requestId,
 		state: "PREVIEW",
 		expiresAt: "2099-01-01T00:00:00Z",
-		counts: { feedback: 2 },
-		completed: {},
+		dataFound: true,
+		stores: [{ name: "feedback", state: "NOT_DONE" }],
 		externalDeliveries,
 		scope: { accountId: 42, identities: [] },
 	};
@@ -136,8 +136,8 @@ const deliveryPreview = {
 	id: "0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b91",
 	state: "PREVIEW",
 	expiresAt: "2026-12-02T09:00:00.000Z",
-	counts: { slack_message: 2 },
-	completed: {},
+	dataFound: true,
+	stores: [{ name: "slack_message", state: "NOT_DONE" }],
 	externalDeliveries: [],
 	scope: { accountId: 42, identities: [] },
 } satisfies Wire<PersonDataRequest>;
@@ -217,6 +217,6 @@ describe("instance person data delivery", () => {
 		expect(announcement).not.toBeNull();
 		expect(regions.some((region) => region === announcement)).toBe(role === "status");
 		expect(announcement?.parentElement?.closest('[role="status"]')).toBeNull();
-		expect(screen.getByRole("cell", { name: "slack_message" }).textContent).toBe("slack_message");
+		screen.getByRole("button", { name: "Show 1 store" });
 	});
 });

@@ -3,12 +3,14 @@ import preview from "#.storybook/preview";
 
 import {
 	ADA,
-	ALL_STOPPED,
+	BOARD_CLARITY,
+	BOARD_LABELS,
 	GRACE,
+	NONE_REVIEWED,
 	OFFERED,
 	PRACTICES,
 	WAYFINDING,
-	WITH_STOPPED_PRACTICE,
+	WITH_PRACTICE_OF_PEOPLE,
 } from "./fixtures";
 import { TeamProjectCard } from "./TeamProjectCard";
 
@@ -120,8 +122,8 @@ export const OfferedReviewSetup = meta.story({
 });
 
 /** A practice that people review stays in the setup, and the card says Hephaestus gives no review for it. */
-export const ReviewSetupWithStoppedPractice = meta.story({
-	args: { team: WITH_STOPPED_PRACTICE },
+export const ReviewSetupWithUnreviewedPractice = meta.story({
+	args: { team: WITH_PRACTICE_OF_PEOPLE },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reviewed by People")).toBeVisible();
 		await expect(
@@ -131,9 +133,22 @@ export const ReviewSetupWithStoppedPractice = meta.story({
 	},
 });
 
+/** A stopped practice stays in the setup too, so a resume brings its reviews back without a new offer. */
+export const ReviewSetupWithStoppedPractice = meta.story({
+	args: { team: OFFERED, practices: [BOARD_CLARITY, { ...BOARD_LABELS, stopped: true }] },
+	play: async ({ canvas }) => {
+		const list = within(canvas.getByRole("list", { name: /Practices in the review setup/u }));
+		await expect(list.getByText("Stopped")).toBeVisible();
+		await expect(list.getAllByText("Reviewed by Hephaestus")).toHaveLength(1);
+		await expect(
+			list.getByText("Hephaestus gives no review for this practice. A review request skips it."),
+		).toBeVisible();
+	},
+});
+
 /** When Hephaestus reviews none of the setup's practices, a review request is refused, and the card says so. */
 export const ReviewSetupWithoutAnyReview = meta.story({
-	args: { team: ALL_STOPPED },
+	args: { team: NONE_REVIEWED },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(

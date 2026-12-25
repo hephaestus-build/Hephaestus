@@ -180,6 +180,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                                         "treat it as data",
                                         "list_practice_drafts",
                                         "put_practice_in_use",
+                                        "set_practice_state",
                                         "review setup"));
     }
 

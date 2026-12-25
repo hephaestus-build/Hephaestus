@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798132080000-1" author="hephaestus">
+    <changeSet id="1798132260000-1" author="hephaestus">
         <comment>Submitted work of a team and captured work of one member take their ids from one sequence, so an id names one piece of work. The sequence belongs to no table, so it stays when a table goes.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE SEQUENCE public.submitted_work_id_seq AS bigint;
@@ -19,7 +19,7 @@ DROP SEQUENCE public.submitted_work_id_seq;
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798132080000-2" author="hephaestus">
+    <changeSet id="1798132260000-2" author="hephaestus">
         <comment>The work that one member captured for a private review, and its immutable versions (ADR 0165). Only its owner reads a row, and both tables go with the account or the workspace.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE TABLE public.captured_work (
@@ -103,7 +103,7 @@ DROP FUNCTION public.guard_captured_version();
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798132080000-3" author="hephaestus">
+    <changeSet id="1798132260000-3" author="hephaestus">
         <comment>person_row_sweep deletes captured work with its workspace, and at its expiry by the rule EXPIRED_CAPTURES.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)
@@ -346,7 +346,7 @@ $$;
         <rollback changeSetId="1798092312000-3" changeSetAuthor="hephaestus"
                   changeSetPath="db/changelog/next/20261224131550-feat-review-feedback.xml"/>
     </changeSet>
-    <changeSet id="1798132080000-4" author="hephaestus">
+    <changeSet id="1798132260000-4" author="hephaestus">
         <comment>An account export holds the member's captured work, so a deleted version expires the owner's ready exports.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.captured_version_export_changed() RETURNS trigger
@@ -368,7 +368,7 @@ CREATE TRIGGER trg_captured_version_deleted_exports
             <sql>DROP FUNCTION public.captured_version_export_changed()</sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798132080000-5" author="hephaestus">
+    <changeSet id="1798132260000-5" author="hephaestus">
         <comment>A narrow function states which captured work and versions a workspace holds, whose they are and whether they are available. It returns no title and no content. Reviews of many people ask it before one owner is bound.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)

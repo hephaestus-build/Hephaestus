@@ -678,6 +678,21 @@ export const NotReviewedByHephaestus = meta.story({
 	},
 });
 
+/** A stopped practice keeps its feedback mode, so its row says that it is stopped. */
+export const StoppedPractice = meta.story({
+	args: from({
+		...notReviewedByHephaestus,
+		practices: notReviewedByHephaestus.practices.map((practice, index) =>
+			index === 0 ? { ...practice, state: "STOPPED" as const } : practice,
+		),
+	}),
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /Observability/u }));
+		await expect(canvas.getAllByText("Stopped")).toHaveLength(1);
+	},
+});
+
 export const PracticesLoading = meta.story({
 	args: { tree: { status: "loading" } },
 	play: async ({ canvas }) => {

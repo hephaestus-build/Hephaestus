@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest.State;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -24,7 +23,6 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
@@ -40,8 +38,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @ConditionalOnServerRole
@@ -53,7 +49,7 @@ public class PersonDataAdminController {
     private final PersonDataService service;
     private final PersonDataDelivery delivery;
     private final PersonIdentityResolver resolver;
-    private final ObjectMapper mapper;
+    private final PersonDataAnswers answers;
     private final AuthEventLogger audit;
 
     public record PersonDataProviderDTO(
@@ -105,15 +101,53 @@ public class PersonDataAdminController {
             @NonNull String locator,
             PersonDataService.@NonNull CopyHandler handler) {}
 
+    /** One identity of the person. The login lets the administrator check that the ID belongs to the right person. */
+    public record ResolvedIdentityDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) long providerId,
+            @NonNull String subject,
+            @Nullable String providerTeamId,
+
+            @Nullable @Schema(description = "The login at the provider. Absent if Hephaestus knows none")
+            String login) {}
+
     public record PersonDataScopeDTO(
-            @Nullable Long accountId, @NonNull List<IdentityDTO> identities) {}
+            @Nullable Long accountId,
+
+            @Nullable
+            @Schema(description = "The name of the account. Absent without an account, and after its deletion")
+            String accountName,
+
+            @NonNull List<ResolvedIdentityDTO> identities) {}
+
+    /**
+     * How far an erasure is with a store. {@code DONE} says that its step ran, not that no record is left: some stores
+     * keep one by design. {@code NOT_CONFIRMED}: the erasure stopped before it confirmed the store. Resume finishes it.
+     */
+    public enum PersonDataStoreState {
+        NOT_DONE,
+        DONE,
+        NOT_CONFIRMED
+    }
+
+    /**
+     * One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
+     * a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+     */
+    public record PersonDataStoreDTO(
+            @NonNull String name, @NonNull PersonDataStoreState state) {}
 
     public record PersonDataRequestDTO(
             @NonNull UUID id,
             @NonNull State state,
             @NonNull Instant expiresAt,
-            @NonNull Map<String, Long> counts,
-            @NonNull Map<String, Long> completed,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description =
+                            "Whether the request found any data beside requests about the person. An identity with a typing error finds none.")
+            boolean dataFound,
+
+            @NonNull List<PersonDataStoreDTO> stores,
             @NonNull List<ExternalDeliveryDTO> externalDeliveries,
             @Nullable String failureCode,
             PersonDataRequest.@Nullable WaitingFor waitingFor,
@@ -218,34 +252,6 @@ public class PersonDataAdminController {
     }
 
     private ResponseEntity<PersonDataRequestDTO> response(PersonDataService.Snapshot snapshot) {
-        var r = snapshot.request();
-        Map<String, Long> counts = mapper.readValue(r.getCountsJson(), new TypeReference<Map<String, Long>>() {});
-        Map<String, Long> completed = PersonDataStoreReceipt.counts(mapper, r.getCompletedJson());
-        PersonDataScopeDTO resolvedScope = null;
-        if (r.getScopeJson() != null) {
-            var scope = mapper.readValue(r.getScopeJson(), PersonScope.class);
-            resolvedScope = new PersonDataScopeDTO(
-                    scope.accountId(),
-                    scope.identities().stream()
-                            .map(identity -> new IdentityDTO(
-                                    identity.providerId(), identity.subject(), identity.providerTeamId()))
-                            .toList());
-        }
-        var locations = snapshot.copies().stream()
-                .map(copy -> new ExternalDeliveryDTO(copy.workspaceId(), copy.locator(), copy.handler()))
-                .toList();
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(new PersonDataRequestDTO(
-                        r.getId(),
-                        r.getState(),
-                        r.getExpiresAt(),
-                        counts,
-                        completed,
-                        locations,
-                        r.getFailureCode(),
-                        r.getState() == State.ERASING ? r.getWaitingFor() : null,
-                        resolvedScope,
-                        r.getDeliveredAt()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(answers.of(snapshot));
     }
 }

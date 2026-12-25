@@ -93,12 +93,19 @@ public class DefaultReviewExecutionHandler {
                 .filter(assignment -> !ended.contains(assignment.practice().practiceId()))
                 .toList();
         var source = attemptItems.source(item);
+        // An admin stopped these practices while the review waited, so it starts without them.
+        var stopped = assignments.stopped(job);
         // The capture boundary rejects the whole batch for one read it cannot capture, so such a practice is
         // withheld here and the others are captured. A practice that its item kind cannot support is withheld
         // the same way.
         var refused = new LinkedHashMap<ReviewAssignmentSnapshot, ReviewCaptureDecision>();
         for (var assignment : assigned) {
-            var refusal = refusal(assignment, item, level);
+            var refusal = stopped.contains(assignment.practice().practiceId())
+                    ? withheld(
+                            assignment,
+                            ReviewWithholdings.PRACTICE_STOPPED,
+                            new PracticeStopped(assignment.practiceSlug(), clock.instant()))
+                    : refusal(assignment, item, level);
             if (refusal != null) refused.put(assignment, refusal);
         }
         var pinned = assigned.stream().filter(a -> !refused.containsKey(a)).toList();
@@ -275,6 +282,9 @@ public class DefaultReviewExecutionHandler {
 
     /** The recorded facts of a practice that capture withheld because a contributor has not allowed the review. */
     private record ConsentWithheld(String practiceSlug, Instant decidedAt) {}
+
+    /** The recorded facts of a practice that an admin stopped after the review was asked for. */
+    private record PracticeStopped(String practiceSlug, Instant decidedAt) {}
 
     /** Records the withholdings decided before capture, and returns inputs that start no sandbox. */
     private PreparedJobInputs withoutCapture(ReviewJob job, UUID reviewId, Collection<ReviewCaptureDecision> refused) {

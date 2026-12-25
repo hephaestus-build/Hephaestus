@@ -5453,6 +5453,77 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return prepare(type, reviewed, state, draft, alsoOn, null);
     }
 
+    /** The work moves while the practice is stopped. The resume starts nothing, and the next push starts a review. */
+    @Test
+    void shouldStartNoReviewFromAnEventWhileThePracticeIsStoppedAndReplayNoneAfterTheResume() {
+        var prepared = prepare(
+                IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+        long practice = eventPractice(prepared);
+        stop(practice);
+
+        publish(prepared);
+        closeWindows(prepared);
+        assertThat(itemReviews(prepared)).isEmpty();
+
+        resume(practice);
+        closeWindows(prepared);
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM item_event WHERE workspace_id=? AND state='WAITING'",
+                        Long.class,
+                        prepared.item().workspaceId()))
+                .isZero();
+
+        deliver(
+                prepared,
+                "synchronize",
+                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
+        closeWindows(prepared);
+        assertThat(membersOf(
+                        prepared.item().workspaceId(), newestReview(prepared).getId()))
+                .containsOnlyKeys(practice);
+    }
+
+    /** Before the stop, the version owed the practice for its checks. The stop ends that debt for good. */
+    @Test
+    void shouldNotFinishWhatAVersionOwedAPracticeThatAnAdminStoppedAndResumed() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
+        long workspace = prepared.item().workspaceId();
+        long practice = eventPractice(prepared);
+        setFeedbackMode(practice, FeedbackMode.OFF);
+        transactions.executeWithoutResult(ignored -> {
+            var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
+                    .orElseThrow();
+            pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
+            pulls.saveAndFlush(pull);
+        });
+        publish(prepared);
+        var opened = newestReview(prepared);
+        assertThat(reasonOf(membersOf(workspace, opened.getId()), practice)).isEqualTo("CHECKS_PENDING");
+
+        stop(practice);
+        resume(practice);
+        settleChecks(prepared);
+        closeWindows(prepared);
+
+        assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(opened.getId());
+    }
+
+    private long eventPractice(Prepared prepared) {
+        return practices
+                .findByWorkspaceIdAndSlug(prepared.item().workspaceId(), "event-test")
+                .orElseThrow()
+                .getId();
+    }
+
+    private void stop(long practiceId) {
+        jdbc.update("UPDATE practice SET state='STOPPED', stopped_at=clock_timestamp() WHERE id=?", practiceId);
+    }
+
+    private void resume(long practiceId) {
+        jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", practiceId);
+    }
+
     /** @param checks how the practice reads the pull request's checks, or null when it does not read them */
     private Prepared prepare(
             IdentityProviderType type,

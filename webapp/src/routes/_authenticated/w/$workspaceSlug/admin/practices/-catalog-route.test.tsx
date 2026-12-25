@@ -40,6 +40,65 @@ describe("practice catalog route", () => {
 		await screen.findByText("Clear the filter to reorder practices.", {}, ROUTE_RENDER_WAIT);
 	});
 
+	it("stops a practice after the confirmation, keeps a refusal in the dialog, and resumes it", async () => {
+		const practice = wirePractice({
+			slug: "small-changes",
+			definition: definitionOf({ name: "Small changes" }),
+		});
+		const saved = { ...practice };
+		const save = (state: typeof saved.state) => () => {
+			saved.state = state;
+			return HttpResponse.json(saved);
+		};
+		const sent = vi.fn<(body: unknown) => void>();
+		const refusal = "Another request is changing this data. Reload and try again.";
+		const answer = vi
+			.fn<() => Response>()
+			.mockReturnValueOnce(HttpResponse.json({ status: 409, detail: refusal }, { status: 409 }))
+			.mockImplementationOnce(save("STOPPED"))
+			.mockImplementationOnce(save("ACTIVE"));
+		server.use(
+			...practicesHandlers([saved]),
+			http.patch("*/workspaces/acme/practices/small-changes/state", async ({ request }) => {
+				sent(await request.json());
+				return answer();
+			}),
+		);
+		renderRouteAt("/w/acme/admin/practices");
+		const user = userEvent.setup();
+		const openMenu = async () =>
+			user.click(
+				await screen.findByRole(
+					"button",
+					{ name: "More actions for Small changes" },
+					ROUTE_RENDER_WAIT,
+				),
+			);
+
+		await openMenu();
+		await user.click(await screen.findByRole("menuitem", { name: "Stop practice" }));
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Stop practice “Small changes”?",
+		});
+		expect(sent).not.toHaveBeenCalled();
+		await user.click(within(dialog).getByRole("button", { name: "Stop practice" }));
+		await within(dialog).findByText(refusal);
+		expect(screen.queryByText("Stopped")).toBeNull();
+
+		await user.click(within(dialog).getByRole("button", { name: "Stop practice" }));
+		await screen.findByText("Stopped");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+		await openMenu();
+		await user.click(await screen.findByRole("menuitem", { name: "Resume practice" }));
+		await waitFor(() => expect(screen.queryByText("Stopped")).toBeNull());
+		expect(sent.mock.calls).toStrictEqual([
+			[{ state: "STOPPED" }],
+			[{ state: "STOPPED" }],
+			[{ state: "ACTIVE" }],
+		]);
+	});
+
 	it("returns a keyboard-moved practice to its saved group when the move fails", async () => {
 		const delivery = wireGroup("delivery", "Delivery");
 		const quality = wireGroup("quality", "Quality", { position: 1 });

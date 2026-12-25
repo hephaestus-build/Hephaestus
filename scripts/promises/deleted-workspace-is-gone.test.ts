@@ -29,10 +29,11 @@ void test("a deleted workspace is gone", async () => {
 		[closed, other].map(async ({ workspace, people }) => connectWebhook(workspace, people.owner)),
 	);
 
-	// The new webhook starts a sync, and the server deletes no workspace while one runs.
+	// The new webhook starts a sync, and the server deletes no workspace while one runs: 409. After a 202, the deletion has
+	// started and not ended. The server goes on with it by itself, and also when the owner asks again.
 	await eventually("the deletion of the workspace", async () => {
 		const { status, text } = await owner.request("DELETE", closed.place);
-		assert.ok(status === 204 || status === 409, `the deletion answered ${status}: ${text}`);
+		assert.ok([202, 204, 409].includes(status), `the deletion answered ${status}: ${text}`);
 		return status === 204 ? true : undefined;
 	});
 
