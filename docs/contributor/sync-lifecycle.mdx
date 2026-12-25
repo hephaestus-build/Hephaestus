@@ -290,7 +290,7 @@ truncated Outline pass therefore deletes nothing even on a reconcile.
 
 Outline has a third guard, because one pass reads its live list and its archived list one after the other.
 A document that somebody restores from the archive between the two reads is in neither list.
-So `OutlineDocumentSyncService#tombstoneVanished` asks `documents.info` for each absent document before it clears it.
+So `OutlineDeletionSweep#tombstoneVanished` asks `documents.info` for each absent document before it clears it.
 A collection that is absent from `collections.list` can also be hidden from the key.
 Hephaestus clears its documents only if `collections.info` answers that the collection does not exist.
 
@@ -934,7 +934,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | --- | --- |
 | Job types and what each implies | `work.sync.SyncJobType` |
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
-| Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineDocumentSyncService#tombstoneVanished` |
+| Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineDeletionSweep#tombstoneVanished` |
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |

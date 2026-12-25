@@ -123,15 +123,18 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 people,
                 mock(OutlineDocumentErasure.class),
                 mock(StoredEvents.class)));
+        OutlineMirrorRetentionService retention =
+                new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties);
         return new OutlineDocumentSyncService(
                 access,
                 OutlineClientFixture.content(access, outlineApiClient),
-                OutlineClientFixture.deletionCheck(access, outlineApiClient),
+                new OutlineDeletionSweep(
+                        OutlineClientFixture.deletionCheck(access, outlineApiClient), collectionRepository, retention),
                 documentRepository,
                 collectionRepository,
                 properties,
                 mirrorWriter,
-                new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),
+                retention,
                 mock(OutlineDocumentEventRecorder.class));
     }
 
