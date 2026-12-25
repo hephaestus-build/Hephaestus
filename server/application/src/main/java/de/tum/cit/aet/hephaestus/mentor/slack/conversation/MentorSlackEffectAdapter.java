@@ -142,7 +142,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         try {
             target = proof.observationTarget(ref).orElse(null);
         } catch (PessimisticLockingFailureException contention) {
-            return MentorSlackWire.contention(attempt);
+            return MentorSlackWire.contention();
         }
         // An effect that ended or is gone, such as an answer that a Stop withdrew, ends its action now. Abandoning it
         // would keep the person's shared lane claimed until the lease runs out.
@@ -392,7 +392,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             var receipt = send.apply(fence);
             return new ActionResult.Done(receipt);
         } catch (SlackSendException failure) {
-            if (fence.contended) return MentorSlackWire.contention(attempt);
+            if (fence.contended) return MentorSlackWire.contention();
             if (fence.refusal != null) return MentorSlackWire.refused(attempt, fence.refusal);
             var deadline = fence.deadline();
             if (stopped(attempt, failure)) return new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);

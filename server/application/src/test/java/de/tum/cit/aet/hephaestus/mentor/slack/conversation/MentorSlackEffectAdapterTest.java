@@ -260,6 +260,19 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
+    /** Also after an earlier write: the wait keeps its mark. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSpendNoAttemptWhileALockOfTheProofIsBusy(boolean afterEarlierWrite) {
+        var adapter = retracting();
+        when(runtime.check(REF, NO_READERS))
+                .thenThrow(new CannotAcquireLockException("Workspace lifecycle holds the guard"));
+
+        assertThat(adapter.execute(attempt(afterEarlierWrite)))
+                .isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+        verify(messages, never()).getIfAvailable();
+    }
+
     @Test
     void shouldDeferAfterTheWriteProofRollsBackOnAuthorityContention() {
         var adapter = ready();
