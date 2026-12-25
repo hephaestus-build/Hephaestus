@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-class TeamReviewSetupPracticeDeletion implements PracticeDeletion {
+class PracticeDeletionAdapter implements PracticeDeletion {
 
     private final TeamReviewSetupPracticeRemoval setups;
 

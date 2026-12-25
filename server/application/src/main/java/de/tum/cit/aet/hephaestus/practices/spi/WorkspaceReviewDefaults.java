@@ -9,7 +9,9 @@ public record WorkspaceReviewDefaults(FeedbackMode defaultFeedbackMode, boolean 
     public static final WorkspaceReviewDefaults UNSET = new WorkspaceReviewDefaults(FeedbackMode.AUTOMATIC, false);
 
     /** What the stored values put in force. The switch for the copy counts only under a stored mode. */
-    public static WorkspaceReviewDefaults of(@Nullable FeedbackMode storedMode, boolean workCopyEnabled) {
-        return storedMode == null ? UNSET : new WorkspaceReviewDefaults(storedMode, workCopyEnabled);
+    public static WorkspaceReviewDefaults of(@Nullable String storedMode, boolean workCopyEnabled) {
+        return storedMode == null
+                ? UNSET
+                : new WorkspaceReviewDefaults(FeedbackMode.valueOf(storedMode), workCopyEnabled);
     }
 }

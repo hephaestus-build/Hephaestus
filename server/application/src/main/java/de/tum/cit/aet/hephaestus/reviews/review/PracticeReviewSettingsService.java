@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewField;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
@@ -149,7 +150,7 @@ public class PracticeReviewSettingsService {
                 s.deliveryStatus(),
                 coverageService.summary(workspace, recentVolume),
                 defaults.defaultFeedbackMode(),
-                workspace.defaultFeedbackMode(),
+                s.defaultFeedbackMode() == null ? null : FeedbackMode.valueOf(s.defaultFeedbackMode()),
                 defaults.workCopyEnabled(),
                 coverageService.generatedPaths(workspace));
     }

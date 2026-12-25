@@ -385,8 +385,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
                         "person_data_external_removal", // The same applies to a mentor post.
-                        "practice_settings", // The row of the workspace stays, and so do its settings. They name no
-                                             // person.
+                        "practice_settings", // It stays with the row of the workspace and names no person.
                         "restore_target_read", // A restore records which provider targets it checked.
                         "support_share"); // The recipient record stays until the share expires.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);

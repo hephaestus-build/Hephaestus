@@ -31,6 +31,7 @@ class StoredReviewDefaults implements WorkspaceReviewDefaultsProvider {
         return workspaces
                 .findById(workspaceId)
                 .map(ReviewWorkspace::defaultFeedbackMode)
+                .map(FeedbackMode::valueOf)
                 .orElse(null);
     }
 }
