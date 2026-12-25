@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEve
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
@@ -405,6 +406,8 @@ public class WorkspaceRepositoryMonitorService {
 
         var credential = installations
                 .fenceActiveInstallation(workspaceId, installationId)
+                .map(token ->
+                        new Credential(token.connectionId(), token.credentialGeneration(), token.lifecycleGeneration()))
                 .orElse(null);
         if (credential == null) return;
 
