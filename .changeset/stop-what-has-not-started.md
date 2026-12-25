@@ -1,4 +1,5 @@
 ---
+"hephaestus": patch
 ---
 
-An action of the outbox can be withdrawn also while its attempt prepares the write. Each effect that can be withdrawn today already checks this before its write. Nothing that an operator or a user sees changes. The migration adds one allowed value and changes no row.
+**Operators:** Stop every role for the upgrade. The migration lets the table `agent_action` hold a new value, for a message that Hephaestus stops before it is sent. A server of the previous release cannot read that value. The migration changes no row.
