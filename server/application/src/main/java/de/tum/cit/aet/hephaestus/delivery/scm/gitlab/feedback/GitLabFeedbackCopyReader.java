@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import java.io.Serial;
 import java.time.Instant;
@@ -258,7 +257,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             String head = text(position.path("diffRefs"), "headSha");
             if (head == null || !GitLabDiffPositions.validSha(head))
                 throw new UnreadableCopyException("The position has no valid head");
-            outdated = !head.equals(ScmVersion.reviewedHead(target.version()));
+            outdated = !head.equals(target.reachable().reviewedHead());
             var cited = copy.anchor();
             boolean moved = outdated && cited != null && cited.ranged();
             anchor = anchor(position(positioned, note), cited, moved);

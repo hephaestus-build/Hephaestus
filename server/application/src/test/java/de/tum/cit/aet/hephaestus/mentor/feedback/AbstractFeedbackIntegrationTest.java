@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -31,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.Unique;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -59,13 +58,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected ProductItemQuery productItems;
 
     @OwnSpy
-    protected WorkDeliveryTarget deliveryTargets;
-
-    /**
-     * The same spy as {@link #deliveryTargets}: one target resolver serves both ports, so Spring replaces one bean, and
-     * the restore checks read the stub set here.
-     */
-    protected WorkRestoreTarget restoreTargets;
+    protected Evidence workEvidence;
 
     protected static final SourceKind CORE = new SourceKind("scm.pull-request.core");
     protected static final Map<SourceKind, String> CURRENT_SOURCES = Map.of(CORE, "a".repeat(64));
@@ -140,11 +133,19 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         // NullAway checks the initializer alone, so the field is set here before the helper sets it again.
         reviewId = UUID.randomUUID();
         createReviewOn(fixtureItemId);
-        doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspace.getId(), fixtureItemId);
-        restoreTargets = (WorkRestoreTarget) deliveryTargets;
-        doReturn(Optional.of(new WorkRestoreTarget.Target("github:123#31", fixtureItemId, null, AT)))
-                .when(restoreTargets)
-                .restoreTarget(workspace.getId(), fixtureItemId);
+        workIs(fixtureItemId, "github:123#31");
+    }
+
+    /** The work that Work names for the item; null when the workspace cannot reach it. */
+    protected void workIs(long workItemId, @Nullable String target) {
+        workIs(workItemId, target, "https://github.com", "feedback-org/feedback");
+    }
+
+    protected void workIs(long workItemId, @Nullable String target, String serverUrl, String path) {
+        doReturn(Optional.ofNullable(target)
+                        .map(name -> new Evidence.Work(name, serverUrl, path, workItemId, null, AT)))
+                .when(workEvidence)
+                .work(workspace.getId(), workItemId);
     }
 
     protected void createReviewOn(long reviewedItemId) {

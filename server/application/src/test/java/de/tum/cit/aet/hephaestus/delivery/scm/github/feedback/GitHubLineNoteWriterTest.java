@@ -281,7 +281,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     @Test
     void shouldLinkTheCommandFromTheOneReviewEvenWhenSubmissionLosesItsAnswer() {
-        var target = new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L);
+        var target = new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L, TARGET.place());
         var publication = publication();
         loseSubmit = true;
 

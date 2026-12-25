@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -97,9 +96,9 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     @Override
     public LiveHead liveHead(FeedbackTarget target) {
-        String reviewed = commitOid(target);
-        if (reviewed == null) return LiveHead.READ_FAILED;
         try {
+            String reviewed = commitOid(target);
+            if (reviewed == null) return LiveHead.READ_FAILED;
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             String head = execute(
                             Reach.work(target),
@@ -259,10 +258,10 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     @Override
     public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
         var reach = new Reach(target.item().workspaceId(), ConnectionPurpose.STARTED_WRITE);
-        if (commitOid(target) == null) return null;
         try {
+            String commit = commitOid(target);
+            if (commit == null) return null;
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
-            String commit = Objects.requireNonNull(commitOid(target));
             var review = reviewLookup(reach, pr, packageMarker(publication), commit, noteMarkers(publication));
             if (review.conflict()) return null;
             if (review.submitted() != null)
@@ -562,11 +561,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private static @Nullable String commitOid(FeedbackTarget target) {
-        try {
-            return ScmVersion.reviewedHead(target.version());
-        } catch (IllegalArgumentException unavailable) {
-            return null;
-        }
+        return target.reachable().head();
     }
 
     private String postedBody(Footer footer, LineNote item) {

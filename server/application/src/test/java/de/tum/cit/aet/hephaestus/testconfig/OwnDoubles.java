@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
@@ -62,6 +61,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration.NoOpAsyncTaskExecutor;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -145,6 +145,7 @@ public class OwnDoubles {
             ConnectionQueries.class,
             ConversationReadinessQuery.class,
             CurrentDeveloperLookup.class,
+            Evidence.class,
             EvidenceAuthorization.class,
             ExportBundleAssembler.class,
             FeedbackGate.class,
@@ -223,7 +224,6 @@ public class OwnDoubles {
             SyncStatusService.class,
             TeamQuestionAnswers.class,
             TeamQuestions.class,
-            WorkDeliveryTarget.class,
             WorkspaceActivationService.class,
             WorkspaceScopeFilter.class);
 

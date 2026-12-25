@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
@@ -2184,7 +2185,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .body("Track the remaining child work.")
                 .createdAt(at)
                 .build());
-        targets.resolve(pending);
+        var ordered = targets.resolve(pending);
+        assertThat(ordered.reachable().subject())
+                .isEqualTo(fixture.repository().getNameWithOwner() + "#" + issue.getNumber());
 
         monitorService.removeRepositoryFromMonitor(
                 fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
@@ -2198,6 +2201,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         FeedbackTargetResolver.TargetUnavailable.class,
                         refused -> assertThat(refused.reason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE));
+        var stoppedAfterTheOrder = targets.current(ordered);
+        assertThatThrownBy(stoppedAfterTheOrder::reachable).isInstanceOf(FeedbackNotSentException.class);
         assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
                 .hasValueSatisfying(kept -> assertThat(kept.getRemovedAt()).isNull());
 
