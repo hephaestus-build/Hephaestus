@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -16,17 +16,17 @@ final class TrialCountFixtures {
         @Query(value = "SELECT avg(r.id) FROM item i JOIN review r ON r.item_id = i.id", nativeQuery = true)
         double mean();
 
-        // The second part compares the origin, which decides nothing for the first.
+        // The second part compares the kind, which decides nothing for the first.
         @Query(
-                value = "SELECT count(*) FROM review UNION ALL SELECT count(*) FROM review WHERE origin <> 'TRIAL'",
+                value = "SELECT count(*) FROM review UNION ALL SELECT count(*) FROM review WHERE kind <> 'TRIAL'",
                 nativeQuery = true)
         long besideADecidedOne();
 
         long countByWorkspaceId(long workspaceId);
 
-        long countByWorkspaceIdAndOriginNot(long workspaceId, ReviewOrigin origin);
+        long countByWorkspaceIdAndKindNot(long workspaceId, ReviewKind kind);
 
-        @Query("SELECT count(r) FROM Review r WHERE r.origin <> 'TRIAL'")
+        @Query("SELECT count(r) FROM Review r WHERE r.kind <> 'TRIAL'")
         long decided();
 
         @Query(value = "SELECT count(*) FROM result r WHERE " + TeamAudience.RESULT, nativeQuery = true)

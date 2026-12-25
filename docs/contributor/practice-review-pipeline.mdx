@@ -2859,7 +2859,10 @@ Activation starts a draft in feedback mode Off. Deleting a draft deletes its tri
 
 ### Trial runs
 
-A trial is an item review with origin `TRIAL`, one practice and one item. `PracticeTrialService` requests it for a workspace admin.
+A trial checks one practice on one item.
+`PracticeTrialService` requests it for a workspace admin.
+The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.
+A review keeps its kind after insertion.
 It passes the checks of a requested review, except the checks for delivery.
 A trial whose practice the plan would withhold is refused with that reason, and nothing is recorded.
 A trial can try a draft practice, or a proposed version of a practice in use. `ReviewGate.trial` loads that one practice by its id and checks the version's definition.

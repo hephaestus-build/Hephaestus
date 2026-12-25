@@ -2146,10 +2146,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         }
         jdbc.update(
                 "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
-                        + " (?,?,?,'ITEM',?,?,now(),'ITEM_REVISION',?)",
+                        + " (?,?,?,?,?,?,now(),'ITEM_REVISION',?)",
                 job.getReviewId(),
                 workspace.getId(),
                 itemId,
+                origin == ReviewOrigin.TRIAL ? "TRIAL" : "ITEM",
                 itemVersion,
                 origin.name(),
                 origin == ReviewOrigin.TRIAL ? "OPERATIONAL" : "PERSONAL");

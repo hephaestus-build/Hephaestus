@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -39,7 +38,7 @@ class ReviewFollowUp {
     void askIfOwed(Review review) {
         var version = review.getItemVersion();
         // A trial measures nothing for the work, so it owes nothing and decides no follow-up.
-        if (review.getKind() != ReviewKind.ITEM || review.getOrigin() == ReviewOrigin.TRIAL || version == null) return;
+        if (review.getKind() != ReviewKind.ITEM || version == null) return;
         long workspace = review.getWorkspaceId();
         long itemId = review.getItemId();
         // The item lock orders the ends of the version's reviews, so exactly the last one sees that none is open.

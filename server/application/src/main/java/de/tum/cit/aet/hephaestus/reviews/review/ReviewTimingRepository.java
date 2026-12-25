@@ -17,13 +17,16 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
      * The reviews whose timings the reader may see. Hidden reviews are left out here, and ended reviews in
      * {@link ReviewTimingFactsQueryService#window} (ADR 0167).
      */
-    @Query(value = """
-        SELECT q.id,q.created_at AS createdAt FROM review q WHERE q.workspace_id=:workspaceId AND q.origin<>'TRIAL'
+    @Query(
+            value = """
+        SELECT q.id,q.created_at AS createdAt FROM review q WHERE q.workspace_id=:workspaceId AND q.""" + ReviewRepository.REVIEWED_WORK + """
+
           AND q.created_at>=:from AND q.created_at<:to AND NOT\s""" + TeamAudience.REVIEW_HIDDEN + """
 
           AND (CAST(:afterTime AS timestamptz) IS NULL
             OR (q.created_at,q.id::text)>(CAST(:afterTime AS timestamptz),CAST(:afterId AS text)))
-        ORDER BY q.created_at,q.id::text LIMIT\s""" + WINDOW_PAGE, nativeQuery = true)
+        ORDER BY q.created_at,q.id::text LIMIT\s""" + WINDOW_PAGE,
+            nativeQuery = true)
     List<CursorRow> window(
             long workspaceId,
             Instant from,

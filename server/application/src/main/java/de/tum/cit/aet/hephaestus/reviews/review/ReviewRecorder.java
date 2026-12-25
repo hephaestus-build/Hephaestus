@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -59,7 +58,7 @@ class ReviewRecorder {
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();
         JsonNode queuedSources = null;
-        if (request.kind() == ReviewKind.ITEM) {
+        if (request.kind().checksOneItem()) {
             var kinds = sourceReads.queuedKinds(pinned, planned);
             queuedSources = sourceReads.queuedSources(kinds, ReviewSourceReads.fingerprints(kinds, unlocked));
         }
@@ -78,10 +77,7 @@ class ReviewRecorder {
                         pinned.item().kind().isSubmittedWork()
                                 ? ReviewVersionKind.SUBMITTED_VERSION
                                 : ReviewVersionKind.of(request.kind()))
-                .audience(
-                        request.audience() != null
-                                ? request.audience()
-                                : NoSetupAudience.of(request.kind(), request.origin()))
+                .audience(request.audience() != null ? request.audience() : NoSetupAudience.of(request.kind()))
                 .audienceTeamId(request.audienceTeamId())
                 .eventId(request.eventId())
                 .batchId(request.batchId())
@@ -128,7 +124,7 @@ class ReviewRecorder {
                 if (reason != null) assignment.withhold(reason);
             }
         }
-        if (request.kind() == ReviewKind.ITEM
+        if (request.kind().checksOneItem()
                 && memberships
                         .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
                                 request.workspaceId(), review.getId())

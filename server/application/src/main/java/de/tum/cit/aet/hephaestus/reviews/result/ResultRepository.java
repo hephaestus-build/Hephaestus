@@ -229,7 +229,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND r.review_id = :reviewId
           AND r.person_account_id IS NULL
-          AND v.feedback_producer = 'TEAM' AND v.kind = 'ITEM' AND v.origin <> 'TRIAL'
+          AND v.feedback_producer = 'TEAM' AND v.kind = 'ITEM'
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<Result> findOfTeamReview(
@@ -243,7 +243,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.* FROM result r
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.person_account_id = :accountId
-          AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND v.origin <> 'TRIAL' AND\s""" + TeamAudience.RESULT + """
+          AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND\s""" + TeamAudience.RESULT + """
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<Result> findOfOwnerReview(
@@ -261,7 +261,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND r.id IN (:ids)
           AND r.item_version = :versionId AND r.person_account_id IS NULL
-          AND v.audience = 'TEAM' AND v.audience_team_id = :teamId AND v.kind = 'ITEM' AND v.origin <> 'TRIAL'
+          AND v.audience = 'TEAM' AND v.audience_team_id = :teamId AND v.kind = 'ITEM'
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<Result> findOfTeamVersion(
@@ -279,7 +279,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           JOIN review p ON p.workspace_id = c.workspace_id AND p.item_id = c.item_id AND p.id <> c.id
         WHERE c.workspace_id = :workspaceId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
           AND p.audience = 'TEAM' AND p.audience_team_id = :teamId
-          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM' AND p.origin <> 'TRIAL'
+          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM'
           AND p.sealed_at < c.sealed_at
         ORDER BY p.sealed_at DESC, p.id DESC
         LIMIT 1
@@ -296,7 +296,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           JOIN review p ON p.workspace_id = c.workspace_id AND p.item_id = c.item_id
         WHERE c.workspace_id = :workspaceId AND c.id = :reviewId
           AND p.audience = 'TEAM' AND p.audience_team_id = :teamId
-          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM' AND p.origin <> 'TRIAL'
+          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM'
         """, nativeQuery = true)
     List<UUID> findTeamReviewsOfItem(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
@@ -306,7 +306,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.sealed_at FROM review r
         WHERE r.workspace_id = :workspaceId AND r.id = :reviewId AND r.sealed_at IS NOT NULL
           AND r.audience = 'TEAM' AND r.audience_team_id = :teamId
-          AND r.feedback_producer = 'TEAM' AND r.kind = 'ITEM' AND r.origin <> 'TRIAL'
+          AND r.feedback_producer = 'TEAM' AND r.kind = 'ITEM'
         """, nativeQuery = true)
     Optional<Instant> findTeamReviewSeal(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
@@ -463,7 +463,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           AND r.practice_version_id IN (:alikeVersionIds) AND r.id <> n.id
           AND r.person_account_id IS NOT DISTINCT FROM n.person_account_id
           AND r.lineage_setup_id IS NOT DISTINCT FROM n.lineage_setup_id
-          AND prior_review.kind = 'ITEM' AND prior_review.origin <> 'TRIAL'
+          AND prior_review.kind = 'ITEM'
           AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
           AND r.end_reason IS DISTINCT FROM 'OUTRANKED'
           AND (prior_review.ordered_at < requested_review.ordered_at

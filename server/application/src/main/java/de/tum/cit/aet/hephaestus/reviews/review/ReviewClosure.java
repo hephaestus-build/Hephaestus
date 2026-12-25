@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -53,7 +52,7 @@ class ReviewClosure {
         var id = review.getId();
         if (review.getKind() == ReviewKind.SCAN) reports.freeze(workspace, id);
         // A trial is no production review: it has its own signal and stays out of the review outcome meters.
-        if (review.getOrigin() == ReviewOrigin.TRIAL) outcomes.trialEnded(review);
+        if (review.getKind() == ReviewKind.TRIAL) outcomes.trialEnded(review);
         else outcomes.ended(review);
         if ((status == ReviewStatus.COMPLETE || status == ReviewStatus.PARTIAL)
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(
@@ -68,7 +67,7 @@ class ReviewClosure {
 
     private void tellEnded(Review review) {
         // Neither gives anybody feedback, so neither has a record of what Hephaestus said.
-        if (review.getKind() != ReviewKind.ITEM || review.getOrigin() == ReviewOrigin.TRIAL) return;
+        if (review.getKind() != ReviewKind.ITEM) return;
         long workspace = review.getWorkspaceId();
         var id = review.getId();
         var people = new TreeSet<Long>();
@@ -143,7 +142,7 @@ class ReviewClosure {
         var reason = ReviewWithholdings.unmeasured(
                         Objects.requireNonNullElse(review.getStopReason(), ReviewStopReason.EXECUTION_INCOMPLETE))
                 .name();
-        var members = review.getKind() == ReviewKind.ITEM
+        var members = review.getKind().checksOneItem()
                 ? memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, review.getId())
                 : List.<ReviewItem>of();
         for (var member : members) {
@@ -164,7 +163,7 @@ class ReviewClosure {
             if (status == ReviewPracticeStatus.DONE
                     || status == ReviewPracticeStatus.WITHHELD
                     || status == ReviewPracticeStatus.FAILED) continue;
-            if (review.getKind() != ReviewKind.ITEM) {
+            if (review.getKind() == ReviewKind.SCAN) {
                 if (status == ReviewPracticeStatus.QUEUED && !reusedInFull.contains(assignment.getPracticeId()))
                     assignment.withhold(reason);
                 else assignment.finish();

@@ -301,7 +301,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
                         RuntimeReviewTestData.REVIEW,
                         1,
                         RuntimeReviewTestData.ITEM,
-                        ReviewKind.ITEM,
+                        origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM,
                         assignment.version(),
                         origin,
                         1,

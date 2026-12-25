@@ -1840,7 +1840,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         review.id(),
                         review.workspaceId(),
                         review.item(),
-                        review.kind(),
+                        ReviewKind.TRIAL,
                         review.version(),
                         ReviewOrigin.TRIAL,
                         review.rolloutRevision(),

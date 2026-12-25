@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.repository.Repository;
 
 /**
- * A practice trial is a review with origin {@code TRIAL}, and production metrics exclude it (ADR 0118 decision 9). So
- * a count, sum or average that reads {@code review} compares the origin in the same query, or stands in {@link #DECIDED}
+ * A practice trial is a review with kind {@code TRIAL}, and production metrics exclude it (ADR 0118 decision 9). So
+ * a count, sum or average that reads {@code review} compares the kind or origin in the same query, or stands in {@link #DECIDED}
  * with the reason why it needs no comparison.
  *
  * <p>This reads the text of a query and the name of a derived {@code count} method. It does not see an inherited
@@ -28,8 +28,6 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             "ReviewQueriesImpl#count",
             // Numbers the reviews that recorded a result about a developer, and a trial records none.
             "ResultQueriesImpl#placesOnWork",
-            // The items of the reviews that the caller names.
-            "ReviewItemRepository#progress",
             // A trial is a review of one item, never a scan.
             "ScanMembershipQueriesImpl#items",
             "ScanReportRepository#counts",
@@ -42,8 +40,9 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
 
     private static final Pattern AGGREGATE =
             Pattern.compile("(?i)\\b(?:count|sum|avg|percentile_cont|percentile_disc)\\s*\\(");
-    // SourceSql blanks the literals, so this sees that the origin is compared, not with what.
-    private static final Pattern ORIGIN = Pattern.compile("(?i)\\borigin\\s*(?:=|<>|!=|(?:not\\s+)?in\\b|is\\b)");
+    // SourceSql blanks the literals, so this sees that a kind or origin is compared, not with what.
+    private static final Pattern SCOPE =
+            Pattern.compile("(?i)\\b(?:kind|origin)\\s*(?:=|<>|!=|(?:not\\s+)?in\\b|is\\b)");
 
     // The review that a TeamAudience fragment looks up decides who may read a row, never which reviews a figure holds.
     private static final Pattern AUDIENCE_REVIEW = Pattern.compile("(?i)\\breview\\s+team_audience_\\w+");
@@ -51,8 +50,8 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldDecideOnTrialsInEveryFigureAboutReviews() {
         assertThat(undecided(classes))
-                .as("Figures about reviews that do not compare the origin. Leave trials out (origin <> 'TRIAL', or"
-                        + " OriginNot in a derived query), or add the query to DECIDED with a reason")
+                .as("Figures about reviews that do not compare the kind or origin. Use REVIEWED_WORK or"
+                        + " KindNot in a derived query, or add the query to DECIDED with a reason")
                 .containsExactlyInAnyOrderElementsOf(DECIDED);
     }
 
@@ -92,7 +91,7 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
                 .anyMatch(piece ->
                         TeamAudienceReadersArchTest.named(piece).stream().anyMatch("review"::equalsIgnoreCase)
                                 && AGGREGATE.matcher(piece).find()
-                                && !ORIGIN.matcher(piece).find());
+                                && !SCOPE.matcher(piece).find());
     }
 
     private static boolean isUndecidedDerivedCount(JavaClass type, JavaMethod method) {
@@ -102,6 +101,7 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
                         .isPresent()
                 && method.getModifiers().contains(JavaModifier.ABSTRACT)
                 && method.getName().startsWith("count")
-                && !method.getName().contains("Origin");
+                && !method.getName().contains("Origin")
+                && !method.getName().contains("Kind");
     }
 }
