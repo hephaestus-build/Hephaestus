@@ -9,6 +9,15 @@
 				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
 			]
+		},
+		{
+			"module": "Work",
+			"contract": "Evidence",
+			"kind": "call",
+			"calls": [
+				"place(workspaceId: long, itemId: long, version: String, baseVersion: String?): Optional<Evidence.Place>",
+				"work(workspaceId: long, itemId: long): Optional<Evidence.Work>"
+			]
 		}
 	],
 	"values": [
@@ -43,6 +52,30 @@
 				"about: String?",
 				"whyItMatters: String?",
 				"whatGoodLooksLike: String?"
+			]
+		},
+		{
+			"module": "Work",
+			"value": "Evidence.Place",
+			"parts": [
+				"provider: String",
+				"serverUrl: String",
+				"subject: String",
+				"nativeId: long",
+				"base: String?",
+				"head: String?"
+			]
+		},
+		{
+			"module": "Work",
+			"value": "Evidence.Work",
+			"parts": [
+				"target: String",
+				"serverUrl: String",
+				"path: String",
+				"itemId: long",
+				"authorActorId: Long?",
+				"createdAt: Instant?"
 			]
 		}
 	]

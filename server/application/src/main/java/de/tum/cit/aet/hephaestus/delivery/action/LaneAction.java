@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
  * The newest action of a lane, as its owner reads it to decide what the target needs next.
  *
  * @param rereading the action may have written and waits for its next attempt to read the provider back
- * @param expiresAt when the action, if it has not started, is no longer worth sending; its first write clears it
+ * @param expiresAt when the action, if it has not started, is no longer worth sending; the first write clears it, and a
+ *     removal keeps it
  * @param wanted whether the action puts something at the provider or removes it
  * @param unproven a write may have reached the provider, and nobody knows whether it did
  * @param receipt the provider's name for the effect of an action that ended {@link ActionState#DONE}

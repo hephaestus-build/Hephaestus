@@ -44,19 +44,8 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet
 # Work has no port for the rows behind work.outline.domain.OutlineDocumentRepository yet.
 de.tum.cit.aet.hephaestus.mentor.outline.adapter.OutlineDocumentStatesAdapter -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository x3
 
-# Work has no port for the rows behind work.scm.domain.issue.IssueRepository yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository x3
-
 # Work has no port for the rows behind work.scm.domain.pullrequest.PullRequestRepository yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository x3
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository x3
-
-# Work has no port for the rows behind work.scm.domain.pullrequestreview.PullRequestReviewRepository yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository x3
-
-# Work has no port for the rows behind work.scm.domain.repository.RepositoryRepository yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository x3
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository x3
 
 # Workspaces has no port for the rows behind workspaces.review.setup.ReviewSetupRepository yet.
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x5

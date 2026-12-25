@@ -1,0 +1,105 @@
+package de.tum.cit.aet.hephaestus.workspaces;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceOwnerChangeAssurance;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
+import de.tum.cit.aet.hephaestus.workspaces.exception.LastOwnerRemovalException;
+import de.tum.cit.aet.hephaestus.workspaces.exception.OwnerRoleFollowsNoProviderException;
+import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceHasOwnerException;
+import java.time.Clock;
+import java.util.EnumSet;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+/** Loads the facts for a {@link MembershipRequest}, and turns its answer into a stored row or an exception. */
+@Component
+@RequiredArgsConstructor
+class MembershipDecisions {
+    private final MembershipRepository memberships;
+    private final AccountDirectory accounts;
+    private final WorkspaceAccessService access;
+    private final Clock clock;
+    // Only the server role changes roles over HTTP; the other roles never reach a gated change.
+    private final ObjectProvider<WorkspaceOwnerChangeAssurance> ownerChangeAssurance;
+
+    @Nullable
+    Membership find(Workspace workspace, long accountId) {
+        return memberships
+                .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
+                .orElse(null);
+    }
+
+    static MembershipRequest.Answer answer(long accountId, @Nullable Membership member, MembershipRequest.Wish wish) {
+        return new MembershipRequest(accountId, member == null ? null : member.place(), wish).answer();
+    }
+
+    Membership store(
+            Workspace workspace, long accountId, @Nullable Membership existing, MembershipRequest.Change change) {
+        var member = existing;
+        if (member == null) {
+            if (accounts.find(accountId).isEmpty()) throw new EntityNotFoundException("Account", accountId);
+            member = new Membership();
+            member.setWorkspace(workspace);
+            member.setId(new Membership.Id(workspace.getId(), accountId));
+        }
+        member.become(change.after(), clock.instant());
+        return memberships.save(member);
+    }
+
+    /** @param change null when the membership stays as it is */
+    record Decided(Membership member, MembershipRequest.@Nullable Change change) {}
+
+    /**
+     * Answers a person's wish about someone the workspace knows, and throws the refusal. Call it with the workspace
+     * that the transaction locked for update, before anything changes.
+     */
+    Decided decide(Workspace workspace, long accountId, MembershipRequest.Wish wish) {
+        var member = find(workspace, accountId);
+        return switch (answer(accountId, member, wish)) {
+            case MembershipRequest.Refused(var reason) -> throw refusal(reason, workspace, accountId);
+            case MembershipRequest.Stays _ -> new Decided(Objects.requireNonNull(member), null);
+            case MembershipRequest.Change change -> {
+                if (change.recentSignIn()) ownerChangeAssurance.getObject().requireRecentSignIn(workspace.getId());
+                yield new Decided(Objects.requireNonNull(member), change);
+            }
+        };
+    }
+
+    /** The person of this request. In another workspace than the one that they opened they manage no role. */
+    MembershipRequest.Actor actor(Workspace workspace) {
+        var context = WorkspaceContextHolder.getContext();
+        var manages = EnumSet.noneOf(Membership.WorkspaceRole.class);
+        if (context != null && workspace.getId().equals(context.id()))
+            for (var role : Membership.WorkspaceRole.values()) if (access.canManageRole(role)) manages.add(role);
+        return new MembershipRequest.Actor(CurrentAccount.idOrNull(), manages);
+    }
+
+    MembershipRequest.Owners owners(long workspaceId) {
+        return new MembershipRequest.Owners(memberships.findOwnerAccountIds(workspaceId));
+    }
+
+    /** The answer that a refusal gives over HTTP. */
+    static RuntimeException refusal(MembershipRequest.Refusal reason, Workspace workspace, long accountId) {
+        return switch (reason) {
+            case UNKNOWN_ACCOUNT -> new EntityNotFoundException("Account", accountId);
+            case NO_MEMBERSHIP -> new EntityNotFoundException("Membership", accountId);
+            case MAY_NOT_MANAGE_ROLE ->
+                new InsufficientWorkspacePermissionsException(
+                        workspace.getWorkspaceSlug(), "You cannot manage this role in this workspace.");
+            case LAST_OWNER -> new LastOwnerRemovalException(workspace.getDisplayName());
+            case OWNER_FOLLOWS_NO_PROVIDER -> new OwnerRoleFollowsNoProviderException(workspace.getWorkspaceSlug());
+            case ALREADY_A_MEMBER -> new InvalidInputException("This account is already a member.");
+            case HAS_OWNER -> new WorkspaceHasOwnerException(workspace.getDisplayName());
+            case NO_ACTIVE_MEMBER ->
+                new InvalidInputException("Only a current member with an active account can become the owner.");
+        };
+    }
+}

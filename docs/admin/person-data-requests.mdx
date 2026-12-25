@@ -112,7 +112,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    If it finds a new copy outside Hephaestus, it stops and lists the copy. Follow [An erasure stops](#an-erasure-stops).
    While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
    Slack can answer a delete with "not now", for example during Silent Mode or a Slack outage.
-   Then the delete tries again for up to 24 hours after its first attempt.
+   Then the delete tries again for up to 24 hours after the erasure asked for it.
    The page shows the same while an answer to the person is still on its way to Slack.
    That wait ends at most 24 hours after Hephaestus queued the answer.
    If Slack never confirmed the answer, the erasure stops and lists it for you.
@@ -294,9 +294,8 @@ A sync, a push or a local Git capture cannot write the erased message, author or
 If the person wrote or co-wrote the commit, they cannot write its file list again either.
 The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
 
-Hephaestus does not ask a provider who signed a commit.
-An earlier release stored the login of the signer.
-The erasure removes the login of the person from each commit that they signed, also from a commit of other people.
+Hephaestus does not ask a provider who signed a commit, and it does not store the login of the signer.
+An earlier release stored it. The upgrade deletes it from each commit.
 
 A stored commit can hold the person's email without a link to the person.
 GitHub names the accounts of a commit when Hephaestus asks for its details.
@@ -349,16 +348,12 @@ These limits apply:
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
 - On a commit whose message an erasure removed, Hephaestus does not store a co-author without a linked profile.
   Such a co-author can be the erased person, but also another person.
-- A signer's login from before the person changed it stays on commits of other people.
-  An erasure that an earlier release started or completed can leave the login there too.
-  The upgrade does not remove it.
 - The marks are part of the stored commit and go with it.
   If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
   Such a commit can hold the person's email, the message and the file list again.
   They go when the provider answers about the email, within the limits above.
 - While an erasure waits or is stopped, the provider can link a commit to another person.
   The erasure then keeps the commit of that person.
-  It removes the login of the signer, unless the login belongs to a linked author or committer.
   The erasure removes events in Activity before it removes commit data.
   Thus, the event of that commit stays only if the answer of the provider came before this.
   It still removes the message and the file list if an author or co-author of the commit has no link.
@@ -375,10 +370,6 @@ These limits apply:
   If the commit names another person as author or committer, this person stays there.
   The email of the erased person in that role goes only if a contributor record links them to that role.
   Without that record, the upgrade keeps the email.
-  The login of the signer also goes, even if another person signed the commit.
-  There are two exceptions.
-  In the first case, the erased person is only a co-author.
-  In the second case, the role has another person, and a linked author or committer signed the commit.
   The upgrade also deletes the file list of each commit that is linked to the person as author or co-author.
   If only the email of the committer shows that the person is also the author, the file list stays.
   An earlier release can also have written back the complete author, committer or message without a link to the person.
@@ -441,18 +432,43 @@ Before the request completes, erasure redacts the answers that read the person's
 An answer counts as a reader when Hephaestus opened the documents file that held the document, or ran a command.
 An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and Outline workspace.
 
-Hephaestus does not record which other data an answer used.
-Thus, erasure redacts each answer that comes after a note of what Hephaestus read, in these workspaces:
+Hephaestus also records which other work each answer could use.
+In the workspaces of the list below, erasure redacts each answer that could use one of these, and the later answers built on it:
+
+- An issue or a pull request that the person wrote or took part in.
+  A comment that GitHub or GitLab deleted after the answer counts too.
+- A repository that Hephaestus opened, if it has an issue or a pull request of the person.
+  A commit that is linked to the person counts too.
+- A pull request or an opened repository with a commit that has no linked author, or an unlinked co-author.
+  Nothing shows that this author is another person.
+  A commit whose author text an earlier erasure removed counts too.
+- A Slack thread in which the person wrote.
+- A Slack thread that lost a message or is gone.
+  This applies only if the workspace ever read a channel of the person's Slack workspace.
+- A result or feedback that this erasure deletes, or an older result whose text it clears.
+- Feedback that Hephaestus showed in an answer whose text is erased.
+- A repository, a result or feedback that Hephaestus no longer stores.
+  Nothing shows any more who wrote it.
+- A pull request that Hephaestus no longer stores.
+  This applies only if it had a commit with an unlinked author or co-author when Hephaestus read it.
+
+Some answers have no complete record: those from a release before this record, and those to a question about private work of a project team.
+Of these, erasure redacts each answer that comes after a note of what Hephaestus read.
+
+These are the workspaces:
 
 - Each workspace where the person's account is or was a member, unless the preview has only Outline identities.
 - Each workspace with an issue, a pull request, a review or a Slack thread of the person.
 - Each workspace that was connected to the person's Slack workspace and ever read a channel.
+- Each workspace with an answer whose record names the person.
 
 Other people in these workspaces lose those answers. With the default conversation retention, they can be up to 400 days old.
 Their own questions stay.
 
+An erasure that completed before 1.0.0 did not reach each older answer, and it does not run again.
+
 In other workspaces, erasure redacts only the answers that used the person's documents or feedback about the person.
-If an answer there still names the person, ask the owner of the conversation to select [**Delete this conversation**](../user/ask-hephaestus.mdx).
+If an answer still names the person, ask the owner of the conversation to select [**Delete this conversation**](../user/ask-hephaestus.mdx).
 
 The receipt keeps the acting instance admin, the state, the times and the numbers of rows. No page shows the numbers.
 It keeps no erased content and no identity of the person.
@@ -809,7 +825,7 @@ It cannot list one if a release without this function deleted the feedback.
 
 **Cause:** Hephaestus could not delete one of its own Slack replies.
 For example, Slack revoked the app's token, or the app can no longer see the channel.
-A delete that Slack answered with "not now" for 24 hours after its first attempt also stops here.
+A delete that Slack answered with "not now" for 24 hours also stops here.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL` and lists the reply as **Hephaestus could not delete this reply**.
 After a restore, erasure recovery also stops an erasure here for a reply whose delete had not run.
 For such a reply, skip step 1: Resume tries to delete it again.
