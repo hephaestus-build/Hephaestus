@@ -6096,6 +6096,7 @@ export const zCreatePracticeRequest = z.object({
 export const zPracticeProposal = z.object({
 	definition: zPracticeDefinition,
 	expectedVersionId: z.string(),
+	groupSlug: z.string().optional(),
 	kind: z.string(),
 	ownTrialId: z.uuid().optional(),
 	slug: z.string(),

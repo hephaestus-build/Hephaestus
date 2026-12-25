@@ -6121,6 +6121,7 @@ export type PracticeProfileOverview = {
 export type PracticeProposal = {
 	definition: PracticeDefinition;
 	expectedVersionId: string;
+	groupSlug?: string;
 	kind: string;
 	ownTrialId?: string;
 	slug: string;

@@ -33107,6 +33107,8 @@ components:
           $ref: "#/components/schemas/PracticeDefinition"
         expectedVersionId:
           type: string
+        groupSlug:
+          type: string
         kind:
           type: string
         ownTrialId:

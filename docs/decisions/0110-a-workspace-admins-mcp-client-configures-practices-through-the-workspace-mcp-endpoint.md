@@ -605,7 +605,7 @@ It uses `practices:read` and is admin-only.
 | `ownTrialId` | Operational facts | The caller's own latest finished trial of the version, or `null` |
 
 - **Only the requester reads a trial.** The handler gives the trial id only to the admin who ran the trial. Another admin sees only `tried`.
-- **No definition and no name.** A row leaves out the definition and the practice's name. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
+- **No definition ~~and no name~~.** A row leaves out the definition ~~and the practice's name~~. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
   Since the [update of 2026-12-24](#update--2026-12-24-one-list-of-the-practices-that-wait-for-an-admin), a row has the name and a page holds 30 rows.
 - **One name for the current version.** The field of the current version is `expectedVersionId`, as in `get_practice` and `update_practice`.
 - **Reverse.** It is a read. `remove_practice_proposal` takes a proposal out of the list ([2026-12-19](#update--2026-12-19-an-admin-and-their-client-dismiss-a-proposal)).

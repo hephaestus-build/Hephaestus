@@ -11915,6 +11915,9 @@ export const PracticeProposalSchema = {
 		expectedVersionId: {
 			type: "string",
 		},
+		groupSlug: {
+			type: "string",
+		},
 		kind: {
 			type: "string",
 		},
