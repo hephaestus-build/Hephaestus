@@ -153,7 +153,7 @@ To remove the copy, select **Disagree** and confirm.
 Hephaestus then deletes every comment of this feedback on that work, and they do not come back.
 Reviews of the same work skip these points, as after [any disagreement](#disagree-with-feedback).
 If GitHub or GitLab does not confirm the removal, the card stays, and you can select **Ask again to remove**.
-The card has no such button while Hephaestus cannot remove a comment.
+The card has no such button while Hephaestus still tries to remove the comments, or if it cannot remove any.
 
 Hephaestus can change a copy that is already on the work, for example after a correction.
 **Copy on the work** then says that the change still runs, or that Hephaestus could not confirm it on every comment.
@@ -282,6 +282,7 @@ A disagreement does not change the observation, your standing, or your trend by 
 Without the choice in step 3, a copy of the feedback on the work stays there.
 With it, Hephaestus deletes its comments about this point on the same pull or merge request, also when a comment contains other points.
 Comments on your other work stay.
+On [a card that shows only its copy](#card-states), **Disagree** always removes the comments.
 Other people can see that a comment is gone, but Hephaestus does not say why.
 Emails that GitHub or GitLab already sent stay.
 

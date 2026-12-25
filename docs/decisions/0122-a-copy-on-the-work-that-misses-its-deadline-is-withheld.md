@@ -149,3 +149,6 @@ This ends decision 9 and the explicit request in item 2 of the amendment of 2026
 A copy that misses its deadline stays withheld, and the person reads its words on their practice page.
 The next review of the work can post a new copy.
 The deadline and its reasons do not change.
+
+[ADR 0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md) decision 7 and [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) decision 13 also offer **Request a new copy**.
+That offer ends too. Their other rules do not change.
