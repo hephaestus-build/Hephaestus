@@ -222,9 +222,6 @@ de.tum.cit.aet.hephaestus.reviews.review.setup.TeamReviewRequestService -> de.tu
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$SetupForRequest x8
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests$Setup -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$SetupForRequest x3
 
-# Workspaces has no interface with workspaces.review.setup.TeamReviewSetupService yet.
-de.tum.cit.aet.hephaestus.practices.PracticeService -> de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupService x3
-
 # Reviews has no interface with reviews.agent.job.ReviewCompositionBasis yet.
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x2
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1

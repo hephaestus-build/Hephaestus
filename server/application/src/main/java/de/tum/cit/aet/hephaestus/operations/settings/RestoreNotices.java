@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRestoreNotices;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.Optional;
@@ -17,11 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RestoreNotices {
     private final InstanceSettingsRepository settings;
+    private final AccountRestoreNotices accounts;
 
     /** The notice of this account, or empty when the instance was never restored or the account is newer. */
     @Transactional(readOnly = true)
     public Optional<RestoreNoticeDTO> read(long accountId) {
-        return notice(accountId);
+        return settings.findLastRestore().flatMap(restore -> notice(accountId, restore));
     }
 
     /**
@@ -30,13 +32,19 @@ public class RestoreNotices {
      */
     @Transactional
     public Optional<RestoreNoticeDTO> dismiss(long accountId, Instant restoredAt) {
-        settings.dismissRestoreNotice(accountId, restoredAt);
-        return notice(accountId);
+        var last = settings.findLastRestore();
+        if (last.isPresent() && last.get().restoredAt().equals(restoredAt)) {
+            accounts.dismissRestoreNotice(accountId, restoredAt);
+        }
+        return last.flatMap(restore -> notice(accountId, restore));
     }
 
-    private Optional<RestoreNoticeDTO> notice(long accountId) {
-        return settings.findRestoreNotice(accountId)
-                .map(row -> new RestoreNoticeDTO(
-                        row.restoredAt(), row.restorePoint(), row.restoredAt().equals(row.dismissedAt())));
+    private Optional<RestoreNoticeDTO> notice(long accountId, LastRestore restore) {
+        return accounts.findRestoreNoticeState(accountId)
+                .filter(account -> !account.createdAt().isAfter(restore.restoredAt()))
+                .map(account -> new RestoreNoticeDTO(
+                        restore.restoredAt(),
+                        restore.restorePoint(),
+                        restore.restoredAt().equals(account.dismissedAt())));
     }
 }

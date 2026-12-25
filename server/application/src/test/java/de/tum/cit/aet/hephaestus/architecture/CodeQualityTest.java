@@ -470,6 +470,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
+                    "MembershipDecisions", // Reads exist on every role; the recent sign-in check is server-only.
                     "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is
                     // server-only.
@@ -477,7 +478,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
-                    "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
+                    "PracticeService", // Only deletion needs PracticeDeletion, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;

@@ -15,12 +15,12 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeDeletion;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
-import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider;
-import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import jakarta.validation.Valid;
@@ -54,7 +54,7 @@ public class PracticeService {
     private final JsonMapper mapper;
     private final PracticeDrafts drafts;
     private final TeamRedactionLock redaction;
-    private final ObjectProvider<TeamReviewSetupService> teamSetups;
+    private final ObjectProvider<PracticeDeletion> deletion;
     private final Clock clock;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
@@ -347,7 +347,7 @@ public class PracticeService {
     public void deletePractice(WorkspaceContext ctx, String slug) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        teamSetups.getObject().beforePracticeDeletion(ctx.id(), practice.getId());
+        deletion.getObject().beforePracticeDeletion(ctx.id(), practice.getId());
         audit.record(ConfigAuditEntry.deleted(
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),

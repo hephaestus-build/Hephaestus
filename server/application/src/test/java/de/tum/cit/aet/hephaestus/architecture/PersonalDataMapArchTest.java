@@ -181,6 +181,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_practice",
             "catalog_entry",
             "practice_group",
+            // When the workspace got its copy of the catalog, with no person.
+            "practice_settings",
             // Configuration of reviews: practices, item kind, audience and budget, with no person.
             "review_setup",
             "review_setup_practice",

@@ -62,9 +62,6 @@ public class Workspace {
     @ToString.Exclude
     private @Nullable String recoveredResearchPeriods;
 
-    @Column(name = "practice_catalog_installed_at")
-    private @Nullable Instant practiceCatalogInstalledAt;
-
     /** This workspace's own support resources. Null: the instance's apply. */
     @Column(name = "support_resources", length = 4000)
     @ToString.Exclude

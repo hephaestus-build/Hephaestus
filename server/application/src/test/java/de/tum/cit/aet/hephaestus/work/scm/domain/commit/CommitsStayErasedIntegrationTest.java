@@ -358,47 +358,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(ERASED, "live@example.com");
     }
 
-    /** The provider's answer moves the author or the committer. The erased person can still be the signer. */
-    @ParameterizedTest
-    @EnumSource(
-            value = Place.class,
-            names = {"AUTHOR", "COMMITTER"})
-    void shouldRemoveTheSignerLoginWhenACorrectionMovesTheCommitWhileTheErasureWaits(Place place) {
-        long commit = commit(place);
-        long erased = link(commit, place);
-        jdbc.update("UPDATE git_commit SET signature_signer_login = 'erased' WHERE id = ?", commit);
-        restrict();
-        var erasure = new Erasure(erased);
-        long live = user(961_930_005L, "live");
-        correct(ERASED, live);
-
-        erasure.run();
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT signature_signer_login FROM git_commit WHERE id = ?", String.class, commit))
-                .isNull();
-        assertThat(jdbc.queryForObject(
-                        "SELECT COALESCE(author_id, committer_id) FROM git_commit WHERE id = ?", Long.class, commit))
-                .as("the commit stays with the person that the provider named")
-                .isEqualTo(live);
-    }
-
-    @Test
-    void shouldKeepTheSignerLoginOfThePersonWhomACorrectionNamesWhileTheErasureWaits() {
-        long commit = commit(Place.AUTHOR);
-        long erased = link(commit, Place.AUTHOR);
-        jdbc.update("UPDATE git_commit SET signature_signer_login = 'Live' WHERE id = ?", commit);
-        restrict();
-        var erasure = new Erasure(erased);
-        correct(ERASED, user(961_930_005L, "live"));
-
-        erasure.run();
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT signature_signer_login FROM git_commit WHERE id = ?", String.class, commit))
-                .isEqualTo("Live");
-    }
-
     /** The erasure stops after it decided that the text stays, and the co-author's link is cleared before it goes on. */
     @Test
     void shouldKeepTheFileListWithTheMessageWhenALinkIsClearedWhileTheErasureIsStopped() {

@@ -78,7 +78,7 @@ public final class ConnectionFixtures {
     public static void reachState(Connection connection, ConnectionState target) {
         boolean active = connection.getState() == ConnectionState.ACTIVE;
         if (!active && (target == ConnectionState.ACTIVE || connection.getLifecycleGeneration() == 0)) {
-            connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, Instant.EPOCH);
+            connection.connect(Instant.EPOCH);
         }
         if (target == ConnectionState.DISCONNECTED && connection.getState() == ConnectionState.ACTIVE) {
             connection.end();

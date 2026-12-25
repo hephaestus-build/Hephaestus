@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.domain;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.AuditAccounts;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRestoreNotices;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -28,7 +29,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic(
         "Account is the Hephaestus-native principal; it spans workspaces (membership lives on" + " Membership)")
-public interface AccountRepository extends JpaRepository<Account, Long>, AuditAccounts {
+public interface AccountRepository extends JpaRepository<Account, Long>, AuditAccounts, AccountRestoreNotices {
     @Override
     default Map<Long, ConfigAuditActorRefDTO> auditIdentities(Set<Long> ids) {
         if (ids.isEmpty()) return Map.of();
@@ -98,6 +99,24 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             value = "DELETE FROM account_public_activity_hidden_by_default WHERE account_id = :accountId",
             nativeQuery = true)
     int forgetPublicActivityHiddenByDefault(@Param("accountId") long accountId);
+
+    @Override
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRestoreNotices$RestoreNoticeState(
+            a.createdAt, a.restoreNoticeDismissedAt)
+        FROM Account a WHERE a.id = :accountId
+        """)
+    Optional<RestoreNoticeState> findRestoreNoticeState(@Param("accountId") long accountId);
+
+    @Override
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE Account a SET a.restoreNoticeDismissedAt = :restoredAt
+        WHERE a.id = :accountId
+          AND a.status NOT IN (de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETING,
+                               de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETED)
+        """)
+    int dismissRestoreNotice(@Param("accountId") long accountId, @Param("restoredAt") Instant restoredAt);
 
     List<Account> findAllByIdInAndStatusNot(Collection<Long> ids, Account.Status status);
 

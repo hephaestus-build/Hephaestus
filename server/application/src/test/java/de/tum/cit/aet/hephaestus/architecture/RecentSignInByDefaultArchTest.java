@@ -72,7 +72,7 @@ class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
         assertThat(undeclared).as("""
                 These workspace role mutation endpoints declare neither @RequiresRecentSignIn nor \
                 @RecentSignInExempt. One that can grant, demote or remove an owner declares \
-                @RequiresRecentSignIn(OWNER_CHANGE) and goes through MembershipService.authorizeRoleChange; \
+                @RequiresRecentSignIn(OWNER_CHANGE) and asks MembershipRequest through MembershipService; \
                 one that cannot declares @RecentSignInExempt(reason="…").""").isEmpty();
     }
 

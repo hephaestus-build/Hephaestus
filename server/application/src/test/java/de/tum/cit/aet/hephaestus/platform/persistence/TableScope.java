@@ -136,6 +136,7 @@ enum TableScope {
                         "person_evidence_copy",
                         "practice",
                         "practice_group",
+                        "practice_settings",
                         "practice_version",
                         "problem",
                         "problem_lineage",

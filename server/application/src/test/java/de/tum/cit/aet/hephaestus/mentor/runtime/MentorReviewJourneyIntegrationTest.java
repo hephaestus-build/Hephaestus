@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -1005,7 +1006,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             seal(earlier);
             close(earlier);
             try (var review = anotherPullRequest(earlier)) {
-                jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", review.workspaceId());
+                PracticeSettingsFixtures.workCopyOff(review.workspaceId());
                 sealedWithAFinding(review);
                 assertThat(handoffs(review)).isZero();
                 assertThat(intake.admit(review.developerId(), 20)).isOne();
@@ -1052,7 +1053,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             seal(earlier);
             close(earlier);
             try (var review = anotherPullRequest(earlier)) {
-                jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", review.workspaceId());
+                PracticeSettingsFixtures.workCopyOff(review.workspaceId());
                 sealedWithAFinding(review);
                 assertThat(handoffs(review)).isZero();
                 assertThat(intake.admit(review.developerId(), 20)).isOne();
@@ -1724,7 +1725,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private void reviewedBy(Reader reader, ClaimedReview review) {
         if (reader == Reader.MENTOR_PRACTICE_PAGE_CALL) {
             // Without the copy on the work, the mentor decides only the practice page. Each claimed review turns it on.
-            jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", review.workspaceId());
+            PracticeSettingsFixtures.workCopyOff(review.workspaceId());
             pageModel = this::withholdThePage;
         }
         stage(review, request(review, notMetCandidate(SUMMARY)));
@@ -1795,9 +1796,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         var scenario = earlier == null ? data.scenario(DefinitionTestFixtures.definition()) : earlier.scenario();
         var workspace = scenario.workspace();
         // A practice override cannot turn on a copy on the work that the workspace keeps off.
-        jdbc.update(
-                "UPDATE workspace SET practice_default_feedback_mode = 'AUTOMATIC', work_copy_enabled = true WHERE id = ?",
-                workspace.getId());
+        PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
         jdbc.update(
                 "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?",
                 mode.name(),
