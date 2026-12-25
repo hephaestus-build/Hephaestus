@@ -3243,10 +3243,18 @@ export type GitHubInstallation = {
 	accountType: GitHubAccountType;
 	decidedAt?: string;
 	installationId: number;
+	/**
+	 * Whether an adoption continues the workspace that the GitHub account already has, instead of creating one
+	 */
+	joinsWorkspace: boolean;
 	receivedAt: string;
 	status: GitHubInstallationStatus;
 	/**
-	 * The workspace that the adoption created; absent once that workspace is deleted
+	 * What an undecided installation waits for; absent once an instance admin decided on it
+	 */
+	waitsFor?: GitHubInstallationWait;
+	/**
+	 * The workspace that the adoption created or continued; absent once that workspace is deleted
 	 */
 	workspaceSlug?: string;
 };
@@ -3265,6 +3273,7 @@ export type GitHubInstallationClaim = {
 export type GitHubInstallationClaimOutcome =
 	| "READY"
 	| "AWAITING_APPROVAL"
+	| "WAITING_FOR_DELETION"
 	| "DECLINED"
 	| "SETTING_UP";
 
@@ -3276,6 +3285,8 @@ export type GitHubInstallationClaimRequest = {
 };
 
 export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
+
+export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
 
 /**
  * GitLab group accessible to the provided access token
@@ -13024,7 +13035,7 @@ export type AdoptGitHubInstallationError =
 
 export type AdoptGitHubInstallationResponses = {
 	/**
-	 * The installation and its new workspace
+	 * The installation and its workspace
 	 */
 	200: GitHubInstallation;
 };

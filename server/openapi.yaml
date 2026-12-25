@@ -974,7 +974,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GitHubInstallation"
-          description: The installation and its new workspace
+          description: The installation and its workspace
         "403":
           content:
             application/problem+json:
@@ -1012,8 +1012,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Create the installation's workspace, with the signed-in admin as its\
-        \ owner"
+      summary: "Give the installation its workspace: the one its GitHub account already\
+        \ has, or a new one that the signed-in admin owns"
       tags:
       - git-hub-installation-admin
   /admin/github-installations/{installationId}/decline:
@@ -29588,18 +29588,27 @@ components:
         installationId:
           type: integer
           format: int64
+        joinsWorkspace:
+          type: boolean
+          description: "Whether an adoption continues the workspace that the GitHub\
+            \ account already has, instead of creating one"
         receivedAt:
           type: string
           format: date-time
         status:
           $ref: "#/components/schemas/GitHubInstallationStatus"
+        waitsFor:
+          $ref: "#/components/schemas/GitHubInstallationWait"
+          description: What an undecided installation waits for; absent once an instance
+            admin decided on it
         workspaceSlug:
           type: string
-          description: The workspace that the adoption created; absent once that workspace
-            is deleted
+          description: The workspace that the adoption created or continued; absent
+            once that workspace is deleted
       required:
       - accountType
       - installationId
+      - joinsWorkspace
       - receivedAt
       - status
     GitHubInstallationClaim:
@@ -29620,6 +29629,7 @@ components:
       enum:
       - READY
       - AWAITING_APPROVAL
+      - WAITING_FOR_DELETION
       - DECLINED
       - SETTING_UP
     GitHubInstallationClaimRequest:
@@ -29639,6 +29649,12 @@ components:
       - PENDING
       - DECLINED
       - ADOPTED
+    GitHubInstallationWait:
+      type: string
+      enum:
+      - APPROVAL
+      - CONNECTION
+      - DELETION
     GitLabGroup:
       type: object
       description: GitLab group accessible to the provided access token

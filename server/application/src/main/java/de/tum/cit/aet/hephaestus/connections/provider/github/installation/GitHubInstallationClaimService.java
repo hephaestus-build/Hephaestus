@@ -24,8 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * The person who set up an installation on GitHub returns with GitHub's one-time code. The code proves that their
  * GitHub account can access the installation, and that account must be the one linked to the signed-in Hephaestus
- * account. The claim never creates a workspace: under {@code ADMIN_ONLY} it records the installation for an instance
- * admin, who adopts it through the instance-admin API with its sign-in assurance.
+ * account. The claim never creates or reopens a workspace. It records an installation that needs an approval for an
+ * instance admin, who adopts it through the instance-admin API with its sign-in assurance.
  */
 @Service
 @ConditionalOnServerRole
@@ -38,6 +38,7 @@ public class GitHubInstallationClaimService {
     private final GitProviderRegistry providers;
     private final GitHubInstallationReader github;
     private final GitHubInstallations gate;
+    private final GitHubInstallationBinding binding;
     private final StoredConnectionQuery connections;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceMemberships memberships;
@@ -50,6 +51,7 @@ public class GitHubInstallationClaimService {
             GitProviderRegistry providers,
             GitHubInstallationReader github,
             GitHubInstallations gate,
+            GitHubInstallationBinding binding,
             StoredConnectionQuery connections,
             WorkspaceSummaryQuery workspaces,
             WorkspaceMemberships memberships,
@@ -60,6 +62,7 @@ public class GitHubInstallationClaimService {
         this.providers = providers;
         this.github = github;
         this.gate = gate;
+        this.binding = binding;
         this.connections = connections;
         this.workspaces = workspaces;
         this.memberships = memberships;
@@ -134,17 +137,23 @@ public class GitHubInstallationClaimService {
                         HttpStatus.CONFLICT,
                         "An admin disconnected GitHub from the workspace of this GitHub account. An admin of that workspace must connect GitHub again there.");
             }
-            if (!gate.requiresApproval()) {
-                if (!scopeFilter.isOrganizationAllowed(login)) {
-                    throw new ResponseStatusException(
-                            HttpStatus.CONFLICT, "This instance does not sync the GitHub account " + login + ".");
-                }
-                return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.SETTING_UP, null);
+            if (!gate.requiresApproval() && !scopeFilter.isOrganizationAllowed(login)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "This instance does not sync the GitHub account " + login + ".");
+            }
+            var outcome = switch (binding.foresee(live.accountId(), login, live.kind())
+                    .waitsFor()) {
+                case CONNECTION -> GitHubInstallationClaimDTO.Outcome.SETTING_UP;
+                case APPROVAL -> GitHubInstallationClaimDTO.Outcome.AWAITING_APPROVAL;
+                case DELETION -> GitHubInstallationClaimDTO.Outcome.WAITING_FOR_DELETION;
+            };
+            if (outcome == GitHubInstallationClaimDTO.Outcome.SETTING_UP) {
+                return new GitHubInstallationClaimDTO(outcome, null);
             }
             if (!gate.recordPending(installationId, live.accountId(), login, live.kind())) {
                 throw GitHubInstallations.accountNotProcessed();
             }
-            return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.AWAITING_APPROVAL, null);
+            return new GitHubInstallationClaimDTO(outcome, null);
         }));
     }
 }

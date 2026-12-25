@@ -1596,6 +1596,7 @@ export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
 export const zGitHubInstallationClaimOutcome = z.enum([
 	"READY",
 	"AWAITING_APPROVAL",
+	"WAITING_FOR_DELETION",
 	"DECLINED",
 	"SETTING_UP",
 ]);
@@ -1614,6 +1615,8 @@ export const zGitHubInstallationClaimRequest = z.object({
 
 export const zGitHubInstallationStatus = z.enum(["PENDING", "DECLINED", "ADOPTED"]);
 
+export const zGitHubInstallationWait = z.enum(["APPROVAL", "CONNECTION", "DELETION"]);
+
 /**
  * A GitHub App installation and an instance admin's decision on it
  */
@@ -1622,8 +1625,10 @@ export const zGitHubInstallation = z.object({
 	accountType: zGitHubAccountType,
 	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	installationId: z.int(),
+	joinsWorkspace: z.boolean(),
 	receivedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	status: zGitHubInstallationStatus,
+	waitsFor: zGitHubInstallationWait.optional(),
 	workspaceSlug: z.string().optional(),
 });
 

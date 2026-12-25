@@ -245,6 +245,8 @@ const installation = {
 	accountLogin: "acme",
 	receivedAt: CREATED,
 	status: "PENDING",
+	waitsFor: "APPROVAL",
+	joinsWorkspace: false,
 } satisfies Wire<GitHubInstallation>;
 
 /** Instance administration: every page under `/admin`. */
