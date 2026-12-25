@@ -212,8 +212,8 @@ public class GitHubInstallationBinding {
     /**
      * What an installation without a workspace waits for.
      *
-     * @param joinsWorkspace whether its account already has a workspace, so that it gets no new one. A workspace that
-     *     reads GitHub with a token keeps the token and does not use the installation.
+     * @param joinsWorkspace whether it gets no new workspace, because it belongs to the one that its account already
+     *     has. A workspace that reads GitHub with a token keeps the token and does not use the installation.
      */
     public record Outlook(GitHubInstallationWait waitsFor, boolean joinsWorkspace) {}
 
