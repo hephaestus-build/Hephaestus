@@ -2784,6 +2784,11 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 				);
 				assert.equal(selected("Back up, then restore to a point in time"), restore);
 				assert.equal(
+					selected("Pull the release's images onto the nodes"),
+					restore,
+					"in every other job, the kubelet pulls the release's images",
+				);
+				assert.equal(
 					selected("Record release history through a restart and two rollbacks"),
 					key === "k3d",
 				);

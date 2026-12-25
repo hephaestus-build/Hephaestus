@@ -2255,8 +2255,9 @@ The `kubernetes-recovery` path filter owns those inputs: the chart, PostgreSQL i
 A layer of a stack can reach the queue from the light tier, which runs no cluster. Thus, the merge group repeats the drill.
 
 The drill installs the release without backups. Then an upgrade turns backups on while the servers run, as an operator does.
-It backs PostgreSQL up to a disposable S3-compatible server and archives a later WAL-only row.
-A k3d node joins while the servers roll. It is the replacement node, and the source volume is never on it.
+While the servers roll, the drill makes a full backup of PostgreSQL to a disposable S3-compatible server.
+After the upgrade, it archives a WAL-only row.
+A k3d node also joins while the servers roll. It is the replacement node, and the source volume is never on it.
 
 The drill removes the disposable source claim, provisions a fresh claim and volume on the replacement node, and restores through the chart.
 The drill requires removal of the old volume, checks the replacement node and requires both rows after replay.
