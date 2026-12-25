@@ -194,9 +194,9 @@ syncBuiltinESMExports();
 				const steps = calls.filter((call) => call.part === part).map(({ args }) => args.join(" "));
 				let next = 0;
 				for (const pattern of patterns) {
-					const index = steps.findIndex((command, i) => i >= next && pattern.test(command));
-					assert.ok(index >= 0, `Part ${part} must run ${String(pattern)} in order`);
-					next = index + 1;
+					const index = steps.slice(next).findIndex((command) => pattern.test(command));
+					assert.ok(index !== -1, `Part ${part} must run ${String(pattern)} in order`);
+					next += index + 1;
 				}
 			};
 			ordered("run", [
@@ -252,7 +252,10 @@ syncBuiltinESMExports();
 			assert.equal(result.status, 1);
 			const started = [...result.stdout.matchAll(/^Started: /gmu)];
 			const firstEnd = result.stdout.search(/^== .+ \(\d+ s\)$/mu);
-			assert.ok((started[1]?.index ?? Infinity) < firstEnd, "Two parts start before one has ended");
+			assert.ok(
+				(started[3]?.index ?? Infinity) < firstEnd,
+				"Four parts start before one has ended",
+			);
 			const [, ...sections] = result.stdout.split(/^== /mu);
 			for (const [number, { groups }] of named.entries()) {
 				const name = groups?.name ?? "";

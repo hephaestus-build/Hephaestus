@@ -712,7 +712,7 @@ function report(error: unknown): void {
 }
 
 /** The parts that run at the same time. Each one runs at most one PostgreSQL server and one application at a time. */
-const LANES = 3;
+const LANES = 4;
 /** The end of a part that hangs. The job's own limit would end the job without the name and the log of the part. */
 const PART_LIMIT_MS = 600_000;
 
