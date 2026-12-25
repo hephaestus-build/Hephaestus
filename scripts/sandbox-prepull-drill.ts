@@ -5,9 +5,9 @@
  *
  * It adds a node to the k3d cluster, waits for the DaemonSet's Pod on it, and claims one sandbox from a
  * copy of the review template that only waits and runs on that node. The node is cordoned from its
- * registration on, so a release that rolls meanwhile puts no Pod on it. The kubelet's events must show
- * that it pulled the image for the DaemonSet and found it present for the sandbox. The step summary
- * records both times.
+ * registration on, so a release that rolls meanwhile puts only that DaemonSet's Pod on it. The kubelet's
+ * events must show that it found the image present for the sandbox. The step summary records what the
+ * kubelet reported for the DaemonSet, and how long the sandbox took.
  *
  *   node scripts/sandbox-prepull-drill.ts [--gvisor <directory of `kubernetes-cluster.ts gvisor`>]
  *
@@ -119,10 +119,14 @@ async function nodeReady(node: string): Promise<void> {
 			180_000,
 		);
 	} catch (error) {
-		// The end of the node's k3s log names why, in this job's log.
-		await run("docker", ["logs", "--tail", "80", node]).catch(() => undefined);
-		throw new Error(`${node} did not become ready; the k3s log above names why`, { cause: error });
+		await failWithNodeLog(node, "become ready", error);
 	}
+}
+
+/** The end of the node's k3s log names why, in this job's log. */
+async function failWithNodeLog(node: string, missed: string, cause: unknown): Promise<never> {
+	await run("docker", ["logs", "--tail", "80", node]).catch(() => undefined);
+	throw new Error(`${node} did not ${missed}; the k3s log above names why`, { cause });
 }
 
 async function main(): Promise<void> {
@@ -143,7 +147,9 @@ async function main(): Promise<void> {
 		// k3d's own wait deletes a node that fails to register, with its logs; this wait keeps them.
 		// The kubelet registers the node before it is Ready, and the release's roles go only to a Ready node.
 		const cordon = async () => {
-			await run("kubectl", ["wait", "--for=create", `node/${node}`, "--timeout=180s"]);
+			await run("kubectl", ["wait", "--for=create", `node/${node}`, "--timeout=180s"]).catch(
+				async (error: unknown) => failWithNodeLog(node, "register", error),
+			);
 			await run("kubectl", ["cordon", node]);
 		};
 		await Promise.all([
@@ -281,7 +287,7 @@ async function main(): Promise<void> {
 			foundPresent(sandboxEvents),
 			`the sandbox on a new node pulled the agent image: ${JSON.stringify(sandboxEvents)}`,
 		);
-		const summary = `Pre-pull drill on a new node: the agent-image DaemonSet pulled the image (${pulled}); a sandbox claim was ready ${readyMs} ms later than its creation, and the kubelet found the image present.\n`;
+		const summary = `Pre-pull drill on a new node: the kubelet reported for the agent-image DaemonSet: ${pulled}; a sandbox claim was ready ${readyMs} ms later than its creation, and the kubelet found the image present.\n`;
 		process.stdout.write(summary);
 		if (process.env.GITHUB_STEP_SUMMARY !== undefined) {
 			await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);

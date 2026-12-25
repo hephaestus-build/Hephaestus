@@ -178,7 +178,7 @@ jobs:
           node scripts/kubernetes-cluster.ts install --work "$work" $PROFILES
           node scripts/kubernetes-cluster.ts verify
       # A node that joins gets the agent image from the DaemonSet, and its first sandbox pulls nothing.
-      # It runs beside the upgrade, on a cordoned node that no Pod of the release uses.
+      # It runs beside the upgrade. The node is cordoned, so of the release only the DaemonSet of the agent image runs there.
       - name: Start a sandbox on a new node without an image pull
         background: true
         if: ${{ env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
