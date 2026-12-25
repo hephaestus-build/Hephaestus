@@ -1353,8 +1353,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     void shouldTakeAnAnswerBackOnceWhenItsQuestionIsDeletedDuringTheSettlement() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
-        var running = claims.claim(asked.turn());
-        end(running, "Complete");
+        answer(asked);
         var claim =
                 ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
         assertThat(claim.fence().beginWrite(() -> {
@@ -1779,10 +1778,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void losesThePost(ConversationTurnService.Submission asked, Runnable during) {
-        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(_ -> {
-            during.run();
-            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
-        }));
+        doAnswer(admittedPost(_ -> {
+                    during.run();
+                    throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+                }))
+                .when(slack)
+                .postAdmitted(anyLong(), any(), any());
         when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("1.1", "1.2"), false));
         attempt(asked);

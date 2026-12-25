@@ -423,7 +423,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 List.of(SOURCE_TS),
                 null)));
         history().thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             return new SlackMessageService.Matches(match.test(posted) ? List.of(POST_TS) : List.of(), false);
         });
     }
