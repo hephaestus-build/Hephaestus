@@ -1429,6 +1429,36 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(inSlack).containsExactly(third);
     }
 
+    /** The later answer read the deleted question, so the app erases it, and Slack never told where it is. */
+    @ParameterizedTest(name = "deleted during the post: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldLookForAnUnconfirmedAnswerWhoseQuestionIsDeletedAfterAnEarlierOne(boolean during) {
+        var earlier = ask(main, ConversationTurn.Surface.SLACK);
+        answered(earlier, slackTime(Duration.ofMinutes(1), 1));
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        answer(asked);
+        if (during)
+            losesThePost(
+                    asked,
+                    () -> entries.deleteMessage(
+                            workspace.getId(), earlier.question().getId()));
+        else {
+            losesThePost(asked);
+            entries.deleteMessage(workspace.getId(), earlier.question().getId());
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT bool_and(redacted_at IS NOT NULL) FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
+                        Boolean.class,
+                        asked.turn().getId()))
+                .isTrue();
+
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+
+        assertThat(jdbc.queryForList(
+                        "SELECT wanted FROM agent_action WHERE idempotency_key=?", String.class, key(asked)))
+                .containsExactly("GONE");
+    }
+
     @ParameterizedTest(name = "posted {0} minutes ago")
     @CsvSource({"1430, true", "1450, false"})
     void shouldDeleteTheAnswerFromSlackOnlyWithinADayOfItsPost(int minutes, boolean deletes) {
@@ -1749,7 +1779,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     /** The answer to the post never arrives, and the read of the DM does not tell which of two messages it is. */
     private void losesThePost(ConversationTurnService.Submission asked) {
+        losesThePost(asked, () -> {});
+    }
+
+    private void losesThePost(ConversationTurnService.Submission asked, Runnable during) {
         when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(_ -> {
+            during.run();
             throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
         }));
         when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
