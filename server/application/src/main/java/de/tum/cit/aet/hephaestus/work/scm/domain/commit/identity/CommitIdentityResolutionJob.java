@@ -410,10 +410,10 @@ public class CommitIdentityResolutionJob {
         }
         CommitIdentityResolutionService.Result result;
         try {
-            if (answer instanceof Answer.NoAccount
-                    && erasure.erasedAddress(repository.getProviderId(), Objects.requireNonNull(email.getEmail())))
-                answer = new Answer.Erased();
-            if (answer instanceof Answer.Erased) {
+            boolean erased = answer instanceof Answer.NoAccount
+                    && erasure.erasedAddress(repository.getProviderId(), Objects.requireNonNull(email.getEmail()));
+            Answer settled = erased ? new Answer.Erased() : answer;
+            if (settled instanceof Answer.Erased) {
                 // The commit of the question goes last, with the answer: a stop before it asks the provider again.
                 int cleared = erasure.removeEmailExcept(
                         repository.getProviderId(), Objects.requireNonNull(email.getEmail()), email.getCommitId());
@@ -424,7 +424,7 @@ public class CommitIdentityResolutionJob {
                     repository.getRepositoryId(),
                     repository.getProviderId(),
                     Objects.requireNonNull(email.getEmail()),
-                    answer);
+                    settled);
         } catch (RuntimeException exception) {
             log.warn(
                     "Commit identity correction failed: resolutionId={}, cause={}",
