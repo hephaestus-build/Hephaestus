@@ -333,22 +333,30 @@ It claims and fences the action in the same way as the scheduled executor.
 A lost notification leaves the committed action due for the executor of any replica.
 
 Slack enqueues one `SLACK_POST` when the turn ends, in the transaction that stores its admitted entries.
-The adapter reads those entries and posts one complete message.
-[Slack metadata](https://docs.slack.dev/messaging/message-metadata/) carries the question id, or the digest id.
+Delivery uses `SlackMessageAdapter` for answers, notices and consent announcements.
+The Mentor supplies the text, checks who can read it and records which parts of an answer arrived.
+[Slack metadata](https://docs.slack.dev/messaging/message-metadata/) carries the delivery key.
 A reply attempt with a write marker reads Slack history with `include_all_metadata=true`.
-It uses the result and the question state to decide what the outbox does next.
+It starts at the Slack timestamp of the question in the original DM or thread.
+This includes the first attempt even if the server clock differs from Slack's clock.
 
 | Write marker | History readback | Question still exists | Question was removed |
 | --- | --- | --- | --- |
 | Absent | Skipped | Attempt the post with fresh admission. | Withdraw the reply. |
 | Present | Matching post found | Confirm delivery. | Confirm delivery. |
-| Present | Complete history, no match | Return `Absent`. The outbox clears the marker so the next attempt needs fresh admission. The last attempt ends as `FAILED/ATTEMPTS_EXHAUSTED`. | Withdraw the reply. |
+| Present | Complete history, no match | For an eligible answer, clear the marker and require fresh admission for one more post. Otherwise end as `UNCERTAIN`. | Withdraw the reply. |
 | Present | Incomplete history, no match | Keep the marker and read again. | Keep the marker and read again. |
 | Present | Unreadable history | Keep the marker and read again. | Keep the marker and read again. |
 
 If Slack or the destination is no longer configured, an attempt with a marker ends as `UNCERTAIN`.
 The attempt limit also ends readback as `UNCERTAIN` if history still does not prove presence or absence.
-For a Slack digest or notice, a complete readback with no match ends the action after an unknown write.
+Only an answer to a person's question can use an empty history to post again.
+The transaction that clears the marker sets `slack_retry_block` to `REPEATED`.
+If Slack reports that the bot's answer was deleted, its delivery key blocks the second post.
+A deletion before the read finishes sets `REMOVED`. A later deletion stops the next write if it has not started.
+The database guard prevents a second change to this column.
+Live posts with an attempt before the upgrade get `INELIGIBLE` because the previous version did not record this decision.
+A failure message, a notice and a consent announcement cannot use an empty history to repeat an unknown write.
 
 ## Retention and erasure
 
@@ -490,7 +498,8 @@ The check reads at most 20 pages from the action's source timestamp.
 
 - A matching message from the installed bot ends the action as `FOUND`. It keeps the Slack receipt.
   A found reply also records its DM on the question, so that an erasure can find the reply later.
-- A complete read with no match records `ABSENT`. The action can send after the lift.
+- A complete read with no match ends the action as `UNPROVEN` with `SLACK_MESSAGE_NOT_FOUND`.
+  Slack can have deleted the post since the backup. The lift does not send it again.
 - If the read fails or stops before it can prove presence or absence, the action stays `PENDING`.
 - A consent announcement whose text differs from the current one ends as `UNPROVEN` with `NOTICE_OUTDATED`.
   The channel shows **Activation failed**, and Hephaestus does not read it.

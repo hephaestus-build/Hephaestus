@@ -213,13 +213,17 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             Set.of(
                     CORE_ACTION + "ActionRequest",
                     SLACK + "conversation.SlackNoticeActions",
-                    SLACK + "conversation.SlackNoticeAdapter",
+                    SLACK + "conversation.SlackMessageContent",
+                    SLACK + "conversation.SlackMessageConfiguration",
                     SLACK + "retention.SlackDataEraser"),
             "SLACK_POST",
             Set.of(
                     CORE_ACTION + "ActionRequest",
                     CONVERSATION + "ConversationSlackReplies",
-                    SLACK + "conversation.SlackPostAdapter"),
+                    CORE_ACTION + "SlackMessageAdapter",
+                    CORE_ACTION + "MessageRule",
+                    SLACK + "conversation.SlackMessageContent",
+                    SLACK + "conversation.SlackMessageConfiguration"),
             "MENTOR_EFFECT",
             Set.of(
                     CORE_ACTION + "ActionRequest",

@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -61,6 +63,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
 
     private static final Answer AS_IT_CAME = new Answer.Later(null);
 
+    private final AgentActions actions;
     private final SlackConnections slack;
     private final ConnectionQueries connections;
     private final SlackConversationIdentityResolver identities;
@@ -70,6 +73,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     private final boolean conversationIngestEnabled;
 
     SlackMentorHandoff(
+            AgentActions actions,
             SlackConnections slack,
             ConnectionQueries connections,
             SlackConversationIdentityResolver identities,
@@ -77,6 +81,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentGate consent,
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
+        this.actions = actions;
         this.slack = slack;
         this.connections = connections;
         this.identities = identities;
@@ -106,22 +111,41 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     public Answer receive(JsonNode envelope, EventArrival arrival) {
         long workspaceId = arrival.workspaceId();
         String team = slack.findActiveTeamId(workspaceId).orElse(null);
-        if (needsConsent(envelope.path("event"))) {
+        var body = envelope.path("event");
+        boolean channel = needsConsent(body);
+        boolean deleted = "message_deleted".equals(body.path("subtype").asString(""));
+        String bot = team == null || (channel && !deleted)
+                ? null
+                : slack.findBotUserId(workspaceId).orElse(null);
+        var event = team == null || (channel && !deleted)
+                ? null
+                : SlackMentorEvent.from(envelope, team, bot).orElse(null);
+        // A deletion can arrive while a history read is running. Record it before the inbox acknowledges Slack.
+        if (event != null && event.kind() == IngressKind.MESSAGE_DELETED && bot != null && bot.equals(event.author()))
+            removedAnswer(workspaceId, event, body.path("previous_message").path("metadata"));
+        if (channel) {
             return team == null || !conversationIngestEnabled
                     ? withoutConsent(workspaceId)
                     : channelMessage(workspaceId, team, envelope.path("event"));
         }
-        var event = team == null
-                ? null
-                : SlackMentorEvent.from(
-                                envelope, team, slack.findBotUserId(workspaceId).orElse(null))
-                        .orElse(null);
         if (event == null) return AS_IT_CAME;
         var binding = new Binding(workspaceId, arrival.connectionId(), event.teamId());
         var audience = new Audience(Transport.SLACK, arrival.connectionId(), event.channelId(), event.threadRoot());
         return event.kind() == IngressKind.MESSAGE
                 ? message(binding, audience, event, arrival)
                 : change(binding, audience, event, arrival);
+    }
+
+    private void removedAnswer(long workspace, SlackMentorEvent event, JsonNode metadata) {
+        var payload = metadata.path("event_payload");
+        String key = payload.path("key").asString("");
+        if (DeliveryKeys.SLACK_EVENT_TYPE.equals(metadata.path("event_type").asString(""))
+                && DeliveryKeys.SlackKind.ANSWER
+                        .value()
+                        .equals(payload.path("kind").asString(""))
+                && payload.path("v").asInt(0) == 1
+                && key.startsWith("slack:v1:"))
+            actions.slackReplyRemoved(workspace, event.teamId(), event.channelId(), key);
     }
 
     /** Every message that Slack does not mark as one in a DM with the app. */

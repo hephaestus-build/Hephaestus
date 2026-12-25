@@ -40,6 +40,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -119,6 +125,9 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private ProviderEventHandlerResolver resolver;
+
+    @Autowired
+    private AgentActions actions;
 
     @Autowired
     private WebTestClient http;
@@ -246,7 +255,55 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private SlackMentorHandoff handoff(boolean conversationIngestEnabled) {
         return new SlackMentorHandoff(
-                slack, connectionQueries, identityResolver, mentor, channels, consent, conversationIngestEnabled);
+                actions,
+                slack,
+                connectionQueries,
+                identityResolver,
+                mentor,
+                channels,
+                consent,
+                conversationIngestEnabled);
+    }
+
+    @Test
+    void shouldStopRepeatingOnlyTheInstalledBotsAnswerThatSlackDeleted() {
+        String key = DeliveryKeys.key(DeliveryKeys.Kind.SLACK, workspaceId, TEAM, CHANNEL, "question");
+        String lane = "slack_reply:" + UUID.randomUUID();
+        var body = mapper.createObjectNode().put("turnId", UUID.randomUUID().toString());
+        body.putObject("reply").put("team", TEAM).put("channel", CHANNEL).put("kind", "ANSWER");
+        UUID id = actions.enqueue(new ActionRequest(
+                ActionKind.SLACK_POST,
+                workspaceId,
+                lane,
+                lane,
+                key,
+                body,
+                null,
+                5,
+                null,
+                null,
+                new RestoreScope.SourceTime(Instant.now())));
+        var first = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
+        assertThat(first.fence().beginWrite()).isTrue();
+        String ts = SlackTs.ofInstant(Instant.now().minusSeconds(10));
+        var deletion = deletion(ts);
+        var previous = message(ts).put("user", "UOTHER");
+        previous.putObject("metadata")
+                .put("event_type", DeliveryKeys.SLACK_EVENT_TYPE)
+                .putObject("event_payload")
+                .put("v", 1)
+                .put("kind", "answer")
+                .put("key", key);
+        deletion.set("previous_message", previous);
+        accept(delivery("EvOtherBot", deletion));
+        assertThat(jdbc.queryForObject("SELECT slack_retry_block FROM agent_action WHERE id = ?", String.class, id))
+                .isNull();
+
+        previous.put("user", "UHEPHAESTUS");
+        accept(delivery("EvOurBot", deletion));
+
+        assertThat(jdbc.queryForObject("SELECT slack_retry_block FROM agent_action WHERE id = ?", String.class, id))
+                .isEqualTo("REMOVED");
     }
 
     @AfterEach

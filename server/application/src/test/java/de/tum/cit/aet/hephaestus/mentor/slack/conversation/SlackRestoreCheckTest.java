@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -71,15 +72,15 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @Mock
     private ConversationSlackMessages messages;
 
-    private SlackPostAdapter posts;
-    private SlackNoticeAdapter notices;
-    private SlackConsentAdapter consent;
+    private SlackMessageAdapter posts;
+    private SlackMessageAdapter notices;
+    private SlackMessageAdapter consent;
 
     @BeforeEach
     void setUp() {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         var slack = beans.getBeanProvider(SlackMessageService.class);
-        posts = new SlackPostAdapter(
+        var content = new SlackMessageContent(
                 slack,
                 replies,
                 messages,
@@ -88,10 +89,13 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
                 EgressGuards.of(() -> true, () -> false),
-                mock(SlackReplyRemoval.class));
-        notices = new SlackNoticeAdapter(
-                posts, beans.getBeanProvider(SlackOnboardingService.class), mock(SlackConnections.class), mapper);
-        consent = new SlackConsentAdapter(posts, mock(SlackChannelActivation.class), slack, mapper);
+                mock(SlackReplyRemoval.class),
+                beans.getBeanProvider(SlackOnboardingService.class),
+                mock(SlackConnections.class),
+                mock(SlackChannelActivation.class));
+        posts = content.adapter(ActionKind.SLACK_POST);
+        notices = content.adapter(ActionKind.SLACK_NOTICE);
+        consent = content.adapter(ActionKind.SLACK_CONSENT);
     }
 
     @AfterEach
@@ -126,10 +130,10 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldProveAReplyAbsentWhenItsCompleteHistoryHasNoMatch() {
+    void shouldStopAReplyWhenRestoredHistoryHasNoMatch() {
         history(DM, null).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
-        assertThat(posts.check(reply())).isEqualTo(new CheckResult.Absent());
+        assertThat(posts.check(reply())).isEqualTo(new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND"));
     }
 
     @Test
@@ -175,10 +179,10 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldProveANoticeAbsentWhenItsCompleteHistoryHasNoMatch() {
+    void shouldStopANoticeWhenRestoredHistoryHasNoMatch() {
         history(DM, null).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
-        assertThat(notices.check(notice(null))).isEqualTo(new CheckResult.Absent());
+        assertThat(notices.check(notice(null))).isEqualTo(new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND"));
     }
 
     @Test
@@ -203,14 +207,14 @@ class SlackRestoreCheckTest extends BaseUnitTest {
             return new SlackMessageService.Matches(List.of(FOUND_TS), false);
         });
 
-        assertThat(consent.check(consent())).isEqualTo(new CheckResult.Unprovable(SlackConsentAdapter.NOTICE_OUTDATED));
+        assertThat(consent.check(consent())).isEqualTo(new CheckResult.Unprovable(SlackMessageContent.NOTICE_OUTDATED));
     }
 
     @Test
-    void shouldProveAConsentAnnouncementAbsentWhenItsCompleteHistoryHasNoMatch() {
+    void shouldStopAConsentAnnouncementWhenRestoredHistoryHasNoMatch() {
         history(CHANNEL, null).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
-        assertThat(consent.check(consent())).isEqualTo(new CheckResult.Absent());
+        assertThat(consent.check(consent())).isEqualTo(new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND"));
     }
 
     @Test
@@ -245,11 +249,13 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     }
 
     private CheckResult.Found found(String channel) {
-        return new CheckResult.Found(mapper.writeValueAsString(new SlackPostAdapter.Receipt(channel, FOUND_TS, null)));
+        return new CheckResult.Found(
+                mapper.writeValueAsString(new SlackMessageContent.Receipt(channel, FOUND_TS, null)));
     }
 
     private CheckResult.WithFollowUp foundReply(String channel) {
-        return new CheckResult.WithFollowUp(found(channel), new SlackPostAdapter.FoundReply(QUESTION, TEAM, channel));
+        return new CheckResult.WithFollowUp(
+                found(channel), new SlackMessageContent.FoundReply(QUESTION, TEAM, channel));
     }
 
     private ActionCheck reply() {

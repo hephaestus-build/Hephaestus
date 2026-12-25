@@ -517,6 +517,25 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int withdraw(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
+    /** A Slack deletion can race the readback or the next write. Lock before deciding which one to stop. */
+    @Query(value = """
+            SELECT id FROM agent_action
+             WHERE workspace_id = :workspaceId AND delivery_key = :deliveryKey
+               AND kind = 'SLACK_POST' AND wanted = 'PRESENT' AND ended_at IS NULL
+               AND payload #>> '{reply,team}' = :team AND payload #>> '{reply,channel}' = :channel
+               AND payload #>> '{reply,kind}' = 'ANSWER'
+             FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockSlackAnswer(long workspaceId, String team, String channel, String deliveryKey);
+
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action SET slack_retry_block = 'REMOVED'
+             WHERE workspace_id = :workspaceId AND id = :id AND write_started_at IS NOT NULL
+               AND slack_retry_block IS NULL
+            """, nativeQuery = true)
+    int blockRemovedAnswer(long workspaceId, UUID id);
+
     /** The most attempts of a live action of these kinds; 0 when none is live. */
     @WorkspaceAgnostic("One instance-wide maximum; it reads no content or identifiers")
     @Query(value = """
@@ -759,6 +778,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
         boolean getRestored();
 
+        String getSlackRetry();
+
         Instant getNow();
     }
 
@@ -766,7 +787,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             SELECT kind AS "kind", wanted AS "wanted", seen AS "seen", lease_epoch AS "epoch", attempts AS "attempts", max_attempts AS "maxAttempts",
                    write_started_at IS NOT NULL AS "writeStarted", leased_until AS "leasedUntil",
                    expires_at AS "expiresAt", restore_outcome IS NOT DISTINCT FROM 'PENDING' AS "checkPending",
-                   restore_outcome IS NOT NULL AS "restored", clock_timestamp() AS "now"
+                   restore_outcome IS NOT NULL AS "restored", clock_timestamp() AS "now",
+                   COALESCE(slack_retry_block, CASE WHEN payload #>> '{reply,kind}' = 'ANSWER'
+                       AND payload->>'turnId' IS NOT NULL AND starts_with(delivery_key, 'slack:v1:')
+                       THEN 'AVAILABLE' ELSE 'INELIGIBLE' END) AS "slackRetry"
               FROM agent_action
             """;
 
@@ -844,6 +868,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             WITH ended AS (
               UPDATE agent_action
                  SET state = CASE WHEN :#{#p.keepsMark()} THEN 'EXECUTING' ELSE 'ADMITTED' END,
+                     slack_retry_block = CASE WHEN :#{#p.repeatAnswer()} THEN 'REPEATED' ELSE slack_retry_block END,
                      write_started_at = CASE WHEN :#{#p.keepsMark()} THEN write_started_at END, seen = :#{#p.seen()},
                      leased_until = CASE WHEN :#{#p.keepsMark()}
                        THEN clock.now + make_interval(secs => CASE WHEN :#{#p.toCheck()} THEN 0 ELSE :#{#p.after()} END) END,
@@ -862,8 +887,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      *
      * @param after the seconds until the next attempt
      * @param toCheck whether its restore check decides first
+     * @param repeatAnswer reserve the one further post of a Slack answer
      */
-    record Pause(long after, boolean keepsMark, boolean counts, String seen, boolean toCheck) {}
+    record Pause(long after, boolean keepsMark, boolean counts, String seen, boolean toCheck, boolean repeatAnswer) {}
 
     /**
      * Up to {@code limit} actions that can no longer run: expired before they started or before a lost lease wrote

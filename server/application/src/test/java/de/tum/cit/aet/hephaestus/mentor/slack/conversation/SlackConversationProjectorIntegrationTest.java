@@ -37,12 +37,15 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -67,11 +70,13 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
@@ -246,22 +251,26 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private ActionExecutor executorFor(
             SlackMessageService transport, OutboundEgressGuard guard, WorkspaceSummaryQuery summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
-        var adapter = new SlackPostAdapter(
-                beans.getBeanProvider(SlackMessageService.class),
-                replies,
-                messages,
-                completion,
-                linkHosts,
-                mapper,
-                summaries,
-                guard,
-                new SlackReplyRemoval(
-                        new StaticListableBeanFactory(Map.of("deletion", deletion))
-                                .getBeanProvider(SlackReplyDeletion.class),
+        var adapter = new SlackMessageContent(
                         beans.getBeanProvider(SlackMessageService.class),
-                        context.getBean(ConnectionQueries.class),
-                        context.getBean(ErasureReplyRecord.class),
-                        new SimpleMeterRegistry()));
+                        replies,
+                        messages,
+                        completion,
+                        linkHosts,
+                        mapper,
+                        summaries,
+                        guard,
+                        new SlackReplyRemoval(
+                                new StaticListableBeanFactory(Map.of("deletion", deletion))
+                                        .getBeanProvider(SlackReplyDeletion.class),
+                                beans.getBeanProvider(SlackMessageService.class),
+                                context.getBean(ConnectionQueries.class),
+                                context.getBean(ErasureReplyRecord.class),
+                                new SimpleMeterRegistry()),
+                        beans.getBeanProvider(SlackOnboardingService.class),
+                        mock(SlackConnections.class),
+                        mock(SlackChannelActivation.class))
+                .adapter(ActionKind.SLACK_POST);
         return ActionTestSupport.withAdapter(context, adapter);
     }
 
@@ -687,15 +696,14 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     private static Stream<Arguments> replyRecovery() {
         var withdrawn = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        var reread = new ActionResult.Reread(ConversationSlackReplies.REREAD);
+        var reread = new ActionResult.Reread(SlackMessageAdapter.REREAD);
         var delivered = new ActionResult.Done("200.1");
         return Stream.of(
                 Arguments.of(false, History.SKIPPED, false, delivered),
                 Arguments.of(false, History.SKIPPED, true, withdrawn),
                 Arguments.of(true, History.FOUND, false, delivered),
                 Arguments.of(true, History.FOUND, true, delivered),
-                Arguments.of(
-                        true, History.EMPTY, false, new ActionResult.Absent(ConversationSlackReplies.REREAD, true)),
+                Arguments.of(true, History.EMPTY, false, new ActionResult.Absent(SlackMessageAdapter.REREAD, true)),
                 Arguments.of(true, History.EMPTY, true, withdrawn),
                 Arguments.of(true, History.PARTIAL, false, reread),
                 Arguments.of(true, History.PARTIAL, true, reread),
@@ -831,7 +839,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             try (var gateway = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants, listener))) {
                 var outbox = executorFor(gateway, guard);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
-                        .contains(new ActionResult.Reread(ConversationSlackReplies.REREAD));
+                        .contains(new ActionResult.Reread(SlackMessageAdapter.REREAD));
                 assertThat(slackApi.getRequestCount()).isZero();
                 assertThat(jdbc.queryForObject(
                                 "SELECT write_started_at IS NOT NULL FROM agent_action WHERE id=?",
@@ -841,7 +849,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
                 ActionTestSupport.due(jdbc, key(asked));
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
-                        .contains(new ActionResult.Absent(ConversationSlackReplies.REREAD, true));
+                        .contains(new ActionResult.Absent(SlackMessageAdapter.REREAD, true));
                 var history = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
                 assertThat(history.getUrl().encodedPath()).isEqualTo("/api/conversations.history");
 
@@ -1112,7 +1120,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             try (var gateway = gateway(slackApi, grants)) {
                 var outbox = executorFor(gateway);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
-                        .contains(new ActionResult.NotWritten(ConversationSlackReplies.REREAD));
+                        .contains(new ActionResult.NotWritten(SlackMessageAdapter.REREAD));
                 assertThat(slackApi.getRequestCount()).isOne();
                 assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
 
@@ -1160,7 +1168,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             try (var gateway = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants, listener))) {
                 var outbox = executorFor(gateway);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
-                        .contains(new ActionResult.NotWritten(ConversationSlackReplies.REREAD));
+                        .contains(new ActionResult.NotWritten(SlackMessageAdapter.REREAD));
                 assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
 
                 ActionTestSupport.due(jdbc, key(asked));
@@ -1350,7 +1358,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                                 Boolean.class,
                                 asked.question().getId()))
                         .isTrue();
-                assertThat(result).contains(new ActionResult.Reread(ConversationSlackReplies.REREAD));
+                assertThat(result).contains(new ActionResult.Reread(SlackMessageAdapter.REREAD));
             }
         }
     }
@@ -1501,7 +1509,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var attempt =
                 ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
         assertThat(attempt.fence().beginWrite()).isTrue();
-        String receipt = mapper.writeValueAsString(new SlackPostAdapter.Receipt("D9", ts, null));
+        String receipt = mapper.writeValueAsString(new SlackMessageContent.Receipt("D9", ts, null));
         return Tx.stopping(
                 () -> {
                     ActionTestSupport.record(context, attempt, new ActionResult.Done(receipt));

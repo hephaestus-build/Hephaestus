@@ -89,6 +89,34 @@ class WaitingWorkTest extends BaseUnitTest {
                 .isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            AVAILABLE,  false, ABSENT_SPENT, wait spent
+            AVAILABLE,  false, REREAD,       wait read spent
+            REPEATED,   false, ABSENT_SPENT, UNCERTAIN WRITE_UNCONFIRMED
+            REMOVED,    false, ABSENT_SPENT, UNCERTAIN WRITE_UNCONFIRMED
+            AVAILABLE,  true,  ABSENT_SPENT, UNCERTAIN WRITE_UNCONFIRMED
+            INELIGIBLE, false, ABSENT_SPENT, UNCERTAIN WRITE_UNCONFIRMED
+            """)
+    void shouldPermitOnlyOneFurtherPostOfAnAnswerAfterCompleteHistory(
+            MessageRule.SlackRetry retry, boolean restored, Answer answer, String expected) {
+        var message = new MessageRule.Message(
+                ActionKind.SLACK_POST,
+                Wanted.PRESENT,
+                2,
+                MAX_ATTEMPTS,
+                true,
+                true,
+                Seen.UNKNOWN,
+                null,
+                null,
+                false,
+                restored,
+                retry,
+                NOW);
+        assertThat(shown(MessageRule.after(message, answer.result()))).isEqualTo(expected);
+    }
+
     /** Only a confirmed write answers a pending restore check. Any other end leaves the message to the check. */
     @ParameterizedTest(name = "attempt {0}, mark {1}, {2}")
     @CsvSource(textBlock = """
@@ -237,6 +265,7 @@ class WaitingWorkTest extends BaseUnitTest {
                 null,
                 false,
                 false,
+                MessageRule.SlackRetry.AVAILABLE,
                 NOW);
         Seen seen = switch (MessageRule.after(message, answer.result())) {
             case Step.Wait wait -> wait.seen();
@@ -370,6 +399,7 @@ class WaitingWorkTest extends BaseUnitTest {
                 startBefore,
                 restore == Restore.PENDING,
                 restore != Restore.NONE,
+                MessageRule.SlackRetry.AVAILABLE,
                 NOW);
     }
 
@@ -724,6 +754,7 @@ class WaitingWorkTest extends BaseUnitTest {
                 null,
                 false,
                 false,
+                MessageRule.SlackRetry.AVAILABLE,
                 NOW);
     }
 

@@ -893,6 +893,95 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldDeliverAllThreeSlackMessagesThroughTheSameAdapter() {
+        var kinds = Set.of(ActionKind.SLACK_POST, ActionKind.SLACK_NOTICE, ActionKind.SLACK_CONSENT);
+        assertThat(context.getBeansOfType(ActionAdapter.class).values())
+                .filteredOn(adapter -> kinds.contains(adapter.kind()))
+                .allSatisfy(adapter -> assertThat(adapter).isExactlyInstanceOf(SlackMessageAdapter.class))
+                .extracting(ActionAdapter::kind)
+                .containsExactlyInAnyOrderElementsOf(kinds);
+    }
+
+    private ActionStore.Claim unansweredSlackWrite(String type) {
+        String key = "slack_reply:" + UUID.randomUUID();
+        var body = JsonNodeFactory.instance
+                .objectNode()
+                .put("turnId", UUID.randomUUID().toString());
+        body.putObject("reply").put("team", "T1").put("channel", "D1").put("kind", type);
+        var first = store.start(
+                        ActionRequest.keyedByIdempotency(
+                                ActionKind.SLACK_POST,
+                                workspace(),
+                                key,
+                                key,
+                                body,
+                                new ActionRequest.Options(
+                                        null, 8, null, null, new RestoreScope.SourceTime(Instant.now()))),
+                        LEASE)
+                .orElseThrow();
+        return loseSlackReceipt(first);
+    }
+
+    private ActionStore.Claim loseSlackReceipt(ActionStore.Claim write) {
+        assertThat(store.beginWrite(write, MARGIN, () -> true, () -> true)).isTrue();
+        store.settle(write, new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        return store.claim(write.id(), LEASE, admission()).orElseThrow();
+    }
+
+    private void reportEmptyHistory(ActionStore.Claim read) {
+        assertThat(read.writeStarted()).isTrue();
+        store.settle(read, new ActionResult.Absent(Duration.ZERO, true), ActionStoreIntegrationTest::ignore);
+    }
+
+    @Test
+    void shouldNeverPermitAThirdPostEvenWithAttemptsLeftAfterTwoCompleteReads() {
+        var read = unansweredSlackWrite("ANSWER");
+        UUID id = read.id();
+        reportEmptyHistory(read);
+        var second = store.claim(id, LEASE, admission()).orElseThrow();
+        assertThat(second.writeStarted()).isFalse();
+        assertRefused("55000", "UPDATE agent_action SET slack_retry_block = NULL WHERE id = ?", id);
+
+        reportEmptyHistory(loseSlackReceipt(second));
+
+        assertThat(row(id)).containsEntry("state", "UNCERTAIN");
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+    }
+
+    @Test
+    void shouldNeverRepeatAFailureMessageAfterAnEmptyHistory() {
+        var read = unansweredSlackWrite("FAILURE");
+        assertRefused("55000", "UPDATE agent_action SET slack_retry_block = 'REPEATED' WHERE id = ?", read.id());
+        reportEmptyHistory(read);
+        assertThat(row(read.id())).containsEntry("state", "UNCERTAIN");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldStopTheNextWriteWhenSlackReportsTheRemovalOnEitherSideOfTheRead(boolean before) {
+        var read = unansweredSlackWrite("ANSWER");
+        UUID id = read.id();
+        if (!before) reportEmptyHistory(read);
+        var held = before ? read : store.claim(id, LEASE, admission()).orElseThrow();
+
+        transaction()
+                .executeWithoutResult(status -> actions.slackReplyRemoved(
+                        Objects.requireNonNull(read.workspaceId()), "T1", "D1", read.deliveryKey()));
+
+        if (before) {
+            reportEmptyHistory(read);
+            assertThat(row(id)).containsEntry("state", "UNCERTAIN");
+        } else {
+            assertThatThrownBy(() -> store.beginWrite(held, MARGIN, () -> true, () -> true))
+                    .isInstanceOf(ActionStore.SourceWithdrawn.class);
+            store.settle(
+                    held, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), ActionStoreIntegrationTest::ignore);
+            assertThat(row(id)).containsEntry("state", "CANCELLED");
+        }
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+    }
+
+    @Test
     void shouldKeepTheFenceAndTakeTheActionAgainToReadBack() {
         UUID id = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 3));
         var first = claimOwn(List.of(id)).getFirst();

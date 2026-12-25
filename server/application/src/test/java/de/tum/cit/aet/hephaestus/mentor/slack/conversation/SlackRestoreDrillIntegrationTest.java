@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
-import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -13,8 +12,9 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -34,8 +35,10 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
@@ -54,6 +57,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -122,7 +127,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private long workspace;
     private Conversation main;
     private RestoreDrillRepository rows;
-    private SlackPostAdapter adapter;
+    private SlackMessageAdapter adapter;
     private ActionExecutor executor;
     private boolean silentBefore;
 
@@ -138,16 +143,20 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         main = conversations.findOrCreateMain(workspace, accountId(developer));
         conversations.bindSlackIdentity(workspace, main.getId(), TEAM, "U1", DM);
         var beans = new StaticListableBeanFactory(Map.of("slack", slack));
-        adapter = new SlackPostAdapter(
-                beans.getBeanProvider(SlackMessageService.class),
-                replies,
-                messages,
-                completion,
-                linkHosts,
-                mapper,
-                workspaceSummaries,
-                guard,
-                context.getBean(SlackReplyRemoval.class));
+        adapter = new SlackMessageContent(
+                        beans.getBeanProvider(SlackMessageService.class),
+                        replies,
+                        messages,
+                        completion,
+                        linkHosts,
+                        mapper,
+                        workspaceSummaries,
+                        guard,
+                        context.getBean(SlackReplyRemoval.class),
+                        beans.getBeanProvider(SlackOnboardingService.class),
+                        mock(SlackConnections.class),
+                        mock(SlackChannelActivation.class))
+                .adapter(ActionKind.SLACK_POST);
         executor = ActionTestSupport.withAdapter(context, adapter);
     }
 
@@ -182,7 +191,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("state", "DONE")
                 .containsEntry("restore_outcome", "FOUND")
                 .containsEntry(
-                        "readback_ref", mapper.writeValueAsString(new SlackPostAdapter.Receipt(DM, POST_TS, null)))
+                        "readback_ref", mapper.writeValueAsString(new SlackMessageContent.Receipt(DM, POST_TS, null)))
                 .containsEntry("attempts", 0);
         assertThat(replies.delivery(workspace, key(asked))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
         assertThat(rows.replyDestination(asked.question().getId()))
@@ -193,60 +202,28 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
     }
 
-    /** Case 20: the reply still needs to go out, once the barrier lifts. */
-    @Test
-    void shouldPostAReplyOnceAfterTheLiftWhenSlackProvesItAbsent() {
+    /** A restore can predate the post and a deletion. Neither the lift nor the end of Silent Mode sends it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveAnAbsentReplyUnconfirmedAfterTheLift(boolean silent) {
         var asked = answered();
         UUID id = action(asked);
         var checks = raiseBarrier();
         history().thenReturn(new SlackMessageService.Matches(List.of(), false));
-        when(slack.postAdmitted(eq(workspace), any(), any()))
-                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(DM, POST_TS)));
+        setSilentMode(silent);
 
         checks.runDue();
+        checks.runDue();
 
+        assertThat(barrier.isUp()).isFalse();
         assertThat(rows.action(id))
-                .containsEntry("state", "ADMITTED")
-                .containsEntry("restore_outcome", "ABSENT")
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("restore_outcome", "UNPROVEN")
+                .containsEntry("restore_reason", "SLACK_MESSAGE_NOT_FOUND")
                 .containsEntry("attempts", 0);
-        assertThat(barrier.isUp()).isTrue();
-        assertThat(executor.runNow(id)).isEmpty();
-        verify(slack, never()).postAdmitted(anyLong(), any(), any());
-
-        checks.runDue();
-
-        assertThat(barrier.isUp()).isFalse();
-        assertThat(executor.runNow(id))
-                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Done.class));
-        assertThat(executor.runNow(id)).isEmpty();
-        assertThat(rows.action(id))
-                .containsEntry("state", "DONE")
-                .containsEntry("restore_outcome", "ABSENT")
-                .containsEntry("attempts", 1);
-        verify(slack).postAdmitted(eq(workspace), any(), any());
-    }
-
-    /** A recovery leaves Silent Mode on, and the barrier can lift before an admin turns it off. */
-    @Test
-    void shouldWithholdAnAbsentReplyForGoodWhenTheBarrierLiftsUnderSilentMode() {
-        var asked = answered();
-        UUID id = action(asked);
-        var checks = raiseBarrier();
-        history().thenReturn(new SlackMessageService.Matches(List.of(), false));
-        when(slack.postAdmitted(eq(workspace), any(), any()))
-                .thenThrow(new SlackSendException(workspace, DM, "silent_mode_engaged"));
-        setSilentMode(true);
-
-        checks.runDue();
-        checks.runDue();
-        assertThat(barrier.isUp()).isFalse();
-
-        assertThat(executor.runNow(id))
-                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Cancelled.class));
-        assertThat(rows.action(id)).containsEntry("state", "CANCELLED").containsEntry("restore_outcome", "ABSENT");
         setSilentMode(false);
         assertThat(executor.runNow(id)).isEmpty();
-        verify(slack, times(1)).postAdmitted(eq(workspace), any(), any());
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
     }
 
     /** Case 21: a question kept by the restore is answered again while sends are held. */
@@ -291,7 +268,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("state", "DONE")
                 .containsEntry("restore_outcome", "FOUND")
                 .containsEntry(
-                        "readback_ref", mapper.writeValueAsString(new SlackPostAdapter.Receipt(DM, POST_TS, null)))
+                        "readback_ref", mapper.writeValueAsString(new SlackMessageContent.Receipt(DM, POST_TS, null)))
                 .containsEntry("attempts", 0);
         assertThat(replies.delivery(workspace, key(restored))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
         assertThat(executor.runNow(id)).isEmpty();

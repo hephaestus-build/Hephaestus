@@ -18,6 +18,14 @@ import org.jspecify.annotations.Nullable;
 final class MessageRule {
     private MessageRule() {}
 
+    /** Only an answer to a question can use an empty history to try the post once more. */
+    enum SlackRetry {
+        AVAILABLE,
+        REPEATED,
+        REMOVED,
+        INELIGIBLE
+    }
+
     /**
      * What the outbox knows about a live message.
      *
@@ -43,6 +51,7 @@ final class MessageRule {
             @Nullable Instant startBefore,
             boolean checkPending,
             boolean restored,
+            SlackRetry slackRetry,
             Instant now) {}
 
     sealed interface Step {
@@ -61,8 +70,10 @@ final class MessageRule {
         /**
          * @param keepsMark the next attempt reads first
          * @param counts the attempt is spent
+         * @param repeatAnswer reserve the one further post of a Slack answer
          */
-        record Wait(Duration after, boolean keepsMark, boolean counts, Seen seen) implements Step {}
+        record Wait(Duration after, boolean keepsMark, boolean counts, Seen seen, boolean repeatAnswer)
+                implements Step {}
 
         /** The restore check decides. The attempt is not spent. */
         record Check(Duration after, boolean keepsMark, Seen seen) implements Step {}
@@ -82,7 +93,7 @@ final class MessageRule {
         Instant leasedUntil = message.leasedUntil();
         if (leasedUntil != null && leasedUntil.isAfter(message.now()))
             return new Step.Wait(
-                    Duration.between(message.now(), leasedUntil), message.writeStarted(), true, message.seen());
+                    Duration.between(message.now(), leasedUntil), message.writeStarted(), true, message.seen(), false);
         if (message.wanted() == Wanted.NOT_SENT) return withdrawn(message.seen());
         if (message.checkPending()) return new Step.Check(Duration.ZERO, message.writeStarted(), message.seen());
         Instant startBefore = message.startBefore();
@@ -115,6 +126,13 @@ final class MessageRule {
             case ActionResult.NotWritten refused -> pause(message, refused.after(), message.startedEarlier(), false);
             case ActionResult.Defer defer -> pause(message, defer.after(), message.writeStarted(), false);
             case ActionResult.Reread reread -> pause(message, reread.after(), true, true);
+            case ActionResult.Absent _
+            when message.kind() == ActionKind.SLACK_POST
+                    && (message.slackRetry() != SlackRetry.AVAILABLE
+                            || message.restored()
+                            || message.wanted() != Wanted.PRESENT
+                            || !message.startedEarlier()) ->
+                end(message, ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, true);
             case ActionResult.Absent absent ->
                 message.kind().absenceProvable()
                         ? pause(message, absent.after(), false, absent.counts(), Seen.NOTHING)
@@ -153,7 +171,13 @@ final class MessageRule {
     private static Step pause(Message message, Duration after, boolean keepsMark, boolean counts, Seen seen) {
         boolean last =
                 (counts && exhausted(message)) || (keepsMark && message.kind().atMostOnce());
-        if (!last) return new Step.Wait(after, keepsMark, counts, seen);
+        if (!last)
+            return new Step.Wait(
+                    after,
+                    keepsMark,
+                    counts,
+                    seen,
+                    message.kind() == ActionKind.SLACK_POST && message.startedEarlier() && !keepsMark);
         if (message.checkPending()) return new Step.Check(after, keepsMark, seen);
         return keepsMark
                 ? new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, seen)

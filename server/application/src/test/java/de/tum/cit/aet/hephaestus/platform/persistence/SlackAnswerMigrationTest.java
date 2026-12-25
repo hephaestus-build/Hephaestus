@@ -1,0 +1,52 @@
+package de.tum.cit.aet.hephaestus.platform.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.sql.DriverManager;
+import java.util.UUID;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("database")
+class SlackAnswerMigrationTest {
+    private static final String CHANGELOG = "-refactor-one-slack-adapter.xml";
+
+    @Test
+    void shouldReserveTheSecondPostForAnswersThatHadNoAttemptBeforeTheUpgrade() throws Exception {
+        var database = PostgreSQLTestContainer.createDatabase(
+                "slack_answer_" + UUID.randomUUID().toString().replace("-", ""));
+        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
+                VALUES (983101, 'answers-983101', 'Answers', 'answers-983101', 'ORG', 'ACTIVE');
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, payload,
+                    max_attempts, next_attempt_at, created_at, updated_at, state, write_started_at, attempts,
+                    lease_epoch, leased_until, wanted, seen)
+                SELECT gen_random_uuid(), 983101, 'SLACK_POST', lane, lane, 'slack:v1:' || lane,
+                       '{"reply":{"kind":"ANSWER"},"turnId":"69f71e6c-77dc-42df-80b9-f891dc6af16e"}',
+                       3, now(), now(), now(), CASE WHEN marked THEN 'EXECUTING' ELSE 'ADMITTED' END,
+                       CASE WHEN marked THEN now() END, epoch, epoch, CASE WHEN marked THEN now() END,
+                       'PRESENT', CASE WHEN marked THEN 'UNKNOWN' ELSE 'NOTHING' END
+                FROM (VALUES ('new', 0, false), ('waiting', 2, false), ('started', 1, true)) AS old(lane, epoch, marked);
+                """);
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+        }
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT lane_key || ' ' || state || ' ' || coalesce(slack_retry_block, 'open')
+                FROM agent_action WHERE workspace_id = 983101 ORDER BY lane_key
+                """))
+                .containsExactly("new ADMITTED open", "started EXECUTING INELIGIBLE", "waiting ADMITTED INELIGIBLE");
+    }
+}
