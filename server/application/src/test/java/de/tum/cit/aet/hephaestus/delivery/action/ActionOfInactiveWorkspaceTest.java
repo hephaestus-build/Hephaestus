@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,9 +31,12 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
     private static final ActionResult WITHHELD = new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
     private static final ActionResult WAITS = new ActionResult.Defer(ActionExecutor.UNTIL_RESUME);
 
+    private static final ActionResult PAUSED = new ActionResult.ToolPaused(ActionExecutor.UNTIL_RESUME);
+
     private final ActionStore store = mock(ActionStore.class);
     private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
     private final AtomicBoolean executed = new AtomicBoolean();
+    private final AtomicBoolean toolPaused = new AtomicBoolean();
 
     @BeforeEach
     void answersAsTheStore() {
@@ -143,6 +147,71 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
                 .isEqualTo(new ActionResult.Reread(Duration.ofMinutes(1)));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldWaitBeforeItReachesAToolThatItsProviderPaused(boolean writeStarted) {
+        toolPaused.set(true);
+
+        assertThat(run(InactiveWorkspace.WITHHELD, writeStarted, this::write)).isEqualTo(PAUSED);
+        assertThat(executed).isFalse();
+
+        toolPaused.set(false);
+        assertThat(run(InactiveWorkspace.WITHHELD, writeStarted, this::write)).isEqualTo(new ActionResult.Done(null));
+    }
+
+    @Test
+    void shouldRefuseTheWriteWhenTheProviderPausesTheToolAfterTheRead() {
+        assertThat(run(InactiveWorkspace.WITHHELD, false, attempt -> {
+                    toolPaused.set(true);
+                    return write(attempt);
+                }))
+                .isEqualTo(PAUSED);
+        assertThat(executed).isFalse();
+    }
+
+    /** On its last attempt, an action that its adapter abandoned would never run again. */
+    @Test
+    void shouldKeepWhatTheFenceSawWhenTheStopEndsBeforeTheAttemptReturns() {
+        assertThat(run(InactiveWorkspace.WITHHELD, false, attempt -> {
+                    toolPaused.set(true);
+                    var refused = write(attempt);
+                    toolPaused.set(false);
+                    return refused;
+                }))
+                .isEqualTo(PAUSED);
+        assertThat(run(InactiveWorkspace.WITHHELD, false, attempt -> {
+                    var refused = stopThenWrite(attempt);
+                    resume();
+                    return refused;
+                }))
+                .isEqualTo(WITHHELD);
+        assertThat(executed).isFalse();
+    }
+
+    @Test
+    void shouldWaitWhenTheAttemptFailedBecauseTheProviderPausedTheTool() {
+        assertThat(run(InactiveWorkspace.WITHHELD, false, attempt -> {
+                    toolPaused.set(true);
+                    throw new IllegalStateException("suspended");
+                }))
+                .isEqualTo(PAUSED);
+        toolPaused.set(false);
+        assertThat(run(InactiveWorkspace.WITHHELD, false, attempt -> {
+                    toolPaused.set(true);
+                    return new ActionResult.Failed(ActionStopReason.REJECTED);
+                }))
+                .isEqualTo(PAUSED);
+    }
+
+    @Test
+    void shouldLetThePauseOfAnAdminDecideBeforeThePauseOfTheProvider() {
+        suspend();
+        toolPaused.set(true);
+
+        assertThat(run(InactiveWorkspace.WITHHELD, false, this::write)).isEqualTo(WITHHELD);
+        assertThat(executed).isFalse();
+    }
+
     private ActionResult write(ActionAttempt attempt) {
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         executed.set(true);
@@ -169,7 +238,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
 
     private ActionResult run(
             InactiveWorkspace answer, boolean writeStarted, Function<ActionAttempt, ActionResult> execute) {
-        var adapter = new ActionAdapter() {
+        var adapter = new ToolActionAdapter() {
             @Override
             public ActionKind kind() {
                 return ActionKind.REVIEW_COMMAND_REPLY;
@@ -191,6 +260,11 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
             @Override
             public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
                 return answer;
+            }
+
+            @Override
+            public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
+                return toolPaused.get();
             }
 
             @Override

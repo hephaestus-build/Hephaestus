@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
@@ -360,6 +361,12 @@ public class ReviewAttemptResults {
             if (preparation.captureCode() == ItemCaptureCode.STORED_RECORD_INVALID)
                 ReviewRefusalRecorder.record(meterRegistry, "execution", ItemCaptureCode.STORED_RECORD_INVALID.name());
         }
+        if (preparation != null && unreadWork(failure) && reviewRuns.toolPaused(job)) {
+            boolean held = Boolean.TRUE.equals(transactionTemplate.execute(status -> reviewRuns.requeue(
+                    job.getId(), fence, AgentRuns.Charge.FREE, ReviewSourceHold.INTERVAL, AgentRunHold.SOURCE_PAUSED)));
+            jobTelemetry.preparationFailed(job, preparation, held ? "REQUEUED" : "OWNERSHIP_LOST");
+            return;
+        }
         boolean retryable = preparation != null ? isRetryablePreparation(failure) : isRetryable(failure);
         if (retryable
                 && requeueForAnotherAttempt(
@@ -436,6 +443,12 @@ public class ReviewAttemptResults {
                 || failure instanceof SandboxInfrastructureException
                 || failure instanceof IOException
                 || failure instanceof UncheckedIOException
+                || transientCapture(PreparationFailure.captureOf(failure));
+    }
+
+    /** Whether the attempt could not read the work, and another attempt can. */
+    private static boolean unreadWork(Throwable failure) {
+        return failure instanceof ReviewSourceNotReadyException
                 || transientCapture(PreparationFailure.captureOf(failure));
     }
 

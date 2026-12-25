@@ -57,9 +57,14 @@ public interface ReviewStart {
     @Nullable
     ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId);
 
-    /**
-     * Whether a review of the item waits before it starts or composes, because the tool refuses this server's access to
-     * the item now and can accept it again.
-     */
-    boolean waitsForSource(long workspaceId, long itemId);
+    /** Why a review of the item waits for its tool now, or null when it need not wait. */
+    @Nullable
+    SourceWait sourceWait(long workspaceId, long itemId);
+
+    enum SourceWait {
+        /** The tool refuses this server's access to the item, and can accept it again. */
+        REFUSED,
+        /** The provider paused the access to the tool. The stored work stays readable. */
+        PAUSED
+    }
 }

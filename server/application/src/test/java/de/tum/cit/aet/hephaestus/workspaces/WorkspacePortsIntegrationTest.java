@@ -198,22 +198,20 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     void shouldChangeTheTenantRootOnlyInsideTheCallersTransaction() {
         var own = data.scenario().workspace().getId();
         var other = data.scenario().workspace().getId();
-        assertThatThrownBy(() -> roots.suspend(own)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> roots.renameAccount(own, "renamed-account"))
+                .isInstanceOf(IllegalTransactionStateException.class);
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(roots.suspend(own)).isTrue();
-            assertThat(roots.suspend(own)).isFalse();
             roots.renameAccount(own, "renamed-account");
             roots.selectRepositories(own, RepositorySelection.ALL);
         });
-        assertThat(column(own, "status")).isEqualTo("SUSPENDED");
         assertThat(column(own, "account_login")).isEqualTo("renamed-account");
         assertThat(column(own, "repository_selection")).isEqualTo("ALL");
-        assertThat(column(other, "status")).isEqualTo("ACTIVE");
+        assertThat(column(other, "account_login")).isNotEqualTo("renamed-account");
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(roots.resume(own)).isTrue();
+            roots.renameAccount(own, "rolled-back");
             status.setRollbackOnly();
         });
-        assertThat(column(own, "status")).isEqualTo("SUSPENDED");
+        assertThat(column(own, "account_login")).isEqualTo("renamed-account");
     }
 
     @Test

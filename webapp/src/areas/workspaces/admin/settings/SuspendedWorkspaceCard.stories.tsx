@@ -12,7 +12,6 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		workspaceName: "Applied Software Engineering",
-		github: true,
 		closed: false,
 		deleting: false,
 		resuming: false,
@@ -26,7 +25,6 @@ export const Suspended = meta.story({
 		await expect(
 			canvas.getByText("Applied Software Engineering is suspended", { exact: false }),
 		).toBeVisible();
-		await expect(canvas.getByText(/if an admin also suspended the workspace/iu)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Resume workspace" }));
 		await expect(args.onResume).toHaveBeenCalledOnce();
 	},
@@ -40,14 +38,6 @@ export const Resuming = meta.story({
 			"aria-disabled",
 			"true",
 		);
-	},
-});
-
-/** A GitLab workspace: no provider suspends it, so the card says nothing about GitHub. */
-export const GitLab = meta.story({
-	args: { github: false },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText(/GitHub/u)).toBeNull();
 	},
 });
 
@@ -139,8 +129,7 @@ export const ErasureFailed = meta.story({
 /** The server refused the resume and says why. The admin can try again. */
 export const ResumeFailed = meta.story({
 	args: {
-		resumeError:
-			"GitHub has suspended the Hephaestus app for this workspace. Unsuspend the app in the GitHub settings of the organization or account. Then resume the workspace if an admin also suspended it.",
+		resumeError: "This workspace is being deleted.",
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(/could not resume the workspace/iu);

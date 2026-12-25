@@ -617,8 +617,8 @@ public class GitHubDataSyncService {
                     handle.reportCancelled();
                     break;
                 }
-                // The workspace pauses when GitHub suspends the installation, whichever server gets the event. It also
-                // pauses when an admin suspends it or GitHub refuses its token.
+                // It stops when GitHub suspends the installation or refuses the token, and when an admin suspends the
+                // workspace, whichever server learns it.
                 if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
                     log.info("Aborting remaining syncs: reason=scopeNotActive, scopeId={}", scopeId);
                     // The most stale repository comes first, so if this one is not due, no later one is.

@@ -373,6 +373,8 @@ The next readiness edge of the item measures it again.
 If it fails when a package is published, a piece whose sources stay unreadable is withheld as `UNCORROBORATED`.
 A send that cannot sync is retried by the outbox.
 
+While the provider suspends the tool, a practice start whose sync fails withholds nothing. The review waits.
+
 The practice page, a conversation and the pages that show observations never sync.
 They read the mirror as it is, so an unreadable source shows as "Cannot verify now".
 The practice page or a conversation can then refuse a piece as `UNCORROBORATED`.

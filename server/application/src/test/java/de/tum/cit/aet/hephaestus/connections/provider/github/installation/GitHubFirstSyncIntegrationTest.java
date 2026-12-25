@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
@@ -145,6 +146,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private RecordedConnections recordedConnections;
+
+    @Autowired
+    private ActiveConnections sources;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -293,6 +297,22 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(monitored()).containsExactly(login + "/website");
     }
 
+    /** The resume makes the workspace active, but its sync cannot start before GitHub ends the suspension. */
+    @Test
+    void shouldSyncOnlyWhenGitHubReleasesTheConnectionAfterAnAdminResumedTheWorkspace() throws Exception {
+        event("created", false);
+        assertJobs(connected(), INITIAL);
+        String slug = workspaces.findById(connected()).orElseThrow().getWorkspaceSlug();
+        event("suspend", true);
+        lifecycle.suspendWorkspace(slug);
+
+        lifecycle.resumeWorkspace(slug);
+        assertJobs(connected(), INITIAL);
+
+        event("unsuspend", false);
+        assertJobs(connected(), INITIAL, INITIAL);
+    }
+
     @Test
     void shouldSyncOnceWhenTheServerStartFindsANewInstallation() throws Exception {
         doReturn(true).when(appTokens).isAppConfigured();
@@ -353,18 +373,21 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The person's connection was checked at GitHub before the suspension, and it commits after the event. */
     @Test
-    void shouldPauseTheWorkspaceWhenGitHubSuspendsTheInstallationWhileAPersonConnectsIt() {
+    void shouldRecordTheSuspensionWhenGitHubSuspendsTheInstallationWhileAPersonConnectsIt() {
         doReturn(true).when(appTokens).isAppConfigured();
         Workspace workspace = workspace();
         event("suspend", true);
 
         connectedByAPerson(workspace);
 
-        awaitStatus(workspace, WorkspaceStatus.SUSPENDED);
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() ->
+                        assertThat(sources.providerSuspended(workspace.getId())).isTrue());
+        awaitStatus(workspace, WorkspaceStatus.ACTIVE);
     }
 
     @Test
-    void shouldKeepTheWorkspaceActiveWhenTheSuspensionEndsBeforeItsPause() {
+    void shouldRecordNoSuspensionWhenItEndsBeforeItsReport() {
         doReturn(true).when(appTokens).isAppConfigured();
         Workspace workspace = workspace();
         doReturn(true, false).when(appTokens).isInstallationSuspended(installationId);
@@ -373,7 +396,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> verify(appTokens, times(2)).isInstallationSuspended(installationId));
-        awaitStatus(workspace, WorkspaceStatus.ACTIVE);
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() ->
+                        assertThat(sources.providerSuspended(workspace.getId())).isFalse());
     }
 
     @Test

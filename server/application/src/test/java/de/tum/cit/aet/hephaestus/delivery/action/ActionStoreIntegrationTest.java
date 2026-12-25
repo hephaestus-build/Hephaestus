@@ -21,8 +21,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -489,6 +491,38 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         store.settle(claim, new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
 
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("attempts", 0);
+    }
+
+    /** The provider can pause the tool for days, and the action must still be there afterwards. */
+    @Test
+    void shouldMoveTheExpiryByTheWaitOnlyWhileTheProviderPausesTheTool() {
+        var expires = Instant.now().plus(Duration.ofMinutes(30)).truncatedTo(ChronoUnit.MILLIS);
+        var claim = startedBy(expires);
+
+        store.settle(claim, new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        assertThat(row(claim.id())).containsEntry("expires_at", Timestamp.from(expires));
+
+        var next = claimOwn(List.of(claim.id())).getFirst();
+        store.settle(next, new ActionResult.ToolPaused(Duration.ofMinutes(5)), ActionStoreIntegrationTest::ignore);
+        assertThat(row(claim.id()))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("attempts", 0)
+                .containsEntry("expires_at", Timestamp.from(expires.plus(Duration.ofMinutes(5))));
+    }
+
+    @Test
+    void shouldEndAnActionThatExpiredDuringTheAttemptThatFoundTheToolPaused() {
+        var claim = startedBy(Instant.now().plusSeconds(3600));
+        jdbc.update(
+                "UPDATE agent_action SET expires_at = clock_timestamp() - interval '1 second' WHERE id = ?",
+                claim.id());
+
+        store.settle(claim, new ActionResult.ToolPaused(Duration.ofMinutes(5)), ActionStoreIntegrationTest::ignore);
+
+        assertThat(endStale(ActionStoreIntegrationTest::ignore))
+                .filteredOn(settled -> settled.id().equals(claim.id()))
+                .extracting(ActionStore.Settled::reason)
+                .containsExactly(ActionStopReason.EXPIRED);
     }
 
     @Test

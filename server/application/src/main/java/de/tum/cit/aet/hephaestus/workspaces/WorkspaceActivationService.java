@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncPause;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -66,12 +67,19 @@ public class WorkspaceActivationService {
         this.monitoringExecutor = monitoringExecutor;
     }
 
-    /** The active team workspaces that have an active source connection now. */
+    /**
+     * The active team workspaces whose source connection can sync now. A connection that its provider suspended is not
+     * here, because the end of the suspension starts a sync of its own.
+     */
     Set<Long> connectedWorkspaces() {
         return workspaceRepository.findAllByKind(WorkspaceKind.TEAM).stream()
                 .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
                 .map(Workspace::getId)
                 .filter(id -> sourceConnection.activeKind(id).isPresent())
+                .filter(id -> sourceConnection
+                        .syncPause(id)
+                        .filter(pause -> pause == SyncPause.PROVIDER_SUSPENDED)
+                        .isEmpty())
                 .collect(Collectors.toSet());
     }
 

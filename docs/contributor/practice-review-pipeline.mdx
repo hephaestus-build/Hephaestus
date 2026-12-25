@@ -203,6 +203,7 @@ A started review, a person's requested review, a trial, a scheduled or backfill 
 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
+While the provider suspends the tool (`ItemToolPause`), the hold is `SOURCE_PAUSED` instead.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
@@ -369,7 +370,9 @@ A scheduled review batch or a backfill saves its target list before it offers wo
 Each offer checks the current review scope and practices.
 If the request skips a target, the batch adds one to the total and one to its [skip reason](./practice-review-glossary#review-batch-skip-reasons).
 The counts and the cursor change in the same row update.
+
 A pause or a deferral leaves the cursor at the last target that the batch processed.
+If the provider suspended the connection that a target needs, the batch defers the target and offers it again later.
 The batch starts from that cursor after a restart.
 
 A person's AI choice is private, so it skips no target.
@@ -440,6 +443,7 @@ A missing capture record makes the result unverifiable with `RECORD_MISSING` ([C
 Neither reason establishes a change to the work.
 For changed sources, the practice-start gateway records `REPLACED` when a newer review measured the practice or can still measure it.
 It records `SOURCES_MOVED` when none does, and `READINESS_REFUSED` for sources it cannot verify.
+While the provider suspends the tool, the gateway ends no practice for unverified sources. The review waits with the hold `SOURCE_PAUSED`.
 
 A start that cannot verify its sources always names why, on its `Practice start` log line as `unreadReason` and in the withheld membership's message.
 The reason is the capture code of the read that failed, such as `OCCASION_EVIDENCE_UNAVAILABLE`.

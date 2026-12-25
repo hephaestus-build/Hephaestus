@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
@@ -65,6 +66,9 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RecordedConnections recordedConnections;
+
+    @Autowired
+    private ActiveConnections sources;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -165,7 +169,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void startupRecordsBothPausesAndOnlyClearsGitHubsPause() throws Exception {
+    void shouldKeepTheAdminsPauseWhenAServerStartRecordsAndEndsTheSuspension() throws Exception {
         var event = installationEvent("installation.created");
         long installationId = installationId(event);
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
@@ -183,7 +187,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
-        assertThat(both.getSuspendedByProviderAt()).isNotNull();
+        assertThat(sources.providerSuspended(both.getId())).isTrue();
         assertThat(both.getSuspendedByAdminAt()).isNotNull();
 
         reconciler(installationId, false).ensureGitHubAppInstallations();
@@ -194,7 +198,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
         assertThat(paused.getSuspendedByAdminAt()).isEqualTo(both.getSuspendedByAdminAt());
-        assertThat(paused.getSuspendedByProviderAt()).isNull();
+        assertThat(sources.providerSuspended(paused.getId())).isFalse();
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 

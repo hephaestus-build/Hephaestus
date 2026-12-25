@@ -266,7 +266,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         binding.reportSuspension(installationId, true);
 
         assertThat(jdbc.queryForObject(
-                        "SELECT closing_at IS NOT NULL AND suspended_by_provider_at IS NULL FROM workspace WHERE id = ?",
+                        "SELECT closing_at IS NOT NULL AND suspended_by_admin_at IS NULL FROM workspace WHERE id = ?",
                         Boolean.class,
                         workspace.getId()))
                 .isTrue();
@@ -587,7 +587,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         } else {
             lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
         }
-        assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
+        assertThat(workspaceStatus(workspace)).isEqualTo(pausedByGitHub ? "ACTIVE" : "SUSPENDED");
         assertThat(isClosed(workspace)).isFalse();
         // Every installation event has one order, so an event of an earlier test could hold this one back.
         jdbc.update("DELETE FROM provider_event");

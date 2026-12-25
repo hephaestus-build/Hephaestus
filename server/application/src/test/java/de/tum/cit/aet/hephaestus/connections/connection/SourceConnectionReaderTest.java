@@ -91,6 +91,19 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldGiveNoConnectionForRequestsWhileTheProviderSuspendsTheApp() {
+        active(row(IntegrationKind.GITHUB, APP, null));
+        assertThat(sources.findForRequests(42L)).isPresent();
+        assertThat(sources.providerSuspended(42L)).isFalse();
+
+        active(row(IntegrationKind.GITHUB, APP, ConnectionProblemType.PROVIDER_SUSPENDED));
+
+        assertThat(sources.findForRequests(42L)).isEmpty();
+        assertThat(sources.findActive(42L)).isPresent();
+        assertThat(sources.providerSuspended(42L)).isTrue();
+    }
+
+    @Test
     void shouldAcceptAGrantOnlyWhileTheConnectionStillHasIt() {
         active(row(IntegrationKind.GITHUB, PAT, null));
 

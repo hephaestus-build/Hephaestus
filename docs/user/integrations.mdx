@@ -192,7 +192,7 @@ The page of the integration shows the same notice.
 When Hephaestus recorded the time, the notice also says when it found the problem.
 The health badge then shows **Degraded**, or **Failed** if the last sync failed.
 If more than one thing is wrong, you see the one to fix first.
-If someone suspends the GitHub App, Hephaestus suspends the workspace instead: [resume it](./workspace#resume-a-suspended-workspace).
+If someone suspends the GitHub App, only the work with GitHub waits: [see what waits](./workspace#when-github-suspends-the-app).
 
 | The notice says | What to do |
 | --- | --- |
@@ -263,7 +263,7 @@ If the GitHub organization or account gets a new name, a workspace that uses a t
 
 While the workspace is suspended, you cannot disconnect an integration. You have these ways:
 
-1. [Resume the workspace](./workspace#resume-a-suspended-workspace), then disconnect the integration. If GitHub suspended the app, end the suspension in the GitHub settings of the organization or account first. You cannot resume a [closed workspace](./workspace#a-closed-workspace).
+1. [Resume the workspace](./workspace#resume-a-suspended-workspace), then disconnect the integration. You cannot resume a [closed workspace](./workspace#a-closed-workspace).
 2. For Slack, remove the Hephaestus app in Slack. When Slack confirms the removal, Hephaestus erases the Slack data 7 days later. If Slack does not confirm it, resume the workspace and disconnect Slack.
 3. Ask an owner to [delete the workspace](./workspace#delete-a-workspace).
 

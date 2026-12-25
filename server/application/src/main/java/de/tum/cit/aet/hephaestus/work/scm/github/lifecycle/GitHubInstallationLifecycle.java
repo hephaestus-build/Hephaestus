@@ -96,17 +96,6 @@ public class GitHubInstallationLifecycle {
                 event.connectionId());
     }
 
-    /** GitHub's pause ends with the connection: no later report of GitHub applies to the workspace. */
-    @EventListener
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void onDeactivated(ConnectionLifecycleEvent.Deactivated event) {
-        if (event.kind() != IntegrationKind.GITHUB || !workspaces.resume(event.workspaceId())) return;
-        log.info(
-                "Resumed workspace because the connection that GitHub suspended ended: workspaceId={}, connectionId={}",
-                event.workspaceId(),
-                event.connectionId());
-    }
-
     /**
      * The workspace whose active connection is this installation, locked. It can be suspended: an event of the
      * installation has no workspace, so the inbox does not keep it for the resume. A closed or purged workspace has

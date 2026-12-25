@@ -38,12 +38,15 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryReposi
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncPause;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -166,15 +169,16 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                         tuple(120L, 12L, AuthMode.INSTALLATION_APP, 4242L));
     }
 
-    @Test
-    void shouldPauseAGitHubScopeWhoseCredentialWasRefused() {
+    @ParameterizedTest
+    @EnumSource(SyncPause.class)
+    void shouldPauseAGitHubScopeWhenItsConnectionCannotSync(SyncPause pause) {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(5), workspace(9)));
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(anyLong())).thenReturn(Optional.of(IntegrationKind.GITHUB));
         when(sources.findActive(anyLong())).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
         when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
-        when(sourceConnection.credentialRefused(5L)).thenReturn(true);
+        when(sourceConnection.syncPause(5L)).thenReturn(Optional.of(pause));
 
         assertThat(provider.getSyncSessions(IntegrationKind.GITHUB))
                 .extracting(SyncSession::scopeId)

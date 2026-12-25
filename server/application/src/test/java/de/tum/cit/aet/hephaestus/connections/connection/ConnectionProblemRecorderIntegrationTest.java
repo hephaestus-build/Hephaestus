@@ -369,19 +369,25 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(problems.isCurrent(again)).isTrue();
     }
 
-    /** The workspace follows a suspension that is published, and a connection that ended must not pause it. */
+    /** The end of a suspension starts a sync, so a report that changes nothing must publish nothing. */
     @Test
-    void shouldPublishASuspensionOnlyWhileTheConnectionIsActive() {
+    void shouldPublishEachChangeOfASuspensionOnceAndOnlyWhileTheConnectionIsActive() {
         Connection connection = connection();
         move(connection, ConnectionState.ACTIVE);
+        end(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
         report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
-        assertThat(suspensionsOf(connection)).hasSize(1);
+        report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+        end(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+        end(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+        assertThat(suspensionsOf(connection))
+                .extracting(ConnectionLifecycleEvent.SuspensionChanged::suspended)
+                .containsExactly(true, false);
 
         move(connection, ConnectionState.DISCONNECTED);
         recorder.report(
                 connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
 
-        assertThat(suspensionsOf(connection)).hasSize(1);
+        assertThat(suspensionsOf(connection)).hasSize(2);
     }
 
     @Test
@@ -481,10 +487,10 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         return problem;
     }
 
-    private List<ConnectionLifecycleEvent.SuspensionReported> suspensionsOf(Connection connection) {
+    private List<ConnectionLifecycleEvent.SuspensionChanged> suspensionsOf(Connection connection) {
         return events.of(
-                ConnectionLifecycleEvent.SuspensionReported.class,
-                ConnectionLifecycleEvent.SuspensionReported::connectionId,
+                ConnectionLifecycleEvent.SuspensionChanged.class,
+                ConnectionLifecycleEvent.SuspensionChanged::connectionId,
                 connection.getId());
     }
 

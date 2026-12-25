@@ -9,8 +9,6 @@ import { formatDate } from "@/lib/dates";
 
 export interface SuspendedWorkspaceCardProps {
 	workspaceName: string;
-	/** GitHub can suspend the app independently of an admin. */
-	github: boolean;
 	/** The GitHub App was uninstalled. Only a new installation on the same GitHub account reopens the workspace. */
 	closed: boolean;
 	/** An owner deleted the workspace, and Hephaestus is still finishing it. Nobody can stop that, so the card has no action. */
@@ -37,7 +35,6 @@ export interface SuspendedWorkspaceCardProps {
  */
 export function SuspendedWorkspaceCard({
 	workspaceName,
-	github,
 	closed,
 	deleting,
 	resuming,
@@ -92,12 +89,6 @@ export function SuspendedWorkspaceCard({
 						<p className="font-medium text-foreground">
 							Hephaestus erases this workspace on or soon after {formatDate(eraseAfter)}, unless it
 							reopens first.
-						</p>
-					)}
-					{github && !closed && (
-						<p>
-							If GitHub suspended the Hephaestus app, unsuspend it in GitHub first. If an admin also
-							suspended the workspace, resume it here.
 						</p>
 					)}
 				</div>

@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -383,7 +385,7 @@ class ScanDriverTest extends BaseUnitTest {
                 scans,
                 reuse,
                 reviews,
-                mock(ReviewStart.class),
+                starts,
                 inventory,
                 budget,
                 queue,
@@ -629,14 +631,107 @@ class ScanDriverTest extends BaseUnitTest {
                 .complete(eq(1L), eq(review.id()), any());
         var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
         when(inventory.prepare(other.review())).thenReturn(prepared);
-        var listed = new HashMap<UUID, ScanService.PreparedInventory>();
-        doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
-                .when(inventory)
-                .record(any(), any());
+        var listed = listedFiles();
 
         running().tick();
 
         assertThat(listed).containsExactly(Map.entry(other.review().id(), prepared));
+    }
+
+    @Test
+    void shouldListAnotherWorkspacesFilesWhileTheProviderPausesTheToolOfAScan() {
+        var paused = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false);
+        var other = scan(inAnotherWorkspace(), ReviewStatus.QUEUED, NOW.minusSeconds(20), false, false, false);
+        givenActive(paused, other);
+        when(starts.sourceWait(1, review.item().itemId())).thenReturn(ReviewStart.SourceWait.PAUSED);
+        var statuses = statuses();
+        var listed = listedFiles();
+        var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
+        when(inventory.prepare(other.review())).thenReturn(prepared);
+
+        running().tick();
+
+        assertThat(listed).containsExactly(Map.entry(other.review().id(), prepared));
+        assertThat(statuses).containsExactly(Map.entry(other.review().id(), ReviewStatus.RUNNING));
+    }
+
+    @Test
+    void shouldListTheFilesAfterThePauseWhenItStartedDuringTheListing() {
+        var waiting = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false);
+        givenActive(waiting);
+        when(starts.sourceWait(1, review.item().itemId())).thenReturn(null, ReviewStart.SourceWait.PAUSED, null);
+        var statuses = statuses();
+        var listed = listedFiles();
+        var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
+        when(inventory.prepare(review)).thenThrow(sourceNotReady()).thenReturn(prepared);
+        var driver = running();
+
+        driver.tick();
+
+        assertThat(statuses).containsExactly(Map.entry(review.id(), ReviewStatus.QUEUED));
+        assertThat(listed).isEmpty();
+
+        driver.tick();
+
+        assertThat(statuses).containsExactly(Map.entry(review.id(), ReviewStatus.RUNNING));
+        assertThat(listed).containsExactly(Map.entry(review.id(), prepared));
+    }
+
+    /** The files that the driver records from now on, by the scan. */
+    private Map<UUID, ScanService.PreparedInventory> listedFiles() {
+        var listed = new HashMap<UUID, ScanService.PreparedInventory>();
+        doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
+                .when(inventory)
+                .record(any(), any());
+        return listed;
+    }
+
+    /** The status that the driver gives to each scan from now on. */
+    private Map<UUID, ReviewStatus> statuses() {
+        var statuses = new HashMap<UUID, ReviewStatus>();
+        when(reviews.start(anyLong(), any())).thenAnswer(call -> {
+            statuses.put(call.getArgument(1), ReviewStatus.RUNNING);
+            return true;
+        });
+        lenient()
+                .doAnswer(call -> statuses.put(call.getArgument(1), ReviewStatus.QUEUED))
+                .when(starts)
+                .requeue(anyLong(), any());
+        lenient()
+                .doAnswer(call -> statuses.put(
+                        call.getArgument(1),
+                        call.<ReviewCompletion>getArgument(2).status()))
+                .when(reviews)
+                .complete(anyLong(), any(), any());
+        return statuses;
+    }
+
+    @Test
+    void shouldFailAScanWhoseWorkIsNotReadyWithoutAPause() {
+        givenActive(scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false));
+        when(reviews.start(1, review.id())).thenReturn(true);
+        when(inventory.prepare(review)).thenThrow(sourceNotReady());
+
+        running().tick();
+
+        assertCompletion(ReviewStatus.FAILED, ReviewStopReason.ERROR);
+        verify(starts, never()).requeue(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 30, CANCELLED, CANCELLED", "false, 3600, PARTIAL, DEADLINE"})
+    void shouldEndACancelledOrExpiredScanWhileTheProviderPausesItsTool(
+            boolean cancel, long age, ReviewStatus status, ReviewStopReason reason) {
+        givenActive(scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(age), cancel, false, false));
+        lenient().when(starts.sourceWait(1, review.item().itemId())).thenReturn(ReviewStart.SourceWait.PAUSED);
+
+        running().tick();
+
+        assertCompletion(status, reason);
+    }
+
+    private static ItemCaptureException sourceNotReady() {
+        return new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable");
     }
 
     @ParameterizedTest

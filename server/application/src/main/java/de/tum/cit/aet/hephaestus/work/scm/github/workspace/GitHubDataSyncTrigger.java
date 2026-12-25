@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -107,14 +108,14 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     @Override
     public void syncAllRepositories(long workspaceId) {
         // A live row still needs a tracked job even if its settings cannot identify an installation.
-        Optional<Long> connectionId = sources.findActive(workspaceId, kind()).map(ActiveConnection::connectionId);
-        if (connectionId.isEmpty()) {
+        var source = sources.findActive(workspaceId, kind());
+        if (source.isEmpty()) {
             dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId);
             return;
         }
         runLifecycleJob(
                 workspaceId,
-                connectionId.get(),
+                source.get(),
                 SyncJobType.INITIAL,
                 handle -> dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle));
     }
@@ -152,7 +153,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
      */
     private void syncInstallation(long workspaceId, ActiveConnection source, SyncJobType type, boolean fullSync) {
         long installationId = InstallationFacts.installationOf(source).orElseThrow();
-        runLifecycleJob(workspaceId, source.connectionId(), type, handle -> {
+        runLifecycleJob(workspaceId, source, type, handle -> {
             if (!repositoryMonitorServiceProvider
                     .getObject()
                     .ensureAllInstallationRepositoriesCovered(installationId, null, true)) {
@@ -165,7 +166,13 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
         });
     }
 
-    private void runLifecycleJob(long workspaceId, long connectionId, SyncJobType type, Consumer<SyncJobHandle> body) {
+    /** GitHub answers no request of a suspended installation. The end of the suspension starts a sync of its own. */
+    private void runLifecycleJob(
+            long workspaceId, ActiveConnection source, SyncJobType type, Consumer<SyncJobHandle> body) {
+        if (source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) {
+            log.info("Skipped lifecycle sync: reason=providerSuspended, workspaceId={}", workspaceId);
+            return;
+        }
         SyncJobService syncJobService = syncJobServiceProvider.getIfAvailable();
         if (syncJobService == null) {
             log.warn("Skipped lifecycle sync: reason=syncJobServiceUnavailable, workspaceId={}", workspaceId);
@@ -174,7 +181,12 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
         try {
             syncJobService.run(
                     new SyncJobRequest(
-                            workspaceId, connectionId, IntegrationKind.GITHUB, type, SyncJobTrigger.LIFECYCLE, null),
+                            workspaceId,
+                            source.connectionId(),
+                            IntegrationKind.GITHUB,
+                            type,
+                            SyncJobTrigger.LIFECYCLE,
+                            null),
                     body);
         } catch (SyncJobConflictException e) {
             log.info(
@@ -226,6 +238,14 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
         if (connection.isEmpty()) {
             log.debug(
                     "Skipped single-target sync: reason=noActiveConnection, workspaceId={}, syncTargetId={}",
+                    target.scopeId(),
+                    target.id());
+            return true;
+        }
+        if (connection.get().has(ConnectionProblemType.PROVIDER_SUSPENDED)) {
+            // The sync at the end of the suspension reads every monitored repository.
+            log.debug(
+                    "Skipped single-target sync: reason=providerSuspended, workspaceId={}, syncTargetId={}",
                     target.scopeId(),
                     target.id());
             return true;

@@ -16,6 +16,9 @@ public interface SyncConnections {
 
     boolean hasProblem(long workspaceId, long connectionId);
 
+    /** Whether the provider suspends the access of the connection, so that a sync could read nothing. */
+    boolean providerSuspended(long workspaceId, long connectionId);
+
     @NamedInterface(name = "connection", propagate = false)
     record Source(
             long workspaceId,

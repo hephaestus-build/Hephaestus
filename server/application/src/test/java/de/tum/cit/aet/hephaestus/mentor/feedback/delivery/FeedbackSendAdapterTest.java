@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -32,6 +33,7 @@ class FeedbackSendAdapterTest {
                 mock(FeedbackSendService.class),
                 mock(FeedbackSendTransactions.class),
                 mock(FeedbackRepository.class),
+                mock(ActiveConnections.class),
                 null);
         var payload = new JsonMapper().createObjectNode();
         if (writesCopy) payload.put(FeedbackSendQueue.COPY_LANE, "lane");

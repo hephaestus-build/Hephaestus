@@ -24,9 +24,16 @@ public interface ActiveConnections {
         return findActive(workspaceId).filter(source -> source.kind() == kind);
     }
 
+    /** Whether the provider suspends the access of the active connection. The rest of the workspace goes on. */
+    default boolean providerSuspended(long workspaceId) {
+        return findActive(workspaceId)
+                .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+                .isPresent();
+    }
+
     /**
      * The active connection if this server may ask its provider for the workspace now. Empty also when the workspace is
-     * suspended or purged. It reads no credential.
+     * suspended or purged, or when the provider suspends the access. It reads no credential.
      */
     Optional<ActiveConnection> findForRequests(long workspaceId);
 

@@ -143,22 +143,6 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public boolean suspend(long workspaceId) {
-        var workspace = locked(workspaceId);
-        if (!workspace.suspendByProvider()) return false;
-        workspaces.save(workspace);
-        return true;
-    }
-
-    @Override
-    public boolean resume(long workspaceId) {
-        var workspace = locked(workspaceId);
-        if (!workspace.resumeByProvider()) return false;
-        workspaces.save(workspace);
-        return true;
-    }
-
-    @Override
     public void selectRepositories(long workspaceId, RepositorySelection selection) {
         var workspace = locked(workspaceId);
         if (workspace.getRepositorySelection() == selection) return;

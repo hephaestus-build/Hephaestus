@@ -193,7 +193,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     @Test
     void shouldLeaveOutAWorkspaceThatIsPausedBeforeTheProvisioning() {
         var paused = workspace(9);
-        paused.suspendByProvider();
+        paused.suspend();
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(paused, workspace(12)));
         when(sourceConnection.activeKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
 

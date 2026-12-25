@@ -188,6 +188,20 @@ Until then, this stops an attempt that would start a write:
 | The deletion of a reply in Slack | Nothing. It only takes back what Hephaestus posted |
 | A private report | It belongs to the instance and not to a workspace |
 
+### A tool that its provider suspends
+
+The workspace stays active while GitHub suspends the app, so `whileInactive` is not the question.
+At the same points, the executor asks the adapter `toolPaused`, after it asked the workspace.
+An action on the work of a suspended tool waits 5 minutes for the next question and spends no attempt.
+Only the head of a lane is claimed. Thus each such wait moves the start deadline of the head and of the other admitted actions of its lane.
+The new deadline is at least 5 minutes after the next attempt, so the wait alone does not withhold them as `DEADLINE_PASSED`.
+An action that has already expired stays expired.
+The wait holds the head and the row that the head serves. It locks the other actions of the lane without the rows that they serve.
+It skips each action that another transaction holds, so it waits for none of them and cannot close a lock cycle.
+The deadline moves only when a server claims the head. If no server runs, or if an unresolved write holds the lane, the deadline can pass.
+When the suspension ends, the actions run in the order of the lane. If the write of an action may have started before, the action reads back first.
+If an admin suspends the workspace in the meantime, the table above applies.
+
 ## The lease and the fence
 
 The executor claims due lane heads with `FOR UPDATE SKIP LOCKED`.

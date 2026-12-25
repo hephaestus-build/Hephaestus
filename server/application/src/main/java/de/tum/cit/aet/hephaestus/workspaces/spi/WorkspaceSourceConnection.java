@@ -16,8 +16,8 @@ public interface WorkspaceSourceConnection {
      */
     Optional<IntegrationKind> activeKind(long workspaceId);
 
-    /** Whether a provider refused the credential of an active GitHub or GitLab connection of the workspace. */
-    boolean credentialRefused(long workspaceId);
+    /** Why the active source connection cannot sync now, because each call would only repeat the refusal. */
+    Optional<SyncPause> syncPause(long workspaceId);
 
     /** The installation of the workspace's active GitHub App connection. */
     Optional<Long> appInstallationId(long workspaceId);
@@ -42,6 +42,13 @@ public interface WorkspaceSourceConnection {
 
     /** @param serverUrl the instance's base URL, the public host when the connection names none */
     record SourceInstance(IntegrationKind kind, String serverUrl) {}
+
+    enum SyncPause {
+        /** The provider suspends the access. */
+        PROVIDER_SUSPENDED,
+        /** The provider refused the credential. */
+        CREDENTIAL_REFUSED
+    }
 
     sealed interface SyncCredential {
         /** No active source connection, or one that needs no stored token, such as a GitHub App. */

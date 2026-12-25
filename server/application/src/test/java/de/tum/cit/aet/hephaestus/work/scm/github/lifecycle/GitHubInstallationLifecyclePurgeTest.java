@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent.Deactivated;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent.RemovedAtProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
@@ -102,23 +101,8 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepAnAdminsPauseWhenTheConnectionEnds() {
-        Workspace workspace = workspace(11L, "acme");
-        workspace.suspend();
-        workspace.suspendByProvider();
-        locked(workspace);
-
-        listener.onDeactivated(new Deactivated(1L, 11L, IntegrationKind.GITHUB));
-
-        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-        assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
-        assertThat(workspace.getSuspendedByProviderAt()).isNull();
-    }
-
-    @Test
     void shouldLeaveTheWorkspaceUnchangedWhenTheEventIsAboutAnotherProvider() {
         listener.onRemovedAtProvider(new RemovedAtProvider(1L, 11L, IntegrationKind.SLACK));
-        listener.onDeactivated(new Deactivated(1L, 11L, IntegrationKind.GITLAB));
 
         verifyNoInteractions(workspaceRepository);
     }
@@ -163,7 +147,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         workspace.close();
 
         assertThatThrownBy(workspace::resume).isInstanceOf(WorkspaceResumeBlockedException.class);
-        assertThat(workspace.resumeByProvider()).isFalse();
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(workspace.getClosingAt()).isNotNull();
     }
@@ -224,18 +207,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 .hasMessage("IdentityProvider for GitHub not found");
 
         verifyNoInteractions(repositoryRepository);
-    }
-
-    @Test
-    void adminResumeCannotClearEitherPauseWhileTheProviderStillSuspendsWork() {
-        var workspace = workspace(11L, "acme");
-        workspace.suspend();
-        workspace.suspendByProvider();
-
-        assertThatThrownBy(workspace::resume).isInstanceOf(WorkspaceResumeBlockedException.class);
-        assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
-        assertThat(workspace.getSuspendedByProviderAt()).isNotNull();
-        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
     /** The workspace, as the adapter's locking reads return it. */

@@ -163,9 +163,10 @@ Sanitized cause types and stack frames are logged on the first attempt and when 
 ### An event that waits for a credential
 
 A handler can fail because the provider refuses the credential of the connection. No later attempt can succeed until the provider accepts a credential.
+The same is true while GitHub suspends the App of the connection.
 `ProviderEventErrorHandler` therefore asks `ProviderEventRepository.waitForCredential` after each unknown failure.
-If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED`, the row returns to the queue without a spent attempt, and `credential_wait_started_at` is set.
-[A refused credential pauses the sync](./sync-lifecycle.mdx#a-refused-credential-pauses-the-sync) defines which answers of a provider set that problem.
+If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED` or `PROVIDER_SUSPENDED`, the row returns to the queue without a spent attempt, and `credential_wait_started_at` is set.
+[A refused credential pauses the sync](./sync-lifecycle.mdx#a-refused-credential-pauses-the-sync) defines which answers of a provider set `CREDENTIAL_REFUSED`.
 
 - The claim passes over the row while the connection has the problem. It takes the row again when the problem or the ACTIVE connection is gone.
 - The row does not hold the later events of its scope. An event that needs no credential is handled at once, and another one waits after its own first attempt. The stored work only moves forward, so a late event does not undo a newer one.
