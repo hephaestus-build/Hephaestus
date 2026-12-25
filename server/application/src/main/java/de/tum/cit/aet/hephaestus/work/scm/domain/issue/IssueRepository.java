@@ -65,7 +65,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * Moves the row with the provider's id to {@code repositoryId} when it is stored under another repository with
      * the same number, that repository has no row of this type for the number yet, and no workspace registered an
      * item for it. A provider never moves an issue or a pull request between repositories under the same id, so such
-     * a row was filed under a stale repository name.
+     * a row was filed under a stale repository name. Its commits stay in the other repository, so its list is read again.
      *
      * @return 1 when the row moved, else 0
      */
@@ -74,7 +74,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
     @Query(value = """
-        UPDATE issue SET repository_id = :repositoryId
+        UPDATE issue SET repository_id = :repositoryId, commits_read_head = NULL, commits_unlisted_head = NULL
         WHERE provider_id = :providerId AND native_id = :nativeId AND issue_type = :issueType
           AND number = :number AND repository_id <> :repositoryId
           AND NOT EXISTS (SELECT 1 FROM issue o WHERE o.repository_id = :repositoryId
