@@ -13,6 +13,7 @@ import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.unprompt
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -109,6 +110,7 @@ class MentorEffects {
     private final MentorEffectRepository effects;
     private final MentorPlaceRepository places;
     private final AgentActions actions;
+    private final ActionRevisions revisions;
     private final MentorAuthorization authorization;
     private final ReplyCoverage coverage;
     private final ReplyCoverageRepository coverageRows;
@@ -146,7 +148,7 @@ class MentorEffects {
         if (state.isPresent() && !ENDED.equals(state.get())) return true;
         // A notice that an erasure's retract still names stays until the erasure deletes both.
         if (state.isPresent() && effects.deleteEndedNotice(account, key) == 0) return true;
-        actions.lockByKeys(binding.workspaceId(), List.of(key));
+        revisions.lockByKeys(binding.workspaceId(), List.of(key));
         return false;
     }
 
@@ -532,7 +534,7 @@ class MentorEffects {
                 OwnerKind.PERSONAL,
                 effect.key(),
                 EffectKind.RETENTION_NOTICE.name().equals(effect.kind())
-                        ? actions.enqueueAgain(request, delay, ANY_END)
+                        ? revisions.enqueueAgain(request, delay, ANY_END)
                         : actions.enqueueNew(request, delay));
         return true;
     }

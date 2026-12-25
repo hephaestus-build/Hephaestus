@@ -170,6 +170,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.delivery.action.ActionKind",
             "de.tum.cit.aet.hephaestus.delivery.action.ActionRequest",
             "de.tum.cit.aet.hephaestus.delivery.action.ActionRequest$Options",
+            "de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions",
             "de.tum.cit.aet.hephaestus.delivery.action.ActionState",
             "de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason",
             "de.tum.cit.aet.hephaestus.delivery.action.AgentActions",

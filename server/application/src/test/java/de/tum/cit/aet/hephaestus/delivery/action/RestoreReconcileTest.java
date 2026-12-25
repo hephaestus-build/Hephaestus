@@ -83,6 +83,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
+    private ActionRevisions revisions;
+
+    @Autowired
     private RestoreBarrier barrier;
 
     @Autowired
@@ -484,7 +487,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         long workspaceId = workspace();
         var providers = mock(GitProviderRegistry.class);
         when(providers.resolveProviderId(anyString(), anyString())).thenReturn(1L);
-        var notices = new SlackNoticeActions(actions, mapper, providers);
+        var notices = new SlackNoticeActions(actions, revisions, mapper, providers);
         String channel = "D" + UUID.randomUUID();
         String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
 
@@ -503,7 +506,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("restore_outcome", null);
         raise(List.of());
 
-        assertThat(actions.enqueueAgain(request, Duration.ZERO, Set.of(ActionState.FAILED)))
+        assertThat(revisions.enqueueAgain(request, Duration.ZERO, Set.of(ActionState.FAILED)))
                 .contains(id);
 
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");

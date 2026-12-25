@@ -76,7 +76,7 @@ public class AgentAction {
     @Column(name = "wanted", nullable = false, length = 16)
     private Wanted wanted;
 
-    /** Rises when the effect is enqueued again after it ended ({@link AgentActions#enqueueAgain}). */
+    /** Rises when the effect is enqueued again after it ended ({@link ActionRevisions#enqueueAgain}). */
     @ColumnDefault("1")
     @Column(name = "wanted_revision", nullable = false)
     private int wantedRevision;

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -28,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class SlackNoticeActions {
     private final AgentActions actions;
+    private final ActionRevisions revisions;
     private final ObjectMapper mapper;
     private final GitProviderRegistry providers;
 
@@ -47,7 +49,7 @@ public class SlackNoticeActions {
     @Transactional
     public void reply(long workspaceId, String teamId, String userId, SlackNotice notice, String messageTs) {
         String source = teamId + ":" + notice.channelId() + ":" + messageTs + ":support";
-        actions.enqueueAgain(
+        revisions.enqueueAgain(
                 request(workspaceId, teamId, userId, null, notice.answering(messageTs), source),
                 Duration.ZERO,
                 Set.of(ActionState.FAILED, ActionState.CANCELLED));

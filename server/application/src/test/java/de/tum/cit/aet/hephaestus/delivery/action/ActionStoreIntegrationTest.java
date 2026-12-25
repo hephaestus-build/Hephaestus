@@ -57,6 +57,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
+    private ActionRevisions revisions;
+
+    @Autowired
     private ActionPersonDataCatalog erasure;
 
     @Autowired
@@ -995,7 +998,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
                 ActionStoreIntegrationTest::ignore);
 
-        assertThat(actions.enqueueAgain(
+        assertThat(revisions.enqueueAgain(
                         notice(key, "moved:" + key, "second"), Duration.ZERO, Set.of(ActionState.UNCERTAIN)))
                 .contains(id);
 
@@ -1038,16 +1041,16 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         UUID id = actions.enqueue(notice(key, key, "first"));
         var ends = Set.of(ActionState.FAILED, ActionState.CANCELLED);
 
-        assertThat(actions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
+        assertThat(revisions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
                 .isEmpty();
         var claim = claimOwn(List.of(id)).getFirst();
-        assertThat(actions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
+        assertThat(revisions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
                 .isEmpty();
         store.settle(
                 claim,
                 new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
                 ActionStoreIntegrationTest::ignore);
-        assertThat(actions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
+        assertThat(revisions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
                 .isEmpty();
 
         assertThat(row(id)).containsEntry("state", "UNCERTAIN").containsEntry("payload", null);
@@ -1066,7 +1069,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 ActionStoreIntegrationTest::ignore);
         UUID waiting = actions.enqueue(notice(lane + ":2", lane, "waits"));
 
-        actions.enqueueAgain(notice(lane + ":1", lane, "second"), Duration.ZERO, Set.of(ActionState.FAILED));
+        revisions.enqueueAgain(notice(lane + ":1", lane, "second"), Duration.ZERO, Set.of(ActionState.FAILED));
 
         var ids = List.of(repeated, waiting);
         var head = claimOwn(ids);

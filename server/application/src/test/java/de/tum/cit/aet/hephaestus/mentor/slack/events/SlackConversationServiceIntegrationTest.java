@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnectio
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -204,6 +205,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private AgentActions actions;
 
     @Autowired
+    private ActionRevisions revisions;
+
+    @Autowired
     private GitProviderRegistry registry;
 
     @Autowired
@@ -287,7 +291,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         workspaceResolver, connectionQueries, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
-                new SlackNoticeActions(actions, mapper, registry),
+                new SlackNoticeActions(actions, revisions, mapper, registry),
                 identities,
                 new KeywordSlackConversationInputGuard(operator),
                 readiness,

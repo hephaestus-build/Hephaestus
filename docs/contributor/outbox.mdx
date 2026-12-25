@@ -70,7 +70,7 @@ Then the action exists exactly when the change commits.
 ### Send an effect again
 
 One key has one row for as long as the row exists.
-If an effect can be wanted again after its action ended, call `AgentActions.enqueueAgain` and name the ends after which it is wanted again.
+If an effect can be wanted again after its action ended, call `ActionRevisions.enqueueAgain` and name the ends after which it is wanted again.
 The ended action then starts a new revision: `wanted_revision` rises by one, and the row gets the payload, the lane, the expiry and the attempts of the new request.
 It gets the same restore check as a new action.
 It keeps its id, its epoch and what was seen at the provider, so a late result of an earlier revision changes nothing.

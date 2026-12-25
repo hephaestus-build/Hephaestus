@@ -8,7 +8,7 @@ import java.util.Set;
 /**
  * The lifecycle of one revision of an action. The trigger {@code guard_agent_action} refuses every transition that this
  * table does not list, and the CHECKs on {@code agent_action} tie the lease, the end time and the reason to the state.
- * Only a new revision takes an ended action back to {@link #ADMITTED} ({@link AgentActions#enqueueAgain}).
+ * Only a new revision takes an ended action back to {@link #ADMITTED} ({@link ActionRevisions#enqueueAgain}).
  */
 public enum ActionState implements Lifecycle<ActionState> {
     /** Admitted, and waiting for its lane and its next attempt time. */

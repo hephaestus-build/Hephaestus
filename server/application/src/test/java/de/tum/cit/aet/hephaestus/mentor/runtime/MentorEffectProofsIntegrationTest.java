@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
@@ -112,6 +113,9 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
+    private ActionRevisions revisions;
+
+    @Autowired
     private PersonDataCopyFence copies;
 
     @Autowired
@@ -183,7 +187,15 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         when(basis.isCurrent(any(), any(), any(), any())).thenReturn(true);
         effects = new MentorEffects(
-                effectRows, places, actions, authorization, coverage, coverageRows, meters, Clock.systemUTC());
+                effectRows,
+                places,
+                actions,
+                revisions,
+                authorization,
+                coverage,
+                coverageRows,
+                meters,
+                Clock.systemUTC());
         var rules = new MessageKindRules(
                 authorization,
                 bases(),
