@@ -527,7 +527,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         answers.apply(question, repository, provider, ERASED, new Answer.NoAccount());
 
         assertThat(emailsOf(commit)).containsOnly(OTHER);
-        assertThat(emailsOf(later)).as("a commit without a mark keeps its row").containsOnly(ERASED);
+        assertThat(emailsOf(later)).as("a commit without a mark keeps its row").containsExactly(ERASED, ERASED);
     }
 
     /** A GitLab push names only the author, so the sync after the erasure is the first to bring the committer. */
