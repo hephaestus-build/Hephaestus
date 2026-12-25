@@ -3329,6 +3329,20 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertRefused(workspace.getId(), person);
         }
 
+        @Test
+        void shouldLetAnAdminUndoAMarkOfAPersonOfWhomNothingElseIsStored() {
+            User person = persistUser("marked-earlier");
+            jdbc.update(
+                    "INSERT INTO activity_automation(workspace_id,user_id) VALUES (?,?)",
+                    workspace.getId(),
+                    person.getId());
+
+            automationService.classify(workspace.getId(), person.getId(), false);
+
+            assertThat(automationRepository.existsById(new ActivityAutomation.Id(workspace.getId(), person.getId())))
+                    .isFalse();
+        }
+
         private void assertAccepted(User person) {
             automationService.classify(workspace.getId(), person.getId(), true);
             assertThat(automationRepository.existsById(new ActivityAutomation.Id(workspace.getId(), person.getId())))
