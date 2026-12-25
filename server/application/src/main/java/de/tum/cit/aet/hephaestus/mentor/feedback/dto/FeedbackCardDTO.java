@@ -98,7 +98,12 @@ public sealed interface FeedbackCardDTO {
             ItemRefDTO item,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            Instant startedAt)
+            Instant startedAt,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Whether a workspace admin can check now if the copy is on the work.")
+            boolean checkable)
             implements FeedbackCardDTO {}
 
     /** The copy is on the work. */

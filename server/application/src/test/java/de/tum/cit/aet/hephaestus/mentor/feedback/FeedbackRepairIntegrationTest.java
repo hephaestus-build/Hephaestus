@@ -80,6 +80,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     FeedbackRepair repairs;
 
     @Autowired
+    CommentRemoval removal;
+
+    @Autowired
     OnWorkFeedback onWork;
 
     @Autowired
@@ -1180,8 +1183,14 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         transport.sender().send(workspace.getId(), revision);
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
-                .extracting(FeedbackCopy::getState)
-                .containsOnly(FeedbackCopyState.PLANNED);
+                .allSatisfy(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+        // The limit ends the pass, so only the write of the first comment was tried.
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .extracting(copy -> copy.getEditedRef() != null)
+                .containsExactly(true, false);
         assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
 
         provider.updateFailure = Failure.NONE;
@@ -1194,6 +1203,37 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
+    /** The edit rests only on results of the later review, so only the comment that it names leads to the first copies. */
+    @Test
+    void shouldRemoveTheCommentWhenALimitRefusedTheChangeOfALaterReview() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID prior = feedbackId;
+        createReviewOn(itemId);
+        supportingResult = negativeResult();
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        var edit = correctionOf(prior);
+        repairs.check(edit, prior, "checked");
+        seal("MENTOR");
+        UUID revision = submit(edit).pieces().getFirst().feedbackId();
+        provider.updateFailure = Failure.LIMITED;
+        transport.sender().send(workspace.getId(), revision);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            removal.lock(workspace.getId(), revision, developerId);
+            removal.ask(workspace.getId(), revision, developerId);
+        });
+        provider.updateFailure = Failure.NONE;
+        transport.sender().send(workspace.getId(), prior);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior)
+                        .getFirst())
+                .as("the comment whose change was refused")
+                .extracting(FeedbackCopy::getState)
+                .isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
     private UUID editBothComments(String draftId) {
         return repairs.prepare(changed("Cover the exception path.", true), feedbackId, draftId)
                 .pieces()
@@ -1201,37 +1241,56 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .feedbackId();
     }
 
-    /**
-     * A write proven absent may be written again. Once the lineage closed, that retry is a new write, so it is not
-     * sent. The cutoff passes after the editor's own check, so the write fence decides.
-     */
+    /** The comment is gone, so the edit changed nothing. There is no comment to edit again either. */
     @Test
-    void shouldNotRetryAnAbsentEditOnceTheLineageClosed() {
+    void shouldNotRetryAnEditWhoseCommentIsGone() {
         prepare(false);
         var transport = transport(false);
         transport.sender().send(workspace.getId(), feedbackId);
         UUID original = children().getFirst().getId();
-        String posted = provider.physical.get(original);
-        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "absent-retry")
-                .pieces()
-                .getFirst()
-                .feedbackId();
+        UUID revision = edit("gone-during-the-edit");
         provider.duringWrite = () -> provider.physical.remove(original);
+
         transport.sender().send(workspace.getId(), revision);
+
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .singleElement()
                 .satisfies(copy -> {
                     assertThat(copy.getWriteStartedAt()).isNotNull();
                     assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
                 });
-        provider.physical.put(original, posted);
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.FAILED);
+        refuseRetry(revision);
+    }
+
+    /**
+     * A write that the provider refused may be sent again. Once the lineage closed, that retry is a new write, so it is
+     * not sent. The cutoff passes after the editor's own check, so the write fence decides.
+     */
+    @Test
+    void shouldNotRetryAnEditOnceTheLineageClosed() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var posted = Map.copyOf(provider.physical);
+        UUID revision = edit("retry-after-the-lineage");
+        provider.updateFailure = Failure.LIMITED;
+        transport.sender().send(workspace.getId(), revision);
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'EXECUTING'",
+                executionLane(revision));
+        ActionTestSupport.due(jdbc, executionLane(revision));
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.FAILED);
+        int refused = provider.updates;
+        provider.updateFailure = Failure.NONE;
         store.retry(workspace.getId(), revision, developerId);
         duringRead = () -> pastRetention(feedbackId);
 
         transport.sender().send(workspace.getId(), revision);
 
-        assertThat(provider.updates).isEqualTo(1);
-        assertThat(provider.physical.get(original)).isEqualTo(posted);
+        assertThat(provider.updates).isEqualTo(refused);
+        assertThat(provider.physical).isEqualTo(posted);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
                 .singleElement()
                 .satisfies(copy -> assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED));

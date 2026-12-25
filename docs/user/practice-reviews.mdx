@@ -218,11 +218,15 @@ A comment that Hephaestus began to write can show **Delivery unconfirmed**.
 The comment can already be on the work.
 
 1. Open the feedback.
-2. Select **Check delivery**.
+2. If it shows **Check delivery**, select it.
 
 The check asks GitHub or GitLab again and posts nothing.
-While a comment is unconfirmed, later reviews post no new feedback for that developer on that work.
+While a check is possible, later reviews post no new feedback for that developer on that work.
 Hephaestus never posts a confirmed comment again.
+
+If a check did not find the comment, the feedback shows **Not found** for it and keeps **Delivery unconfirmed**.
+A person may have removed the comment, so Hephaestus does not post it again.
+There is nothing left to check, and later reviews can post new feedback.
 
 After you [mark an observation incorrect](#correct-an-observation), Hephaestus tries for a few minutes to take the comment back.
 Until GitHub or GitLab confirms it, the feedback says that the comment can still be on the work.
@@ -517,4 +521,4 @@ Check these causes in order:
 3. **Send feedback** is off.
 4. The work is a draft, or it is merged or closed. The feedback appears under **The work moved on**.
 5. The developer turned off **Comments on your work**.
-6. The feedback shows **Delivery unconfirmed**. Select **Check delivery**.
+6. The feedback shows **Delivery unconfirmed**. See [Check delivery](#check-delivery).

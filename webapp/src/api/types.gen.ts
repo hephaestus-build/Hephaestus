@@ -12410,6 +12410,10 @@ export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export type WriteStartedCard = {
+	/**
+	 * Whether a workspace admin can check now if the copy is on the work.
+	 */
+	checkable: boolean;
 	copyState: "POSTING" | "READBACK_FAILED";
 	item: ItemRef;
 	startedAt: Date;

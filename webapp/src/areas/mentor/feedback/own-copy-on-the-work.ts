@@ -47,9 +47,16 @@ export function toCopyOnTheWork(card: FeedbackCard): CopyOnTheWork {
 				problems: card.problems,
 			};
 		}
-		case "POSTING":
+		case "POSTING": {
+			return { copyState: "POSTING", item, startedAt: card.startedAt };
+		}
 		case "READBACK_FAILED": {
-			return { copyState: card.copyState, item, startedAt: card.startedAt };
+			return {
+				copyState: "READBACK_FAILED",
+				item,
+				startedAt: card.startedAt,
+				checkable: card.checkable,
+			};
 		}
 		case "POSTED": {
 			return {

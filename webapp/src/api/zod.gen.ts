@@ -9656,6 +9656,7 @@ export const zCursorPageDtoScanReportProblem = z.object({
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export const zWriteStartedCard = z.object({
+	checkable: z.boolean(),
 	copyState: z.enum(["POSTING", "READBACK_FAILED"]),
 	item: zItemRef,
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

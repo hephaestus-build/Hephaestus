@@ -106,7 +106,7 @@ public class FeedbackSendService {
         if (syncSources && reconciling) syncSources(workspaceId, feedbackId, true);
         boolean issueCopyUnconfirmed = false;
         try {
-            var target = attempt.action() == FeedbackSendAction.RETRACT || attempt.wroteBefore()
+            var target = attempt.actsOnTheWork()
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
             // A readback only reads the provider back, below.
@@ -151,7 +151,7 @@ public class FeedbackSendService {
             // A correction that cannot reach the work records that on its copies. Otherwise its end queues it again.
             if (attempt.action() == FeedbackSendAction.RETRACT
                     || (attempt.action() == FeedbackSendAction.EDIT
-                            && attempt.wroteBefore()
+                            && attempt.triedBefore()
                             && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE))
                 transactions.error(workspaceId, feedbackId, owner);
             else transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());

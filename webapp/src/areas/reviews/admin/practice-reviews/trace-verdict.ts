@@ -191,14 +191,10 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 		case "UNCONFIRMED": {
 			if (at !== undefined && feedback.destination === "ON_WORK") {
 				return {
-					end: end(
-						"delivered",
-						"part of it reached the developer, and the rest is not confirmed yet",
-						{
-							at,
-							label: "Partly delivered",
-						},
-					),
+					end: end("delivered", "part of it reached the developer, and the rest is not confirmed", {
+						at,
+						label: "Partly delivered",
+					}),
 					clause: ["was partly delivered", "were partly delivered"],
 					phrase: "partly delivered",
 				};
@@ -276,7 +272,7 @@ function feedbackSentence(feedback: LineageFeedback, item: ItemRef | undefined):
 		case "UNCONFIRMED": {
 			return feedback.deliveredAt === null || feedback.destination !== "ON_WORK"
 				? "This feedback was sent, but no record confirms that it reached the developer."
-				: `Part of this feedback reached the developer ${place}, and the rest is not confirmed yet.`;
+				: `Part of this feedback reached the developer ${place}, and the rest is not confirmed.`;
 		}
 		case "WITHHELD": {
 			return feedback.deliveredAt === null

@@ -25875,6 +25875,10 @@ export const WriteStartedCardSchema = {
 	description:
 		"A write started: it is still posting, or its send ended without proof that the copy is on the work.",
 	properties: {
+		checkable: {
+			type: "boolean",
+			description: "Whether a workspace admin can check now if the copy is on the work.",
+		},
 		copyState: {
 			type: "string",
 			enum: ["POSTING", "READBACK_FAILED"],
@@ -25887,5 +25891,5 @@ export const WriteStartedCardSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["copyState", "item", "startedAt"],
+	required: ["checkable", "copyState", "item", "startedAt"],
 } as const;
