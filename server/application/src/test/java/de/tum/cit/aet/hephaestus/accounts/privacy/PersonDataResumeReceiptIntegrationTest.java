@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -77,7 +76,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionService suppression;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private AccountDeletion accountDeletion;
@@ -471,7 +470,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 requests,
                 new PersonDataErasureHold(
                         suppression,
-                        fence,
+                        removals,
                         new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
                         mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,

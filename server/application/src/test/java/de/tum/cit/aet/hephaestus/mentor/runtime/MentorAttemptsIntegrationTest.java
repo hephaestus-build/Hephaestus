@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
@@ -157,7 +157,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private OwnerScope owners;
@@ -284,7 +284,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         when(personalAdmission.authorizeResult(any())).thenAnswer(call -> resultAuthority);
         intake = new MentorIntake(
                 rows,
-                fence,
+                removals,
                 owners,
                 authorization,
                 mock(MentorEffects.class),
@@ -300,7 +300,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 attemptRows,
                 copies,
                 workspaceLocks,
-                fence,
+                removals,
                 owners,
                 authority,
                 evidence,
@@ -1259,7 +1259,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     MentorAttemptLeaseWait.watched(MentorAttemptRepository.class, attemptRows, seen),
                     copies,
                     workspaceLocks,
-                    fence,
+                    removals,
                     owners,
                     authorization,
                     store(),

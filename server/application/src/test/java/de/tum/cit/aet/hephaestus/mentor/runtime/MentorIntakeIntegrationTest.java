@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -75,7 +75,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     private MentorSourceRepository rows;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private OwnerScope owners;
@@ -127,7 +127,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         });
         intake = new MentorIntake(
                 rows,
-                fence,
+                removals,
                 owners,
                 authorization,
                 mock(MentorEffects.class),

@@ -148,13 +148,13 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var ref = pullRequestWithNoAiCoAuthor(fixture);
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         when(fixture.removals().isRemoved(7, "author", null)).thenReturn(false);
-        when(fixture.removals().isAccountRemoved(8L)).thenReturn(false);
+        when(fixture.removals().removedAccounts(Set.of(8L))).thenReturn(Set.of());
         when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
-        when(fixture.removals().isAccountRemoved(9L)).thenReturn(true);
+        when(fixture.removals().removedAccounts(Set.of(9L))).thenReturn(Set.of(9L));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
-        when(fixture.removals().isAccountRemoved(9L)).thenReturn(false);
+        when(fixture.removals().removedAccounts(Set.of(9L))).thenReturn(Set.of());
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         9, Account.Status.DELETING, "Co-author", AiChoice.NO_AI, null, true)));
@@ -241,6 +241,27 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.identities().accountFor(other)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
         assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .containsExactlyInAnyOrder(theirs, ofOthers);
+    }
+
+    @Test
+    void shouldWithholdTheChangeOfAnAccountThatIsRemovedFromEveryAudience() {
+        var fixture = fixture();
+        var theirs = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var author = new PersonIdentity(7, "author", null);
+        when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L)))
+                .thenReturn(Map.of(6L, List.of(author)));
+        when(fixture.identities().accountFor(author)).thenReturn(Optional.of(8L));
+        when(fixture.accounts().find(8L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().partlyWithheld(List.of(theirs), audience))
+                    .isEmpty();
+
+        when(fixture.removals().removedAccounts(Set.of(8L))).thenReturn(Set.of(8L));
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().partlyWithheld(List.of(theirs), audience))
+                    .containsExactly(theirs);
     }
 
     @Test

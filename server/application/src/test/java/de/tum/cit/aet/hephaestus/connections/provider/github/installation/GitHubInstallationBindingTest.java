@@ -207,7 +207,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveNoRequestWhenTheWorkspaceOfTheOrganizationIsPurged() {
-        when(work.lockForOrganization(ACCOUNT)).thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, true)));
+        when(work.lockForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, true, false)));
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
@@ -216,9 +217,25 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         assertNothingRecorded();
     }
 
+    /** Also when the workspace reads GitHub with a token: after the deletion, nothing else reports the installation. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveTheInstallationWaitingWhileTheWorkspaceOfTheOrganizationIsBeingDeleted(boolean token) {
+        when(work.lockForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, true)));
+        lenient().when(connector.usesToken(WORKSPACE)).thenReturn(token);
+
+        assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
+
+        verify(work, never()).provision(any(), any(), any(), any());
+        assertNothingBound();
+        verify(gitHubInstallations).recordPending(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
+    }
+
     @Test
     void shouldReturnTheWorkspaceUnchangedWhenItReadsGitHubWithAToken() {
-        when(work.lockForOrganization(ACCOUNT)).thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false)));
+        when(work.lockForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, false)));
         when(connector.usesToken(WORKSPACE)).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isEqualTo(WORKSPACE);
@@ -231,7 +248,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @Test
     void shouldBindTheWorkspaceOfTheOrganizationWhenApprovalIsNeededForANewOne() {
         lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
-        when(work.lockForOrganization(ACCOUNT)).thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false)));
+        when(work.lockForOrganization(ACCOUNT))
+                .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, false)));
         when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isEqualTo(WORKSPACE);

@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
@@ -33,7 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PersonalGoals {
     private final PersonalGoalRepository goals;
     private final OwnerScope owners;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final PrivacyJournal journal;
     private final PersonDataErasureAudit erasureAudit;
     private final MentorCheckInRepository checkIns;
@@ -183,7 +183,7 @@ public class PersonalGoals {
 
     private long admitWrite(PersonAct act) {
         long accountId = owners.fromPrincipal(act);
-        if (!writeFence.holdForAccountRecordWrite(accountId)) {
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot change a goal.");
         }
         goals.lockOwner(accountId);

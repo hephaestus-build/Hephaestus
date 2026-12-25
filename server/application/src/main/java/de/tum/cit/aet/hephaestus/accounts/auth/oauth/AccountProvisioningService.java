@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentifierClaim;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
@@ -60,7 +60,7 @@ public class AccountProvisioningService {
     private final AdminBootstrapPolicy adminBootstrapPolicy;
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final PeopleRegistryService people;
     private final AuthProperties auth;
 
@@ -77,7 +77,7 @@ public class AccountProvisioningService {
             AdminBootstrapPolicy adminBootstrapPolicy,
             Clock clock,
             ApplicationEventPublisher eventPublisher,
-            PersonDataWriteFence writeFence,
+            Removals removals,
             PeopleRegistryService people,
             AuthProperties auth) {
         this.auth = auth;
@@ -90,7 +90,7 @@ public class AccountProvisioningService {
         this.adminBootstrapPolicy = adminBootstrapPolicy;
         this.clock = clock;
         this.eventPublisher = eventPublisher;
-        this.writeFence = writeFence;
+        this.removals = removals;
         this.people = people;
     }
 
@@ -139,7 +139,7 @@ public class AccountProvisioningService {
         }
 
         var verifiedIdentity = new PersonIdentity(providerId, subject, teamId);
-        if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
+        if (!removals.holdForWrite(List.of(verifiedIdentity))) {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
         // Before any read of the identity, and held until the transaction ends. No other sign-in, link or member sync

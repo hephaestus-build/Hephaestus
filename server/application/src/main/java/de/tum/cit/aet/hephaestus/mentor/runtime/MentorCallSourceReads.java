@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MentorCallSourceReads implements MentorCallSources {
     private final MentorCallSourceRepository rows;
     private final PersonDataCopyFence copies;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final Clock clock;
 
     @Override
@@ -30,8 +30,9 @@ class MentorCallSourceReads implements MentorCallSources {
         if (row == null) return false;
         return switch (OwnerKind.valueOf(row.getOwnerKind())) {
             case PERSONAL ->
-                fence.holdForAccountWrite(
-                        Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"));
+                removals.holdForAccount(
+                        Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"),
+                        Removals.AccountWrite.CONTENT);
             // A work place's attempt reads no person's row: the copy fence is all its call holds.
             case WORK_PLACE -> true;
             // A team's call names no account, so the copy fence alone holds an erasure back; one that admits later

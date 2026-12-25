@@ -28,8 +28,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -69,14 +69,14 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     private AdminBootstrapPolicy adminBootstrapPolicy;
     private LoginProviderRepository loginProviderRepository;
     private GitProviderRegistry gitProviderRegistry;
-    private final PersonDataWriteFence writeFence = mock(PersonDataWriteFence.class);
+    private final Removals removals = mock(Removals.class);
     private final PeopleRegistryService people = mock(PeopleRegistryService.class);
     private AccountProvisioningService service;
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
     @BeforeEach
     void setUp() {
-        lenient().when(writeFence.holdForWrite(any())).thenReturn(true);
+        lenient().when(removals.holdForWrite(any())).thenReturn(true);
         accountRepository = mock(AccountRepository.class);
         lenient().when(accountRepository.lockStatusForUpdate(anyLong())).thenReturn(Optional.of("ACTIVE"));
         identityRepository = mock(IdentityRepository.class);
@@ -110,7 +110,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 adminBootstrapPolicy,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 events,
-                writeFence,
+                removals,
                 people,
                 AuthPropertiesFixture.defaults());
         ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
@@ -488,7 +488,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         when(loginProviderRepository.findByRegistrationId("figma")).thenReturn(Optional.of(provider));
         when(gitProviderRegistry.findProviderId("FIGMA", "https://figma.example"))
                 .thenReturn(Optional.of(PROVIDER_ID));
-        when(writeFence.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
                 .thenReturn(false);
         assertThatThrownBy(() ->
                         service.resolveOrProvision("figma", "42", principal(), AuthIntentCookie.Intent.link(42L, null)))
@@ -506,7 +506,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
     @Test
     void erasedProviderIdentity_cannotCreateAnotherAccountOrAttachANewLink() {
-        when(writeFence.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
                 .thenReturn(false);
         assertThatThrownBy(() -> service.resolveOrProvision("github", "42", mock(OAuth2User.class), null))
                 .isInstanceOf(OAuth2AuthenticationException.class);
