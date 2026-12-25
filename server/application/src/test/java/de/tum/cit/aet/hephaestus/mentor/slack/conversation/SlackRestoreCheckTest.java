@@ -102,7 +102,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @Test
     void shouldFindAReplyWhenHistoryHoldsItsDeliveryKey() {
         history(DM, null).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             assertThat(match.test(replyMarker(REPLY_KEY))).isTrue();
             assertThat(match.test(replyMarker(DeliveryKeys.key(Kind.SLACK, WORKSPACE, "another reply"))))
                     .isFalse();
@@ -164,7 +164,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     void shouldFindANoticeWhenItsThreadHoldsItsOwnNoticeMarker() {
         String thread = "95.1";
         history(DM, thread).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             assertThat(match.test(message(SlackConversationPosts.noticeMetadata(NOTICE_KEY))))
                     .isTrue();
             assertThat(match.test(replyMarker(NOTICE_KEY))).isFalse();
@@ -184,7 +184,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @Test
     void shouldFindAConsentAnnouncementWithAMicrosecondReceiptWhenItsMarkerMatches() {
         history(CHANNEL, null).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             assertThat(match.test(consentNotice(NOTICE_KEY, "Another notice"))).isFalse();
             assertThat(match.test(consentNotice(CONSENT_KEY, SlackConsentBlocks.activationFallbackText())))
                     .isTrue();
@@ -197,7 +197,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @Test
     void shouldNotEnableAChannelWhoseAnnouncementSaysThatEarlierHistoryIsNotRead() {
         history(CHANNEL, null).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             assertThat(match.test(consentNotice(CONSENT_KEY, "Hephaestus does not read earlier history.")))
                     .isTrue();
             return new SlackMessageService.Matches(List.of(FOUND_TS), false);

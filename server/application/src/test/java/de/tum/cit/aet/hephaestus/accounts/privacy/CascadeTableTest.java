@@ -363,10 +363,10 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             WITHDRAW_PROOF,
                             SLACK + "shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone",
-                            SLACK + "shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement",
+                            SLACK + "shouldTakeAnAnswerBackOnceWhenItsQuestionIsDeletedDuringTheSettlement",
                             SLACK + "shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead"),
-                    "A post that ended with an unknown outcome goes in a transaction of its own, after the cause"
-                            + " commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
+                    "A post that ended with an unknown outcome is taken back in a transaction of its own, after"
+                            + " the cause commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
                             + " in the tree that the send admission shares, so the admission refuses and the reply is"
                             + " withdrawn."),
             new Cell(
