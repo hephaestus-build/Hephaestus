@@ -321,7 +321,8 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
         var leave = Objects.requireNonNull(transactions.execute(status -> {
             jdbc.queryForList("SELECT id FROM account WHERE id = ? FOR SHARE", asker);
             var leaving = CompletableFuture.runAsync(() -> leave(asker));
-            await().atMost(Duration.ofSeconds(10)).until(() -> {
+            // Only this thread uses the session that holds the account.
+            await().atMost(Duration.ofSeconds(10)).pollInSameThread().until(() -> {
                 jdbc.execute("SELECT pg_stat_clear_snapshot()");
                 return jdbc.queryForObject(
                         "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
