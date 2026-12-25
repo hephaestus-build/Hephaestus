@@ -1,16 +1,22 @@
 package de.tum.cit.aet.hephaestus.accounts.identity;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -21,20 +27,26 @@ public class AccountProviderRegistry implements GitProviderRegistry {
 
     private static final String UNKNOWN = "UNKNOWN";
 
+    /** The subject of a git provider link: the numeric id of a mirrored user, always within the range of a long. */
+    private static final Pattern MIRROR_USER_KEY = Pattern.compile("[0-9]{1,18}");
+
     private final IdentityProviderLookup providers;
     private final ScmIdentityLookup users;
     private final IdentityProviderLookup.WorkspaceSources connections;
     private final IdentityProviderLookup.Registration namespaces;
+    private final IdentityRepository identities;
 
     public AccountProviderRegistry(
             IdentityProviderLookup providers,
             ScmIdentityLookup users,
             IdentityProviderLookup.WorkspaceSources connections,
-            IdentityProviderLookup.Registration namespaces) {
+            IdentityProviderLookup.Registration namespaces,
+            IdentityRepository identities) {
         this.providers = providers;
         this.users = users;
         this.connections = connections;
         this.namespaces = namespaces;
+        this.identities = identities;
     }
 
     /**
@@ -146,10 +158,28 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         return connections.hasActiveSourceInstance(workspaceId, provider.type(), origin.get());
     }
 
+    private record ActorKey(long providerId, long nativeId) {}
+
     @Override
     @Transactional(readOnly = true)
     public List<ActorProfile> accountActors(long accountId) {
-        return users.accountActors(accountId);
+        var links = new ArrayList<ActorKey>();
+        for (var link : identities.findActiveLinksByAccountIds(List.of(accountId))) {
+            if (link.providerTeamId().isEmpty()
+                    && MIRROR_USER_KEY.matcher(link.providerUserKey()).matches()) {
+                links.add(new ActorKey(link.providerId(), Long.parseLong(link.providerUserKey())));
+            }
+        }
+        if (links.isEmpty()) return List.of();
+        var actors = users
+                .humanActors(
+                        links.stream().map(ActorKey::providerId).collect(Collectors.toSet()),
+                        links.stream().map(ActorKey::nativeId).collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(
+                        actor -> new ActorKey(actor.providerId(), Long.parseLong(actor.providerUserKey())),
+                        Function.identity()));
+        return links.stream().map(actors::get).filter(Objects::nonNull).toList();
     }
 
     @Override

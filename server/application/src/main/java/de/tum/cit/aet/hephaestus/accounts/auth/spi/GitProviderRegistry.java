@@ -21,7 +21,7 @@ public interface GitProviderRegistry {
     /** Profiles keyed by mirror user ID. Missing users have no entry. */
     Map<Long, ActorProfile> actors(Collection<Long> actorIds);
 
-    /** The human actors behind the account's enabled git provider links, oldest link first, in one read. */
+    /** The human actors behind the account's enabled git provider links, oldest link first. */
     List<ActorProfile> accountActors(long accountId);
 
     record ActorProfile(

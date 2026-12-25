@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -31,7 +32,8 @@ class AccountProviderRegistryTest {
         users = mock(ScmIdentityLookup.class);
         namespaces = mock(IdentityProviderLookup.Registration.class);
         connections = mock(IdentityProviderLookup.WorkspaceSources.class);
-        resolver = new AccountProviderRegistry(providers, users, connections, namespaces);
+        resolver =
+                new AccountProviderRegistry(providers, users, connections, namespaces, mock(IdentityRepository.class));
     }
 
     @Test
