@@ -3,6 +3,7 @@
  * shards again, and their artifacts carry the new attempt in their name. The shards that passed keep
  * the artifact of the attempt that ran them. Each shard writes the same file name in every attempt,
  * so the attempts cannot share one directory. This copies the files of each shard's newest attempt.
+ * It fails when a shard has no blob, because a merge without that shard reports a low coverage that is not true.
  *
  * usage: select-shard-blobs <directory of downloaded artifacts> <directory the report merges>
  */
@@ -29,12 +30,28 @@ export function newestPerShard(names: readonly string[]): string[] {
 	return [...newest.values()].map((entry) => entry.name).toSorted();
 }
 
+/** The shards without a blob, by the names that vite.config.ts gives the files. */
+export function missingShards(files: readonly string[]): string[] {
+	const found = files.flatMap((file) => {
+		const groups = /^blob-(?<shard>\d+)-of-(?<count>\d+)\.json$/u.exec(file)?.groups;
+		return groups === undefined
+			? []
+			: [{ shard: Number(groups.shard), count: Number(groups.count) }];
+	});
+	const count = Math.max(0, ...found.map((blob) => blob.count));
+	if (count === 0) {
+		return ["every shard"];
+	}
+	return Array.from({ length: count }, (_, index) => index + 1)
+		.filter((shard) => !found.some((blob) => blob.shard === shard))
+		.map((shard) => `shard ${shard} of ${count}`);
+}
+
 if (import.meta.main) {
 	const [downloaded, target] = process.argv.slice(2);
 	if (downloaded === undefined || target === undefined) {
 		throw new Error("usage: select-shard-blobs <downloaded> <target>");
 	}
-	// No shard uploaded a blob: the merge then names every shard as missing, as it did before.
 	const entries = existsSync(downloaded) ? await readdir(downloaded, { withFileTypes: true }) : [];
 	await mkdir(target, { recursive: true });
 	// download-artifact puts a single matching artifact's files straight into the folder, without a
@@ -49,5 +66,12 @@ if (import.meta.main) {
 	for (const name of selected) {
 		await cp(path.join(downloaded, name), target, { recursive: true });
 		process.stdout.write(`${name}\n`);
+	}
+	const missing = missingShards(await readdir(target));
+	if (missing.length > 0) {
+		process.stdout.write(
+			`::error title=Web app test report::No results of ${missing.join(" and ")}. That job was cancelled or could not upload them, or they expired after one day, so there is no report and no coverage for the whole suite.\n`,
+		);
+		process.exitCode = 1;
 	}
 }

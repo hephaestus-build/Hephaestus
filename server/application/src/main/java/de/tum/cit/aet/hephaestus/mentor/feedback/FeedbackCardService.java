@@ -349,11 +349,13 @@ public class FeedbackCardService {
                         ? new FeedbackCardDTO.Staged(item, status.at(), NO_WORDS, List.of())
                         : new FeedbackCardDTO.Staged(item, status.at(), facts.words(row), problems(row));
             case POSTING, READBACK_FAILED ->
-                // A send projects UNCONFIRMED only from a fenced copy, so a write start is there.
+                // Both states are read only from a copy whose write started.
                 new FeedbackCardDTO.WriteStarted(
                         status.state().name(),
                         item,
-                        Objects.requireNonNull(status.at(), () -> "Unconfirmed " + row.getId() + " has no write."));
+                        Objects.requireNonNull(status.at(), () -> "Unconfirmed " + row.getId() + " has no write."),
+                        status.state() == FeedbackCardCopyState.READBACK_FAILED
+                                && own.stream().anyMatch(FeedbackCopy::visibilityUnknown));
             case POSTED ->
                 facts.editing(row)
                         ? posted(

@@ -37,15 +37,15 @@ The board says why.
 
 const idOf = (value: Readonly<Record<string, unknown>>, name = "id") => String(value[name]);
 
-const PLAN = {
+const planWith = (milestone: string) => ({
 	name: "First release",
 	goal: "Ship a first version that others can try.",
 	startsOn: "2027-01-04",
 	endsOn: "2027-02-14",
 	timeZone: "Europe/Berlin",
-	milestones: [{ key: "merged", name: "First change merged", date: "2027-01-15" }],
+	milestones: [{ key: milestone, name: "First change merged", date: "2027-01-15" }],
 	moments: [],
-};
+});
 
 /** The server finds work by its address only at an HTTPS server, which the stand-in is not. No request gets an answer there. */
 const GITLAB = "https://gitlab.invalid";
@@ -187,7 +187,8 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		await owner.json("PUT", `${place}/practices/${slug}/group`, { groupSlug: idOf(group, "slug") });
 	}
 
-	const planned = await made("/admin/mentoring-plans", { draft: PLAN });
+	const milestone = `merged-${workspace.id}`;
+	const planned = await made("/admin/mentoring-plans", { draft: planWith(milestone) });
 	const plan = idOf(planned);
 	// The reads of a member and of a version answer only for a published plan.
 	await owner.json("PATCH", `${place}/admin/mentoring-plans/${plan}/status`, {
@@ -225,6 +226,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		label: atProvider.labelId,
 		login: ids.login,
 		message: finished.questionId,
+		milestone,
 		model: idOf(model),
 		modelConnection: idOf(modelConnection),
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),

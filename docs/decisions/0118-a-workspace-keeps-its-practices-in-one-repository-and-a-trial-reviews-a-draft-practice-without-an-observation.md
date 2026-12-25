@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
-**Amended by:** [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md): the repository part ends. Decisions 2 to 5 no longer apply, and decision 1 and decisions 6 to 13 hold ([update of 2026-12-24](#update--2026-12-24-no-repository-edits-practices)). The [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first. The [amendment of 2026-12-22 on stopping](#amendment-of-2026-12-22-an-admin-stops-a-practice-and-resumes-it) adds a stopped state. It changes decision 7. The [amendment of 2026-12-24](#amendment-of-2026-12-24-tried-is-about-the-question) says when a practice counts as tried. It changes the amendments of 2026-12-09 and 2026-12-15.
+**Amended by:** [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md): the repository part ends. Decisions 2 to 5 no longer apply, and decision 1 and decisions 6 to 13 hold ([update of 2026-12-24](#update--2026-12-24-no-repository-edits-practices)). The [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first. The [amendment of 2026-12-22 on stopping](#amendment-of-2026-12-22-an-admin-stops-a-practice-and-resumes-it) adds a stopped state. It changes decision 7. The [amendment of 2026-12-24](#amendment-of-2026-12-24-tried-is-about-the-question) says when a practice counts as tried. It changes the amendments of 2026-12-09 and 2026-12-15. The [amendment of 2026-12-24 on queries](#amendment-of-2026-12-24-queries-name-the-state-and-no-filter-hides-drafts) (accepted, the coordinator 2026-12-24) removes the filter that hid drafts. It changes decision 7 and the amendment of 2026-12-22 on stopping.
 
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
@@ -413,6 +413,30 @@ Thus, in the app and the client, a corrected word in the guidance made a tried p
 
 `TriedQuestionsTest` checks the rule.
 `PracticeTrialControllerIntegrationTest` changes each field of the question, one at a time, and fails when a trial still counts.
+
+## Amendment of 2026-12-24: queries name the state, and no filter hides drafts
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-24).
+
+Decision 7 and the amendment of 2026-12-22 said that a framework filter hides drafts.
+Hibernate does not keep the plan of a query while a filter is enabled in the session, whatever the query reads.
+The filter was enabled in every session, so the server translated each JPQL read into SQL again on every call.
+Without a filter, Hibernate can keep the plan of a read, but not of a read with a list parameter or an entity graph.
+
+- The filter is gone. Each query of the practice repository names the state, or has `WithDrafts` in its name.
+- A query leaves out `DRAFT`. It does not ask for `ACTIVE`, so a stopped practice stays visible.
+- What a draft reaches does not change.
+
+`DraftPracticeFilterArchTest` fails on:
+
+- a query of the practice repository that names neither;
+- a JPQL query of another repository that reads practices, except the one that the test names;
+- other code that has `FROM Practice` or `JOIN Practice` in a query, or names `Practice.class`. The test does not see each form of a query that code builds itself;
+- an inherited read, such as `findAll`, that the test does not name with a reason;
+- an association that leads to practices, other than from their versions;
+- an enabled Hibernate filter.
+
+`PracticeRepositoryIntegrationTest#shouldLeaveADraftOutOfEveryReadOfPracticesInUse` fails when a read of practices in use returns a draft.
 
 ## Revisit trigger
 

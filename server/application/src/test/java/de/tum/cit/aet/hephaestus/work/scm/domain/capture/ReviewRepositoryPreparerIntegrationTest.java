@@ -56,9 +56,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private TransactionTemplate transactions;
+
     @Autowired
     private PullRequestRepository pullRequests;
 
@@ -211,7 +215,9 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                 context.pinned(), context.request(), context.work(), new ScmCapturePreparation(), context.capturedAt());
         var remote = realPreparer.remote(capture.pinned(), capture.work());
         capture.preparation().fetch(() -> realPreparer.fetch(remote));
-        var captured = content.capture(capture, content.sourceKinds());
+        // The product captures an item in one transaction, which loads what the record needs.
+        var captured =
+                Objects.requireNonNull(transactions.execute(status -> content.capture(capture, content.sourceKinds())));
         var repository = tree.capture(capture, Set.of(RepositoryTreeContentSource.KIND));
         try {
             assertThat(new String(

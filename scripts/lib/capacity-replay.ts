@@ -148,8 +148,20 @@ export const ROLL_CALL_LIMIT = 28;
 /** The output that the turn-roll command of call `ordinal` prints. */
 export const rollOutput = (ordinal: number) => `rolled-${ordinal}`;
 
+/** How long a command runs: for a question of the roll drill, and for one that starts with `ROLL_BRIEF`. */
+export const ROLL_SECONDS = { roll: 30, brief: 12 };
+
+/** A question that starts with this gets shorter commands, for a drill that no rollout must fit in. */
+export const ROLL_BRIEF = "Brief: ";
+
 /** A released question that starts with this gets the rest of its text back as the answer. */
 export const ROLL_ECHO = "Echo: ";
+
+/**
+ * A question that starts with this gets the command also after the release, so its turn keeps running. The command first
+ * writes the rest of the question to a file, as a model can.
+ */
+export const ROLL_HOLD = "Hold: ";
 
 /** The completion bodies that roll mode keeps for `/seen`: enough for the drills' few turns. */
 export const SEEN_LIMIT = 500;
@@ -177,8 +189,8 @@ function messageText(content: unknown): string {
 }
 
 /**
- * The turn-roll script for one model call: a `bash` command that runs for 30 s, again after each
- * result, until the drill releases the turn. Then a text that repeats each output the commands
+ * The turn-roll script for one model call: a `bash` command that runs for `ROLL_SECONDS`, again after each
+ * result, until the drill releases the turn. A `ROLL_HOLD` question gets it after the release too. Then a text that repeats each output the commands
  * printed, so the answer shows which `bash` calls succeeded.
  */
 export function rollStep(
@@ -192,12 +204,16 @@ export function rollStep(
 		.filter((row) => !(row.role === "user" && messageText(row.content).startsWith("<situation>")));
 	const question = rows.findLastIndex((row) => row.role === "user");
 	const results = rows.slice(question + 1).filter((row) => row.role === "tool");
-	if (!released && results.length < ROLL_CALL_LIMIT) {
+	const asked = question === -1 ? "" : messageText(rows[question]?.content);
+	const hold = asked.indexOf(ROLL_HOLD);
+	if ((!released || hold !== -1) && results.length < ROLL_CALL_LIMIT) {
+		const note = asked.slice(hold + ROLL_HOLD.length).replaceAll("'", String.raw`'\''`);
+		const write = hold === -1 ? "" : `echo '${note}' > note.txt; `;
 		// Below the 60 s that one command may run (`MAX_COMMAND_MS` in `heph-tools.ts`).
-		return { command: `sleep 30; echo ${rollOutput(results.length + 1)}` };
+		const seconds = asked.includes(ROLL_BRIEF) ? ROLL_SECONDS.brief : ROLL_SECONDS.roll;
+		return { command: `${write}sleep ${seconds}; echo ${rollOutput(results.length + 1)}` };
 	}
 	// The turn-removal drill needs an answer that quotes its question, as a model's answer can.
-	const asked = question === -1 ? "" : messageText(rows[question]?.content);
 	const echo = asked.indexOf(ROLL_ECHO);
 	if (echo !== -1) {
 		return { text: asked.slice(echo + ROLL_ECHO.length) };

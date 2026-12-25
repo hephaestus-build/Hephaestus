@@ -12,7 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -70,7 +70,7 @@ class FeedbackSendTransactionsTest {
     final FeedbackCopyRepository copies = mock(FeedbackCopyRepository.class);
     final AgentActions actions = mock(AgentActions.class);
     final FeedbackVisibilityService visibility = mock(FeedbackVisibilityService.class);
-    final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
+    final Removals removals = mock(Removals.class);
     final FeedbackSendQueue sendQueue = mock(FeedbackSendQueue.class);
     final Instant now = Instant.EPOCH;
     final UUID id = UUID.randomUUID(), copyId = UUID.randomUUID();
@@ -83,20 +83,20 @@ class FeedbackSendTransactionsTest {
             actions,
             visibility,
             Clock.fixed(now, ZoneOffset.UTC),
-            privacy,
+            removals,
             sendQueue,
             mock(ItemIndexService.class),
             mock(FeedbackPublicationContext.class),
             parents,
             mock(FeedbackMarkListener.class));
     final CopyCorrectionTransactions corrections =
-            new CopyCorrectionTransactions(store, copies, actions, visibility, privacy, parents);
+            new CopyCorrectionTransactions(store, copies, actions, visibility, removals, parents);
 
     @BeforeEach
     void setup() {
         when(store.lock(1, id)).thenReturn(row);
         when(parents.developerOf(id, 1)).thenReturn(Optional.of(2L));
-        when(privacy.holdForAccountWrite(2)).thenReturn(true);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(actions.holds(owner)).thenReturn(true);
         when(store.hold(row)).thenReturn(true);
     }
@@ -134,13 +134,6 @@ class FeedbackSendTransactionsTest {
                         .state(FeedbackCopyState.WRITE_STARTED)
                         .writeSentAt(sent)
                         .build()));
-        when(store.check(row))
-                .thenReturn(new FeedbackCheck(
-                        FeedbackCheckStage.EGRESS,
-                        true,
-                        null,
-                        now,
-                        new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)));
 
         var early = sent.plus(FeedbackSendTransactions.WRITE_SETTLED).minusSeconds(1);
         assertThat(transactions.absent(1, id, owner, copyId, early)).isFalse();
@@ -149,6 +142,8 @@ class FeedbackSendTransactionsTest {
         var settled = sent.plus(FeedbackSendTransactions.WRITE_SETTLED);
         assertThat(transactions.absent(1, id, owner, copyId, settled)).isTrue();
         verify(copies).recordAbsent(anyLong(), any(), any(), anyString());
+        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
+        verify(store, never()).check(any());
     }
 
     @Test
@@ -193,7 +188,7 @@ class FeedbackSendTransactionsTest {
     }
 
     @Test
-    void shouldWithholdAnAbsentCopyWhenThePracticeWasStoppedAndResumed() {
+    void shouldWithholdACopyThatWasNeverWrittenWhenThePracticeWasStoppedAndResumed() {
         when(copies.findByIdAndWorkspaceId(copyId, 1))
                 .thenReturn(Optional.of(FeedbackCopy.builder()
                         .id(copyId)
@@ -205,8 +200,8 @@ class FeedbackSendTransactionsTest {
 
         transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, CopyNotSentReason.DRAFTS_DISCARDED)));
 
-        verify(copies).withholdAbsent(1, id, copyId, FeedbackStopReason.PRACTICE_STOPPED.name());
-        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+        verify(copies).withholdNotWritten(1, id, copyId, FeedbackStopReason.PRACTICE_STOPPED.name());
+        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
     }
 
     @Test
@@ -235,7 +230,7 @@ class FeedbackSendTransactionsTest {
 
         assertThat(reason.error()).contains(reason.name()).doesNotContain("Provider proved");
         verify(copies).recordPlannedError(1, id, List.of(copyId), reason.error());
-        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
     }
 
     @ParameterizedTest
@@ -258,8 +253,9 @@ class FeedbackSendTransactionsTest {
         transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, reason)));
 
         if (reason == CopyNotSentReason.DRAFTS_DISCARDED)
-            verify(copies).recordAbsent(1, id, copyId, "Provider proved the copy was not created.");
-        else verify(copies).recordAbsent(1, id, copyId, reason.error());
+            verify(copies).recordNotWritten(1, id, copyId, "Provider proved the copy was not created.");
+        else verify(copies).recordNotWritten(1, id, copyId, reason.error());
+        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
     }
 
     @Test
@@ -283,7 +279,7 @@ class FeedbackSendTransactionsTest {
                         .build()));
         transactions.receipt(
                 1, id, owner, List.of(new CopyReceipt(copyId, CopyDisposition.FAILED, null, null, null, null)));
-        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
         verify(copies)
                 .recordError(
                         1,
@@ -349,7 +345,7 @@ class FeedbackSendTransactionsTest {
 
     @Test
     void shouldWithholdAsPersonSuppressedAndStartNoCopyWhenTheFenceCannotHoldTheRecipient() {
-        when(privacy.holdForAccountWrite(2)).thenReturn(false);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isFalse();
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
         verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
@@ -357,14 +353,14 @@ class FeedbackSendTransactionsTest {
 
     @Test
     void shouldWithholdACorrectionWhenItCannotHoldTheRecipient() {
-        when(privacy.holdForAccountWrite(2)).thenReturn(false);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.STOPPED);
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
     }
 
     @Test
     void shouldAdmitACorrectionOnlyForTheCurrentLeaseHolder() {
-        when(privacy.holdForAccountWrite(2)).thenReturn(true);
+        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(true);
         assertThat(corrections.admitCorrection(1, id, owner, copyId, false)).isEqualTo(CorrectionAdmission.ADMITTED);
         assertThat(corrections.admitCorrection(1, id, expired, copyId, false)).isEqualTo(CorrectionAdmission.STOPPED);
         verify(store, never()).withhold(any(), any());
@@ -382,8 +378,8 @@ class FeedbackSendTransactionsTest {
     void shouldCheckARestoreAfterItsWaits() {
         when(store.check(row)).thenReturn(allowed());
         assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.ADMITTED);
-        var order = inOrder(privacy, store);
-        order.verify(privacy).holdForAccountWrite(2);
+        var order = inOrder(removals, store);
+        order.verify(removals).holdForAccount(2, Removals.AccountWrite.CONTENT);
         order.verify(store).lock(1, id);
         order.verify(store).check(row);
         verify(copies, never()).recordError(anyLong(), any(), any(), any(), any(), any());

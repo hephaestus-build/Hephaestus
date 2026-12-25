@@ -94,7 +94,8 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
      */
     @Transactional(readOnly = true)
     public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
-        if (people.stream().anyMatch(person -> person != null && removals.isAccountRemoved(person))) return false;
+        var named = people.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!removals.removedAccounts(named).isEmpty()) return false;
         if (routePeople(workspaceId, purpose, people).isPresent()) return false;
         if (scope(workspaceId, purpose) == AiModelScope.TEAM_REVIEW) {
             var assigned = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose);
@@ -165,7 +166,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     private Optional<WorkspaceModelAssignment> route(
             long workspaceId, ModelPurpose purpose, @Nullable Long developerId) {
         if (developerId == null) return routePeople(workspaceId, purpose, Collections.singletonList(null));
-        if (removals.isAccountRemoved(developerId)) return Optional.empty();
+        if (removals.removedAccounts(Set.of(developerId)).contains(developerId)) return Optional.empty();
         var allowed =
                 AiModelScope.PERSON.models(preferences.forDeveloper(developerId).choice());
         if (allowed.isEmpty()) return Optional.empty();
@@ -241,7 +242,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
 
     private boolean permitsModel(
             long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model, AiModelScope scope) {
-        if (developerId != null && removals.isAccountRemoved(developerId)) return false;
+        if (developerId != null && removals.removedAccounts(Set.of(developerId)).contains(developerId)) return false;
         if (model.workspaceId() == null || model.workspaceId() != workspaceId) return false;
         // Routing chose the kind of a model that serves no person.
         if (developerId == null) return models.dataHandlingTier(model).isPresent();

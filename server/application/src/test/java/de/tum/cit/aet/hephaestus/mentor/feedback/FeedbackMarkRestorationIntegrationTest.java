@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
-import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Duration;
@@ -875,28 +874,46 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldRestoreAnAuthorizedAbsentRetryAfterAnIncorrectMarkIsRemoved() {
+    void shouldRestoreAnAuthorizedRetryAfterAnIncorrectMarkIsRemoved() {
         prepare(false);
-        provider.summaryFailure = Failure.BEFORE_CREATE;
+        provider.summaryFailure = Failure.NOT_TAKEN;
         sender.send(workspace.getId(), feedbackId);
-        var firstFence = children().getFirst().getWriteStartedAt();
         provider.summaryFailure = Failure.NONE;
-        provider.readback = LookupPresence.ABSENT;
-        settledWrites();
-        due();
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
         store.retry(workspace.getId(), feedbackId, developerId);
         UUID id = mark(supportingResult.getId());
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
         remove(id);
         assertThat(current().getState()).isEqualTo(FeedbackState.READY);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.PLANNED);
-        assertThat(children().getFirst().getWriteStartedAt()).isEqualTo(firstFence);
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
-        assertThat(children().getFirst().getWriteStartedAt()).isEqualTo(firstFence);
         assertThat(provider.physical).containsOnlyKeys(children().getFirst().getId());
+    }
+
+    /** The previous release let an admin retry a note that no read found, and a mark then withheld that retry. */
+    @Test
+    void shouldRestoreOnlyThePostedCopyBesideANoteThatNoReadFound() {
+        prepare(true);
+        provider.noteFailure = Failure.BEFORE_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        provider.noteFailure = Failure.NONE;
+        retryAsThePreviousReleaseDid();
+        UUID id = mark(supportingResult.getId());
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.RETRACTED, FeedbackCopyState.WITHHELD);
+
+        remove(id);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD);
+        assertThat(provider.noteCreates).isEqualTo(1);
     }
 
     /** The card on the practice page about {@code support}, which the same review also posted on the work. */

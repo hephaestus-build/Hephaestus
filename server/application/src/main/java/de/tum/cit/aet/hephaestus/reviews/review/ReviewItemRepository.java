@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +28,13 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         GROUP BY state,reason
         """, nativeQuery = true)
     List<ItemEndState> endStates(long ws, UUID id);
+
+    /** The review's practices that have pairs and reused every one of them. */
+    @Query(value = """
+        SELECT practice_id FROM review_item WHERE workspace_id=:workspaceId AND review_id=:reviewId
+        GROUP BY practice_id HAVING BOOL_AND(state='REUSED')
+        """, nativeQuery = true)
+    Set<Long> practicesReusedInFull(long workspaceId, UUID reviewId);
 
     /** The people whose practices the review took up. A practice that planning withheld has no job and names nobody here. */
     @Query(value = """

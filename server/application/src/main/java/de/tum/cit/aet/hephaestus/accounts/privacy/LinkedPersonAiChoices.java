@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The same two queries however many people a copy names, because it is asked before each call to a model. It decides
  * about each person as a capture does through {@link ExactPersonIdentityResolver#accountFor},
- * {@link TeamPersonAddresses} and {@link IdentityRestrictionService}: {@code LinkedPersonAiChoicesIntegrationTest} asks
+ * {@link TeamPersonAddresses} and {@link PersonRemovals}: {@code LinkedPersonAiChoicesIntegrationTest} asks
  * both the same cases.
  */
 @Component

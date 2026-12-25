@@ -1,30 +1,27 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProviderInstanceRegistered;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,15 +29,24 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @WorkspaceAgnostic("An instance-wide exact provider identity processing fence")
-public class IdentityRestrictionService implements Removals {
+public class IdentityRestrictionService {
     private final JdbcTemplate jdbc;
     private final PersonDataCopyFence copies;
     private final PrivacyJournal journal;
+    private final ErasedAddresses erasedAddresses;
+    private final List<PersonAddresses> addressSources;
 
-    public IdentityRestrictionService(JdbcTemplate jdbc, PersonDataCopyFence copies, PrivacyJournal journal) {
+    public IdentityRestrictionService(
+            JdbcTemplate jdbc,
+            PersonDataCopyFence copies,
+            PrivacyJournal journal,
+            ErasedAddresses erasedAddresses,
+            List<PersonAddresses> addressSources) {
         this.jdbc = jdbc;
         this.copies = copies;
         this.journal = journal;
+        this.erasedAddresses = erasedAddresses;
+        this.addressSources = addressSources;
     }
 
     @EventListener
@@ -144,6 +150,11 @@ public class IdentityRestrictionService implements Removals {
             }
             TeamPersonAddresses.restrictOthers(jdbc, i, scope.accountId());
         }
+        // Now, because the erasure removes the addresses from the sources.
+        for (var source : addressSources)
+            source.onlyOf(scope)
+                    .forEach((provider, addresses) ->
+                            addresses.forEach(address -> erasedAddresses.keep(provider, address)));
         // The permanent restriction is the erasure decision, so its fact commits with it.
         Long accountId = scope.accountId();
         if (accountId != null || !scope.identities().isEmpty()) {
@@ -158,83 +169,5 @@ public class IdentityRestrictionService implements Removals {
 
     public void release(UUID requestId) {
         jdbc.update("UPDATE identity_restriction SET active_request_id=NULL WHERE active_request_id=?", requestId);
-    }
-
-    @Override
-    public boolean isRemoved(long providerId, String subject, @Nullable String teamId) {
-        // The one check, shared with the erasure triggers (#6185). Each equivalent provider row carries the
-        // restriction, so a new provider row cannot reset a permanent native control.
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT public.person_identity_erased(?,?,?)",
-                Boolean.class,
-                providerId,
-                subject,
-                Objects.requireNonNullElse(teamId, "")));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public Set<UUID> held(Held kind, Collection<UUID> ids) {
-        return frozenRows(kind, ids);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public boolean isHeld(Held kind, UUID id) {
-        return frozenRows(kind, List.of(id)).contains(id);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
-    public Set<UUID> heldInSnapshot(Held kind, Collection<UUID> ids) {
-        return frozenRows(kind, ids);
-    }
-
-    /** The ids among {@code ids} that the selection of an active request names. */
-    private Set<UUID> frozenRows(Held kind, Collection<UUID> ids) {
-        if (ids.isEmpty()) return Set.of();
-        // The column that holds the row's id in each store that a request selects it from.
-        Map<String, String> stores = switch (kind) {
-            case REVIEW_JOB -> Map.of("review_job", "id", "person_evidence_copy", "job_id");
-            case RESULT -> Map.of("result", "id", "migrated_result_text", "id");
-            case FEEDBACK -> Map.of("feedback", "id");
-            case TRIAL -> Map.of("trial", "id");
-        };
-        var names = List.copyOf(stores.keySet());
-        // Each active request's selection is converted once for each store, not once for each id.
-        return Set.copyOf(jdbc.query(
-                """
-            SELECT DISTINCT frozen_id.id FROM person_data_request request
-            CROSS JOIN unnest(CAST(? AS text[]), CAST(? AS text[])) AS store(name, id_column)
-            CROSS JOIN LATERAL jsonb_array_elements(
-                COALESCE((request.selections_json::jsonb)->store.name->'rows', '[]'::jsonb)) AS frozen(row)
-            JOIN unnest(CAST(? AS uuid[])) AS frozen_id(id)
-                ON frozen.row->'columns'->>store.id_column = frozen_id.id::text
-            WHERE request.state IN ('ERASING','FAILED') AND request.selections_json IS NOT NULL
-            """,
-                (rs, row) -> rs.getObject(1, UUID.class),
-                new SqlArrayValue("text", names.toArray()),
-                new SqlArrayValue("text", names.stream().map(stores::get).toArray()),
-                new SqlArrayValue("uuid", ids.stream().distinct().toArray())));
-    }
-
-    @Override
-    public boolean isAccountRemoved(long accountId) {
-        return removedAccounts(Set.of(accountId)).contains(accountId);
-    }
-
-    @Override
-    public Set<Long> removedAccounts(Collection<Long> accountIds) {
-        if (accountIds.isEmpty()) return Set.of();
-        // Restrictions already cover each alias. Joining back through every provider on the same host
-        // would let a bare login origin connect two different legacy GitLab paths.
-        return Set.copyOf(
-                new NamedParameterJdbcTemplate(jdbc).queryForList("""
-            SELECT DISTINCT a.id
-            FROM account a
-            LEFT JOIN identity i ON i.account_id=a.id
-            WHERE a.id IN (:accountIds) AND (a.status IN ('DELETING','DELETED')
-                OR public.person_identity_erased(i.provider_id, i.provider_user_key, i.provider_team_id))
-            """, Map.of("accountIds", accountIds), Long.class));
     }
 }

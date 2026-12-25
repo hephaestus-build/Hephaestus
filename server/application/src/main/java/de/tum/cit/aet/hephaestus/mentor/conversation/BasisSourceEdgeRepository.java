@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -149,6 +150,37 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             @Param("turnId") UUID turnId,
             @Param("item") long item,
             @Param("version") String version);
+
+    /**
+     * Binds the person's goal, which the situation gave to the attempt. An attempt that reads a later goal names that
+     * one. An attempt that reads no goal any more keeps the earlier one, which its first context held.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO basis_source_edge
+                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
+            VALUES (:workspaceId, :basisId, :turnId, 'GOAL', 0, 'SITUATION', '', :goal)
+            ON CONFLICT (basis_id, file, source_id, source_kind, via)
+                DO UPDATE SET source_revision = excluded.source_revision
+            """, nativeQuery = true)
+    void bindGoal(
+            @Param("workspaceId") long workspaceId,
+            @Param("basisId") UUID basisId,
+            @Param("turnId") UUID turnId,
+            @Param("goal") String goal);
+
+    /** The goal that each of these bases read, if it read one. */
+    @Query(value = """
+            SELECT basis_id AS basis, source_revision AS goal FROM basis_source_edge
+            WHERE workspace_id = :workspaceId AND basis_id IN (:basisIds) AND source_kind = 'GOAL'
+            """, nativeQuery = true)
+    List<GoalRead> goalsOf(@Param("workspaceId") long workspaceId, @Param("basisIds") Collection<UUID> basisIds);
+
+    interface GoalRead {
+        UUID getBasis();
+
+        String getGoal();
+    }
 
     @Query(value = """
             SELECT * FROM basis_source_edge

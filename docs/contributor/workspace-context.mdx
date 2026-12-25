@@ -113,6 +113,14 @@ The code that ends a membership binds no workspace, so the function runs with th
 `person_row_sweep` deletes the plans of a purged workspace.
 It also moves the names of an unclaimed account to the account that claims it.
 
+`mentoring_plan_person_milestone` has the workspace and is a person-owned table, so each statement on it needs the bound account.
+A plan that a person sees can depend on `mentoring_plan_person`, which names other people too.
+Thus the routes of a person read the published plans through the owner function `own_mentoring_plans`.
+It compares the bound account, and returns only the plans of one workspace that this account sees now.
+
+The rows of a person go with their plan, so a purge needs no statement for them.
+Only an unclaimed account is joined with another one. Nobody signs in to it, so it has no such row.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.

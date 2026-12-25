@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -24,17 +24,17 @@ public class OutlineRosterIdentityResolver {
     private final OutlineSources connections;
     private final GitProviderRegistry providers;
     private final MembershipRoster memberships;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
 
     public OutlineRosterIdentityResolver(
             OutlineSources connections,
             GitProviderRegistry providers,
             MembershipRoster memberships,
-            PersonDataWriteFence fence) {
+            Removals removals) {
         this.connections = connections;
         this.providers = providers;
         this.memberships = memberships;
-        this.fence = fence;
+        this.removals = removals;
     }
 
     /** The Outline instance of a connection: its identity provider and its team. */
@@ -55,10 +55,10 @@ public class OutlineRosterIdentityResolver {
         if (subjects.isEmpty()) return;
         Instance instance = instance(document.getWorkspaceId(), document.getConnectionId());
         // The whole ordered lock set first, as a later single hold cannot invert the order.
-        if (fence.holdForWrite(subjects.stream().map(instance::identity).toList())) return;
+        if (removals.holdForWrite(subjects.stream().map(instance::identity).toList())) return;
         Set<String> refused = new LinkedHashSet<>();
         for (String subject : subjects) {
-            if (!fence.holdForWrite(List.of(instance.identity(subject)))) refused.add(subject);
+            if (!removals.holdForWrite(List.of(instance.identity(subject)))) refused.add(subject);
         }
         String creator = document.getCreatedBySubject();
         if (creator != null && refused.contains(creator)) {

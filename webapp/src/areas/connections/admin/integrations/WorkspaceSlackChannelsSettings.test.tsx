@@ -80,7 +80,7 @@ function openRowMenu(label: string) {
 
 describe("WorkspaceSlackChannelsSettings — reversible row actions swallow rejections", () => {
 	it("does not leak an unhandled rejection when Pause's consent update fails", async () => {
-		const onRejection = vi.fn<NodeJS.UnhandledRejectionListener>();
+		const onRejection = vi.fn<(reason: unknown) => void>();
 		process.on("unhandledRejection", onRejection);
 		try {
 			const onUpdateConsent = vi
@@ -105,7 +105,7 @@ describe("WorkspaceSlackChannelsSettings — reversible row actions swallow reje
 	});
 
 	it("does not leak an unhandled rejection when Set up again's re-register fails", async () => {
-		const onRejection = vi.fn<NodeJS.UnhandledRejectionListener>();
+		const onRejection = vi.fn<(reason: unknown) => void>();
 		process.on("unhandledRejection", onRejection);
 		try {
 			const onRegisterChannel = vi

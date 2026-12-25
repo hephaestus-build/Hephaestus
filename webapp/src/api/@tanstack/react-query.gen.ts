@@ -1165,6 +1165,7 @@ export { setMemberHiddenMutation } from "./react-query/setMemberHidden.gen.js";
 export { setMentoringPlanAudienceMutation } from "./react-query/setMentoringPlanAudience.gen.js";
 export { setMentoringPlanContactMutation } from "./react-query/setMentoringPlanContact.gen.js";
 export { setMentoringPlanStatusMutation } from "./react-query/setMentoringPlanStatus.gen.js";
+export { setOwnMilestoneMutation } from "./react-query/setOwnMilestone.gen.js";
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";
 export { setPracticeStateMutation } from "./react-query/setPracticeState.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";

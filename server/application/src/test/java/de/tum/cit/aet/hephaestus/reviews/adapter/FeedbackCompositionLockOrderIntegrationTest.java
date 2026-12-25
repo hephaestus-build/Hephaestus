@@ -14,12 +14,18 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -29,11 +35,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -42,10 +51,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A channel erasure against a feedback composition that replaces feedback on the erased results, in
- * both orders ({@link ConversationErasureInterleavings}). The composer locks its review, shares the keys of the results
+ * both orders ({@link ConversationErasureInterleavings}). The composer locks its review, share-locks the results
  * that it cites, then locks the feedback that it replaces ({@code FeedbackPreparationStore}). The erasure must take the
  * review, the results and the feedback in that order too, or each holds a row that the other waits for. Also, the
- * composer shares the keys of the results that it cites in id order, as the erasure locks them.
+ * composer locks the results that it cites in id order, as the erasure and an end lock them.
  */
 class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
     private static final int ROUNDS = 2;
@@ -72,6 +81,15 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackPersonErasureService optOuts;
+
+    @Autowired
+    private ResultStore resultStore;
+
+    @Autowired
+    private ResultCurrentness currentness;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -111,7 +129,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                     var thread = current.get();
                     lock("SELECT id FROM review WHERE id = :id FOR UPDATE", thread.review());
                     hold.run();
-                    lock("SELECT id FROM result WHERE id = :id ORDER BY id FOR KEY SHARE", thread.result());
+                    lock("SELECT id FROM result WHERE id = :id ORDER BY id FOR SHARE", thread.result());
                     lock("SELECT id FROM feedback WHERE id = :id FOR UPDATE", thread.feedback());
                 }),
                 order -> {
@@ -130,12 +148,12 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
      * A composer cites two results of a Slack channel in the reverse of their id order, and the real channel
      * erasure locks them in id order ({@code DerivedResultEraser}). The composer side runs the
      * real {@code FeedbackPreparationStore} as far as its writes: the draft names no developer, so the store refuses it
-     * after it locked the review and shared the cited keys. Then the side takes by hand the key shares that the basis
-     * rows' foreign keys take, in ordinal order. Without the shares first, the composer would hold the later result
+     * after it locked the review and held the cited results. Then the side takes by hand the key shares that the basis
+     * rows' foreign keys take, in ordinal order. Without the hold first, the composer would hold the later result
      * and wait for the earlier, the erasure would hold the earlier and wait for the later, and one would abort.
      */
     @Test
-    void shouldShareCitedResultKeysInIdOrder() {
+    void shouldHoldCitedResultsInIdOrder() {
         Scenario scenario = data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition());
         long ws = scenario.workspace().getId();
         var current = new AtomicReference<>(citedPair(scenario));
@@ -168,6 +186,50 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                             .isFalse();
                     current.set(citedPair(scenario));
                 });
+    }
+
+    /**
+     * A text holds two results of one work in id order while the work's open results end. An end that took the rows as
+     * it met them would hold the later result and wait for the earlier one: the table stores the later one first, and
+     * an index would give the results of two practices in the order of the practices.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndOpenResultsInIdOrder(boolean oneByOne) {
+        Scenario scenario = data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition());
+        long ws = scenario.workspace().getId();
+        var pair = citedPair(scenario);
+        UUID earlier = pair.earlier();
+        UUID later = pair.later();
+        long work = sql.sql("SELECT item_id FROM result WHERE id = :id")
+                .param("id", earlier)
+                .query(Long.class)
+                .single();
+        HeapOrder.store("result", List.of(later, earlier));
+
+        var outcome = meetings.meet(
+                Tx.stopping(
+                        () -> transactions.execute(status -> {
+                            lock("SELECT id FROM result WHERE id = :id FOR SHARE", earlier);
+                            lock("SELECT id FROM result WHERE id = :id FOR SHARE", later);
+                            return "held";
+                        }),
+                        "FOR SHARE"),
+                Tx.running(() -> transactions.execute(status -> {
+                    // Without an index, PostgreSQL meets the rows as the table stores them.
+                    jdbc.execute("SET LOCAL enable_indexscan = off");
+                    jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                    if (oneByOne) currentness.end(ws, work, Set.of(earlier, later));
+                    else resultStore.endCurrent(ws, work, ResultEndReason.WORK_CHANGED, Instant.now());
+                    return "ended";
+                })));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(sql.sql("SELECT count(*) FROM result WHERE item_id = :work AND ended_at IS NOT NULL")
+                        .param("work", work)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
     }
 
     /**

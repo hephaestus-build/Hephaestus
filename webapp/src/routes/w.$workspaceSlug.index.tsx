@@ -9,7 +9,6 @@ import { periodFromSearch, periodQuery, periodSearch } from "@/areas/work/activi
 import {
 	parsePublicActivityStack,
 	PUBLIC_ACTIVITY_SEARCH_DEFAULTS,
-	type PeopleSearch,
 	type PublicActivitySearch,
 	peopleDir,
 	peopleOrder,
@@ -183,7 +182,7 @@ function PublicActivityRoute() {
 			: undefined;
 	const page = load.status === "ready" ? load.page : retained;
 	const providerType = toScmProviderType(page?.providerType);
-	const setView = (view: Partial<PeopleSearch>) => {
+	const setView = (view: Partial<PublicActivitySearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { replace: true });
 	};
 	const detailStack = parsePublicActivityStack(search.detail);

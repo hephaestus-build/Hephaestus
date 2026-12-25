@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -165,7 +166,7 @@ public class ScmCaptureConsent {
         var found = accounts.find(accountId.orElseThrow());
         if (found.isEmpty()) return Decision.ERASED;
         var account = found.orElseThrow();
-        if (removals.isAccountRemoved(account.id())
+        if (removals.removedAccounts(Set.of(account.id())).contains(account.id())
                 || account.status() == Account.Status.DELETING
                 || account.status() == Account.Status.DELETED) return Decision.ERASED;
         if (account.aiChoice() == AiChoice.NO_AI) return Decision.REFUSED;

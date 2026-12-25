@@ -584,6 +584,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                         ignored -> null,
                         ignored -> List.of(),
                         ignored -> List.of(),
+                        ignored -> List.of(),
                         ignored -> List.of()),
                 mapper,
                 writer,

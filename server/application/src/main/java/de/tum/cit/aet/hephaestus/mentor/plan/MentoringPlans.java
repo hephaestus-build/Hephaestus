@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPerson.Role;
 import de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -47,7 +47,7 @@ class MentoringPlans {
     private final MentoringPlanReads reads;
     private final OwnerScope owners;
     private final WorkspaceLocks workspaceLocks;
-    private final PersonDataWriteFence personData;
+    private final Removals removals;
     private final ConfigAuditPort audit;
     private final Clock clock;
 
@@ -80,7 +80,7 @@ class MentoringPlans {
      */
     public MentoringPlanDTO publish(long workspaceId, UUID planId, long revision, long admin) {
         hold(workspaceId);
-        if (!personData.holdForAccountRecordWrite(admin)) {
+        if (!removals.holdForAccount(admin, Removals.AccountWrite.RECORD)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot publish a plan now.");
         }
         return change(workspaceId, planId, revision, plan -> {
@@ -193,7 +193,7 @@ class MentoringPlans {
         if (!plans.existsByWorkspaceIdAndId(workspaceId, planId)) throw MentoringPlanReads.notFound();
         var added = new TreeSet<>(wanted);
         added.removeAll(MentoringPlanReads.named(people.findOfPlan(workspaceId, planId), role));
-        personData.holdAccountsBeforeAdmission(added);
+        removals.holdAccountsBeforeAdmission(added);
         for (long account : added) {
             if (!holdAccount(role, account) || !workspaceLocks.holdMember(workspaceId, account)) {
                 throw refused(
@@ -207,8 +207,8 @@ class MentoringPlans {
 
     /** A person can be in the audience before they sign in for the first time. A contact must be able to say no. */
     private boolean holdAccount(Role role, long account) {
-        return personData.holdForAccountRecordWrite(account)
-                || (role == Role.AUDIENCE && personData.holdForAccountWrite(account));
+        return removals.holdForAccount(account, Removals.AccountWrite.RECORD)
+                || (role == Role.AUDIENCE && removals.holdForAccount(account, Removals.AccountWrite.CONTENT));
     }
 
     /** Writes only the difference, so it never brings back somebody who left or was erased since {@link #admit}. */

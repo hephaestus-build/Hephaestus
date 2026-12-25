@@ -100,7 +100,7 @@ public interface FeedbackOfResults {
     enum CopyState {
         /** Not sent yet. */
         WAITING,
-        /** A write or a restore started, and nothing proves whether the comment is on the work. */
+        /** A write or a restore started, and nothing proves whether the comment reached the work. */
         UNKNOWN,
         POSTED,
         NOT_POSTED,

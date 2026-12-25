@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
@@ -57,7 +57,7 @@ public class ConversationTurnStarter {
     private final ConversationTurnService turns;
     private final ConversationAdmission admission;
     private final ConversationTurnAccess turnRows;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final MeterRegistry meters;
     private final RunModelStarts models;
 
@@ -157,7 +157,7 @@ public class ConversationTurnStarter {
         if (turnRows.find(turn.getWorkspaceId(), turn.getId()).isEmpty())
             throw new ConversationLeaseLostException(turn.getId(), turn.getAttempt());
         boolean writable = turnRows.findAccountId(turn.getWorkspaceId(), turn.getId())
-                .map(writeFence::holdForAccountWrite)
+                .map(account -> removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
                 .orElse(false);
         if (!writable) return false;
         turns.admit(turn.getWorkspaceId(), turn.getId(), turn.getAttempt(), turn.getRunId(), admitted.toJson());

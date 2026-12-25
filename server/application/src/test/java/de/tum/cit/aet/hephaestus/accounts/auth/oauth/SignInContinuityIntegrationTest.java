@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import jakarta.persistence.EntityManager;
@@ -406,7 +406,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     void shouldGrantTheBootstrapAdminRoleOnlyWhenTheRecordIsClaimed(
             @Autowired VerifiedEmailResolver emails,
             @Autowired ApplicationEventPublisher events,
-            @Autowired PersonDataWriteFence fence,
+            @Autowired Removals removals,
             @Autowired EntityManager entityManager) {
         register("git", LoginProvider.ProviderType.GITLAB);
         long synced = syncMember("git");
@@ -421,7 +421,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
                 new AdminBootstrapPolicy(allowlist),
                 Clock.systemUTC(),
                 events,
-                fence,
+                removals,
                 people,
                 AuthPropertiesFixture.defaults());
         ReflectionTestUtils.setField(bootstrapping, "entityManager", entityManager);

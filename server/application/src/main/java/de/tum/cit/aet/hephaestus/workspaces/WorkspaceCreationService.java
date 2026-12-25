@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
@@ -31,7 +31,7 @@ class WorkspaceCreationService {
     private final WorkspaceService workspaces;
     private final FirstSource source;
     private final PersonDataCopyFence copies;
-    private final PersonDataWriteFence people;
+    private final Removals removals;
     private final AccountRoleHold roles;
     private final TransactionTemplate transactions;
 
@@ -39,13 +39,13 @@ class WorkspaceCreationService {
             WorkspaceService workspaces,
             FirstSource source,
             PersonDataCopyFence copies,
-            PersonDataWriteFence people,
+            Removals removals,
             AccountRoleHold roles,
             PlatformTransactionManager transactionManager) {
         this.workspaces = workspaces;
         this.source = source;
         this.copies = copies;
-        this.people = people;
+        this.removals = removals;
         this.roles = roles;
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -85,7 +85,7 @@ class WorkspaceCreationService {
             // (ProviderSyncLocks).
             copies.holdForCapture();
             // The account can be erased while the tool answers. An erased account must not own a new workspace.
-            if (!people.holdForAccountWrite(owner)) {
+            if (!removals.holdForAccount(owner, Removals.AccountWrite.CONTENT)) {
                 throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
             }
             if (instanceAdminOnly && roles.hold(owner) != HeldRole.INSTANCE_ADMIN) {

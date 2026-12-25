@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
@@ -3470,7 +3471,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredPersonalContextGrants.class),
                                     new RecoveryPeople(
                                             resolver,
-                                            beans.getBean(IdentityRestrictionService.class),
+                                            beans.getBean(Removals.class),
                                             beans.getBean(RestoredPeople.class))),
                             new RecoveryWorkspaceSteps(
                                     beans.getBean(RestoredWorkspacePurges.class),

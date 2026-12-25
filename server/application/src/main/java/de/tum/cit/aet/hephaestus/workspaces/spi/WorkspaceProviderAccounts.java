@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks.OrganizationHolder;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +19,9 @@ public interface WorkspaceProviderAccounts {
 
     /** Whether any workspace binds the organization. */
     boolean organizationBound(long organizationId);
+
+    /** The one workspace that binds the organization, unlocked and unchanged. */
+    Optional<OrganizationHolder> findHolder(long organizationId);
 
     boolean bindsOrganization(long workspaceId, long organizationId);
 

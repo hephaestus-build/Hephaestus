@@ -133,13 +133,17 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("SELECT w FROM Workspace w WHERE w.id = :id")
     Optional<Workspace> findByIdForUpdate(@Param("id") Long id);
 
-    /** Check the stored status in the locking query even when the caller already loaded this workspace. */
+    /**
+     * Empty if the workspace is purged or an owner's deletion of it runs. The locking query checks the stored row, also
+     * when the caller already loaded this workspace.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT w FROM Workspace w WHERE w.id = :workspaceId
           AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+          AND w.deletionRequestedAt IS NULL
         """)
-    Optional<Workspace> findUnpurgedByIdForUpdate(@Param("workspaceId") long workspaceId);
+    Optional<Workspace> findConnectableByIdForUpdate(@Param("workspaceId") long workspaceId);
 
     /**
      * Lock a team workspace by slug in one query; a separate lookup could return stale managed state on the locking

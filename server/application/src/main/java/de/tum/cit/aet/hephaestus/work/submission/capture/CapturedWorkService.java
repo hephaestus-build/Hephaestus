@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
@@ -73,7 +73,7 @@ class CapturedWorkService implements MemberCaptures {
     private final AccountDirectory accounts;
     private final PrivateReviewGate reviews;
     private final PersonDataCopyFence copies;
-    private final PersonDataWriteFence writes;
+    private final Removals removals;
     private final OwnerScope owners;
     private final ItemIndexService itemIndex;
 
@@ -213,7 +213,8 @@ class CapturedWorkService implements MemberCaptures {
                     .collect(Collectors.toSet());
             workspaceLocks.holdForErasure(locked);
             // An erasure that came first deletes the work itself.
-            if (!writes.holdForAccountRecordUpdate(accountId)) throw new TeamSubmissionRefusedException(BUSY);
+            if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD_UPDATE))
+                throw new TeamSubmissionRefusedException(BUSY);
             // Read again: until the locks were held, a purge could delete a board and a capture could add one.
             var works = worksWithSource(accountId, sourceKey);
             if (!works.stream().allMatch(work -> locked.contains(work.workspaceId())))
@@ -275,7 +276,7 @@ class CapturedWorkService implements MemberCaptures {
         copies.holdForCapture();
         long accountId = owners.fromPrincipal(act);
         if (!workspaceLocks.holdActive(workspaceId)
-                || !writes.holdForAccountRecordUpdate(accountId)
+                || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD_UPDATE)
                 || !workspaceLocks.holdMember(workspaceId, accountId))
             throw new TeamSubmissionRefusedException(WORKSPACE_UNAVAILABLE);
         return accountId;

@@ -113,9 +113,7 @@ export const PartlyDelivered = meta.story({
 	args: { feedback: [{ ...onWork, state: "UNCONFIRMED" }] },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(
-				"Part of this feedback appeared on the work. The rest is not confirmed yet.",
-			),
+			canvas.getByText("Part of this feedback appeared on the work. The rest is not confirmed."),
 		).toBeVisible();
 		await expect(canvas.getByText(/^First appeared /u)).toBeVisible();
 		await expect(

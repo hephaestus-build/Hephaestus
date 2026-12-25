@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
@@ -37,7 +37,7 @@ public class FeedbackProviderReadback {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final ApplicationEventPublisher events;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final AgentActions actions;
 
     public void capture(long workspaceId, UUID feedbackId, ActionAttempt owner) {
@@ -104,7 +104,7 @@ public class FeedbackProviderReadback {
                     .toList();
         var retained = snapshots;
         transactions.executeWithoutResult(status -> {
-            if (!privacy.holdForAccountWrite(row.getDeveloperId())) return;
+            if (!removals.holdForAccount(row.getDeveloperId(), Removals.AccountWrite.CONTENT)) return;
             var locked =
                     feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElse(null);
             if (locked == null || locked.getDeveloperId() != row.getDeveloperId()) return;

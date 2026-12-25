@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798203900000-1" author="hephaestus">
+        <comment>A restriction can hold the keyed hash of an address instead of an identity. No row changes. The rollback deletes these hashes, because the earlier release does not know them. The addresses cannot be hashed again after that, so those people are then known only by their account.</comment>
+        <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.identity_restriction DROP CONSTRAINT ck_identity_restriction_kind;
+ALTER TABLE public.identity_restriction ADD CONSTRAINT ck_identity_restriction_kind
+    CHECK (kind IN ('ERASED', 'HIDE_PUBLIC', 'ERASED_ADDRESS'));
+        ]]></sql>
+        <rollback><sql><![CDATA[
+DELETE FROM public.identity_restriction WHERE kind = 'ERASED_ADDRESS';
+ALTER TABLE public.identity_restriction DROP CONSTRAINT ck_identity_restriction_kind;
+ALTER TABLE public.identity_restriction ADD CONSTRAINT ck_identity_restriction_kind
+    CHECK (kind IN ('ERASED', 'HIDE_PUBLIC'));
+        ]]></sql></rollback>
+    </changeSet>
+</databaseChangeLog>

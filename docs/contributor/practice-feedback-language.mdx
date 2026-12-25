@@ -179,9 +179,8 @@ For unsolicited contact, write unprompted update.
 Use these names only on a page that says that they are gone.
 
 *Habit* is retired for a practice or a repeated pattern in someone's work.
-*Leaderboard*, *league*, *league points*, *XP*, *level*, *score*, *rank* and *streak* are retired for activity.
-[ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) owns that decision.
-Use Position when Workspace activity sorts a count.
+*Leaderboard*, *league*, *league points*, *XP*, *level*, *score*, *rank*, *position* and *streak* are retired for activity.
+[ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) owns that decision, and [ADR 0201](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) adds *position*.
 
 ### Words for one setting
 
@@ -372,7 +371,7 @@ Hephaestus never sends an open question as feedback.
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
 | **Destination** | Where feedback is intended to appear: on the work, on the practice page, or in conversation. | channel, location, surface |
 | **Delivery** | Whether feedback is ready, delivered, withheld, replaced, failed or unconfirmed. Feedback stored under Approve first can also read awaiting approval or rejected. | surface |
-| **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed yet. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
+| **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
 | **Decision** | An admin action on feedback in an earlier release: withdraw or restore. Nothing records a new one. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
@@ -458,7 +457,8 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Workspace activity** | Counts and lists of work for workspace developers or one team. | leaderboard, ranking, standings |
 | **Hidden people** | The Workspace settings list of people without a membership whom an admin hid from workspace activity, where an admin shows them again. Members are shown again under Members, and teams under Team setup. | hidden contributors, blocked people |
 | **Contributions** | Requests opened, other people's requests reviewed, and issues opened in a period. Each reviewed request counts once. | score, points, GitHub-style contributions, activity score |
-| **Position** | A developer's place when Workspace activity sorts a count. Equal counts share a place. | rank, placing, standing |
+| **Moved last** | The pull requests and issues with the newest activity of a person in the range, one row for each. | recent events, activity feed |
+| **Last work** | The pull request or issue that a person worked on last in the range. | last seen, last active |
 | **Automation** | Provider bots and machine users that a workspace admin excludes from people counts. | bots (for machine users), service account |
 | **Public activity page** | Work counts and links from public repositories, available without sign-in. It has no practice observations or feedback. | public leaderboard, public profile, public workspace |
 | **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. A workspace has no host name of its own. | vanity URL, tenant URL, subdomain |

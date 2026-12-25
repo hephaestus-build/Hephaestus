@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -81,8 +80,20 @@ public class GitHubInstallationProvisioning {
         return organizationService
                 .findId(accountId, githubProviderId())
                 .flatMap(workspaceLocks::lockForNewInstallation)
-                .map(workspace -> new OrganizationWorkspace(
-                        workspace.getId(), workspace.getStatus() == Workspace.WorkspaceStatus.PURGED));
+                .map(GitHubInstallationProvisioning::workspaceOf);
+    }
+
+    /** {@link WorkspaceSetup#findForOrganization}. */
+    @Transactional(readOnly = true)
+    public Optional<OrganizationWorkspace> findForOrganization(long accountId) {
+        return organizationService
+                .findId(accountId, githubProviderId())
+                .flatMap(providerAccounts::findHolder)
+                .map(GitHubInstallationProvisioning::workspaceOf);
+    }
+
+    private static OrganizationWorkspace workspaceOf(WorkspaceLocks.OrganizationHolder holder) {
+        return new OrganizationWorkspace(holder.workspaceId(), holder.purged(), holder.beingDeleted());
     }
 
     /** {@link WorkspaceSetup#provision}. */

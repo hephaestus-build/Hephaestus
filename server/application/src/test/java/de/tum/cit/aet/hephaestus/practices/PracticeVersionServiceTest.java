@@ -27,13 +27,7 @@ class PracticeVersionServiceTest extends BaseUnitTest {
             call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(1) : null);
     private final PracticeReviewDigest digests = mock(PracticeReviewDigest.class);
     private final PracticeVersionService service = new PracticeVersionService(
-            mock(PracticeRepository.class),
-            versions,
-            MAPPER,
-            pins,
-            mock(PracticeDrafts.class),
-            mock(PracticeIdentities.class),
-            digests);
+            mock(PracticeRepository.class), versions, MAPPER, pins, mock(PracticeIdentities.class), digests);
 
     @ParameterizedTest
     @MethodSource("incompleteDefinitions")

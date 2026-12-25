@@ -3827,8 +3827,11 @@ components:
           format: uuid
         excerpt:
           type: string
-        kind:
+        from:
           type: string
+          description: |-
+            <code>developer</code> or <code>you</code>, which is Hephaestus: with the ledger's own kinds, the model gave
+                 its old words as the developer's
         surface:
           type: string
       required:
@@ -3836,7 +3839,7 @@ components:
         - createdAt
         - entryId
         - excerpt
-        - kind
+        - from
         - surface
     SearchRequest:
       type: object

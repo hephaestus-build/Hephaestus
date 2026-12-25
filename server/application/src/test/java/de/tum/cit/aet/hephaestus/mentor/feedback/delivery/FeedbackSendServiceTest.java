@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
@@ -64,6 +65,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -139,6 +141,17 @@ class FeedbackSendServiceTest {
                                 : null)
                 .writeKey(copyId.toString())
                 .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
+                .build();
+    }
+
+    private FeedbackCopy neverTaken() {
+        return FeedbackCopy.builder()
+                .id(copyId)
+                .workspaceId(1)
+                .feedbackId(id)
+                .kind(FeedbackCopyKind.SUMMARY)
+                .state(FeedbackCopyState.PLANNED)
+                .readback(FeedbackCopyReadback.ABSENT)
                 .build();
     }
 
@@ -266,17 +279,21 @@ class FeedbackSendServiceTest {
 
     /**
      * Withheld copies would leave the feedback delivered, with the old words on the work. The action of an admin's retry
-     * has started no write itself.
+     * has started no write itself. A copy that the provider never took has no write fence: only its readback tells of
+     * the try.
      */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldFailTheRestOfAnEditWhenTheConnectionEndsWhileItWaits(boolean writtenByThisAction) {
+    @CsvSource({"true,true", "false,true", "false,false"})
+    void shouldFailTheRestOfAnEditWhenTheConnectionEndsWhileItWaits(boolean writtenByThisAction, boolean fenced) {
         var gone = mock(FeedbackTargetResolver.TargetUnavailable.class);
         when(gone.reason()).thenReturn(FeedbackStopReason.ITEM_NOT_VISIBLE);
         var attempt = writtenByThisAction ? started() : owner;
         when(transactions.claim(eq(1L), eq(id), eq(attempt)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
-                        feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.POSTED)), 2));
+                        feedback,
+                        FeedbackSendAction.EDIT,
+                        List.of(fenced ? copy(FeedbackCopyState.POSTED) : neverTaken()),
+                        2));
         when(targets.resolveExisting(feedback)).thenThrow(gone);
 
         editing(mock(FeedbackOwnCopyEditor.class)).send(attempt);

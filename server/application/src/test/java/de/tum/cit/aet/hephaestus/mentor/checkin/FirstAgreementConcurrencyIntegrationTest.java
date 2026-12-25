@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.DayOfWeek;
@@ -59,7 +59,7 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
     private HephaestusJwtIssuer issuer;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -82,7 +82,7 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         var release = new CountDownLatch(1);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                fence.holdForErasure(List.of(identity));
+                removals.holdForErasure(List.of(identity));
                 held.countDown();
                 waitFor(release);
                 return jdbc.queryForObject(
@@ -169,7 +169,7 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
                 PersonIdentity late = link(account);
                 var erasureHolds = new CountDownLatch(1);
                 var eraser = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                    fence.holdForErasure(List.of(late));
+                    removals.holdForErasure(List.of(late));
                     erasureHolds.countDown();
                     return jdbc.queryForObject(
                             "SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);

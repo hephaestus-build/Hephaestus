@@ -872,8 +872,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             PullRequest result = processor.process(fromSync, createContext());
 
             assertNotNull(result);
-            PullRequest stored =
-                    pullRequestRepository.findByIdWithAllForGate(result.getId()).orElseThrow();
+            PullRequest stored = pullRequestRepository.findById(result.getId()).orElseThrow();
             if (secondsNewer > 0) {
                 assertThat(stored.getReviewDecision()).isEqualTo(initialDecision);
                 assertThat(stored.getMergeStateStatus()).isEqualTo(initialStatus);

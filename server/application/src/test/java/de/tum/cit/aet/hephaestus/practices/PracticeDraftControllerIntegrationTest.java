@@ -126,7 +126,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(draft.state()).isEqualTo(PracticeState.DRAFT);
         assertThat(draft.current()).isTrue();
         assertThat(draftSlugs()).containsExactly("explain-the-change");
-        // The framework filter hides the draft from every entity query that selection and members use.
+        // The query that selection uses names the state, so it leaves the draft out.
         assertThat(practices.findByWorkspaceIdAndKind(scenario.workspace().getId(), new ItemKind("scm.pull_request")))
                 .extracting(practice -> practice.getSlug())
                 .doesNotContain("explain-the-change");
@@ -154,6 +154,29 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(active.getState()).isEqualTo(PracticeState.ACTIVE);
         assertThat(active.getFeedbackMode()).isEqualTo(FeedbackMode.OFF);
         assertThat(draftSlugs()).isEmpty();
+    }
+
+    @Test
+    void shouldPlaceAnActivatedDraftAfterTheOtherDraftsOfItsGroup() {
+        save("explain-the-change", folder("Explain why the change is needed."));
+        save("name-the-risk", folder("Name the risk of the change."));
+        long workspace = scenario.workspace().getId();
+        jdbc.update("UPDATE practice SET position = 9 WHERE workspace_id = ? AND slug = 'name-the-risk'", workspace);
+
+        http.patch()
+                .uri(root() + "/practice-drafts/explain-the-change/state")
+                .headers(h -> h.setBearerAuth(token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("state", "ACTIVE"))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace, "explain-the-change"))
+                .get()
+                .extracting(Practice::getPosition)
+                .isEqualTo(10);
     }
 
     @Test

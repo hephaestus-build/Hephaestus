@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ReviewMemberAiPolicyTest extends BaseUnitTest {
@@ -51,7 +52,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
         assertThat(policy.permitsReview(job)).isTrue();
-        when(removals.isAccountRemoved(5)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(5L))).thenReturn(Set.of(5L));
         assertThat(policy.permitsReview(job)).isFalse();
     }
 
@@ -116,8 +117,9 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         var unattributed = RuntimeReviewTestData.assignment(null, null);
         var restricted = RuntimeReviewTestData.assignment(5L, null);
-        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        when(removals.isAccountRemoved(5L)).thenReturn(true);
+        // Lenient, because the policy asks about the people first and then reads no source.
+        lenient().when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        when(removals.removedAccounts(Set.of(5L))).thenReturn(Set.of(5L));
         var policy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
                 mock(RunModelAdmission.class),
@@ -172,7 +174,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var removals = mock(Removals.class);
         var sources = noSourceSuppression();
         var job = RuntimeReviewTestData.job();
-        when(removals.isHeld(Removals.Held.REVIEW_JOB, job.getId())).thenReturn(true);
+        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(job.getId()))).thenReturn(Set.of(job.getId()));
         var policy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
                 mock(RunModelAdmission.class),
@@ -319,7 +321,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         assertThat(left.permitsReview(job, assigned)).isFalse();
         assertThat(left.requesterLeft(job)).isTrue();
 
-        when(removals.isAccountRemoved(REQUESTER)).thenReturn(true);
+        // Lenient, because the policy also asks about the developers of the work, and this work has none.
+        lenient().when(removals.removedAccounts(Set.of(REQUESTER))).thenReturn(Set.of(REQUESTER));
         assertThat(member.permitsReview(job, assigned)).isFalse();
         assertThat(member.suppressedAssignment(job, assigned))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);

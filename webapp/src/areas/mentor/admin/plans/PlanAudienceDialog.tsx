@@ -39,6 +39,8 @@ export interface PlanMember {
 	name: string;
 	/** Tells two members with the same name apart. */
 	login?: string;
+	/** Has signed in to Hephaestus. A plan can be for somebody who has not. */
+	signedIn: boolean;
 }
 
 export interface PlanAudienceDialogProps {

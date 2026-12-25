@@ -15,13 +15,16 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
+import de.tum.cit.aet.hephaestus.mentor.memory.GoalForAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -58,12 +61,15 @@ class TurnSituationTest extends BaseUnitTest {
     @Mock
     RunModelRoutes routes;
 
+    @Mock
+    TurnGoal goals;
+
     @Test
     void shouldNameTheDevelopersAccountsAndTheCalendarDaysInTheirZoneInsideTheSituation() {
         // Wednesday 23:30 UTC is already Thursday in Berlin.
         Clock clock = Clock.fixed(Instant.parse("2026-10-07T23:30:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\nWorkspace facts.\n</situation>");
         IdentityProviderLookup.Provider gitLab = provider(10L, IdentityProviderType.GITLAB);
@@ -79,7 +85,7 @@ class TurnSituationTest extends BaseUnitTest {
         when(providers.findById(10L)).thenReturn(Optional.of(gitLab));
         when(providers.findById(20L)).thenReturn(Optional.of(slack));
 
-        String rendered = situation.render(turn, BERLIN, MODEL, List.of());
+        String rendered = situation.render(turn, BERLIN, MODEL, Optional.empty(), List.of());
 
         assertThat(rendered).startsWith("<situation>\nWorkspace facts.\n").endsWith("</situation>");
         assertThat(rendered)
@@ -94,8 +100,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldDescribeTheSlackFolderWithoutReadingTheDevelopersIdentityOrAttachments() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
 
@@ -110,13 +116,13 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldStillGiveTheCalendarWhenTheDeveloperIsUnknown() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
 
-        String rendered = situation.render(turn, BERLIN, MODEL, List.of());
+        String rendered = situation.render(turn, BERLIN, MODEL, Optional.empty(), List.of());
 
         assertThat(rendered).doesNotContain("You are talking to").contains("today is Mon 2026-10-12");
     }
@@ -124,8 +130,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldPutTheAttachmentsCheckedAtThisBuildInsideTheSituation() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -133,7 +139,7 @@ class TurnSituationTest extends BaseUnitTest {
         when(attachments.situation(1L, turn.turnId(), 5L, true, List.of()))
                 .thenReturn(Optional.of("<attached>[]</attached>\n"));
 
-        String rendered = situation.render(turn, BERLIN, MODEL, List.of());
+        String rendered = situation.render(turn, BERLIN, MODEL, Optional.empty(), List.of());
 
         assertThat(rendered).contains("<attached>[]</attached>\n</situation>");
     }
@@ -142,8 +148,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldCheckTheAttachmentsAgainstTheModelTheAttemptWasAdmittedWith() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -151,7 +157,39 @@ class TurnSituationTest extends BaseUnitTest {
         when(attachments.situation(1L, turn.turnId(), 5L, false, List.of()))
                 .thenReturn(Optional.of("<attached>[{\"available\":false}]</attached>\n"));
 
-        assertThat(situation.render(turn, BERLIN, MODEL, List.of())).contains("\"available\":false");
+        assertThat(situation.render(turn, BERLIN, MODEL, Optional.empty(), List.of()))
+                .contains("\"available\":false");
+    }
+
+    @Test
+    void shouldGiveTheCurrentGoalInTheirWordsAndNameItAsASource() {
+        UUID goal = UUID.randomUUID();
+        List<ConversationBasis.Source> sources = new ArrayList<>();
+
+        String rendered =
+                renderWithGoal(Optional.of(new GoalForAnswer(goal, "Explain things\nso that others follow")), sources);
+
+        assertThat(rendered)
+                .contains(
+                        "Their saved goal, in their own words: \"Explain things so that others follow\". Let it steer");
+        assertThat(sources).containsExactly(ConversationBasis.Source.goal(goal));
+    }
+
+    @Test
+    void shouldSayThatNoGoalIsInUseAndNameNoSourceWithoutOne() {
+        List<ConversationBasis.Source> sources = new ArrayList<>();
+
+        assertThat(renderWithGoal(Optional.empty(), sources)).contains("No saved goal is in use here now.\n");
+        assertThat(sources).isEmpty();
+    }
+
+    private String renderWithGoal(Optional<GoalForAnswer> goal, List<ConversationBasis.Source> sources) {
+        Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
+        TurnAttempt turn = turn();
+        when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
+        return situation.render(turn, BERLIN, MODEL, goal, sources);
     }
 
     private static TurnAttempt turn() {

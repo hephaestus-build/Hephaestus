@@ -44,8 +44,16 @@ public class PersonalGoalController {
 
     @PutMapping
     @Operation(summary = "Save or edit your personal goal", operationId = "savePersonalGoal")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Goal saved",
+            content = @Content(schema = @Schema(implementation = PersonalGoalDTO.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The person is not a member of the named workspace",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public PersonalGoalDTO save(@Valid @RequestBody SavePersonalGoalDTO request) {
-        return goals.save(owner(), request.revision(), request.words());
+        return goals.save(owner(), request.revision(), request.words(), request.workspaceSlug());
     }
 
     @DeleteMapping

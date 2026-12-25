@@ -13,6 +13,8 @@ const pending: GitHubInstallation = {
 	accountLogin: "octo-org",
 	accountType: "ORGANIZATION",
 	status: "PENDING",
+	waitsFor: "APPROVAL",
+	joinsWorkspace: false,
 	receivedAt: at,
 };
 
@@ -21,6 +23,7 @@ const declined: GitHubInstallation = {
 	accountLogin: "mona",
 	accountType: "USER",
 	status: "DECLINED",
+	joinsWorkspace: false,
 	receivedAt: at,
 	decidedAt: at,
 };
@@ -30,6 +33,7 @@ const adopted: GitHubInstallation = {
 	accountLogin: "design-lab",
 	accountType: "ORGANIZATION",
 	status: "ADOPTED",
+	joinsWorkspace: false,
 	receivedAt: at,
 	decidedAt: at,
 	workspaceSlug: "design-lab",
@@ -40,6 +44,7 @@ const removedPersonalAccount: GitHubInstallation = {
 	installationId: 105,
 	accountType: "USER",
 	status: "ADOPTED",
+	joinsWorkspace: false,
 	receivedAt: at,
 	decidedAt: at,
 };
@@ -49,6 +54,7 @@ const adoptedWorkspaceDeleted: GitHubInstallation = {
 	accountLogin: "old-course",
 	accountType: "ORGANIZATION",
 	status: "ADOPTED",
+	joinsWorkspace: false,
 	receivedAt: at,
 	decidedAt: at,
 };
@@ -59,7 +65,6 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		installations: [pending, declined, adopted, adoptedWorkspaceDeleted, removedPersonalAccount],
-		creationPolicy: "ADMIN_ONLY",
 		loading: false,
 		deciding: new Set<number>(),
 		onAdopt: fn(),
@@ -99,6 +104,7 @@ export const Default = meta.story({
 		await expect(within(removedRow).getByText("Workspace deleted")).toBeVisible();
 		// Statuses and account types in words, never the constants the wire carries.
 		canvas.getByText("Waiting for approval");
+		await expect(canvas.queryByText("Already has a workspace")).toBeNull();
 		within(declinedRow).getByText("Personal account");
 		await expect(
 			canvas.queryByText(/^(?:PENDING|DECLINED|ADOPTED|USER|ORGANIZATION)$/u),
@@ -106,23 +112,32 @@ export const Default = meta.story({
 	},
 });
 
-/** Under self-service, a waiting installation needs no approval. An instance admin can still adopt it. */
-export const SelfService = meta.story({
-	args: { installations: [pending], creationPolicy: "SELF_SERVICE" },
+/**
+ * An installation on an account that already has a workspace needs no approval. The row says so, because adopting
+ * it continues that workspace instead of creating one.
+ */
+export const WaitingForAConnection = meta.story({
+	args: {
+		installations: [{ ...pending, waitsFor: "CONNECTION", joinsWorkspace: true }],
+	},
 	play: async ({ canvas }) => {
 		canvas.getByText("Waiting for a connection");
-		await expect(canvas.queryByText("Waiting for approval")).toBeNull();
+		canvas.getByText("Already has a workspace");
 		await expect(
 			canvas.getByRole("button", { name: "Adopt the installation on octo-org" }),
 		).toBeEnabled();
 	},
 });
 
-/** The policy could not be read, so the table does not say who the installation waits for. */
-export const PolicyUnknown = meta.story({
-	args: { installations: [pending], creationPolicy: undefined },
+/** The server refuses an adoption while the organization's workspace is being deleted, so only Decline is offered. */
+export const WaitingForADeletion = meta.story({
+	args: { installations: [{ ...pending, waitsFor: "DELETION" }] },
 	play: async ({ canvas }) => {
-		canvas.getByText("Waiting");
+		canvas.getByText("Waiting for a deletion");
+		await expect(canvas.queryByRole("button", { name: /Adopt/u })).toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: "Decline the installation on octo-org" }),
+		).toBeEnabled();
 	},
 });
 

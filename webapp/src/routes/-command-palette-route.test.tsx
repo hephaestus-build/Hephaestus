@@ -36,7 +36,7 @@ describe("command palette", () => {
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
 			// The destination's own data is not under test here.
-			http.get("*/workspaces/:workspaceSlug/activity/people", () =>
+			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
 				HttpResponse.json(null, { status: 503 }),
 			),
 		);

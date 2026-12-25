@@ -89,7 +89,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     public Workspace beginConnection(long workspaceId) {
         return workspaces
-                .findUnpurgedByIdForUpdate(workspaceId)
+                .findConnectableByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
     }
 
@@ -130,15 +130,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public Optional<Workspace> lockForNewInstallation(long organizationId) {
-        var workspace = workspaces.findByOrganizationIdForUpdate(organizationId);
-        workspace.ifPresent(found -> {
-            if (found.reopen()) {
+    public Optional<OrganizationHolder> lockForNewInstallation(long organizationId) {
+        return workspaces.findByOrganizationIdForUpdate(organizationId).map(found -> {
+            boolean beingDeleted = found.getDeletionRequestedAt() != null;
+            if (!beingDeleted && found.reopen()) {
                 workspaces.save(found);
                 log.info("Reopened workspace after reinstall: workspaceId={}", found.getId());
             }
+            return new OrganizationHolder(
+                    found.getId(), found.getStatus() == Workspace.WorkspaceStatus.PURGED, beingDeleted);
         });
-        return workspace;
     }
 
     @Override

@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -23,6 +25,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -34,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
@@ -70,6 +75,9 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private SqlReadMeasurement reads;
 
     @Autowired
     private ObjectMapper mapper;
@@ -127,7 +135,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLoadEverythingTheMetadataReadsInOneQuery() {
+    void shouldRecordTheCurrentWorkWithoutReadingItsPullRequestAgain() {
         PullRequest pr = persistPullRequest(22);
         User merger = persistUser("maintainer");
         User assignee = persistUser("contributor");
@@ -153,16 +161,32 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         pr.setMilestone(milestone);
         pullRequestRepository.saveAndFlush(pr);
 
-        PullRequest loaded =
-                pullRequestRepository.findByIdForReviewContext(pr.getId()).orElseThrow();
+        var source = new PullRequestContentSource(
+                mapper,
+                mock(GitRepositoryManager.class),
+                pullRequestRepository,
+                reviewCommentRepository,
+                mock(ReviewRepositoryPreparer.class),
+                mock(DeliveredPullRequestCommentLookup.class));
+        var context =
+                ScmCaptureFixtures.context(mapper.createObjectNode().put("pull_request_id", pr.getId()), 1L, false);
 
-        // Read outside any transaction, as the projection does.
-        assertThat(loaded.getLabels()).extracting(Label::getName).containsExactly("backend");
-        assertThat(loaded.getAssignees()).extracting(User::getLogin).containsExactly("contributor");
-        Milestone loadedMilestone = loaded.getMilestone();
-        assertThat(loadedMilestone).isNotNull();
-        assertThat(loadedMilestone.getTitle()).isEqualTo("v1.2");
-        assertThat(loaded.getMergedBy().getLogin()).isEqualTo("maintainer");
+        var read = reads.measure(() -> {
+            // The item source looks its work up in the snapshot of the capture.
+            assertThat(pullRequestRepository.findByIdWithAuthorAndRepository(pr.getId()))
+                    .isPresent();
+            return source.capture(context, Set.of(PullRequestContentSource.CORE));
+        });
+
+        var metadata =
+                mapper.readTree(Objects.requireNonNull(read.value().files().get("context/metadata.json")));
+        assertThat(metadata.path("labels").valueStream().map(JsonNode::asString))
+                .containsExactly("backend");
+        assertThat(metadata.path("assignees").valueStream().map(JsonNode::asString))
+                .containsExactly("contributor");
+        assertThat(metadata.path("milestone").asString()).isEqualTo("v1.2");
+        assertThat(metadata.path("merged_by").asString()).isEqualTo("maintainer");
+        assertThat(read.sql()).filteredOn(sql -> sql.contains(" from issue ")).hasSize(1);
     }
 
     private static Instant at(String hourMinute) {

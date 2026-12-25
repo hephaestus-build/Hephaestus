@@ -281,7 +281,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
         client.put()
                 .uri("/user/personal-goal")
                 .headers(headers -> headers.setBearerAuth(token))
-                .bodyValue(new SavePersonalGoalDTO(0L, "Explain the reason for one review comment."))
+                .bodyValue(new SavePersonalGoalDTO(0L, "Explain the reason for one review comment.", null))
                 .exchange()
                 .expectStatus()
                 .isOk()

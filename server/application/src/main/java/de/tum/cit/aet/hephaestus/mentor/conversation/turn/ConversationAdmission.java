@@ -21,6 +21,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -86,7 +87,7 @@ public class ConversationAdmission {
     }
 
     private ModelRoute route(long workspaceId, long accountId) {
-        if (removals.isAccountRemoved(accountId)) {
+        if (removals.removedAccounts(Set.of(accountId)).contains(accountId)) {
             throw new ConversationRefusedException(ConversationRefusal.PERSON_ERASED);
         }
         return routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)

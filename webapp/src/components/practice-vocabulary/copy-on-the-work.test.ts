@@ -25,7 +25,7 @@ describe("the copy on the work's open codes", () => {
 		[{ copyState: "POSTING" }, "Hephaestus is posting the copy on the work."],
 		[
 			{ copyState: "READBACK_FAILED" },
-			"Hephaestus could not confirm that the copy is on the work. An admin can check it again.",
+			"Hephaestus could not confirm that the copy is on the work.",
 		],
 		[{ copyState: "POSTED" }, "The copy is on the work."],
 		[{ copyState: "WITHDRAWN" }, "You took the copy off the work."],

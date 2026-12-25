@@ -1572,6 +1572,28 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("author_erased", true);
     }
 
+    /** The person can close their account at the provider after the erasure. */
+    @Test
+    void shouldRemoveAnErasedPersonsEmailFromANewCommitWhenTheProviderNamesNoAccountAnyMore() throws Exception {
+        asksAboutNewAuthors = true;
+        Repository repository = repository();
+        commit(repository, null, null, EMAIL);
+        provider = question -> new Answer.Erased();
+        run(50);
+        long later = commit(repository, null, null, EMAIL);
+        long other = commit(repository, null, null, "other@example.com");
+        provider = question -> new Answer.NoAccount();
+
+        run(50);
+
+        assertThat(jdbc.queryForMap("SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+                .containsEntry("author_email", null)
+                .containsEntry("message", "")
+                .containsEntry("author_erased", true);
+        assertThat(jdbc.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, other))
+                .isEqualTo("other@example.com");
+    }
+
     @Test
     void shouldEndTheQuestionWhenErasureRemovedTheEmail() throws Exception {
         long commit = commit(repository(), null, null, EMAIL);

@@ -100,6 +100,7 @@ export function usePlanMembers(
 					accountId: account.id,
 					name: firstNonBlank(account.displayName, login) ?? account.id,
 					login,
+					signedIn: account.status === "ACTIVE",
 				};
 			}),
 	};

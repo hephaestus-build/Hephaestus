@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -86,7 +86,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence identities;
+    private PersonRemovals removals;
 
     @Autowired
     private PeopleRegistry people;
@@ -281,7 +281,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 int backend = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
                 Future<?> started = thread.submit(bootstrap);
                 awaitASessionBlockedBy(backend, started);
-                identities.holdForErasure(List.of(owner));
+                removals.holdForErasure(List.of(owner));
                 assertThat(jdbc.queryForList(
                                 "SELECT id FROM account WHERE id = ? FOR UPDATE NOWAIT", Long.class, account))
                         .containsExactly(account);

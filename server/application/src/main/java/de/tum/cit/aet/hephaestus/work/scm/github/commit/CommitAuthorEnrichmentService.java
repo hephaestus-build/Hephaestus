@@ -162,7 +162,7 @@ public class CommitAuthorEnrichmentService {
         // A noreply address can name an erased person without GitHub's answer. Their email leaves every commit.
         Set<String> erasedEmails = Stream.concat(unresolvedAuthorEmails.stream(), unresolvedCommitterEmails.stream())
                 .distinct()
-                .filter(email -> erasure.removeIfErased(providerId, null, email))
+                .filter(email -> erasure.removeIfErasedNoreply(providerId, email))
                 .collect(Collectors.toSet());
 
         // Filter out known-unresolvable emails (e.g., GitHub web-flow bot)
@@ -259,7 +259,7 @@ public class CommitAuthorEnrichmentService {
     private int enrichCoAuthors(Long repositoryId, String nameWithOwner, long scopeId, Long providerId) {
         // A noreply address can name an erased person without GitHub's answer. Their email leaves every commit.
         var unlinked = contributorRepository.findUnlinkedCoAuthors(repositoryId).stream()
-                .filter(coAuthor -> !erasure.removeIfErased(providerId, null, coAuthor.email()))
+                .filter(coAuthor -> !erasure.removeIfErasedNoreply(providerId, coAuthor.email()))
                 .toList();
         List<String> shas = unlinked.stream()
                 .map(CommitContributorRepository.UnlinkedCoAuthor::sha)
@@ -289,16 +289,17 @@ public class CommitAuthorEnrichmentService {
             ClientGraphQlResponse response,
             List<String> batch,
             Map<String, String> emailToLogin,
-            Map<String, Long> emailToAccount,
+            Map<String, @Nullable Long> emailToAccount,
             Map<Long, GitHubUserDTO> usersToUpsert) {
         for (int i = 0; i < batch.size(); i++) {
             if (!(response.field("repository.commit" + i).getValue() instanceof Map<?, ?> commit)
                     || !(commit.get("authors") instanceof Map<?, ?> authors)
                     || !(authors.get("nodes") instanceof List<?> nodes)) continue;
             for (Object node : nodes) {
+                if (!(node instanceof Map<?, ?> actor) || !(actor.get("email") instanceof String email)) continue;
+                if (namesNoAccount(response, i, actor)) emailToAccount.putIfAbsent(email, null);
                 UserSnapshot snapshot = snapshotOf(node);
-                if (snapshot == null || !(node instanceof Map<?, ?> actor)) continue;
-                if (!(actor.get("email") instanceof String email)) continue;
+                if (snapshot == null) continue;
                 emailToLogin.putIfAbsent(email, snapshot.login());
                 if (snapshot.user() != null) {
                     usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
@@ -377,20 +378,20 @@ public class CommitAuthorEnrichmentService {
             return 0;
         }
 
-        // Build reverse map: SHA → email (for GraphQL response extraction)
-        Map<String, String> shaToEmail = new HashMap<>();
+        // Build reverse map: SHA → emails (for GraphQL response extraction). One commit can represent two people.
+        Map<String, List<String>> shaToEmails = new HashMap<>();
         for (var entry : emailToRepSha.entrySet()) {
             String sha = entry.getValue();
             if (SHA_PATTERN.matcher(sha).matches()) {
-                shaToEmail.putIfAbsent(sha, entry.getKey());
+                shaToEmails.computeIfAbsent(sha, asked -> new ArrayList<>()).add(entry.getKey());
             }
         }
 
-        if (shaToEmail.isEmpty()) {
+        if (shaToEmails.isEmpty()) {
             return 0;
         }
 
-        List<String> validShas = new ArrayList<>(shaToEmail.keySet());
+        List<String> validShas = new ArrayList<>(shaToEmails.keySet());
 
         log.debug(
                 "Fetching {} representative commits via GraphQL: repoId={}, repo={}",
@@ -407,7 +408,7 @@ public class CommitAuthorEnrichmentService {
                 validShas,
                 "",
                 (response, batch, logins, accounts, users) ->
-                        extractLoginsFromResponse(response, batch, shaToEmail, logins, accounts, users),
+                        extractLoginsFromResponse(response, batch, shaToEmails, logins, accounts, users),
                 providerId);
 
         // Bulk update: for each email → login, resolve login → user_id,
@@ -481,7 +482,8 @@ public class CommitAuthorEnrichmentService {
             LoginReader reader,
             Long providerId) {
         Map<String, String> emailToLogin = new HashMap<>();
-        Map<String, Long> emailToAccount = new HashMap<>();
+        // Null when GitHub answered that no account owns the email.
+        Map<String, @Nullable Long> emailToAccount = new HashMap<>();
         Map<Long, GitHubUserDTO> usersToUpsert = new HashMap<>();
         String[] parts = nameWithOwner.split("/", 2);
         if (parts.length != 2) {
@@ -780,14 +782,13 @@ public class CommitAuthorEnrichmentService {
     private void extractLoginsFromResponse(
             ClientGraphQlResponse response,
             List<String> batch,
-            Map<String, String> shaToEmail,
+            Map<String, List<String>> shaToEmails,
             Map<String, String> emailToLogin,
-            Map<String, Long> emailToAccount,
+            Map<String, @Nullable Long> emailToAccount,
             Map<Long, GitHubUserDTO> usersToUpsert) {
         for (int i = 0; i < batch.size(); i++) {
             String sha = batch.get(i);
             String fieldPath = "repository.commit" + i;
-            String email = shaToEmail.get(sha);
 
             try {
                 ClientResponseField field = response.field(fieldPath);
@@ -801,24 +802,9 @@ public class CommitAuthorEnrichmentService {
                     continue;
                 }
 
-                if (email == null) {
-                    continue;
-                }
-                // The representative commit was chosen for one email. Its other actor is someone else.
-                for (String role : List.of("author", "committer")) {
-                    if (!actorHasEmail(commitData, role, email)) {
-                        continue;
-                    }
-                    UserSnapshot snapshot = extractUserSnapshot(commitData, role);
-                    if (snapshot != null) {
-                        emailToLogin.putIfAbsent(email, snapshot.login());
-                        if (snapshot.user() != null) {
-                            usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
-                            emailToAccount.putIfAbsent(email, snapshot.user().getDatabaseId());
-                        }
-                        break;
-                    }
-                }
+                // The commit represents these emails only. Another actor of it is someone else.
+                for (String email : shaToEmails.getOrDefault(sha, List.of()))
+                    extractLogin(response, i, commitData, email, emailToLogin, emailToAccount, usersToUpsert);
             } catch (Exception e) {
                 log.debug(
                         "Failed to extract login for commit: sha={}, error={}",
@@ -826,6 +812,54 @@ public class CommitAuthorEnrichmentService {
                         e.getClass().getSimpleName());
             }
         }
+    }
+
+    private void extractLogin(
+            ClientGraphQlResponse response,
+            int commit,
+            Map<String, Object> commitData,
+            String email,
+            Map<String, String> emailToLogin,
+            Map<String, @Nullable Long> emailToAccount,
+            Map<Long, GitHubUserDTO> usersToUpsert) {
+        for (String role : List.of("author", "committer")) {
+            if (!actorHasEmail(commitData, role, email)) {
+                continue;
+            }
+            UserSnapshot snapshot = extractUserSnapshot(commitData, role);
+            if (snapshot != null) {
+                emailToLogin.putIfAbsent(email, snapshot.login());
+                if (snapshot.user() != null) {
+                    usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
+                    emailToAccount.putIfAbsent(email, snapshot.user().getDatabaseId());
+                }
+                return;
+            }
+            // The value as GitHub sent it. The mapper of the client leaves out each null.
+            if (response.field("repository.commit" + commit).getValue() instanceof Map<?, ?> sent
+                    && sent.get(role) instanceof Map<?, ?> actor
+                    && namesNoAccount(response, commit, actor)) emailToAccount.putIfAbsent(email, null);
+        }
+    }
+
+    /**
+     * Whether GitHub says that no account owns the email of an actor of this commit of the batch. Without a whole answer
+     * a null user says nothing. The next run then asks again.
+     */
+    private static boolean namesNoAccount(ClientGraphQlResponse response, int commit, Map<?, ?> actor) {
+        return actor.containsKey("user") && actor.get("user") == null && isWhole(response, commit);
+    }
+
+    /**
+     * Whether GitHub answered about this commit of the batch in full. An error under the alias of another commit says
+     * nothing about it. An error without an alias can be about each commit, and a throttle can cut each of them short.
+     */
+    static boolean isWhole(ClientGraphQlResponse response, int commit) {
+        if (response.getErrors().isEmpty()) return true;
+        var reply = ProviderReply.classify(
+                ProviderReply.graphQlSignal(response, null, error -> commitAlias(error) != null), Instant.now());
+        return reply instanceof ProviderReply.Ok
+                && response.getErrors().stream().noneMatch(error -> ("commit" + commit).equals(commitAlias(error)));
     }
 
     private static boolean actorHasEmail(Map<String, Object> commitData, String role, String email) {
@@ -939,7 +973,7 @@ public class CommitAuthorEnrichmentService {
                 ClientGraphQlResponse response,
                 List<String> batch,
                 Map<String, String> emailToLogin,
-                Map<String, Long> emailToAccount,
+                Map<String, @Nullable Long> emailToAccount,
                 Map<Long, GitHubUserDTO> usersToUpsert);
     }
 

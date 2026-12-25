@@ -246,7 +246,7 @@ describe("traceVerdict on a piece of feedback", () => {
 
 	it.each([
 		["FAILED", "another part failed to post"],
-		["UNCONFIRMED", "the rest is not confirmed yet"],
+		["UNCONFIRMED", "the rest is not confirmed"],
 	] as const)(
 		"says a %s piece that partly reached the work was partly delivered",
 		(state, rest) => {

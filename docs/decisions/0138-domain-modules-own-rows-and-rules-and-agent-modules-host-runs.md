@@ -78,7 +78,7 @@ Option 4.
 Not enforced. The implementing issues add the checks below, and review of each implementing pull request catches a missing one. They are:
 
 - `ModulithVerificationTest` and `ModuleDeclarationTest` fail on an undeclared edge or a cycle.
-- TableOwnershipArchTest fails when a module reads a table of another module.
+- An architecture test fails when a module reads a table of another module.
 - An architecture test fails when a person table has no readers annotation or no tenancy annotation.
 - DefinerFunctionAllowlistTest fails on a `SECURITY DEFINER` function that is not on its list.
 - An architecture test fails when an event between modules carries more than IDs.
