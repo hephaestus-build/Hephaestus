@@ -627,11 +627,6 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("search") ConversationSearch.SearchQuery search,
             @Param("removedAt") @Nullable Instant removedAt);
 
-    /** A hit, or a message near it in the same conversation, with the start of its text. */
-    interface MessageNearHit extends SearchHit {
-        UUID getHitId();
-    }
-
     /**
      * Each hit with the messages just before and after it: at most {@code around} on each side, written within an hour
      * of it, in the order of the conversation. The predicates on {@code e} are those of {@link

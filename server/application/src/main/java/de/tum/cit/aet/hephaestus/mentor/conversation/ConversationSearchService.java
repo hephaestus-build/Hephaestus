@@ -92,7 +92,7 @@ class ConversationSearchService implements ConversationSearch {
             return found;
         }
         Map<UUID, List<SearchHit>> near = new HashMap<>();
-        for (ConversationEntryRepository.MessageNearHit message : entries.findNearHits(
+        for (MessageNearHit message : entries.findNearHits(
                 workspaceId,
                 found.stream().map(SearchHit::entryId).toList(),
                 readable,
