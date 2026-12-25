@@ -224,13 +224,13 @@ export const HoldOutdated = meta.story({
 });
 
 /**
- * The answers 409 and 412: the address or the settings changed after the read. The route has read them again. An
+ * The answers 409 and 412: the address or the hold changed after the read. The route has read them again. An
  * earlier confirmation whose answer was lost gives 412 too, so the message claims no result.
  */
 export const SettingsChanged = meta.story({
 	args: { state: ready(NEW_ADDRESS), outcome: { status: "changed" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The instance settings changed")).toBeVisible();
+		await expect(canvas.getByText("The public address settings changed")).toBeVisible();
 		await expect(
 			canvas.getByText("Check the state and both addresses before you decide."),
 		).toBeVisible();

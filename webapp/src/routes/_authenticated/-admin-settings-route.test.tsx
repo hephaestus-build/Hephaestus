@@ -871,7 +871,7 @@ describe("public address of this server", () => {
 				return HttpResponse.json({ status, title: "Changed" }, { status });
 			};
 			await confirmMove();
-			await screen.findByText("The instance settings changed");
+			await screen.findByText("The public address settings changed");
 			await screen.findByText("Changes are held");
 			await readsSettled(queryClient);
 			expect(reads.requests).toHaveLength(before + 1);
