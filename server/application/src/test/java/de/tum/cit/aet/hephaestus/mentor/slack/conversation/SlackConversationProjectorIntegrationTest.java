@@ -671,7 +671,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 Arguments.of(false, History.SKIPPED, true, withdrawn),
                 Arguments.of(true, History.FOUND, false, delivered),
                 Arguments.of(true, History.FOUND, true, delivered),
-                Arguments.of(true, History.EMPTY, false, new ActionResult.Retry(ConversationSlackReplies.REREAD)),
+                Arguments.of(
+                        true, History.EMPTY, false, new ActionResult.Absent(ConversationSlackReplies.REREAD, true)),
                 Arguments.of(true, History.EMPTY, true, withdrawn),
                 Arguments.of(true, History.PARTIAL, false, reread),
                 Arguments.of(true, History.PARTIAL, true, reread),
@@ -732,7 +733,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 else assertThat(stored).containsExactly(Map.of("state", "DONE", "marked", true));
             }
             case ActionResult.Cancelled ignored -> assertThat(stored).isEmpty();
-            case ActionResult.Retry ignored ->
+            case ActionResult.Absent ignored ->
                 assertThat(stored).containsExactly(Map.of("state", "ADMITTED", "marked", false));
             case ActionResult.Reread ignored ->
                 assertThat(stored).containsExactly(Map.of("state", "EXECUTING", "marked", true));
@@ -817,7 +818,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
                 ActionTestSupport.due(jdbc, key(asked));
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
-                        .contains(new ActionResult.Retry(ConversationSlackReplies.REREAD));
+                        .contains(new ActionResult.Absent(ConversationSlackReplies.REREAD, true));
                 var history = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
                 assertThat(history.getUrl().encodedPath()).isEqualTo("/api/conversations.history");
 
@@ -1065,7 +1066,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 var deadline = Timestamp.from(Objects.requireNonNull(observation.throttledUntil()));
 
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
-                        .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Defer.class));
+                        .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.NotWritten.class));
                 assertThat(slackApi.getRequestCount()).isOne();
                 assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
                 assertThat(jdbc.queryForObject("""
@@ -1095,7 +1096,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             try (var gateway = gateway(slackApi, grants)) {
                 var outbox = executorFor(gateway);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
-                        .contains(new ActionResult.Defer(ConversationSlackReplies.REREAD));
+                        .contains(new ActionResult.NotWritten(ConversationSlackReplies.REREAD));
                 assertThat(slackApi.getRequestCount()).isOne();
                 assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
 
@@ -1143,7 +1144,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             try (var gateway = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants, listener))) {
                 var outbox = executorFor(gateway);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
-                        .contains(new ActionResult.Defer(ConversationSlackReplies.REREAD));
+                        .contains(new ActionResult.NotWritten(ConversationSlackReplies.REREAD));
                 assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
 
                 ActionTestSupport.due(jdbc, key(asked));

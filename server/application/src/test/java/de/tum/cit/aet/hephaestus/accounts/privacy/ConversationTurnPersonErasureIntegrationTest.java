@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -27,6 +28,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
@@ -62,6 +68,7 @@ import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -172,12 +179,19 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private OwnerScope ownerScope;
 
+    @Autowired
+    private ConnectionRepository connections;
+
     /** The developer's workspace and conversation, and the erasure of another member that the test runs. */
     private record Erasure(
             Workspace workspace, Conversation main, PersonDataService service, UUID requestId, long adminId) {}
 
     /** Requests and runs the erasure of the target, whose data a turn's {@code fetch_context} copies. */
     private Erasure requestErasure(PersonDataContributor source) {
+        return requestErasure(source, false);
+    }
+
+    private Erasure requestErasure(PersonDataContributor source, boolean targetLeft) {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://heph-erasure.example.test"));
@@ -186,6 +200,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ask-erasure"));
         membership(workspace, target);
         membership(workspace, developer);
+        if (targetLeft)
+            jdbc.update(
+                    "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                    workspace.getId(),
+                    accountFor(target));
         Conversation main = conversations.findOrCreateMain(workspace.getId(), accountFor(developer));
         var administrator = new Account("Administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
@@ -416,6 +435,79 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 });
     }
 
+    /** The Slack retention erased the tool result, and the answer after it still holds what the result copied. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheAnswerAfterAToolResultThatTheRetentionErased(boolean personLeft) {
+        Erasure erasure = requestErasure(sourceThatFailsOnce(), personLeft);
+        ConversationTurn turn = ask(erasure.workspace(), erasure.main(), "Who reviews the API?");
+        end(turn, "Alex reviews it.");
+        endRetentionOf(erasure.workspace(), turn);
+
+        run(erasure);
+
+        assertThat(answersOf(erasure.workspace(), turn))
+                .isNotEmpty()
+                .allSatisfy(answer -> assertThat(answer.isRedacted()).isTrue());
+        assertThat(ConversationLedgerFixtures.turnEntries(
+                        entityManager, erasure.workspace().getId(), turn.getId()))
+                .filteredOn(entry -> entry.getKind() == ConversationEntry.Kind.USER)
+                .singleElement()
+                .satisfies(question -> assertThat(question.isRedacted()).isFalse());
+    }
+
+    /**
+     * The retention deleted the thread too, so no row says who wrote in the channel. A person known only from Slack is
+     * then erased in each workspace that read a channel of their Slack, and in no other.
+     */
+    @ParameterizedTest
+    @CsvSource({"T-ERASED, ACTIVE, true", "T-ERASED, PENDING, false", "T-OTHER, ACTIVE, false"})
+    void shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead(String teamId, String state, boolean erased) {
+        Erasure earlier = requestErasure(sourceThatFailsOnce());
+        run(earlier);
+        Workspace workspace = earlier.workspace();
+        ConversationTurn turn = ask(workspace, earlier.main(), "What did the channel say?");
+        end(turn, "Alex wrote about the API.");
+        endRetentionOf(workspace, turn);
+        // A disconnect deletes the channel rows and keeps the consent history.
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(connection);
+        jdbc.update(
+                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                        + " VALUES (?, 'C-ERASED', ?, now())",
+                workspace.getId(),
+                state);
+        var slack = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
+        var identities = List.of(new PersonIdentity(Objects.requireNonNull(slack.getId()), "U-ERASED", "T-ERASED"));
+        UUID requestId = Objects.requireNonNull(
+                        transaction().execute(status -> earlier.service().preview(earlier.adminId(), null, identities)))
+                .request()
+                .getId();
+
+        run(new Erasure(workspace, earlier.main(), earlier.service(), requestId, earlier.adminId()));
+
+        assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(answersOf(workspace, turn))
+                .isNotEmpty()
+                .allSatisfy(answer -> assertThat(answer.isRedacted()).isEqualTo(erased));
+    }
+
+    /** As the Slack retention does: the result is erased, and the answers after it stay. */
+    private void endRetentionOf(Workspace workspace, ConversationTurn turn) {
+        entryService.redactCopyingToolResults(workspace.getId(), null, null);
+        assertThat(toolResultOf(workspace, turn).isRedacted()).isTrue();
+        assertThat(answersOf(workspace, turn))
+                .isNotEmpty()
+                .allSatisfy(answer -> assertThat(answer.isRedacted()).isFalse());
+    }
+
+    private List<ConversationEntry> answersOf(Workspace workspace, ConversationTurn turn) {
+        return ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId()).stream()
+                .filter(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
+                .toList();
+    }
+
     /**
      * #5238: the erasure selects only the workspaces where the person's data is. A turn of another workspace that runs
      * across it ends and keeps what it wrote.
@@ -444,11 +536,13 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 .anySatisfy(entry -> assertThat(entry.getText()).contains("Sam does."));
     }
 
-    @Test
-    void shouldExpireTheReadyExportOfAConversationTheErasureRedactsAndKeepAnUnrelatedOne() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldExpireTheReadyExportOfAConversationTheErasureRedactsAndKeepAnUnrelatedOne(boolean afterRetention) {
         Erasure erasure = requestErasure(sourceThatFailsOnce());
         ConversationTurn turn = ask(erasure.workspace(), erasure.main(), "Who reviews the API?");
         end(turn, "Alex reviews it.");
+        if (afterRetention) endRetentionOf(erasure.workspace(), turn);
         long developer = erasure.main().getAccountId();
         long unrelated = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Unrelated")).getId());

@@ -128,7 +128,9 @@ export function RemoveChannelAlertDialog({
 						) : (
 							<>
 								This permanently deletes <strong>all messages collected</strong> from this channel
-								and every observation derived from them. You cannot undo this.
+								and every observation derived from them. Everyone in this workspace also loses the
+								answers from Hephaestus that could have used these messages. With the default
+								retention, those go back up to 400 days. You cannot undo this.
 							</>
 						)}
 					</AlertDialogDescription>

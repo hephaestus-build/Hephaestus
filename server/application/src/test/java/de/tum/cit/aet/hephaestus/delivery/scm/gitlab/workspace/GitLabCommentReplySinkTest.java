@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -15,8 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -25,7 +22,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
@@ -46,7 +42,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
     private OutboundEgressGuard egressGuard;
 
     private GitLabCommentReplySink sink() {
-        return new GitLabCommentReplySink(calls, egressGuard, ScmFeedbackFixtures.formatter());
+        return new GitLabCommentReplySink(calls, egressGuard);
     }
 
     @ParameterizedTest
@@ -133,7 +129,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAnswerInTheDiscussionInPlainTextWithALinkAndItsMarker() {
+    void shouldAnswerInTheDiscussion() {
         var client = mock(HttpGraphQlClient.class);
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
@@ -150,22 +146,13 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
 
         assertThat(sink().reply(
                                 1L,
-                                42L,
                                 new Target("gid://gitlab/MergeRequest/7", "gid://gitlab/Discussion/abc123", true, null),
-                                "Nothing changed. Ask @someone",
-                                "marker"))
+                                "Nothing changed.\nmarker"))
                 .isEqualTo("gid://gitlab/Note/9");
 
         verify(spec).variable("noteableId", "gid://gitlab/MergeRequest/7");
         verify(spec).variable("discussionId", "gid://gitlab/Discussion/abc123");
-        var body = ArgumentCaptor.forClass(Object.class);
-        verify(spec).variable(eq("body"), body.capture());
-        assertThat((String) body.getValue())
-                .startsWith("Nothing changed.")
-                // Posted text: a name never notifies anyone.
-                .contains("`@someone`")
-                .contains("/feedback/42")
-                .endsWith(ScmFeedbackFormatter.REQUEST_ANSWER_MARKER + "\nmarker");
+        verify(spec).variable("body", "Nothing changed.\nmarker");
     }
 
     @Test
@@ -185,10 +172,8 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> sink().reply(
                                 1L,
-                                42L,
                                 new Target("gid://gitlab/MergeRequest/7", "gid://gitlab/Discussion/abc123", true, null),
-                                "text",
-                                "marker"))
+                                "text"))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
 
         verifyNoInteractions(calls);

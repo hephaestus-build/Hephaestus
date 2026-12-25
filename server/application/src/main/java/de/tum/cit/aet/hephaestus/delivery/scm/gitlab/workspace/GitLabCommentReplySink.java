@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
@@ -33,12 +32,10 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
 
     private final GitLabCalls gitlab;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackFormatter formatter;
 
-    public GitLabCommentReplySink(GitLabCalls gitlab, OutboundEgressGuard egressGuard, ScmFeedbackFormatter formatter) {
+    public GitLabCommentReplySink(GitLabCalls gitlab, OutboundEgressGuard egressGuard) {
         this.gitlab = gitlab;
         this.egressGuard = egressGuard;
-        this.formatter = formatter;
     }
 
     /** The reply address of a note in a merge request's discussion, or null without both. */
@@ -101,8 +98,7 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
     }
 
     @Override
-    public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
-        String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
+    public String reply(long workspaceId, Target target, String body) {
         egressGuard.requireDeliveryAllowed("gitlab.answer-request-comment");
         var write = new GraphQlWrite(egressGuard);
         var request = gitlab.ofWorkspace(workspaceId)

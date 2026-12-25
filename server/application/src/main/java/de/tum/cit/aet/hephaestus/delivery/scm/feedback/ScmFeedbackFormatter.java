@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
@@ -17,7 +18,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 // Key the answer link by work so repeated reviews retain the same copy marker.
 @Component
-public class ScmFeedbackFormatter {
+public class ScmFeedbackFormatter implements RequestAnswerText {
 
     private static final Pattern DELIVERY_TAG = Pattern.compile("<!-- hephaestus-diff-note-ck=([A-Za-z0-9_:-]+) -->");
 
@@ -93,6 +94,7 @@ public class ScmFeedbackFormatter {
      * The body of an answer to a request comment: plain text, a link to the work's page, and its marker. Everyone who can
      * read the work reads the answer, so the link does not say that feedback exists.
      */
+    @Override
     public String requestAnswer(long workspaceId, long itemId, String text) {
         return PostedText.of(text)
                 + "\n\n[Open this work in Hephaestus]("

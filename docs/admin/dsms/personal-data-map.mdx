@@ -501,13 +501,21 @@ It also replaces the text of each stored summary, because an older summary can q
 A backup from before the upgrade still holds them. If you restore one, the migration converts them again before a server of this release starts.
 
 The preview freezes every workspace that holds
-the person's data. Erasure redacts every context folder result in those workspaces, including results
+the person's data. It also freezes each workspace that was connected to the person's Slack workspace and ever read a monitored channel.
+The Slack retention deletes the threads that name the person, so no row can show where the person wrote.
+
+Erasure redacts every context folder result in those workspaces, including results
 written after the preview, and exports none of them. This is the last step of the erasure. It runs
 after every step that erases data that a context folder result can read. It also removes the turn
 sandboxes of those workspaces.
 
-Other tool results stay. Hephaestus's messages stay, including their tool-call arguments.
-These can repeat what a context folder result showed. Their stored hidden reasoning is removed.
+The same step redacts each answer of the turn that stored a context folder result, and each later answer in that conversation and its threads.
+It also redacts what derives from those answers.
+The Slack retention erases a context folder result earlier than the answers after it. The step redacts those answers too.
+Thus, other people in these workspaces can lose answers as old as the conversation retention, 400 days by default.
+
+Other tool results stay. The questions of other people stay, and so does an answer from before the first context folder result.
+Stored hidden reasoning is removed.
 Each redaction or edit removes it from the conversation where it erases words, and from that conversation's main conversation and threads.
 
 A conversation turn stores its context folder results when it ends. The last step holds a lock on each
@@ -970,6 +978,7 @@ The [restore procedure](../erasure-recovery.mdx) owns the manifest, sequence and
 ### Running conversation copies
 
 Person erasure clears copying tool results, later Hephaestus answers in those conversations, and answers in their child conversations.
+It clears the answers also after a tool result that the retention erased earlier.
 It also clears summaries and search results that could copy those words.
 The ledger reports each changed message to open conversations.
 A context change revokes a running turn's sandbox, so the attempt's next write is refused.

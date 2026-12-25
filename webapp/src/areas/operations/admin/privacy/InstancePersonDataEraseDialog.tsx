@@ -107,8 +107,8 @@ export function InstancePersonDataEraseDialog({
 					</AlertDialogTitle>
 					<AlertDialogDescription>
 						{resume
-							? "Stores that were already erased stay erased. The job continues with the remaining stores."
-							: "This erases or anonymizes the data of this person in every store and blocks further processing of these identities. You cannot undo this."}
+							? "Stores that were already erased stay erased. The job continues with the remaining stores. Other people also lose the answers from Hephaestus that could have used this data. With the default retention, those go back up to 400 days."
+							: "This erases or anonymizes the data of this person in every store and blocks further processing of these identities. Other people also lose the answers from Hephaestus that could have used this data. With the default retention, those go back up to 400 days. You cannot undo this."}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{names.length > 0 ? (

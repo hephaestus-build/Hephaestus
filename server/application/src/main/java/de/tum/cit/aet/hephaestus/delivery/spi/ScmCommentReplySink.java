@@ -39,6 +39,9 @@ public interface ScmCommentReplySink {
         }
     }
 
-    /** Post to the target that was read and return the provider's id. A missing receipt is an unknown outcome. */
-    String reply(long workspaceId, long itemId, Target target, String text, String marker);
+    /**
+     * Post the body, which ends with the marker, to the target that was read and return the provider's id. A missing
+     * receipt is an unknown outcome.
+     */
+    String reply(long workspaceId, Target target, String body);
 }

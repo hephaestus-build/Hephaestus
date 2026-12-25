@@ -1,7 +1,8 @@
 /** A reviewed workspace with one thing of each kind that a request can name. */
+import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
 
-import { asArray, asRecord, asString } from "../lib/json.ts";
+import { asArray, asRecord, asString, parseJson } from "../lib/json.ts";
 import { BOARD } from "./api-description.ts";
 import {
 	boardTexts,
@@ -11,6 +12,7 @@ import {
 	reviewedWorkspace,
 } from "./reviewed-workspace.ts";
 import type { Values } from "./routes.ts";
+import { eventually } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
 import { accountOf, finishTeamReview, teamAtProvider } from "./state.ts";
 
@@ -84,7 +86,7 @@ export async function everyRecord() {
 		baseUrl: `${STAND_IN}/model/v1`,
 		apiProtocol: "openai-completions",
 		authMode: "BEARER",
-		apiKey: base.modelKey,
+		apiKey: base.keys.model,
 		enabled: true,
 	});
 	const model = await made(`/llm/connections/${idOf(modelConnection)}/models`, {
@@ -101,9 +103,21 @@ export async function everyRecord() {
 		practiceSlug: ids.practiceSlug,
 		itemId: ids.itemId,
 	});
-	const job = await made(`/connections/${workspace.connectionId}/sync/jobs`, {
-		type: "RECONCILIATION",
-	});
+	const syncs = `${place}/connections/${workspace.connectionId}/sync/jobs`;
+	// The server runs few syncs at a time, and the other tests start some too. A person may ask for 10 in an hour, and
+	// each try counts, so few tries leave enough for the requests that follow.
+	const job = await eventually(
+		"the start of the sync",
+		async () => {
+			const { status, text } = await owner.request("POST", syncs, { type: "RECONCILIATION" });
+			assert.ok(
+				[200, 202, 503].includes(status),
+				`the start of the sync answered ${status}: ${text}`,
+			);
+			return status === 503 ? undefined : asRecord(parseJson(text), "sync");
+		},
+		{ pause: 8000 },
+	);
 	const conversation = asRecord(await developer.json("GET", `${place}/conversation`), "answer");
 	const [turn] = asArray(conversation.activeTurns, "turns");
 

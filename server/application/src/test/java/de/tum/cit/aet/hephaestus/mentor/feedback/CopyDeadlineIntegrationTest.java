@@ -313,7 +313,9 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
         provider.head = LiveHead.READ_FAILED;
 
         newSender().send(workspace.getId(), feedbackId);
-        assertThat(actionState()).as("the send retries the head read").isEqualTo("ADMITTED");
+        assertThat(actionState())
+                .as("the send retries the head read and keeps the mark of its first write")
+                .isEqualTo("EXECUTING");
         ActionTestSupport.endStale(context, newestAction());
         provider.head = LiveHead.CURRENT;
         due();

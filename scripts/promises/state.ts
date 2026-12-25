@@ -180,6 +180,17 @@ export async function missesItsWebhook(workspace: TeamWorkspace): Promise<void> 
 	);
 }
 
+/** The workspace now gets its work through this installation of the GitHub App, not from GitLab. */
+export async function useGitHubApp(workspace: TeamWorkspace, installation: number): Promise<void> {
+	await query(
+		`UPDATE connection SET kind = 'GITHUB', server_url = 'https://github.com', origin = 'https://github.com',
+			gitlab_group_id = NULL, github_app_id = 1, github_installation_id = $2,
+			config = '{"mode":"GITHUB_APP"}'::jsonb
+		WHERE id = $1`,
+		[workspace.connectionId, installation],
+	);
+}
+
 export interface ReviewTexts {
 	/** What the review found about the developer: the result and its problem. */
 	result: string;

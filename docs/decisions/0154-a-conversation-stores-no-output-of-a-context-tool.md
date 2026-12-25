@@ -145,3 +145,17 @@ A release evaluation case shows answers that degrade because a turn lacks the pr
 ## Sources
 
 - [GDPR Art. 5(1)(c)](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679): data minimisation. An output that nothing reads is not necessary for the purpose.
+
+## Update — 2026-12-25: an erased tool result still leads to the answers after it
+
+The consequences say that the redaction time of the tool result rows bounds the answers that a disconnect or channel erasure erases.
+That is no longer so.
+The Slack retention erases a tool result after 30 days by default, and the answers after it can repeat a source for as long as they stay.
+An erased row keeps its tool name, its place and its creation time.
+So a person erasure, a Slack disconnect and a channel erasure now also follow the erased rows to the answers after them.
+A channel erasure takes only the answers after a result from its first activation since the latest registration.
+A Slack disconnect takes only the answers after a result from the first activation of any channel of the workspace.
+A result from before that cannot hold what the source gave since.
+A channel removal before this change left the answers after erased rows of its own period, and a second removal of the same channel does not reach them.
+A person erasure now also selects each workspace that was connected to the person's Slack workspace and ever read a channel.
+The tests are `ConversationBasisIntegrationTest` and `ConversationTurnPersonErasureIntegrationTest`.

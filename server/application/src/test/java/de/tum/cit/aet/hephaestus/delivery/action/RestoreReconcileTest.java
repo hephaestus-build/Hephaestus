@@ -46,6 +46,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -930,7 +931,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING").containsEntry("checks", 0);
         assertThat(barrier.isUp()).isTrue();
 
-        assertThat(store.settle(id, attempt.epoch(), new ActionResult.Done("issue-1"), ends::add))
+        assertThat(store.settle(attempt, new ActionResult.Done("issue-1"), ends::add))
                 .isPresent();
 
         assertThat(row(id))
@@ -954,22 +955,24 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         assertThat(executor().run(attempt)).isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
 
-        assertPendingThenSentOnce(id);
+        assertPendingThenSentOnce(id, false);
     }
 
-    private static List<ActionResult> unconfirmedResults() {
+    /** Each result, and whether the write of the attempt may have reached the provider then. */
+    private static List<Arguments> unconfirmedResults() {
         return List.of(
-                new ActionResult.Failed(ActionStopReason.REJECTED),
-                new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
-                new ActionResult.Cancelled(ActionStopReason.WITHDRAWN),
-                new ActionResult.Retry(Duration.ZERO),
-                new ActionResult.Reread(Duration.ZERO),
-                new ActionResult.Defer(Duration.ZERO));
+                Arguments.of(new ActionResult.Failed(ActionStopReason.REJECTED), false),
+                Arguments.of(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), false),
+                Arguments.of(new ActionResult.Retry(Duration.ZERO), false),
+                Arguments.of(new ActionResult.NotWritten(Duration.ZERO), false),
+                Arguments.of(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED), true),
+                Arguments.of(new ActionResult.Reread(Duration.ZERO), true),
+                Arguments.of(new ActionResult.Defer(Duration.ZERO), true));
     }
 
     @ParameterizedTest
     @MethodSource("unconfirmedResults")
-    void shouldCheckThenSendOnceWhenTheLastAttemptCannotConfirmDelivery(ActionResult result) {
+    void shouldCheckThenSendOnceWhenTheLastAttemptCannotConfirmDelivery(ActionResult result, boolean marked) {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.FILE_ISSUE,
                 null,
@@ -980,35 +983,41 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
 
-        assertThat(store.settle(id, attempt.epoch(), result, ends::add)).isPresent();
+        assertThat(store.settle(attempt, result, ends::add)).isPresent();
 
-        assertPendingThenSentOnce(id);
+        assertPendingThenSentOnce(id, marked);
     }
 
-    private void assertPendingThenSentOnce(UUID id) {
+    /** A write that may exist keeps its mark through the check, so the attempt after the lift reads first. */
+    private void assertPendingThenSentOnce(UUID id, boolean marked) {
+        String waiting = marked ? "EXECUTING" : "ADMITTED";
         assertThat(row(id))
-                .containsEntry("state", "ADMITTED")
+                .containsEntry("state", waiting)
                 .containsEntry("restore_outcome", "PENDING")
                 .containsEntry("stop_reason", null)
                 .containsEntry("attempts", 0)
                 .containsEntry("checks", 0);
         assertThat(jdbc.queryForObject("""
-                SELECT check_after <= clock_timestamp() AND leased_until IS NULL AND write_started_at IS NULL
+                SELECT check_after <= clock_timestamp() AND (leased_until IS NOT NULL) = ?
+                       AND (write_started_at IS NOT NULL) = ?
                        AND payload IS NOT NULL AND ended_at IS NULL FROM agent_action WHERE id = ?
-                """, Boolean.class, id)).isTrue();
+                """, Boolean.class, marked, marked, id)).isTrue();
         assertThat(ends).noneMatch(ended -> ended.id().equals(id));
         assertThat(executed).doesNotContain(id);
         script.put("absent", new CheckResult.Absent());
         restoreChecks().run(claimCheck(id));
 
         assertThat(row(id))
-                .containsEntry("state", "ADMITTED")
+                .containsEntry("state", waiting)
                 .containsEntry("restore_outcome", "ABSENT")
                 .containsEntry("checks", 1);
         assertThat(store.claim(id, LEASE, admission())).isEmpty();
         assertThat(checks.lift()).isTrue();
 
-        runNow(id);
+        String lane = jdbc.queryForObject("SELECT lane_key FROM agent_action WHERE id = ?", String.class, id);
+        var next = ActionTestSupport.claim(jdbc, Objects.requireNonNull(lane)).orElseThrow();
+        assertThat(next.writeStarted()).isEqualTo(marked);
+        executor().run(next);
         assertThat(store.claim(id, LEASE, admission())).isEmpty();
         assertThat(row(id))
                 .containsEntry("state", "DONE")
@@ -1029,7 +1038,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 ? new ActionResult.Retry(Duration.ofMinutes(1))
                 : new ActionResult.Reread(Duration.ofMinutes(1));
 
-        assertThat(store.settle(id, attempt.epoch(), wait, ends::add)).isPresent();
+        assertThat(store.settle(attempt, wait, ends::add)).isPresent();
 
         assertThat(row(id))
                 .containsEntry("state", state)
@@ -1049,7 +1058,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
         var check = claimCheck(id);
 
-        assertThat(store.settle(id, attempt.epoch(), new ActionResult.Done("attempt-ref"), ends::add))
+        assertThat(store.settle(attempt, new ActionResult.Done("attempt-ref"), ends::add))
                 .isPresent();
         assertThat(checks.settle(check, new CheckResult.Found("check-ref"), () -> {}, ends::add))
                 .isEmpty();
@@ -1096,7 +1105,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "absent");
         script.put("absent", new CheckResult.Absent());
         ActionStore.Claim attempt = claimNow(id);
-        assertThat(store.settle(id, attempt.epoch(), new ActionResult.Reread(Duration.ofMinutes(5)), ended -> {}))
+        assertThat(store.settle(attempt, new ActionResult.Reread(Duration.ofMinutes(5)), ended -> {}))
                 .isPresent();
         raise(List.of(id));
 
