@@ -438,6 +438,17 @@ Without a filter, Hibernate can keep the plan of a read, but not of a read with 
 
 `PracticeRepositoryIntegrationTest#shouldLeaveADraftOutOfEveryReadOfPracticesInUse` fails when a read of practices in use returns a draft.
 
+## Update — 2026-12-26: a trial has its own review kind
+
+A trial has kind `TRIAL` and origin `TRIAL`.
+The database requires both together.
+Counts of reviewed work include only `ITEM` and `SCAN`.
+The upgrade converts existing trials and keeps their reports.
+
+This changes the storage rule of the amendment of 2026-12-09.
+The server supports trials on one item.
+A future trial on a saved case must distinguish its target separately from the review kind.
+
 ## Revisit trigger
 
 Revisit when:
