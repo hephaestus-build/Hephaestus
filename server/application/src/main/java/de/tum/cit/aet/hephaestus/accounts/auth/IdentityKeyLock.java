@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 class IdentityKeyLock {
     private final IdentityRepository identityRepository;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdAndLock(List<PersonIdentity> identities) {
@@ -32,7 +32,7 @@ class IdentityKeyLock {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdBeforeAdmission(List<PersonIdentity> identities) {
-        writeFence.holdBeforeAdmission(identities);
+        removals.holdBeforeAdmission(identities);
         lockOwnership(identities);
     }
 
@@ -43,7 +43,7 @@ class IdentityKeyLock {
     }
 
     private boolean holdAndLockAdmitted(List<PersonIdentity> identities) {
-        if (!writeFence.holdForWrite(identities)) return false;
+        if (!removals.holdForWrite(identities)) return false;
         lockOwnership(identities);
         return true;
     }

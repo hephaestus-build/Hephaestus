@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -267,12 +267,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldCreateOneAccountWhenTwoFirstFigmaSignInsShareAnId(
             @Autowired AccountJitCreator creator,
-            @Autowired PersonDataWriteFence fence,
+            @Autowired Removals removals,
             @Autowired ApplicationEventPublisher events,
             @Autowired VerifiedEmailResolver emails)
             throws Exception {
         figma();
-        var enabled = creatingFigmaAccounts(creator, fence, events, emails, List.of());
+        var enabled = creatingFigmaAccounts(creator, removals, events, emails, List.of());
         var subject = "racing-" + UUID.randomUUID();
         var version = rowVersion("figma");
         var start = new CyclicBarrier(2);
@@ -309,7 +309,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     /** The service as an operator that allows account creation configures it. */
     private AccountProvisioningService creatingFigmaAccounts(
             AccountJitCreator creator,
-            PersonDataWriteFence fence,
+            Removals removals,
             ApplicationEventPublisher events,
             VerifiedEmailResolver emails,
             List<String> bootstrapAdmins) {
@@ -325,7 +325,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 new AdminBootstrapPolicy(AuthPropertiesFixture.withBootstrap(bootstrapAdmins, "")),
                 Clock.systemUTC(),
                 events,
-                fence,
+                removals,
                 people,
                 AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)));
     }
@@ -333,12 +333,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone(
             @Autowired AccountJitCreator creator,
-            @Autowired PersonDataWriteFence fence,
+            @Autowired Removals removals,
             @Autowired ApplicationEventPublisher events,
             @Autowired VerifiedEmailResolver emails) {
         figma();
         var enabled =
-                creatingFigmaAccounts(creator, fence, events, emails, List.of("figma:@Transient", "figma:admin-id"));
+                creatingFigmaAccounts(creator, removals, events, emails, List.of("figma:@Transient", "figma:admin-id"));
         for (String id : List.of("regular-id", "admin-id")) {
             var principal = new LinkedAccountPrincipal(id, "Transient");
             var token = new ProviderBoundToken(principal, principal.getAuthorities(), "figma", rowVersion("figma"));

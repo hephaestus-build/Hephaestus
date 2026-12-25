@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
@@ -125,7 +125,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private OwnerScope owners;
@@ -279,7 +279,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 reviewKeys,
                 teamAi,
                 teams,
-                fence,
+                removals,
                 List.of(rules),
                 basisRecorder);
     }

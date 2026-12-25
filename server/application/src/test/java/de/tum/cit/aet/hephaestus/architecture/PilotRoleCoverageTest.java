@@ -76,7 +76,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.privacy.DatabasePrivacyJournal",
             "accounts.privacy.ExactPersonDataCopyRecorder",
             "accounts.privacy.IdentityRestrictionService",
-            "accounts.privacy.NativePersonDataWriteFence",
+            "accounts.privacy.PersonRemovals",
             "accounts.privacy.PostgresPersonDataCopyFence",
             "accounts.privacy.PrivacyAccountErasureAdapter",
             "accounts.privacy.PrivacyJournalShipping",

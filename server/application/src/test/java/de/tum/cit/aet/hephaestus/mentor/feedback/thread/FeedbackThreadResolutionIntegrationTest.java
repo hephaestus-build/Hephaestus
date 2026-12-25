@@ -6,11 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -148,7 +149,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     // The steps of this test answer permission and the data hold from mocks. The seal keeps the real authorization,
     // and the scenario's account has no provider identity, which the real fence needs; the send's tests cover it.
     private final EvidenceAuthorization evidence = mock(EvidenceAuthorization.class);
-    private final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
+    private final Removals removals = mock(Removals.class);
 
     @Autowired
     ActionExecutor executor;
@@ -184,7 +185,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         developer = Objects.requireNonNull(scenario.account().getId());
         when(custody.find(anyLong(), anyList()))
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
-        when(privacy.holdForAccountWrite(anyLong())).thenReturn(true);
+        when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.CONTENT)))
+                .thenReturn(true);
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
                 .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
                         .map(facts -> facts.id())
@@ -212,7 +214,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 basis,
                 evidence,
                 threadEvidence,
-                privacy,
+                removals,
                 threadStates,
                 new FeedbackThreadMeters(new SimpleMeterRegistry()),
                 Clock.systemUTC()));

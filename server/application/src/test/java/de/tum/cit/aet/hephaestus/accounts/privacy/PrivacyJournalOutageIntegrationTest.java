@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -74,7 +76,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     private OwnerScope owners;
 
     @Autowired
-    private IdentityRestrictionService restrictions;
+    private Removals removals;
 
     @Autowired
     private AccountRepository accounts;
@@ -369,7 +371,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         when(bucket.store(any(), any())).thenReturn(false);
         expectJournalPending(erasureReply(requestId, administratorId, true));
-        assertThat(restrictions.isRemoved(providerId, subject.subject(), null)).isTrue();
+        assertThat(removals.isRemoved(providerId, subject.subject(), null)).isTrue();
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(personData.get(requestId).request().getCompletedJson()).isEqualTo("{}");
@@ -409,7 +411,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.JOURNAL_PENDING.uri().toString());
 
-        assertThat(restrictions.isRemoved(providerId, subject, null)).isTrue();
+        assertThat(removals.isRemoved(providerId, subject, null)).isTrue();
         assertThat(jdbc.queryForList(
                         "SELECT state FROM person_data_request WHERE scope_json::jsonb->>'accountId' = ?",
                         String.class,
@@ -453,7 +455,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         });
 
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
-        assertThat(restrictions.isAccountRemoved(accountId)).isFalse();
+        assertThat(removals.removedAccounts(Set.of(accountId))).isEmpty();
         verifyNoInteractions(bucket);
     }
 
@@ -481,7 +483,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
             return request;
         });
         Objects.requireNonNull(reply).get(10, TimeUnit.SECONDS).expectStatus().isNoContent();
-        assertThat(restrictions.isAccountRemoved(accountId)).isTrue();
+        assertThat(removals.removedAccounts(Set.of(accountId))).containsExactly(accountId);
     }
 
     @Test
@@ -539,7 +541,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         } finally {
             meters.close();
         }
-        assertThat(restrictions.isAccountRemoved(accountId)).isTrue();
+        assertThat(removals.removedAccounts(Set.of(accountId))).containsExactly(accountId);
         Boolean canIssue = transactions.execute(status -> accounts.lockForIssuance(accountId));
         assertThat(canIssue).isFalse();
 

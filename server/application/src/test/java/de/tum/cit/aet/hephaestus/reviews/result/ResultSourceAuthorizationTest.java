@@ -167,7 +167,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         assertThat(authorization.authorized(
                         result.facts(), new HistoryCustody(false, false, List.of(), List.of(), List.of()), purpose))
                 .isFalse();
-        when(removals.isHeld(Removals.Held.REVIEW_JOB, job)).thenReturn(true);
+        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(job))).thenReturn(Set.of(job));
         assertThat(authorization.authorized(result.facts(), receipt(List.of()), purpose))
                 .isFalse();
     }
@@ -419,7 +419,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                         7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isTrue();
-        when(removals.isAccountRemoved(7)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isFalse();
     }
@@ -535,10 +535,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
-        when(removals.isAccountRemoved(7)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
-        when(removals.isAccountRemoved(7)).thenReturn(false);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
         when(accounts.find(7))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
@@ -547,7 +547,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(accounts.find(7))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        when(removals.isHeld(Removals.Held.REVIEW_JOB, job)).thenReturn(true);
+        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(job))).thenReturn(Set.of(job));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
     }
@@ -652,7 +652,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var copiedJob = UUID.randomUUID();
         when(custody.find(1, List.of(job)))
                 .thenReturn(new HistoryCustody(false, false, List.of(), List.of(), List.of(copiedJob)));
-        when(removals.isHeld(Removals.Held.REVIEW_JOB, copiedJob)).thenReturn(true);
+        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(copiedJob))).thenReturn(Set.of(copiedJob));
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
         when(custody.find(1, List.of(job)))
                 .thenReturn(new HistoryCustody(false, true, List.of(), List.of(), List.of()));
@@ -791,7 +791,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(accounts.find(7))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        when(removals.isAccountRemoved(7)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
         assertThat(authorization.authorized(current.facts(), proof, purpose)).isFalse();
     }
 
@@ -844,10 +844,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                                 resultBuilder(current).workspaceId(2).build().facts())))
                 .isEmpty();
 
-        when(removals.isAccountRemoved(7)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
         assertThat(authorization.permitsHumanStanding(1, List.of(current.facts(), history.facts())))
                 .isEmpty();
-        when(removals.isAccountRemoved(7)).thenReturn(false);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
         when(source.permits(item, standingPurpose, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .thenReturn(false);
         assertThat(authorization.permitsHumanStanding(1, List.of(current.facts(), history.facts())))
@@ -909,7 +909,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var checks = authorization.checkAll(1, facts(rows), purpose);
         // The reads of many rows read the items and the capture jobs at once, not one by one.
         verify(items, never()).find(eq(1L), anyLong());
-        verify(removals, never()).isHeld(eq(Removals.Held.REVIEW_JOB), any());
+        verify(removals, never()).held(eq(Removals.Held.REVIEW_JOB), argThat(jobs -> jobs.size() == 1));
 
         assertThat(admitted)
                 .isEqualTo(rows.stream()
@@ -1003,10 +1003,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             owner("native-11", 11, Account.Status.BLOCKED, AiChoice.CLOUD);
             owner("native-12", 12, Account.Status.DELETING, AiChoice.CLOUD);
             Mockito.lenient().when(removals.isRemoved(8, "native-8", null)).thenReturn(true);
-            Mockito.lenient().when(removals.isAccountRemoved(9)).thenReturn(true);
-            Mockito.lenient()
-                    .when(removals.isHeld(Removals.Held.REVIEW_JOB, suppressedJob))
-                    .thenReturn(true);
+            Mockito.lenient().when(removals.removedAccounts(Set.of(9L))).thenReturn(Set.of(9L));
             Mockito.lenient()
                     .when(removals.held(eq(Removals.Held.REVIEW_JOB), any()))
                     .thenAnswer(call -> {

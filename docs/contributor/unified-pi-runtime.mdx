@@ -1132,7 +1132,7 @@ The result has a bounded number of messages ([Limits](#limits)), each with an en
 
 ## Personal data
 
-Each write to the ledger first holds the person-data write fence of the conversation's owner (`PersonDataWriteFence.holdForAccountWrite`), before it locks a ledger row.
+Each write to the ledger first holds the person-data write fence of the conversation's owner (`Removals.holdForAccount` for `CONTENT`), before it locks a ledger row.
 The writes are a question, the end of a turn, a feedback claim, a vote, and the edit of a Slack message.
 An erasure of the account waits for each write that holds the fence.
 After the erasure is requested, the fence refuses each later write:
