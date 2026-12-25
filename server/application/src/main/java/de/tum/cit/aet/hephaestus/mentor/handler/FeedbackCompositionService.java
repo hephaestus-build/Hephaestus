@@ -83,7 +83,9 @@ public class FeedbackCompositionService {
                 .toList();
         long workspaceId = job.getWorkspaceId();
         var reviewId = job.getReviewId();
-        var prepared = feedback.prepareAll(workspaceId, reviewId, drafts, context.pageAnswerWindow());
+        var read = request.sources();
+        var window = read == null ? context.pageAnswerWindow() : new PageAnswerWindow(read.results(), read);
+        var prepared = feedback.prepareAll(workspaceId, reviewId, drafts, window);
         if (request.publicComposition()
                 && publicAlreadyAccepted
                 && !prepared.packageDigest().equals(records.publicDigest(workspaceId, job.getId())))

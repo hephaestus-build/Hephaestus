@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
@@ -45,6 +47,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
+import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PracticePageSupportDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -63,6 +66,7 @@ import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -125,6 +129,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.assertj.core.api.SoftAssertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -147,6 +152,7 @@ import org.springframework.transaction.TransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -1407,10 +1413,282 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"false,true,true", "true,true,false", "false,false,false", "false,,false"})
+    void shouldKeepThePrivateCardWhenItsReadClearsThePerson(
+            boolean firstStillInWindow, @Nullable Boolean complete, boolean kept) {
+        var person = commenter();
+        alsoCopied = List.of(person.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            var firstResult = finding(first).admitted().getFirst().resultId();
+            close(first);
+            try (var second = anotherPullRequest(first)) {
+                var secondComment = legacyDraft(second);
+                close(second);
+                assertThat(receiptNames(second, person)).isTrue();
+                if (!firstStillInWindow) endResult(first, firstResult);
+                try (var third = anotherPullRequest(second)) {
+                    var admitted = finding(third);
+                    var comment = publicPiece(third, admitted);
+                    var read = pageRead(admitted, comment);
+                    assertThat(read.results().contains(firstResult)).isEqualTo(firstStillInWindow);
+                    if (!Boolean.TRUE.equals(complete)) {
+                        receipts.indexLateRead(
+                                third.identity(),
+                                () -> "read",
+                                value -> new AttemptCopyReceipts.LateCopies(List.of(
+                                        new HistoryCopy(true, List.of(person.identity()), List.of(), List.of()))));
+                    }
+                    var card = card(
+                            third,
+                            admitted,
+                            complete == null ? null : new PrivateSources(read.results(), read.feedback(), complete));
+                    close(third);
+                    if (complete != null) {
+                        assertThat(owner.queryForList(
+                                        "SELECT source_id FROM text_source WHERE composed_id = ? AND source_kind = 'FEEDBACK'",
+                                        String.class,
+                                        card))
+                                .contains(comment.toString());
+                    }
+                    erase(person, Erasure.BY_AN_ADMINISTRATOR);
+                    assertThat(feedback(second)).extracting(Feedback::id).containsExactly(secondComment);
+                    assertThat(feedback(third))
+                            .extracting(Feedback::id)
+                            .containsExactlyInAnyOrderElementsOf(kept ? List.of(comment, card) : List.of(comment));
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldEraseBothPracticesOfTheSameCallWhenOneReadThePerson() {
+        var person = commenter();
+        alsoCopied = List.of(person.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            var result = finding(first).admitted().getFirst().resultId();
+            close(first);
+            try (var second = anotherPullRequest(first)) {
+                var sibling = versions.create(new PracticeVersionService.NewPractice(
+                        second.workspaceId(),
+                        "another-practice",
+                        second.pending().scenario().item().getKind(),
+                        DefinitionTestFixtures.definition(),
+                        null,
+                        1,
+                        second.developerId()));
+                jdbc.update(
+                        "UPDATE practice SET feedback_mode = 'AUTOMATIC' WHERE workspace_id = ? AND id = ?",
+                        second.workspaceId(),
+                        sibling.getId());
+                twoFindings(second, sibling);
+                close(second);
+                try (var third = anotherPullRequest(second)) {
+                    var admitted = twoFindings(third, sibling);
+                    var read = pageRead(admitted, null);
+                    assertThat(read.results()).contains(result);
+                    compositionAdmissions.publishPackage(
+                            third.identity(), pagePackage(admitted).withSources(read));
+                    close(third);
+                    assertThat(feedback(third))
+                            .hasSize(2)
+                            .allSatisfy(row -> assertThat(row.body()).isNotBlank());
+                    assertThat(owner.queryForList(
+                                    "SELECT b.feedback_id FROM text_source b JOIN feedback f ON f.id=b.feedback_id WHERE f.review_id=? AND b.result_id=?",
+                                    UUID.class,
+                                    third.reviewId(),
+                                    result))
+                            .hasSize(1);
+                    erase(person, Erasure.BY_AN_ADMINISTRATOR);
+                    assertThat(feedback(third)).isEmpty();
+                }
+            }
+        }
+    }
+
+    private AdmissionResponseDTO twoFindings(ClaimedReview review, Practice sibling) {
+        admissions.assigned(review.pending(), sibling);
+        var primary = request(review, notMetCandidate(SUMMARY));
+        stage(review, primary);
+        var main = primary.results().getFirst();
+        stage(
+                review,
+                new AdmissionRequestDTO(
+                        3,
+                        review.reviewId(),
+                        review.identity().jobId(),
+                        review.identity().attempt(),
+                        List.of(new SubmittedResultDTO(
+                                sibling.getSlug(),
+                                main.itemId(),
+                                main.itemVersion(),
+                                notMetCandidate("Cover the failure branch in the test."),
+                                List.of())),
+                        List.of(),
+                        null));
+        var admitted = seal(review);
+        assertThat(admitted.admitted()).hasSize(2);
+        return admitted;
+    }
+
+    @Test
+    void shouldCarryThePeopleOfAPreviousCardAcrossTwoMoreCalls() {
+        var person = commenter();
+        alsoCopied = List.of(person.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            var result = finding(first).admitted().getFirst().resultId();
+            close(first);
+            try (var second = anotherPullRequest(first)) {
+                var admitted = finding(second);
+                var one = card(second, admitted, pageRead(admitted, null));
+                close(second);
+                endResult(first, result);
+                earlierCard(one, 45);
+                try (var third = anotherPullRequest(second)) {
+                    var next = finding(third);
+                    var two = card(
+                            third, next, new PrivateSources(pageRead(next, null).results(), Set.of(one), true));
+                    close(third);
+                    earlierCard(two, 20);
+                    try (var fourth = anotherPullRequest(third)) {
+                        var last = finding(fourth);
+                        var three = card(
+                                fourth,
+                                last,
+                                new PrivateSources(pageRead(last, null).results(), Set.of(two), true));
+                        close(fourth);
+                        assertThat(owner.queryForList(
+                                        "SELECT feedback_id FROM feedback_copied_identity WHERE subject = ? AND feedback_id IN (?,?,?)",
+                                        UUID.class,
+                                        person.identity().subject(),
+                                        one,
+                                        two,
+                                        three))
+                                .contains(one, two, three);
+                        assertThat(owner.queryForList(
+                                        "SELECT feedback_id FROM text_source WHERE result_id = ?", UUID.class, result))
+                                .containsExactly(one);
+                        erase(person, Erasure.BY_AN_ADMINISTRATOR);
+                        assertThat(List.of(second, third, fourth).stream().map(this::feedbackLeft))
+                                .containsOnly(0);
+                    }
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCheckAnEarlierResultAtPublication(boolean eraseSource) {
+        var person = commenter();
+        alsoCopied = List.of(person.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            var result = finding(first).admitted().getFirst().resultId();
+            close(first);
+            try (var second = anotherPullRequest(first)) {
+                var next = finding(second);
+                var read = pageRead(next, null);
+                assertThat(read.results()).contains(result);
+                if (eraseSource) erase(person, Erasure.BY_AN_ADMINISTRATOR);
+                else
+                    jdbc.update(
+                            "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at) VALUES(gen_random_uuid(),?,?,'INCORRECT','This observation is wrong.',now())",
+                            first.workspaceId(),
+                            result);
+                var refusal = assertThatThrownBy(() -> compositionAdmissions.publishPackage(
+                        second.identity(), pagePackage(next).withSources(read)));
+                if (eraseSource) assertThat(resultsLeft(first)).isZero();
+                else
+                    refusal.isInstanceOf(ResponseStatusException.class)
+                            .hasMessageContaining("A source of this composition");
+                assertThat(feedback(second)).isEmpty();
+            }
+        }
+    }
+
+    private void endResult(ClaimedReview review, UUID result) {
+        owner.update(
+                "UPDATE result SET ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
+                review.workspaceId(),
+                result);
+    }
+
+    private void earlierCard(UUID card, int days) {
+        owner.update("UPDATE feedback SET created_at=now()-? * interval '1 day' WHERE id=?", days, card);
+    }
+
+    private AdmissionResponseDTO finding(ClaimedReview review) {
+        stage(review, request(review, notMetCandidate(SUMMARY)));
+        return seal(review);
+    }
+
+    private PrivateSources pageRead(AdmissionResponseDTO admitted, @Nullable UUID comment) {
+        var support = (PracticePageSupportDTO.Complete) Objects.requireNonNull(admitted.practicePageSupport());
+        var results = support.practices().stream()
+                .flatMap(practice -> practice.occurrences().stream())
+                .map(PracticePageSupportDTO.SupportOccurrenceDTO::resultId)
+                .collect(Collectors.toSet());
+        assertThat(results).contains(admitted.admitted().getFirst().resultId());
+        return new PrivateSources(results, comment == null ? Set.of() : Set.of(comment), true);
+    }
+
+    private UUID card(ClaimedReview review, AdmissionResponseDTO admitted, @Nullable PrivateSources read) {
+        var id = compositionAdmissions
+                .publishPackage(review.identity(), pagePackage(admitted).withSources(read))
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        assertThat(feedback(review))
+                .filteredOn(row -> row.id().equals(id))
+                .singleElement()
+                .satisfies(row -> assertThat(row.body()).isNotBlank());
+        return id;
+    }
+
+    private static FeedbackPackage pagePackage(AdmissionResponseDTO admitted) {
+        return new FeedbackPackage(
+                admitted.admitted().stream().map(result -> result.resultId()).toList(),
+                admitted.admitted().stream()
+                        .map(result -> new ComposedFeedback(
+                                FeedbackDestination.PRACTICE_PAGE,
+                                List.of(result.resultId()),
+                                null,
+                                List.of(),
+                                null,
+                                new FeedbackCompositionTrace(
+                                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                                FeedbackCopyKind.SUMMARY,
+                                                0,
+                                                List.of(new FeedbackCompositionTrace.Support(
+                                                        result.resultId(),
+                                                        result.problems()
+                                                                .getFirst()
+                                                                .id())))),
+                                        List.of(),
+                                        null,
+                                        result.resultId()),
+                                result.practiceSlug().equals("another-practice")
+                                        ? new ComposedFeedback.Page(
+                                                "Cover failures",
+                                                "Cover the failure branch in the test.",
+                                                "Check what the caller receives.")
+                                        : new ComposedFeedback.Page(
+                                                "Keep the cause", SUMMARY, "Pass the cause to the next handler.")))
+                        .toList(),
+                false,
+                null);
+    }
+
     /** A LEGACY piece of feedback: sealed while the gate is closed, then composed by its own run. */
     private UUID legacyDraft(ClaimedReview review) {
-        stage(review, request(review, notMetCandidate(SUMMARY)));
-        var admitted = seal(review);
+        return publicPiece(review, finding(review));
+    }
+
+    private UUID publicPiece(ClaimedReview review, AdmissionResponseDTO admitted) {
         assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
         var context =
                 compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();

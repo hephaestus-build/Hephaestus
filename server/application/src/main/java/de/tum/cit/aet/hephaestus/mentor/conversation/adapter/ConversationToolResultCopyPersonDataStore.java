@@ -445,7 +445,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         return new HashSet<>(
                 jdbc.query("""
                 SELECT DISTINCT b.source_id FROM text_source b
-                WHERE b.workspace_id = :workspaceId AND b.source_kind = 'FEEDBACK' AND (NOT EXISTS (
+                WHERE b.workspace_id = :workspaceId AND b.turn_id IS NOT NULL AND b.source_kind = 'FEEDBACK' AND (NOT EXISTS (
                     SELECT 1 FROM feedback f
                     WHERE f.workspace_id = b.workspace_id AND f.id = CAST(b.source_id AS uuid))
                   OR EXISTS (

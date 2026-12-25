@@ -527,7 +527,7 @@ final class ComposerReplay {
                     .toList();
             if (review.summary() == null && notes.isEmpty() && withheld.isEmpty()) return Optional.empty();
             return Optional.of(new CompositionAdmissions.PreparedReview(
-                    review.summary(), review.summary() == null ? List.of() : basis.apply(0), notes, withheld));
+                    null, review.summary(), review.summary() == null ? List.of() : basis.apply(0), notes, withheld));
         }
 
         private PrivateFeedbackProgress progress() {

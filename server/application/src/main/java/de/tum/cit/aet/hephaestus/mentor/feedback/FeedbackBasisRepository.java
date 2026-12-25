@@ -21,6 +21,28 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID> {
 
+    /** Keep a call's other inputs apart from the citations that decide a piece's order, digest and marks. */
+    @Modifying
+    @Query(value = """
+        INSERT INTO text_source (workspace_id, composed_id, source_kind, read_id, source_revision)
+        SELECT :workspaceId, :piece, 'WORK_ITEM', CAST(:item AS varchar), CAST(:version AS text)
+        UNION ALL
+        SELECT :workspaceId, :piece, 'FEEDBACK', CAST(t.id AS varchar), NULL
+          FROM unnest(CAST(:texts AS uuid[])) AS t(id)
+        UNION ALL
+        SELECT :workspaceId, :piece, 'RESULT', CAST(r.id AS varchar), NULL
+          FROM unnest(CAST(:results AS uuid[])) AS r(id)
+          WHERE NOT EXISTS (SELECT 1 FROM text_source b WHERE b.workspace_id = :workspaceId
+                            AND b.feedback_id = :piece AND b.result_id = r.id)
+        """, nativeQuery = true)
+    void bindComposition(
+            @Param("workspaceId") long workspaceId,
+            @Param("piece") UUID piece,
+            @Param("item") long item,
+            @Param("version") @Nullable String version,
+            @Param("results") UUID[] results,
+            @Param("texts") UUID[] texts);
+
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository$ReadRow(
             b.feedbackId, b.resultId, b.problemId, b.ordinal)

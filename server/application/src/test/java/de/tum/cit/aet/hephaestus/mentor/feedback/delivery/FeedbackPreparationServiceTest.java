@@ -75,11 +75,12 @@ class FeedbackPreparationServiceTest {
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final PracticeVersions practices = mock(PracticeVersions.class);
     final RepeatedSummaryCheck repeated = mock(RepeatedSummaryCheck.class);
+    final Results holds = mock(Results.class);
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
             results,
             new ResultFactsQuery(results, mock(ProblemRepository.class)),
-            mock(Results.class),
+            holds,
             basis,
             catalog,
             Clock.fixed(now, ZoneOffset.UTC),
@@ -88,6 +89,19 @@ class FeedbackPreparationServiceTest {
             mock(FeedbackSupersession.class),
             support,
             composition);
+
+    @Test
+    void shouldHoldTheResultOfAnotherPracticeThatTheSameCallRead() {
+        var read = Set.of(resultId);
+        for (var state : List.<Results.Held>of(
+                new Results.Held.Deleted(), new Results.Held.Emptied(), new Results.Held.MarkedIncorrect())) {
+            when(holds.hold(1, read)).thenReturn(Map.of(resultId, state));
+            assertThatThrownBy(() -> service.hold(1, List.of(), read)).isInstanceOf(ResponseStatusException.class);
+        }
+        var ended = new Results.Held.Ended(ResultEndReason.REPLACED);
+        when(holds.hold(1, read)).thenReturn(Map.of(resultId, ended));
+        assertThat(service.hold(1, List.of(), read)).containsEntry(resultId, ended);
+    }
 
     @BeforeEach
     void setup() {

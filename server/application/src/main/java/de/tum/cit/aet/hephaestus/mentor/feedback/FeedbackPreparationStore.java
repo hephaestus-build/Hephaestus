@@ -89,6 +89,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private final Removals removals;
     private final FeedbackPreparationService preparation;
     private final FeedbackLedgerRecorder ledger;
+    private final FeedbackCopiedIdentities identities;
     private final FeedbackContentDigest digests;
     private final FeedbackDeliveryPolicy policy;
 
@@ -217,22 +218,31 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .toList();
         // An eraser locks the review, then the results in id order, then their feedback. This composer meets it at the
         // review or at a result, before either side holds a feedback row that the other wants.
-        var held = preparation.hold(workspaceId, proposals);
+        var read = window == null ? null : window.sources();
+        var resultIds = new HashSet<UUID>();
+        if (read != null) {
+            resultIds.addAll(read.results());
+            if (!read.feedback().isEmpty())
+                basis.findReadRows(workspaceId, read.feedback()).forEach(row -> resultIds.add(row.resultId()));
+        }
+        var held = preparation.hold(workspaceId, proposals, resultIds);
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        // Before any piece holds the recipient's identity: the receipt read waits for an erasure that owns the copies,
-        // and that erasure may wait for the identity. The proposal's basis is what its composition read. Support that a
-        // practice-page piece gains later in preparation was not read, and the review's own job receipt already names
-        // the people of the support that the composition read.
-        var copied = drafts.stream()
-                .map(draft -> ledger.copiedPeople(
-                        draft.workspaceId(),
-                        draft.reviewId(),
-                        draft.copiedPeople(),
-                        draft.basis().stream()
-                                .map(FeedbackBasisInput::resultId)
-                                .distinct()
-                                .toList()))
-                .toList();
+        // Before any piece holds the recipient's identity. All pieces of a private call share one read.
+        var copied = read != null && !drafts.isEmpty()
+                ? Collections.nCopies(
+                        drafts.size(),
+                        identities.privateCall(
+                                workspaceId, reviewId, drafts.getFirst().developerId(), read, resultIds))
+                : drafts.stream()
+                        .map(draft -> ledger.copiedPeople(
+                                draft.workspaceId(),
+                                draft.reviewId(),
+                                draft.copiedPeople(),
+                                draft.basis().stream()
+                                        .map(FeedbackBasisInput::resultId)
+                                        .distinct()
+                                        .toList()))
+                        .toList();
         var pieces = IntStream.range(0, drafts.size())
                 .mapToObj(index ->
                         preparePiece(review, proposals.get(index), held, copied.get(index), acceptedAt, repair, window))
@@ -273,6 +283,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         && compositions.path(row.getId().toString()).isObject())
                 .findFirst()
                 .map(row -> new PreparedReviewOnWork(
+                        row.getId(),
                         row.getBody(),
                         copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, row.getId()).stream()
                                 .filter(copy -> copy.getKind() == FeedbackCopyKind.LINE_NOTE)
@@ -468,6 +479,15 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             return preparedReceipt(existing.get(), preparedAt);
         }
         ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
+        var read = window == null ? null : window.sources();
+        if (read != null && row.getState() != FeedbackState.WITHHELD)
+            basis.bindComposition(
+                    row.getWorkspaceId(),
+                    row.getId(),
+                    review.getItemId(),
+                    review.getItemVersion(),
+                    read.results().toArray(UUID[]::new),
+                    read.feedback().toArray(UUID[]::new));
         // The repair service binds the original copies before the policy queues its one edit.
         if (!repair)
             policy.prepared(

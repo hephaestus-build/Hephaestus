@@ -41,24 +41,29 @@ BEGIN
         ALTER COLUMN person_account_id DROP NOT NULL,
         ALTER COLUMN ordinal DROP NOT NULL,
         DROP CONSTRAINT uk_feedback_basis_ref,
+        ADD COLUMN composed_id uuid,
         ADD COLUMN basis_id uuid,
         ADD COLUMN entry_id uuid,
         ADD COLUMN turn_id uuid,
         ADD COLUMN read_id varchar(64),
         ADD COLUMN source_kind varchar(32) NOT NULL DEFAULT 'RESULT',
         ADD COLUMN source_id varchar(64) GENERATED ALWAYS AS (coalesce(result_id::text, entry_id::text, read_id)) STORED NOT NULL,
-        ADD COLUMN source_revision varchar(64),
+        ADD COLUMN source_revision text,
         ADD COLUMN via varchar(16),
         ADD COLUMN file varchar(128),
         ADD CONSTRAINT ck_text_source_source_kind CHECK (source_kind IN ('ENTRY','OUTLINE_DOCUMENT','REPOSITORY',
-            'TEAM_EVIDENCE','GOAL','PERSON','SCM_ITEM','CHAT_THREAD','RESULT','FEEDBACK')),
+            'TEAM_EVIDENCE','GOAL','PERSON','SCM_ITEM','WORK_ITEM','CHAT_THREAD','RESULT','FEEDBACK')),
         ADD CONSTRAINT ck_text_source_via CHECK (via IN ('ARCHIVE','FETCH','LOAD','SITUATION')),
         ADD CONSTRAINT ck_text_source_owner CHECK (
-            (feedback_id IS NOT NULL AND source_kind = 'RESULT' AND result_id IS NOT NULL
+            (composed_id IS NOT NULL AND feedback_id IS NULL AND basis_id IS NULL AND entry_id IS NULL
+                AND turn_id IS NULL AND person_account_id IS NULL AND result_id IS NULL AND problem_id IS NULL
+                AND ordinal IS NULL AND via IS NULL AND file IS NULL AND read_id IS NOT NULL
+                AND (source_kind = 'WORK_ITEM' OR (source_kind IN ('RESULT','FEEDBACK') AND source_revision IS NULL)))
+            OR (composed_id IS NULL AND feedback_id IS NOT NULL AND source_kind = 'RESULT' AND result_id IS NOT NULL
                 AND person_account_id IS NOT NULL AND ordinal IS NOT NULL
                 AND basis_id IS NULL AND entry_id IS NULL AND turn_id IS NULL AND read_id IS NULL
                 AND source_revision IS NULL AND via IS NULL AND file IS NULL)
-            OR (basis_id IS NOT NULL AND feedback_id IS NULL AND result_id IS NULL AND problem_id IS NULL
+            OR (composed_id IS NULL AND basis_id IS NOT NULL AND feedback_id IS NULL AND source_kind <> 'WORK_ITEM' AND result_id IS NULL AND problem_id IS NULL
                 AND person_account_id IS NULL AND ordinal IS NULL AND (
                     (source_kind = 'ENTRY' AND entry_id IS NOT NULL AND source_revision IS NOT NULL
                         AND turn_id IS NULL AND read_id IS NULL AND via IS NULL AND file IS NULL)
@@ -70,7 +75,9 @@ BEGIN
         ADD CONSTRAINT sfk_text_source_entry FOREIGN KEY (entry_id,workspace_id)
             REFERENCES public.conversation_entry(id,workspace_id) ON DELETE CASCADE,
         ADD CONSTRAINT sfk_text_source_turn FOREIGN KEY (turn_id,workspace_id)
-            REFERENCES public.conversation_turn(id,workspace_id) ON DELETE CASCADE;
+            REFERENCES public.conversation_turn(id,workspace_id) ON DELETE CASCADE,
+        ADD CONSTRAINT sfk_text_source_composed FOREIGN KEY (composed_id,workspace_id)
+            REFERENCES public.feedback(id,workspace_id) ON DELETE CASCADE;
 
     INSERT INTO public.text_source (workspace_id, basis_id, entry_id, source_kind, source_revision)
     SELECT workspace_id, basis_id, source_id, source_kind, source_revision::text FROM public.basis_edge;
@@ -101,6 +108,7 @@ END $$;
 CREATE UNIQUE INDEX uk_text_source_ref ON public.text_source (feedback_id,result_id,problem_id)
     NULLS NOT DISTINCT WHERE feedback_id IS NOT NULL;
 CREATE UNIQUE INDEX uk_text_source_goal ON public.text_source (basis_id) WHERE source_kind = 'GOAL';
+CREATE INDEX idx_text_source_composed ON public.text_source (composed_id,workspace_id);
 CREATE INDEX idx_text_source_entry ON public.text_source (entry_id,workspace_id);
 CREATE INDEX idx_text_source_source ON public.text_source (workspace_id,source_kind,source_id);
 CREATE INDEX idx_text_source_turn ON public.text_source (turn_id,workspace_id);

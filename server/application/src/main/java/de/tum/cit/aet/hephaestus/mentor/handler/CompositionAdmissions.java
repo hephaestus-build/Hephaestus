@@ -348,6 +348,7 @@ public class CompositionAdmissions {
 
     /** A review on the work that an earlier attempt prepared, with the admitted anchor of each of its notes. */
     public record PreparedReview(
+            @Nullable UUID id,
             @Nullable String summary,
             List<FeedbackCompositionTrace.Support> summaryBasis,
             List<PreparedNote> notes,
@@ -393,7 +394,7 @@ public class CompositionAdmissions {
                     .filter(decision -> !decision.reason().equals(FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED))
                     .toList();
             if (summary == null && notes.isEmpty() && withheld.isEmpty()) return Optional.<PreparedReview>empty();
-            return Optional.of(new PreparedReview(summary, summaryBasis, notes, withheld));
+            return Optional.of(new PreparedReview(stored.id(), summary, summaryBasis, notes, withheld));
         }));
     }
 

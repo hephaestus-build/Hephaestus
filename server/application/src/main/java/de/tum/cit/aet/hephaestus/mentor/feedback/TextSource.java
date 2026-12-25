@@ -41,6 +41,7 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"basis_id", "file", "read_id", "source_kind", "via"})
         },
         indexes = {
+            @Index(name = "idx_text_source_composed", columnList = "composed_id, workspace_id"),
             @Index(name = "idx_text_source_result", columnList = "result_id, workspace_id"),
             @Index(name = "idx_text_source_order", columnList = "feedback_id, ordinal, id"),
             @Index(name = "idx_text_source_entry", columnList = "entry_id, workspace_id"),
@@ -69,7 +70,7 @@ public class TextSource {
     private String sourceId;
 
     @RawObservationAccess.Metadata
-    @Column(name = "source_revision", length = 64)
+    @Column(name = "source_revision", columnDefinition = "TEXT")
     private @Nullable String sourceRevision;
 
     @RawObservationAccess.Metadata
@@ -96,6 +97,10 @@ public class TextSource {
     @RawObservationAccess.Metadata
     @Column(name = "file", length = 128)
     private @Nullable String file;
+
+    @RawObservationAccess.Metadata
+    @Column(name = "composed_id")
+    private @Nullable UUID composedId;
 
     @RawObservationAccess.Metadata
     @Column(name = "feedback_id")

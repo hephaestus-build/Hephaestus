@@ -2,21 +2,28 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.CopyAssignment;
 import de.tum.cit.aet.hephaestus.reviews.review.CopyAssignments;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The copy record of feedback: the people whose words its own composition read. A person's erasure reads it to find the
@@ -34,6 +41,31 @@ public class FeedbackCopiedIdentities {
     private final FeedbackCopiedIdentityRepository copies;
     private final CopyAssignments assignments;
     private final HistoryCustodyQuery custody;
+    private final ResultHistoryQuery results;
+
+    /**
+     * The captured work comes with each admitted result. A previous text contributes both the custody of its
+     * citations and its own copy record, including what it took from still earlier texts. Read these after the
+     * result hold and before taking a recipient lock, as for {@link #of}.
+     */
+    public CopiedPeople privateCall(
+            long workspaceId, UUID reviewId, long developer, PrivateSources read, Set<UUID> resultIds) {
+        var entries = results.findAll(workspaceId, resultIds, developer, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
+        var people = new ArrayList<PersonCopyIdentity>();
+        entries.values().forEach(entry -> people.addAll(entry.copiedIdentities()));
+        boolean complete = read.complete() && entries.keySet().containsAll(resultIds);
+        var ids = read.feedback();
+        if (!ids.isEmpty()) {
+            var texts = feedback.lockAllByIdInAndWorkspaceId(ids, workspaceId);
+            if (texts.size() != ids.size() || texts.stream().anyMatch(row -> row.getDeveloperId() != developer))
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "An earlier feedback text is no longer available.");
+            complete &= texts.stream().allMatch(Feedback::isCopiedIdentitiesRecorded);
+            recorded(workspaceId, ids).values().forEach(people::addAll);
+        }
+        if (!complete) people.addAll(of(workspaceId, reviewId, null, resultIds).people());
+        return new CopiedPeople(complete, people);
+    }
 
     /** @param complete whether these are all the people whose words the composition read */
     public record CopiedPeople(boolean complete, List<PersonCopyIdentity> people) {

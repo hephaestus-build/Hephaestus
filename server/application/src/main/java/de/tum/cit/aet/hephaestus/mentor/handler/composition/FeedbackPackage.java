@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.handler.composition;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -16,7 +18,23 @@ public record FeedbackPackage(
         List<ComposedFeedback> composition,
         boolean publicComposition,
         @Nullable String publicationContext,
-        @Nullable UUID editOf) {
+        @Nullable UUID editOf,
+        @JsonIgnore @Nullable PrivateSources sources) {
+    public FeedbackPackage(
+            List<UUID> basisResultIds,
+            List<ComposedFeedback> composition,
+            boolean publicComposition,
+            @Nullable String publicationContext,
+            @Nullable UUID editOf) {
+        this(basisResultIds, composition, publicComposition, publicationContext, editOf, null);
+    }
+
+    /** Only the server attaches its own record, after reading the checked proposal back. */
+    public FeedbackPackage withSources(@Nullable PrivateSources read) {
+        if (publicComposition) throw new IllegalArgumentException("Only a private call has private sources.");
+        return new FeedbackPackage(basisResultIds, composition, false, publicationContext, editOf, read);
+    }
+
     private static final JsonMapper MAPPER = new JsonMapper();
 
     public FeedbackPackage(

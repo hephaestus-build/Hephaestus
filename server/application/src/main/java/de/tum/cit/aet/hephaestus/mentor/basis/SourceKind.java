@@ -10,6 +10,7 @@ public enum SourceKind {
     PERSON,
     /** A pull request with a commit that had an unlinked author or co-author. */
     SCM_ITEM,
+    WORK_ITEM,
     CHAT_THREAD,
     RESULT,
     FEEDBACK
