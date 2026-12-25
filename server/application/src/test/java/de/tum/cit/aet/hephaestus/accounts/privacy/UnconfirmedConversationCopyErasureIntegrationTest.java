@@ -1657,6 +1657,31 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         CopyHandler.DELETE_FAILED));
     }
 
+    /**
+     * #5842: the person moved to another DM between the admission and the first pass, so the request names one reply in
+     * both DMs. An answer for the first DM says nothing about the second one, which the next pass asks for.
+     */
+    @Test
+    void shouldAskInTheDmOfNowAfterSlackDidNotFindTheReplyInTheDmOfTheAdmission() {
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
+        Asked plain = answered(main, null);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
+        finishErasure(request);
+
+        String atAdmission = postedReply(CHANNEL, plain) + SlackReplyDeletion.DM_UNRECORDED;
+        String now = postedReply("D0RELINKED", plain) + SlackReplyDeletion.DM_UNRECORDED;
+        assertThat(deleted).containsExactly(atAdmission, now);
+        assertThat(jdbc.queryForList(
+                        "SELECT locator||' '||outcome FROM person_data_reply_deletion WHERE request_id=?",
+                        String.class,
+                        request))
+                .containsExactlyInAnyOrder(atAdmission + " NOT_CONFIRMED_GONE", now + " DELETED");
+        assertThat(personData.get(request).copies())
+                .containsExactly(new ListedCopy(workspace.getId(), atAdmission, CopyHandler.DELETE_FAILED));
+    }
+
     /** #5842: a later step failed after the replies were settled. The next pass still finds a reply confirmed since. */
     @Test
     void shouldDeleteAnAnswerThatSlackConfirmsBetweenTwoPasses() {
