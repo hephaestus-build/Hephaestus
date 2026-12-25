@@ -1,7 +1,8 @@
 -- Actions of the previous release: each kind of the starting schema in each state that a stopped server can leave, with
 -- and without a started write. MENTOR_EFFECT also has the removal of a post, which only its key names. No row is due or
 -- loses its lease, so no server sends one before the check. A release that has the change set stores the three new
--- columns itself. jsonb_populate_record leaves them out where the table does not have them.
+-- columns itself. jsonb_populate_record leaves them out where the table does not have them. A release that no longer
+-- has SLACK_REPLY_DELETE gets no row of it.
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (983100, 'wanted-and-seen-983100', 'Wanted and seen', 'wanted-and-seen-983100', 'ORG', 'ACTIVE');
 INSERT INTO agent_action
@@ -35,4 +36,8 @@ CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
     'next_attempt_at', now() + interval '1 year', 'created_at', now(), 'updated_at', now(),
     'wanted', message.wanted, 'wanted_revision', 1,
     'seen', CASE WHEN stored.state = 'DONE' THEN message.wanted
-                 WHEN stored.state = 'UNCERTAIN' OR stored.started THEN 'UNKNOWN' ELSE 'NOTHING' END)) AS action;
+                 WHEN stored.state = 'UNCERTAIN' OR stored.started THEN 'UNKNOWN' ELSE 'NOTHING' END)) AS action
+WHERE message.kind <> 'SLACK_REPLY_DELETE'
+   OR EXISTS (SELECT FROM pg_constraint
+               WHERE conrelid = 'agent_action'::regclass AND conname = 'ck_agent_action_kind'
+                 AND pg_get_constraintdef(oid) LIKE '%''SLACK_REPLY_DELETE''%');

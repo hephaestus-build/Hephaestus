@@ -53,6 +53,9 @@ public class ConversationSlackReplies {
     /** About a day of attempts under the outbox's backoff. */
     private static final int MAX_DELETE_ATTEMPTS = 30;
 
+    /** Enough attempts at the longest backoff to last until the removal for a person's erasure expires. */
+    private static final int MAX_ERASURE_ATTEMPTS = 1_000;
+
     private static final String REPLY = "slack_reply:";
     private static final String DIGEST = "slack_digest:";
 
@@ -275,6 +278,7 @@ public class ConversationSlackReplies {
                 deliveryKey,
                 new Payload(question.id(), null, null, removal, null),
                 question.accountId(),
+                MAX_DELETE_ATTEMPTS,
                 null);
     }
 
@@ -294,6 +298,7 @@ public class ConversationSlackReplies {
                 deliveryKey(workspaceId, key, post),
                 new Payload(questionId, null, null, null, locator),
                 null,
+                MAX_ERASURE_ATTEMPTS,
                 expiresAt);
     }
 
@@ -310,6 +315,7 @@ public class ConversationSlackReplies {
             String deliveryKey,
             Payload payload,
             @Nullable Long accountId,
+            int maxAttempts,
             @Nullable Instant expiresAt) {
         revisions.enqueueAgain(
                 new ActionRequest(
@@ -320,7 +326,7 @@ public class ConversationSlackReplies {
                         deliveryKey,
                         mapper.valueToTree(payload),
                         accountId,
-                        MAX_DELETE_ATTEMPTS,
+                        maxAttempts,
                         expiresAt,
                         null,
                         RestoreScope.NotNeeded.INSTANCE,
