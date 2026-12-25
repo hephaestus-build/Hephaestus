@@ -529,7 +529,7 @@ export default defineConfig({
 					"gate:load-syntax",
 				],
 			}),
-			// The alert rule cases take minutes on every core, so a change runs them only when it reaches them.
+			// The alert rule cases need Docker and the Prometheus image, so a change runs them only when it reaches them.
 			"ci:tooling-and-alerts": group(["ci:tooling", "gate:alerts"]),
 			"ci:tooling-tests": group(["gate:tooling-tests", "gate:agent-tests"]),
 			"ci:webapp:static": group([

@@ -658,10 +658,12 @@ jobs:
               - 'security/scorecard-baseline.json'
               - 'project.code-workspace'
               - '.vscode/settings.json'
-            # What decides the verdict of promtool: the rules, their cases, and the script with the pinned image.
+            # What decides the verdict of promtool: the rules, their cases, the script with the pinned image, and
+            # the `yaml` package, which reads the rules and the cases for the script.
             alert-rules:
               - 'deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
               - 'scripts/check-alert-rules.ts'
+              - 'pnpm-lock.yaml'
             evals:
               - 'evals/**'
             # What can behave differently on Windows: scripts, tool settings and packages. A path that no line

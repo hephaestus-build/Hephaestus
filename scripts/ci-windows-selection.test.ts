@@ -253,7 +253,7 @@ void test("only a change that promtool can judge differently runs the alert rule
 		(match) => `deploy/chart/hephaestus/files/${match.groups?.name ?? ""}`,
 	);
 	assert.equal(files.length, 2, "the rules and their cases");
-	for (const file of [...files, "scripts/check-alert-rules.ts"]) {
+	for (const file of [...files, "scripts/check-alert-rules.ts", "pnpm-lock.yaml"]) {
 		assert.ok(existsSync(file), file);
 		assert.ok(matches(alertFilter, file), file);
 		// The cases run on the tooling leg, so the same file must start that leg.
