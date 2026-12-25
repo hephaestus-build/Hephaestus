@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, request as forward, type Server } from "node:http";
 import { createInterface } from "node:readline";
+import { mock } from "node:test";
 
 import { isRecord } from "../../../main/resources/agent/conversation-host-protocol.ts";
 import { httpTurnApi, runModels } from "../../../main/resources/agent/turn.ts";
@@ -106,6 +107,21 @@ try {
 		request.pipe(sent);
 	});
 	const relayUrl = await listen(relay);
+	// The turn waits this long before it repeats a cut call (retry.baseDelayMs in turn.ts), so that a server that
+	// restarts is back. Here the wait ends when the fixture reports that the first server has stopped.
+	const repeatDelayMs = 4000;
+	const realSetTimeout = globalThis.setTimeout;
+	mock.method(globalThis, "setTimeout", (...args: Parameters<typeof realSetTimeout>) => {
+		const [repeat, delayMs] = args;
+		if (delayMs !== repeatDelayMs) {
+			return realSetTimeout(...args);
+		}
+		void (async () => {
+			await input.next();
+			repeat();
+		})();
+		return realSetTimeout(() => undefined, 0);
+	});
 	let streaming = false;
 	const worker = fakeWorker(contextOf([], "question"), DOCUMENTS, (snapshot) => {
 		const text = JSON.stringify(snapshot);

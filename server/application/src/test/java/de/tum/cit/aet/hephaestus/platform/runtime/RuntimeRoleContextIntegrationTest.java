@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryItemLifecycle;
@@ -84,6 +85,7 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -103,6 +105,7 @@ import org.springframework.util.ClassUtils;
 /** Refreshes the complete application graph without running image pulls or opening worker sessions. */
 @Tag("integration")
 @ContextConfiguration(classes = Application.class)
+@ResourceLock(providers = IsolatedTests.class)
 class RuntimeRoleContextIntegrationTest {
     private static final String SLACK_INTERACTIVITY = "/webhooks/slack/interactivity";
 

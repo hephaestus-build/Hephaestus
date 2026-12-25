@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.stream.Collectors;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Around;
@@ -63,8 +64,11 @@ public class AuditedRequestCheck {
         Runtime.getRuntime().addShutdownHook(new Thread(AuditedRequestCheck::writeCoverage));
     }
 
-    /** A 2xx request of {@code handler} that wrote {@code matching} rows of its type, of {@code written} audit rows. */
-    private record Violation(String handler, long matching, int written, String message) {}
+    /**
+     * A 2xx request of {@code handler} by {@code test} that wrote {@code matching} rows of its type, of {@code written}
+     * audit rows.
+     */
+    private record Violation(String test, String handler, long matching, int written, String message) {}
 
     /** One row a ledger wrote: its ledger and its type, or the empty type for an untyped ledger. */
     private record Row(AuditLedger ledger, String type) {}
@@ -153,6 +157,7 @@ public class AuditedRequestCheck {
             return Optional.empty();
         }
         return Optional.of(new Violation(
+                CurrentTest.id(),
                 name,
                 matching,
                 window.rows.size(),
@@ -176,7 +181,9 @@ public class AuditedRequestCheck {
      */
     public static void acceptUnchanged(Class<?> controller, String method) {
         String handler = controller.getName() + "." + method;
-        VIOLATIONS.removeIf(violation -> violation.handler().equals(handler) && violation.written() == 0);
+        VIOLATIONS.removeIf(violation -> CurrentTest.accepts(violation.test())
+                && violation.handler().equals(handler)
+                && violation.written() == 0);
     }
 
     /**
@@ -186,23 +193,22 @@ public class AuditedRequestCheck {
      */
     public static void acceptBulk(Class<?> handlerType, String method, long rows) {
         String handler = handlerType.getName() + "." + method;
-        VIOLATIONS.removeIf(violation -> violation.handler().equals(handler) && violation.matching() == rows);
+        VIOLATIONS.removeIf(violation -> CurrentTest.accepts(violation.test())
+                && violation.handler().equals(handler)
+                && violation.matching() == rows);
     }
 
-    /** Forgets violations that a request outside any test, such as in {@code @BeforeAll}, left behind. */
-    public static void reset() {
-        VIOLATIONS.clear();
-    }
-
-    /** Fails with every violation since the last call, and forgets them. */
+    /** Fails with every violation of this test, and of each test that ended before its request did, and forgets them. */
     public static void assertNoViolations() {
-        List<String> found = new ArrayList<>();
-        for (Violation violation = VIOLATIONS.poll(); violation != null; violation = VIOLATIONS.poll()) {
-            found.add(violation.message());
-        }
+        List<Violation> found = VIOLATIONS.stream()
+                .filter(violation -> CurrentTest.reports(violation.test()))
+                .toList();
+        VIOLATIONS.removeAll(found);
         if (!found.isEmpty()) {
-            throw new AssertionError(
-                    "An @Audited endpoint answered 2xx without its audit row:\n  " + String.join("\n  ", found));
+            throw new AssertionError(found.stream()
+                    .map(Violation::message)
+                    .collect(Collectors.joining(
+                            "\n  ", "An @Audited endpoint answered 2xx without its audit row:\n  ", "")));
         }
     }
 

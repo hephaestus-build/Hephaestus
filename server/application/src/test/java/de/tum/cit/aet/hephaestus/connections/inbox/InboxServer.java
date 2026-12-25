@@ -10,12 +10,13 @@ import java.time.Clock;
 import java.util.List;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * One of several handler registries on the test database, in the place of a server. It has its own handlers, handler
  * slots, claimers and meters, so two of them can know different routes. They share the process, PostgreSQL and the beans
- * of the context. The one of these with a state, {@link ProviderEventDispatch}, keeps it for each thread.
+ * of the context.
  */
 final class InboxServer implements AutoCloseable {
 
@@ -25,8 +26,35 @@ final class InboxServer implements AutoCloseable {
     final ProviderEventConsumer consumer;
     private final ProviderEventClaimers claimers;
 
+    /** A server that claims the events of the whole instance. Its test runs alone. */
     InboxServer(
             ApplicationContext context,
+            ProviderEventConsumerProperties properties,
+            List<ProviderEventInterceptor> interceptors,
+            ProviderEventHandler<?>... handlers) {
+        this(
+                context,
+                context.getBean(ProviderEventRepository.class),
+                context.getBean(PersonDataCopyFence.class),
+                properties,
+                interceptors,
+                handlers);
+    }
+
+    /** A server that claims only the events of the test. */
+    InboxServer(
+            ApplicationContext context,
+            OwnInbox own,
+            ProviderEventConsumerProperties properties,
+            List<ProviderEventInterceptor> interceptors,
+            ProviderEventHandler<?>... handlers) {
+        this(context, own.events(), own.copyFence(), properties, interceptors, handlers);
+    }
+
+    private InboxServer(
+            ApplicationContext context,
+            ProviderEventRepository events,
+            PersonDataCopyFence copyFence,
             ProviderEventConsumerProperties properties,
             List<ProviderEventInterceptor> interceptors,
             ProviderEventHandler<?>... handlers) {
@@ -35,10 +63,10 @@ final class InboxServer implements AutoCloseable {
         resolver = new ProviderEventHandlerResolver(new ProviderEventHandlerRegistry(List.of(handlers)), subjects);
         var notifications = new ProviderEventNotifications(null);
         var target = new ProviderEventStore(
-                context.getBean(ProviderEventRepository.class),
+                events,
                 context.getBean(ObjectMapper.class),
                 notifications,
-                context.getBean(PersonDataCopyFence.class),
+                copyFence,
                 subjects,
                 context.getBean(WorkspaceLocks.class));
         // The proxy opens the transactions of the store, as in the server.
@@ -48,7 +76,11 @@ final class InboxServer implements AutoCloseable {
                 store,
                 resolver,
                 interceptors,
-                context.getBean(ProviderEventDispatch.class),
+                new ProviderEventDispatch(
+                        store,
+                        context.getBean(TransactionTemplate.class),
+                        context.getBean(ObjectMapper.class),
+                        context.getBean(ProviderEventConsumerProperties.class)),
                 new ProviderEventErrorHandler(properties, meters, store, clock),
                 context.getBean(EventTraceContext.class),
                 new ProviderEventMetrics(meters, clock),

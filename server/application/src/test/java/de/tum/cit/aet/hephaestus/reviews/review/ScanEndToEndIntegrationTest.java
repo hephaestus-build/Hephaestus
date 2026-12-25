@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -40,6 +41,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +55,7 @@ import tools.jackson.databind.JsonNode;
  * and SARIF.
  */
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
 
     private static final Logger log = LoggerFactory.getLogger(ScanEndToEndIntegrationTest.class);

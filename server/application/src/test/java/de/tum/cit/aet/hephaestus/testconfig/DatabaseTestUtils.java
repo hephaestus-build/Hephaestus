@@ -92,8 +92,11 @@ public class DatabaseTestUtils {
      * Empties every application table and deletes the fixture system secrets. The writers of each cached test context can
      * hold a table at any moment, and lock their tables in their own order. The cleanup therefore never waits for
      * another transaction: it gets all of its locks at once or starts again, so it is not part of a deadlock with one.
+     *
+     * <p>Only for a test that runs alone ({@link IsolatedTests}). Any other test keeps the rows of the tests beside it.
      */
     public void cleanDatabase() {
+        if (!CurrentTest.isIsolated()) return;
         DatabaseCleanupEvent event = new DatabaseCleanupEvent();
         event.begin();
         try {

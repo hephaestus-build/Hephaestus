@@ -82,6 +82,20 @@ public final class HeldTransaction {
                 """, Boolean.class, backendPid, this.backendPid));
     }
 
+    /**
+     * Waits until at least {@code sessions} sessions wait for this transaction, directly or one behind the other.
+     * Sessions of other tests wait for locks too, and they do not count.
+     */
+    public void awaitBlocked(int sessions) {
+        Awaitility.await().atMost(PATIENCE_SECONDS, TimeUnit.SECONDS).until(() -> {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            var waiting = jdbc.query(
+                    "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                    (row, number) -> row.getInt(1));
+            return waiting.stream().filter(this::blocks).count() >= sessions;
+        });
+    }
+
     /** Commits once {@code other} waits for this transaction or has finished without it. */
     public void commitAfter(CompletableFuture<?> other) throws Exception {
         commitAfter(other, () -> {});

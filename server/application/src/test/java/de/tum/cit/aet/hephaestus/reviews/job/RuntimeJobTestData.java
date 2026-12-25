@@ -1,13 +1,23 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.reviews.review.NoSetupAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
@@ -17,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessCheck;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -25,6 +36,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -424,5 +436,38 @@ public final class RuntimeJobTestData {
                 .stream()
                 .findFirst()
                 .orElse(null);
+    }
+
+    /**
+     * The settlement of the ended jobs of one workspace. The settlement of the server also settles those of a test beside
+     * this one. A run starts here, in the method that builds the service: it takes no scheduler lock, and it opens the
+     * tenancy bypass that the proxy of the server's own service opens.
+     */
+    // Closing the scope is the operation; its binding is intentionally unread.
+    @SuppressWarnings("try")
+    public static Runnable completionOf(BeanFactory beans, TransactionTemplate transactions, long workspaceId) {
+        var jobs = beans.getBean(ReviewJobRepository.class);
+        var own = mock(ReviewJobRepository.class, delegatesTo(jobs));
+        doAnswer(_ -> jobs.findTerminalForProcessing(Integer.MAX_VALUE, 0).stream()
+                        .filter(candidate -> candidate.getWorkspaceId() == workspaceId)
+                        .toList())
+                .when(own)
+                .findTerminalForProcessing(anyInt(), anyInt());
+        var completion = new ReviewJobCompletionService(
+                own,
+                beans.getBean(ReviewWriteGuard.class),
+                beans.getBean(ReviewJobAssignments.class),
+                beans.getBean(ReviewJobOutputs.class),
+                beans.getBean(ReviewAssignmentStore.class),
+                beans.getBean(ReviewService.class),
+                beans.getBean(ReviewJobLifecycleService.class),
+                beans.getBean(ReviewJobTelemetry.class),
+                transactions,
+                beans.getBean(Clock.class));
+        return () -> {
+            try (var ignored = TenancyBypass.open("Settles the ended jobs of one workspace")) {
+                completion.tick();
+            }
+        };
     }
 }

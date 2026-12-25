@@ -6,13 +6,14 @@ import static org.mockito.Mockito.lenient;
 
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import java.util.List;
+import java.util.UUID;
 
 /** A working subscription endpoint for content/collection tests; registrar tests own failure cases. */
 public final class OutlineWebhookTestFixtures {
     private OutlineWebhookTestFixtures() {}
 
     public static void acceptsSubscriptions(OutlineWebhookClient client) {
-        String id = "00000000-0000-0000-0000-000000000001";
+        String id = UUID.randomUUID().toString();
         lenient()
                 .when(client.createWebhookSubscription(
                         anyString(), anyString(), anyString(), anyString(), anyString(), anyList()))

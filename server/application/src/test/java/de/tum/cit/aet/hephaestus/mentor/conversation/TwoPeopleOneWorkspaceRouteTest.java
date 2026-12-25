@@ -83,8 +83,9 @@ class TwoPeopleOneWorkspaceRouteTest extends AbstractWorkspaceIntegrationTest {
     void shouldReturnTheSameProblemForAForeignOrMissingIdOnEachConversationRoute() {
         var colleague = persistUser("conversation-owner");
         var developer = persistUser("conversation-member");
-        String slug = "conversation-ids";
-        var workspace = createWorkspace(slug, slug, slug, AccountType.ORG, colleague);
+        var workspace =
+                createWorkspace("conversation-ids", "conversation-ids", "conversation-ids", AccountType.ORG, colleague);
+        String slug = workspace.getWorkspaceSlug();
         ensureOwnerMembership(workspace);
         ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
         long owner = accountId(colleague);
@@ -127,8 +128,9 @@ class TwoPeopleOneWorkspaceRouteTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldBindTheSignedInAccountAsOwnerOfEveryConversationStatementWhenARouteReadsOrWritesIt() {
         var developer = persistUser("conversation-bound");
-        String slug = "conversation-bound";
-        var workspace = createWorkspace(slug, slug, slug, AccountType.ORG, developer);
+        var workspace = createWorkspace(
+                "conversation-bound", "conversation-bound", "conversation-bound", AccountType.ORG, developer);
+        String slug = workspace.getWorkspaceSlug();
         ensureOwnerMembership(workspace);
         ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
         // Hephaestus answers a question only in a workspace with a conversation model.

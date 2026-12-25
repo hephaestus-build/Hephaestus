@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRate;
-import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -27,8 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -36,6 +32,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -66,16 +63,13 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConfigAuditEventRepository configAuditEventRepository;
 
     @Autowired
-    private FxRateRepository fxRateRepository;
+    private JdbcTemplate jdbc;
 
     @Autowired
     private WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository;
 
     @Autowired
     private WorkspaceLlmModelRepository workspaceLlmModelRepository;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     private static final YearMonth CURRENT = YearMonth.now(ZoneOffset.UTC);
     private static final YearMonth PREVIOUS = CURRENT.minusMonths(1);
@@ -735,11 +729,13 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isNoContent()
                 .expectBody(Void.class);
 
-        ConfigAuditEvent row = configAuditEventRepository.findAll().stream()
-                .filter(e -> e.getEntityType() == ConfigAuditEntityType.WORKSPACE_OWN_PROVIDER_LLM_BUDGET)
-                .filter(e -> workspace.getId().equals(e.getWorkspaceId()))
-                .findFirst()
-                .orElseThrow();
+        ConfigAuditEvent row = configAuditEventRepository
+                .findAllById(jdbc.query(
+                        "SELECT id FROM config_audit_event WHERE workspace_id = ? AND entity_type = ?",
+                        (audited, _) -> audited.getLong("id"),
+                        workspace.getId(),
+                        ConfigAuditEntityType.WORKSPACE_OWN_PROVIDER_LLM_BUDGET.name()))
+                .getFirst();
         assertThat(row.changedKeyList()).contains("monthlyBudgetUsd");
         assertThat(row.getNewValue()).contains("12.5");
     }
@@ -829,14 +825,14 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
      */
     @Test
     @WithAdminUser
+    @ResourceLock("the exchange rates of the instance")
     void reportOmitsFxEntirelyWhenNoDisplayCurrencyConfigured() {
         Workspace workspace = setupWorkspaceWithAdmin("usage-no-fx");
         seedEvent(workspace, "PRACTICE_REVIEW", "1.00", CURRENT, 5);
-        FxRate rate = new FxRate();
-        rate.setRateDate(LocalDate.now(ZoneOffset.UTC));
-        rate.setUsdPerEur(new BigDecimal("1.1377"));
-        rate.setFetchedAt(Instant.now());
-        fxRateRepository.save(rate);
+        // Another test may store the rate of today at the same moment.
+        jdbc.update("INSERT INTO fx_rate (rate_date, usd_per_eur, fetched_at)"
+                + " VALUES ((now() AT TIME ZONE 'UTC')::date, 1.1377, now())"
+                + " ON CONFLICT (rate_date) DO UPDATE SET fetched_at = excluded.fetched_at");
 
         byte[] body = webTestClient
                 .get()

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -29,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the GitHub installation adoption creates through {@link WorkspaceRoots}.
  */
 @Tag("integration")
+@Isolated("each new workspace of the instance starts with the default that a test sets")
 class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String ADMIN_TOKEN = "mock-jwt-token-for-admin-user";
@@ -53,8 +56,8 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /**
-     * The default is one instance row. Every other test that creates a workspace expects it unset, so each test here
-     * leaves it as it found it.
+     * The default is one instance row, and each new workspace of every other test reads it. So this class runs alone,
+     * and each test leaves the default as it found it.
      */
     @AfterEach
     void unsetTheDefault() {
@@ -146,8 +149,8 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldRecordEachChangeInTheAuditLog() {
-        long before =
-                Objects.requireNonNull(jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM auth_event", Long.class));
+        // The sequence, not the highest id: another test can leave events with ids of its own far above it.
+        long before = Objects.requireNonNull(jdbc.queryForObject("SELECT nextval('auth_event_id_seq')", Long.class));
 
         put(Map.of("monthlyBudgetUsd", "41.37"));
         put(Map.of("unlimited", true));
@@ -247,13 +250,15 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /** Through the service itself: the fixture's {@code createWorkspace} would choose the budgets afterwards. */
-    private Workspace createdByTheService(String slug) {
+    private Workspace createdByTheService(String name) {
+        String slug = Unique.slug(name);
         User owner = persistUser(slug + "-owner");
         return workspaceService.createWorkspace(
                 slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, owner.getId());
     }
 
-    private Workspace createdByTheInstallation(String slug) {
+    private Workspace createdByTheInstallation(String name) {
+        String slug = Unique.slug(name);
         return Objects.requireNonNull(new TransactionTemplate(transactionManager)
                 .execute(status -> workspaceRoots.create(
                         slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, null)));

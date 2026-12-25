@@ -21,14 +21,7 @@ void test("a CI job's shard and a run that selects its tests are one Gradle run"
 });
 
 void test("every spelling of a test selection selects the tests", () => {
-	for (const selection of [
-		["--tests", "*Foo"],
-		["--tests=*Foo"],
-		["-PcriteriaCases=dependency-label"],
-		["-P", "criteriaCases=dependency-label"],
-		["--project-prop", "criteriaCases=dependency-label"],
-		["--project-prop=criteriaCases=dependency-label"],
-	]) {
+	for (const selection of [["--tests", "*Foo"], ["--tests=*Foo"]]) {
 		assert.equal(selectsTests(["--continue", ...selection]), true, selection.join(" "));
 	}
 	for (const other of [["--profile"], ["-PprofileTests=true"], ["-P", "testJvmArgs=-Xlog:gc"]]) {

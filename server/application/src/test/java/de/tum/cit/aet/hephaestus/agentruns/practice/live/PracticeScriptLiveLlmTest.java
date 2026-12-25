@@ -125,7 +125,9 @@ import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoResetTestExecutionListener;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
@@ -134,6 +136,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 // Enable the worker role for the gateway and proxy, but keep the agent off so no poller claims the fixture job.
 @LiveLlmTest
+@TestExecutionListeners(MockitoResetTestExecutionListener.class)
 class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private ItemIndexService itemWriter;

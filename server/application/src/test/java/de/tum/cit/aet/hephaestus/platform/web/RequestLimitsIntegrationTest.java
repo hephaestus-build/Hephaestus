@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.platform.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  * any filter or controller runs, so they bound what a pre-auth request can make the server parse.
  */
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class RequestLimitsIntegrationTest {
 
     private static final int HEADER_LIMIT = 8 * 1024;

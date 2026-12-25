@@ -12,6 +12,9 @@ import org.springframework.context.ApplicationContext;
  */
 public final class ResearchConsentTestSupport {
 
+    /** The lock of the classes that ask what is owed: the check writes on every open research dataset. */
+    public static final String REMOVAL_CHECK = "the removal check of the research datasets";
+
     private ResearchConsentTestSupport() {}
 
     public static ConsentService forOrganization(ApplicationContext context, String organization) {

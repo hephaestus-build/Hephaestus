@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyReceipt;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -45,6 +46,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -82,6 +84,7 @@ import org.springframework.web.server.ResponseStatusException;
     AgentHandlerTestDoubles.class,
 })
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class FeedbackRecipientRowSecurityIntegrationTest {
     private static final long WORKSPACE = 979_500;
     private static final long PROVIDER = 979_501;

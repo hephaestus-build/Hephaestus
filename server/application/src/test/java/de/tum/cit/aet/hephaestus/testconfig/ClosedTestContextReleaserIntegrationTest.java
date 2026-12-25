@@ -11,6 +11,7 @@ import liquibase.changelog.ChangeLogHistoryServiceFactory;
 import liquibase.database.core.PostgresDatabase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.Mockito;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.actuate.autoconfigure.endpoint.EndpointAutoConfiguration;
@@ -30,6 +31,7 @@ import org.springframework.context.event.ContextRefreshedEvent;
 
 /** A real parent and management child, closed in the order that a context cache eviction closes them. */
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class ClosedTestContextReleaserIntegrationTest {
 
     @Test

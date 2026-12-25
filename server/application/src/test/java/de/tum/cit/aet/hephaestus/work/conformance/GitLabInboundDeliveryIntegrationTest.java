@@ -4,17 +4,19 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.SignedJWT;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -22,9 +24,11 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.text.ParseException;
 import java.util.Map;
 import java.util.Objects;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 
+@ResourceLock(OwnInbox.GITLAB_WEBHOOKS)
 class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final long GROUP = 42L;
 
@@ -93,11 +97,11 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Change change(Connection connection) {
         var workspace = workspace(connection);
-        long nativeId = Objects.requireNonNull(workspace.getId());
+        long nativeId = Unique.id();
         String path = workspace.getAccountLogin() + "/app";
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, path, nativeId));
         var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, gitLab.defaultServerUrl()));
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, gitLab.defaultServerUrl());
         return MilestoneChange.inRepository(
                 jdbc,
                 repositories,
@@ -107,10 +111,10 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 (title, updatedAt, id) -> signed(presentKey, connection, "Milestone Hook", id, """
                         {"object_kind":"milestone","event_type":"milestone","action":"update",
                          "project":{"id":%d,"name":"app","path_with_namespace":"%s"},
-                         "object_attributes":{"id":801,"iid":1,"project_id":%d,"title":"%s","state":"active",
+                         "object_attributes":{"id":%d,"iid":1,"project_id":%d,"title":"%s","state":"active",
                           "created_at":"2026-01-01T00:00:00Z","updated_at":"%s"}}
                         """.formatted(
-                                nativeId, path, nativeId, title, updatedAt)));
+                                nativeId, path, nativeId, nativeId, title, updatedAt)));
     }
 
     private Delivery signed(String key, Connection connection, String hook, String id, String body) {

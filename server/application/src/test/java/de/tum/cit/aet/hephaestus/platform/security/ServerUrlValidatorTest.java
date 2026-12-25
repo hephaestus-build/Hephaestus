@@ -14,12 +14,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ServerUrlValidatorTest extends BaseUnitTest {
 
-    // No name is declared to the offline resolver: a check that looked one up would fail this class.
+    // No name is declared to the offline resolver: a check that looked one up would fail this test.
     @Test
     void shouldCheckAHostNameWithoutLookingItUp() {
         ServerUrlValidator.validate("https://gitlab.lrz.de:8443", PrivateHostAllowlist.parse(List.of(), List.of()));
 
-        assertThat(OfflineNetwork.attempts()).doesNotContain("gitlab.lrz.de");
+        assertThat(OfflineNetwork.attempts()).isEmpty();
     }
 
     /** What an attacker would write. Each stays refused even when the list names everything it may name. */

@@ -8,7 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -19,12 +21,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 
+@ResourceLock(OwnInbox.GITHUB_WEBHOOKS)
 class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -48,7 +52,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        long installation = Objects.requireNonNull(workspace.getId());
+        long installation = Unique.id();
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspace(workspace);
         monitor.setNativeId(installation);
@@ -102,11 +106,11 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 (title, updatedAt, id) -> signed(presentKey, "milestone", id, """
                         {"action":"edited","installation":{"id":%d},
                          "repository":{"id":%d,"name":"app","full_name":"%s/app","owner":{"login":"%s"},"private":true},
-                         "milestone":{"id":801,"number":1,"title":"%s","state":"open",
+                         "milestone":{"id":%d,"number":1,"title":"%s","state":"open",
                           "created_at":"2026-01-01T00:00:00Z","updated_at":"%s",
                           "html_url":"https://github.com/%s/app/milestone/1","open_issues":0,"closed_issues":0}}
                         """.formatted(
-                                nativeId, nativeId, owner, owner, title, updatedAt, owner)));
+                                nativeId, nativeId, owner, owner, nativeId, title, updatedAt, owner)));
     }
 
     private Delivery signed(String key, String event, String id, String body) {
@@ -132,7 +136,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     void shouldFollowTheInstallationInTheSignedBodyWhenAHeaderNamesAnother(
             ConnectionState signedState, ConnectionState headerState) {
         var connection = connect(signedState);
-        long other = Long.parseLong(Objects.requireNonNull(connection.getProviderAccountId())) + 1_000_000;
+        long other = Unique.id();
         var named = installation(workspace(connection), other);
         ConnectionFixtures.reachState(named, headerState);
         connections.saveAndFlush(named);

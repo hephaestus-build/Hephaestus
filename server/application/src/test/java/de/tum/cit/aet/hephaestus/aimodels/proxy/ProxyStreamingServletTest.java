@@ -40,8 +40,8 @@ import reactor.core.publisher.Mono;
 import reactor.netty.http.server.HttpServer;
 
 /** Real servlet lifetime; the held write is deterministic backpressure, not a socket-timeout claim. */
-@Tag("integration")
-class ProxyStreamingServletIntegrationTest {
+@Tag("unit")
+class ProxyStreamingServletTest {
 
     private static final String FRAME = "data: {\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":40}}\n\n";
 
@@ -150,7 +150,7 @@ class ProxyStreamingServletIntegrationTest {
                         .uri(Objects.requireNonNull(state.upstream))
                         .exchangeToFlux(upstream -> ProxyStreamingUtils.parts(upstream, null));
                 var result = ProxyStreamingUtils.forward(
-                        exchange, Duration.ofSeconds(3), guarded, state.observed::writeBytes);
+                        exchange, Duration.ofSeconds(1), guarded, state.observed::writeBytes);
                 state.outcome.set(result.streamOutcome());
             } finally {
                 state.returned.countDown();

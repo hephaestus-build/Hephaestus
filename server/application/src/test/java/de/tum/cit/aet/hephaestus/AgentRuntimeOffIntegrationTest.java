@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxProperties;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -28,6 +30,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @ActiveProfiles({"test", "e2e"})
 @Import({TestSecurityConfig.class, TestAsyncConfiguration.class})
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class AgentRuntimeOffIntegrationTest {
     private static final PostgreSQLTestContainer.TestDatabase DATABASE =
             PostgreSQLTestContainer.createApplicationDatabase("agent_runtime_off");

@@ -42,12 +42,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** GitHub keeps the writes made after the backup. The restored outbox must account for each before sending again. */
+@Isolated("the instance has one restore barrier")
 class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingIntegrationTest {
     @RegisterExtension
     static final DrillSummary SUMMARY = new DrillSummary("restore-drill-product-feedback");
@@ -72,10 +75,16 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private AgentActions actions;
 
     @Autowired
+    private FileIssueQueue queue;
+
+    @Autowired
     private ActionExecutor executor;
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private ObjectMapper mapper;
@@ -281,6 +290,31 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         assertThat(executor.runNow(id)).isEmpty();
         noCreate();
         verifyNoInteractions(updates);
+    }
+
+    @Test
+    void shouldCheckAFilingAndAPublishUsingTheReportCreationTime() {
+        UUID reportId = UUID.randomUUID();
+        Instant reportCreated = Instant.parse("2026-01-01T00:00:00Z");
+        Instant requested = Instant.parse("2026-01-03T00:00:00Z");
+        var repository = new Repository(1L, "R1", "fixture/reports", 1L, true);
+
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("""
+                INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
+                     VALUES (1, TIMESTAMPTZ '2026-01-02 00:00:00+00', TIMESTAMPTZ '2026-01-02 01:00:00+00', '{}')
+                ON CONFLICT (id) DO UPDATE SET held_since = excluded.held_since,
+                     lifted_at = excluded.lifted_at, lift_counts = excluded.lift_counts
+                """);
+            queue.enqueue(new FileIssueAdapter.Payload(reportId, 1, repository, requested, null), null, reportCreated);
+            queue.publish(reportId, requested, null, reportCreated);
+
+            assertThat(jdbc.queryForList("""
+                    SELECT kind || ':' || restore_outcome FROM agent_action WHERE lane_key = ?
+                    """, String.class, FileIssueAdapter.lane(reportId)))
+                    .containsExactlyInAnyOrder("FILE_ISSUE:PENDING", "PUBLISH_REPORT:PENDING");
+            status.setRollbackOnly();
+        });
     }
 
     /** The barrier covers the whole instance. Set aside earlier tests' live rows as RestoreReconcileTest does. */

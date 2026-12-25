@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import tools.jackson.databind.JsonNode;
@@ -31,6 +33,7 @@ import tools.jackson.databind.JsonNode;
  * Partial, and a pair it did not review reads Not reviewed, never Absent.
  */
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
 
     private static final String REPOSITORY = "scm.repository";

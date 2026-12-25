@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallLimit;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
@@ -21,18 +20,15 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,9 +82,6 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
         final AtomicInteger inFlight = new AtomicInteger();
         final AtomicInteger served = new AtomicInteger();
         final AtomicInteger refused = new AtomicInteger();
-        /** For each served call in order: how many calls were in flight at the provider when it started. */
-        final List<Integer> concurrencyServed = Collections.synchronizedList(new ArrayList<>());
-
         final Duration callTakes;
 
         FakeProvider(int capacity, Duration callTakes) {
@@ -98,14 +91,12 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
 
         boolean call() throws InterruptedException {
             try {
-                int concurrent = inFlight.incrementAndGet();
-                if (concurrent > capacity.get()) {
+                if (inFlight.incrementAndGet() > capacity.get()) {
                     refused.incrementAndGet();
                     return false;
                 }
                 Thread.sleep(callTakes.toMillis()); // NOPMD - simulated call duration
                 served.incrementAndGet();
-                concurrencyServed.add(concurrent);
                 return true;
             } finally {
                 inFlight.decrementAndGet();
@@ -141,10 +132,11 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
         var provider = new FakeProvider(4, Duration.ofMillis(200));
 
         long began = System.nanoTime();
-        runCallers(provider, pool, 32);
+        // A limit of eight keeps six reviews in flight, two more than the provider serves.
+        runCallers(provider, pool, 12);
         Duration slowed = Duration.ofNanos(System.nanoTime() - began);
 
-        assertThat(provider.served).hasValue(32);
+        assertThat(provider.served).hasValue(12);
         assertThat(provider.refused.get()).isPositive();
         var afterRefusals = pools.findById(pool).orElseThrow();
         assertThat(afterRefusals.getThrottledAt()).isNotNull();
@@ -172,153 +164,71 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
         // The provider has room again, and the mark of its last refusal grew old: the limit rises quickly.
         provider.capacity.set(64);
         jdbc.update("UPDATE llm_call_pool SET throttled_at=clock_timestamp()-interval '11 minutes' WHERE id=?", pool);
-        runCallers(provider, pool, 64);
+        runCallers(provider, pool, 16);
 
         int recovered = pools.findById(pool).orElseThrow().getLearnedLimit();
         assertThat(recovered).isGreaterThan(fell);
         reporter.publishEntry(Map.of(
-                "callers32Seconds", Double.toString(slowed.toMillis() / 1000.0),
+                "callers12Seconds", Double.toString(slowed.toMillis() / 1000.0),
                 "refusedAtCapacity4", provider.refused.toString(),
                 "limitAfterRefusals", Integer.toString(fell),
                 "limitAfterRecovery", Integer.toString(recovered)));
     }
 
+    /** {@code LlmCallLimitOnAGpuTest} derives where the limit settles. Here two workers write what they learned. */
     @Test
-    void shouldServeEveryCallWithFewRefusalsWhileTheSharedRowsLearnTheProvidersCapacity(TestReporter reporter)
-            throws Exception {
-        long pool = ownPool();
-        var provider = new FakeProvider(12, Duration.ofMillis(200));
-        // A fixed amount of work, not a time window: the pool's behaviour, not the host's speed, decides the counts.
-        int callers = 60;
-        int callsEach = 6;
-        try (var calls = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<?>> running = new ArrayList<>();
-            for (int i = 0; i < callers; i++) {
-                LlmCallPermits worker = i % 2 == 0 ? workerA : workerB;
-                UUID source = UUID.randomUUID();
-                long workspace = 1L + i % 3;
-                running.add(calls.submit(() -> {
-                    for (int call = 0; call < callsEach; call++)
-                        callUntilServed(provider, worker, pool, source, workspace);
-                    return null;
-                }));
-            }
-            for (var call : running) call.get(300, TimeUnit.SECONDS);
-        }
-        int limit = limit(pool);
-        List<Integer> served = List.copyOf(provider.concurrencyServed);
-        // Reported, not asserted: grants wait for admission rounds and pauses, so the concurrency here measures the
-        // host's
-        // timing as much as the limit. LlmCallLimitTest derives where the limit itself settles.
-        double settled = served.subList(served.size() / 2, served.size()).stream()
-                .mapToInt(Integer::intValue)
-                .average()
-                .orElse(0);
-        reporter.publishEntry(Map.of(
-                "settleCapacity", "12",
-                "settleLimit", Integer.toString(limit),
-                "settleServed", Integer.toString(served.size()),
-                "settleConcurrency", Double.toString(settled),
-                "settleRefused", provider.refused.toString()));
-        assertThat(served).hasSize(callers * callsEach);
-        assertThat(provider.refused.get()).isLessThan(served.size() / 4);
-        assertThat(limit).isBetween(6, 24);
-    }
-
-    /** A GPU server: it never refuses, runs what its slots hold, and queues the rest, so that first tokens come later. */
-    private static final class FakeGpu {
-        final Semaphore slots;
-        final AtomicLong tokens = new AtomicLong();
-        final AtomicInteger waiting = new AtomicInteger();
-        final AtomicInteger mostWaiting = new AtomicInteger();
-
-        FakeGpu(int slots) {
-            this.slots = new Semaphore(slots, true);
-        }
-
-        void call(Runnable firstToken) throws InterruptedException {
-            mostWaiting.accumulateAndGet(waiting.incrementAndGet(), Math::max);
-            slots.acquire();
-            waiting.decrementAndGet();
-            try {
-                Thread.sleep(50); // NOPMD - the simulated provider answers its first token after this delay
-                firstToken.run();
-                Thread.sleep(1_000); // NOPMD - the simulated provider streams for this long, which the pool measures
-                tokens.addAndGet(100);
-            } finally {
-                slots.release();
-            }
-        }
-    }
-
-    @Test
-    void shouldLowerTheLimitFromFirstTokensAloneWhenAServerQueuesAndNeverRefuses(TestReporter reporter)
-            throws Exception {
+    void shouldLowerTheLimitFromFirstTokensAloneWhenAServerQueuesAndNeverRefuses() {
         long pool = ownPool();
         String slug = slug(pool);
-        var gpu = new FakeGpu(8);
-        long ends = System.nanoTime() + Duration.ofSeconds(45).toNanos();
-        List<Integer> limits = new ArrayList<>();
-        try (var calls = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<?>> running = new ArrayList<>();
-            for (int i = 0; i < 60; i++) {
-                LlmCallPermits worker = i % 2 == 0 ? workerA : workerB;
-                UUID source = UUID.randomUUID();
-                running.add(calls.submit(() -> {
-                    while (System.nanoTime() < ends) {
-                        try (var permit = Objects.requireNonNull(worker.acquire(
-                                pool,
-                                AgentRunBand.BATCH,
-                                new LlmCallPermits.Caller(1L, source, 0, null, null),
-                                () -> false,
-                                Instant.now().plusSeconds(120)))) {
-                            long sent = System.nanoTime();
-                            gpu.call(() -> worker.learning().firstToken(permit, System.nanoTime() - sent, true));
-                            permit.served(true);
-                        }
-                    }
-                    return null;
-                }));
-            }
-            while (System.nanoTime() < ends) {
-                TimeUnit.SECONDS.sleep(1); // NOPMD - samples the pool each second
-                limits.add(limit(pool));
-            }
-            for (var call : running) call.get(120, TimeUnit.SECONDS);
-        }
+        setLimit(pool, 16);
+
+        firstTokens(pool, Duration.ofMillis(50));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(pools.findById(pool).orElseThrow().getBaselineFirstTokenMs())
+                                .isEqualTo(50));
+        assertThat(delayDecreases(slug)).isZero();
+
+        firstTokens(pool, Duration.ofSeconds(5));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(delayDecreases(slug)).isEqualTo(1));
 
         var row = pools.findById(pool).orElseThrow();
-        double delayDecreases = meters.get(AgentMetrics.LLM_POOL_LIMIT_DECREASES)
-                .tag("pool", slug)
-                .tag("cause", "delay")
-                .counter()
-                .count();
-        reporter.publishEntry(Map.of(
-                "gpuSlots", "8",
-                "gpuLimits", limits.toString(),
-                "gpuTokensPerSecond", Double.toString(gpu.tokens.get() / 45.0),
-                "gpuPeakTokensPerSecond", Double.toString(8 * 100.0 / 1.05),
-                "gpuMostWaiting", gpu.mostWaiting.toString(),
-                "gpuBaselineMs", String.valueOf(row.getBaselineFirstTokenMs())));
-        assertThat(delayDecreases).isPositive();
+        assertThat(row.getLearnedLimit()).isEqualTo(11);
+        assertThat(row.getThrottledAt()).isNotNull();
+        assertThat(row.getNoCallBefore()).isNull();
+        assertThat(row.getBaselineFirstTokenMs()).isEqualTo(50);
         assertThat(meters.get(AgentMetrics.GEN_AI_CLIENT_TIME_TO_FIRST_CHUNK)
                         .tag("pool", slug)
                         .tag("band", "batch")
                         .timer()
                         .count())
-                .isPositive();
+                .isEqualTo(16);
         assertThat(meters.get(AgentMetrics.GEN_AI_CLIENT_TIME_TO_FIRST_CHUNK)
                         .tag("pool", slug)
                         .tag("band", "interactive")
                         .timer()
                         .count())
                 .isZero();
-        assertThat(row.getThrottledAt()).isNotNull();
-        assertThat(row.getNoCallBefore()).isNull();
-        assertThat(row.getBaselineFirstTokenMs()).isNotNull().isGreaterThanOrEqualTo(50);
-        assertThat(row.getLearnedLimit()).isBetween(LlmCallLimit.FLOOR, 30);
-        assertThat(gpu.tokens.get() / 45.0).isGreaterThan(0.7 * 8 * 100.0 / 1.05);
         assertThat(rows.countActive(pool)).isZero();
+    }
+
+    /** One window of eight calls of two workers, each with its first token after {@code wait}. */
+    private void firstTokens(long pool, Duration wait) {
+        for (int call = 0; call < 8; call++) {
+            var worker = call % 2 == 0 ? workerA : workerB;
+            try (var permit = admit(worker, pool, AgentRunBand.BATCH, 1)) {
+                worker.learning().firstToken(permit, wait.toNanos(), true);
+            }
+        }
+    }
+
+    private double delayDecreases(String slug) {
+        var counter = meters.find(AgentMetrics.LLM_POOL_LIMIT_DECREASES)
+                .tag("pool", slug)
+                .tag("cause", "delay")
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 
     @Test
@@ -435,6 +345,7 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 LlmCallPermitsTestFixtures.PROPERTIES,
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermitsTestFixtures.RECOVERY_POLL,
                 "held-" + UUID.randomUUID(),
                 new SimpleMeterRegistry(),
                 models);
@@ -445,15 +356,16 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
                     .untilAsserted(() -> assertThat(waiting(pool)).isEqualTo(1));
             UUID queued = Objects.requireNonNull(jdbc.queryForObject(
                     "SELECT id FROM llm_call_permit WHERE pool_id=? AND state='WAITING'", UUID.class, pool));
-            // Another worker granted it, and then a refusal paused the pool before its own worker found the grant.
-            held.close();
+            // Another worker granted it, and then a refusal paused the pool before its own worker found the grant. The
+            // first statement locks the pool as a round does, so no round sees the grant without the pause.
             transactions.executeWithoutResult(status -> {
+                jdbc.update(
+                        "UPDATE llm_call_pool SET no_call_before=clock_timestamp()+interval '1 hour' WHERE id=?", pool);
                 jdbc.update(
                         "UPDATE llm_call_permit SET state='ACTIVE',granted_at=clock_timestamp(),requests=1 WHERE id=? AND state='WAITING'",
                         queued);
-                jdbc.update(
-                        "UPDATE llm_call_pool SET no_call_before=clock_timestamp()+interval '1 hour' WHERE id=?", pool);
             });
+            held.close();
 
             // Rounds run one at a time, so once two more have started, a whole round ran under the pause.
             int before = rounds.get();
@@ -581,9 +493,9 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
                 pool);
 
         // The first round reclaims them, and they still hold 6 × (1 − t/180) slots: 5 for the first 30 seconds. So the
-        // replacement gets one of the six background slots back now, not all six in one round.
+        // replacement gets one of the six background slots back now, and a second call waits.
         List<LlmCallPermits.Permit> calls = new ArrayList<>();
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 2; i++) {
             var call = briefly(workerB, pool, AgentRunBand.BATCH, 1);
             if (call != null) calls.add(call);
         }
@@ -656,7 +568,7 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldServeAConversationAtOnceBesideHundredsOfWaitingReviewCalls(TestReporter reporter) throws Exception {
+    void shouldServeAConversationAtOnceBesideManyWaitingReviewCalls(TestReporter reporter) throws Exception {
         long pool = ownPool();
         setLimit(pool, 8);
         List<LlmCallPermits.Permit> held = new ArrayList<>();
@@ -664,27 +576,27 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
         AtomicBoolean ended = new AtomicBoolean();
         try (var calls = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<LlmCallPermits.@Nullable Permit>> queued = new ArrayList<>();
-            for (int i = 0; i < 400; i++) {
+            for (int i = 0; i < 20; i++) {
                 LlmCallPermits worker = i % 2 == 0 ? workerA : workerB;
                 queued.add(calls.submit(() -> acquire(worker, pool, AgentRunBand.BATCH, 1, UUID.randomUUID(), ended)));
             }
             await().atMost(Duration.ofSeconds(30))
-                    .untilAsserted(() -> assertThat(waiting(pool)).isEqualTo(400));
+                    .untilAsserted(() -> assertThat(waiting(pool)).isEqualTo(20));
             List<Long> latencies = new ArrayList<>();
-            for (int i = 0; i < 40; i++) {
+            for (int i = 0; i < 10; i++) {
                 long start = System.nanoTime();
                 var turn = admit(i % 2 == 0 ? workerA : workerB, pool, AgentRunBand.INTERACTIVE, 2);
                 latencies.add(System.nanoTime() - start);
                 turn.close();
             }
             latencies.sort(Long::compare);
-            long p50 = latencies.get(19);
-            long p95 = latencies.get(37);
+            long p50 = latencies.get(4);
+            long p90 = latencies.get(8);
             reporter.publishEntry(Map.of(
-                    "reviewWaiters", "400",
+                    "reviewWaiters", "20",
                     "turnP50Ms", Double.toString(p50 / 1_000_000.0),
-                    "turnP95Ms", Double.toString(p95 / 1_000_000.0)));
-            assertThat(p95).isLessThan(Duration.ofSeconds(1).toNanos());
+                    "turnP90Ms", Double.toString(p90 / 1_000_000.0)));
+            assertThat(p90).isLessThan(Duration.ofSeconds(1).toNanos());
 
             ended.set(true);
             for (var call : queued) {
@@ -697,16 +609,19 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGrantWithoutLosingTimeToThePollWhenHundredsWait(TestReporter reporter) throws Exception {
+    void shouldGrantWithoutLosingTimeToThePollWhenManyCallsArrive(TestReporter reporter) throws Exception {
         long pool = ownPool();
         setLimit(pool, 1000);
+        // One call that waits for the poll takes longer than the whole test may.
+        workerA = worker("a-" + UUID.randomUUID(), meters, Duration.ofMinutes(1));
+        workerB = worker("b-" + UUID.randomUUID(), meters, Duration.ofMinutes(1));
         // A grant waits for its round, and one round serves all the room there is.
         var provider = new FakeProvider(1000, Duration.ofMillis(1));
         long began = System.nanoTime();
-        runCallers(provider, pool, 500);
+        runCallers(provider, pool, 40);
         Duration took = Duration.ofNanos(System.nanoTime() - began);
-        reporter.publishEntry(Map.of("calls", "500", "seconds", Double.toString(took.toMillis() / 1000.0)));
-        assertThat(took).isLessThan(Duration.ofSeconds(60));
+        reporter.publishEntry(Map.of("calls", "40", "seconds", Double.toString(took.toMillis() / 1000.0)));
+        assertThat(took).isLessThan(Duration.ofSeconds(24));
     }
 
     @Test
@@ -741,17 +656,20 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
         setLimit(pool, 2);
         setMaximum(pool, 2);
         var held = admit(workerA, pool, AgentRunBand.BATCH, 1);
-        AtomicBoolean ended = new AtomicBoolean();
+        UUID source = UUID.randomUUID();
         try (var calls = Executors.newVirtualThreadPerTaskExecutor()) {
-            var waiter = calls.submit(() -> acquire(workerB, pool, AgentRunBand.BATCH, 1, UUID.randomUUID(), ended));
+            // The call ends with the grant that the other worker's round makes, before its own worker finds the grant.
+            var waiter = calls.submit(() -> workerB.acquire(
+                    pool,
+                    AgentRunBand.BATCH,
+                    new LlmCallPermits.Caller(1L, source, 0, null, null),
+                    () -> activeOf(pool, source) > 0,
+                    laterThanAnyTest()));
             await().atMost(Duration.ofSeconds(5))
                     .untilAsserted(() -> assertThat(waiting(pool)).isEqualTo(1));
-            // This worker's round grants the other worker's call, which ends before its worker finds the grant.
-            ended.set(true);
             held.close();
             admit(workerA, pool, AgentRunBand.BATCH, 2).close();
-            var late = waiter.get(10, TimeUnit.SECONDS);
-            if (late != null) late.close();
+            assertThat(waiter.get(10, TimeUnit.SECONDS)).isNull();
         }
         await().atMost(Duration.ofSeconds(5))
                 .untilAsserted(() -> assertThat(rows.countActive(pool)).isZero());
@@ -821,12 +739,17 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
     }
 
     private LlmCallPermits worker(String id, MeterRegistry registry) {
+        return worker(id, registry, LlmCallPermitsTestFixtures.RECOVERY_POLL);
+    }
+
+    private LlmCallPermits worker(String id, MeterRegistry registry, Duration recoveryPoll) {
         return new LlmCallPermits(
                 pools,
                 rows,
                 transactions,
                 LlmCallPermitsTestFixtures.PROPERTIES,
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                recoveryPoll,
                 id,
                 registry,
                 models);

@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -77,6 +78,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -118,6 +120,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles("test")
 @Import({TestAsyncConfiguration.class, DatabaseTestUtils.class, TestTool.Stored.class})
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class ConnectionsStartsAloneIntegrationTest {
     private static final String ROOT = "de.tum.cit.aet.hephaestus";
     private static final Set<String> MODULES = withItsDeclaredModules("connections");

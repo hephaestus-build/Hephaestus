@@ -71,7 +71,7 @@ public final class ConversationReplicaStreams {
         try {
             hub.subscribe(workspace, owner, emitter);
             int sender = entered.get(10, TimeUnit.SECONDS);
-            var removal = CompletableFuture.runAsync(remove);
+            var removal = CompletableFuture.runAsync(remove, Thread::startVirtualThread);
             try {
                 Awaitility.await()
                         .atMost(Duration.ofSeconds(10))

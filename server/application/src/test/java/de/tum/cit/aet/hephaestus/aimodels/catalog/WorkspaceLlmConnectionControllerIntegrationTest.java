@@ -19,18 +19,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+@ResourceLock(LlmCatalogTestFixtures.INSTANCE_SETTINGS)
 class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WebTestClient webTestClient;
 
     @Autowired
-    private InstanceLlmSettingsRepository instanceLlmSettingsRepository;
+    private JdbcTemplate jdbc;
+
+    @AfterEach
+    void leaveTheDefaults() {
+        LlmCatalogTestFixtures.allowWorkspaceConnections(jdbc, true);
+    }
 
     @Autowired
     private WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository;
@@ -201,8 +210,6 @@ class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceI
     @WithMentorUser
     void aWorkspaceMemberCannotReachTheEndpoint() {
         Workspace workspace = setupWorkspace("byo-member-ws");
-        // Login must match @WithMentorUser's default "mentor" principal so the workspace membership
-        // resolver finds this exact row.
         User mentor = persistUser("mentor");
         ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
 
@@ -279,10 +286,7 @@ class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceI
     @WithAdminUser
     void creatingAConnectionIsForbiddenWhenTheInstanceHasDisabledWorkspaceByoConnections() {
         Workspace workspace = setupWorkspace("byo-gate-ws");
-        InstanceLlmSettings settings = new InstanceLlmSettings();
-        settings.setId((short) 1);
-        settings.setAllowWorkspaceConnections(false);
-        instanceLlmSettingsRepository.save(settings);
+        LlmCatalogTestFixtures.allowWorkspaceConnections(jdbc, false);
 
         var request = new CreateWorkspaceLlmConnectionRequestDTO(
                 "gated-out",

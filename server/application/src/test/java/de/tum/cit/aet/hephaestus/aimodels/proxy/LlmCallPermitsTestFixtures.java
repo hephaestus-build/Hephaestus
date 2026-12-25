@@ -33,6 +33,9 @@ public final class LlmCallPermitsTestFixtures {
     /** The default of {@code hephaestus.agent.capacity.permit-aging}. */
     public static final Duration PERMIT_AGING = Duration.ofSeconds(30);
 
+    /** A worker of a test looks sooner than {@link LlmCallPermits#RECOVERY_POLL} for a grant that no hint announced. */
+    static final Duration RECOVERY_POLL = Duration.ofMillis(100);
+
     private LlmCallPermitsTestFixtures() {}
 
     /** A deadline no test reaches, for a call whose test is not about its deadline. */
@@ -46,11 +49,14 @@ public final class LlmCallPermitsTestFixtures {
                 .toInstant();
     }
 
+    /** No sequence gives this id, so the pool of another test cannot be meant. */
+    private static final long NO_POOL = 0;
+
     /** A model pool with room and no one waiting, for a claim whose test is about something else. */
     public static LlmCallPools idle() {
         var pools = mock(LlmCallPools.class);
-        when(pools.poolFor(any(ModelTarget.class))).thenReturn(1L);
-        when(pools.poolFor(any(LlmModelResolver.ConnectionRef.class))).thenReturn(1L);
+        when(pools.poolFor(any(ModelTarget.class))).thenReturn(NO_POOL);
+        when(pools.poolFor(any(LlmModelResolver.ConnectionRef.class))).thenReturn(NO_POOL);
         when(pools.poolLabel(anyLong())).thenReturn("test-pool");
         when(pools.measurementRoom(anyInt(), any())).thenCallRealMethod();
         when(pools.admissionSpacing()).thenReturn(PERMIT_AGING);
@@ -97,7 +103,7 @@ public final class LlmCallPermitsTestFixtures {
     static LlmCallPermits.Permit permit() {
         return Objects.requireNonNull(permits(poolWithRoom())
                 .acquire(
-                        1L,
+                        NO_POOL,
                         AgentRunBand.INTERACTIVE,
                         new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
                         () -> false,
@@ -135,6 +141,7 @@ public final class LlmCallPermitsTestFixtures {
                 // No permit of a test lapses: nothing renews them.
                 new LlmCallPoolProperties(Duration.ofHours(1), Duration.ofSeconds(30)),
                 PERMIT_AGING,
+                RECOVERY_POLL,
                 "test-worker",
                 new SimpleMeterRegistry(),
                 mock(LlmCallPools.class),
@@ -160,6 +167,7 @@ public final class LlmCallPermitsTestFixtures {
                 context.getBean(TransactionTemplate.class),
                 PROPERTIES,
                 PERMIT_AGING,
+                RECOVERY_POLL,
                 workerId,
                 new SimpleMeterRegistry(),
                 context.getBean(LlmModelResolver.class));

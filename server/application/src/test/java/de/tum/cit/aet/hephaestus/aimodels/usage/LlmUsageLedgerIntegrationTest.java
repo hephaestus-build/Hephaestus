@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -240,12 +241,13 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /**
      * Production never reads the ledger row by row — every caller goes through one of the aggregates
-     * — so this filter lives here rather than as a finder on the repository.
+     * — so this read lives here rather than as a finder on the repository.
      */
     private List<LlmUsageEvent> eventsOf(Workspace workspace) {
-        return usageRepository.findAll().stream()
-                .filter(event -> workspace.getId().equals(event.getWorkspaceId()))
-                .toList();
+        return usageRepository.findAllById(jdbc.query(
+                "SELECT id FROM llm_usage_event WHERE workspace_id = ?",
+                (row, _) -> row.getObject("id", UUID.class),
+                workspace.getId()));
     }
 
     private LlmPriceSnapshot pricedInstance(String perMInput, String perMOutput) {
@@ -265,7 +267,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * resolves it first, because the cap that applies is the one belonging to whoever pays for it.
      */
     private LlmModel instanceModel(String slug) {
-        LlmConnection connection = llmConnectionRepository.save(LlmCatalogTestFixtures.connection(slug + "-conn"));
+        LlmConnection connection = llmConnectionRepository.save(LlmCatalogTestFixtures.connection(Unique.slug(slug)));
         return llmModelRepository.save(LlmCatalogTestFixtures.model(connection, slug + "-model", "gpt-ledger"));
     }
 

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
-import java.util.concurrent.atomic.AtomicReference;
+import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
@@ -9,21 +11,20 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
 
-/** What GitLab answers to a setup request. Without an answer the request keeps the real transport. */
-final class GitLabSetupAnswers {
-    private final AtomicReference<@Nullable ExchangeFunction> current = new AtomicReference<>();
+/** What GitLab answers to a setup request of one test. Without an answer the request keeps the real transport. */
+public final class GitLabSetupAnswers {
+    private final Map<String, ExchangeFunction> answers = new ConcurrentHashMap<>();
 
     void answerWith(ExchangeFunction answer) {
-        current.set(answer);
+        answers.put(CurrentTest.id(), answer);
     }
 
     void clear() {
-        current.set(null);
+        answers.remove(CurrentTest.id());
     }
 
-    /** Every class of the shared context imports it, also a class that sets no answer. */
     @TestConfiguration(proxyBeanMethods = false)
-    static class Configuration {
+    public static class Configuration {
         @Bean
         GitLabSetupAnswers gitLabSetupAnswers() {
             return new GitLabSetupAnswers();
@@ -36,7 +37,8 @@ final class GitLabSetupAnswers {
                 public Object postProcessAfterInitialization(Object bean, String name) {
                     if (!(bean instanceof GitLabWebClients clients)) return bean;
                     return (GitLabWebClients) () -> clients.builder().filter((request, next) -> {
-                        ExchangeFunction answer = answers.getObject().current.get();
+                        @Nullable
+                        ExchangeFunction answer = answers.getObject().answers.get(CurrentTest.id());
                         return (answer == null ? next : answer).exchange(request);
                     });
                 }
