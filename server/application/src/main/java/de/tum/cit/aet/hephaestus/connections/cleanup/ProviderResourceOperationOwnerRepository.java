@@ -27,8 +27,14 @@ public interface ProviderResourceOperationOwnerRepository
             "SELECT new de.tum.cit.aet.hephaestus.connections.provider.ProviderResource(r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash) FROM ProviderResourceOperationOwner ref JOIN ref.operation r WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId")
     List<ProviderResource> readResources(long workspaceId, long connectionId);
 
+    /** Reads each operation with its owner. A removal deletes both when it ends, so a second read can find none. */
+    @Query(
+            "SELECT ref FROM ProviderResourceOperationOwner ref JOIN FETCH ref.operation WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId")
     List<ProviderResourceOperationOwner> findByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
 
+    /** Reads the operation with its owner, as {@link #findByWorkspaceIdAndConnectionId} does. */
+    @Query(
+            "SELECT ref FROM ProviderResourceOperationOwner ref JOIN FETCH ref.operation WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId AND ref.operationId = :operationId")
     Optional<ProviderResourceOperationOwner> findByWorkspaceIdAndConnectionIdAndOperation_Id(
             long workspaceId, long connectionId, UUID operationId);
 
