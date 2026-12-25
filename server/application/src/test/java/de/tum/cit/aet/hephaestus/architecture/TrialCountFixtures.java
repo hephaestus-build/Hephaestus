@@ -16,6 +16,11 @@ final class TrialCountFixtures {
         @Query(value = "SELECT avg(r.id) FROM item i JOIN review r ON r.item_id = i.id", nativeQuery = true)
         double mean();
 
+        @Query(
+                value = "SELECT count(*) FROM review r JOIN item i ON i.id = r.item_id WHERE i.kind = :itemKind",
+                nativeQuery = true)
+        long byItemKind(String itemKind);
+
         // The second part compares the kind, which decides nothing for the first.
         @Query(
                 value = "SELECT count(*) FROM review UNION ALL SELECT count(*) FROM review WHERE kind <> 'TRIAL'",

@@ -753,6 +753,25 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
+    @EnumSource(
+            value = EndsAReview.class,
+            names = {"LEFT", "CHOSE_NO_AI"})
+    void shouldRecheckTheDeveloperOfATrialWhileItRuns(EndsAReview cause) {
+        UUID jobId = jobWithRun("trial-owner", Instant.now(), 0, null, ReviewJobStatus.RUNNING, ReviewOrigin.TRIAL);
+        var job = jobRepository.findById(jobId).orElseThrow();
+        jdbc.update("UPDATE review_item SET job_id = ? WHERE review_id = ?", jobId, job.getReviewId());
+        long person = reviewedPerson(jobId);
+        var fence = RuntimeJobTestData.fence(jdbc, job);
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        jdbc.update(cause.change.formatted(workspace.getId(), person));
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+    }
+
+    @ParameterizedTest
     @EnumSource
     void shouldEndAReviewWithAReasonAndASentenceThatAreTrueForItsCause(EndsAReview cause) {
         UUID jobId = runningJobOwnedBy("cause-" + cause, Instant.now(), 0);

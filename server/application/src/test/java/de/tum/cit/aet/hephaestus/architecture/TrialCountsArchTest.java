@@ -42,7 +42,7 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             Pattern.compile("(?i)\\b(?:count|sum|avg|percentile_cont|percentile_disc)\\s*\\(");
     // SourceSql blanks the literals, so this sees that a kind or origin is compared, not with what.
     private static final Pattern SCOPE =
-            Pattern.compile("(?i)\\b(?:kind|origin)\\s*(?:=|<>|!=|(?:not\\s+)?in\\b|is\\b)");
+            Pattern.compile("(?i)\\b(?:(\\w+)\\s*\\.\\s*)?(?:kind|origin)\\s*(?:=|<>|!=|(?:not\\s+)?in\\b|is\\b)");
 
     // The review that a TeamAudience fragment looks up decides who may read a row, never which reviews a figure holds.
     private static final Pattern AUDIENCE_REVIEW = Pattern.compile("(?i)\\breview\\s+team_audience_\\w+");
@@ -63,6 +63,7 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
         assertThat(undecided(fixtures))
                 .containsExactlyInAnyOrder(
                         "TrialCountFixtures$Reviews#mean",
+                        "TrialCountFixtures$Reviews#byItemKind",
                         "TrialCountFixtures$Reviews#besideADecidedOne",
                         "TrialCountFixtures$Reviews#countByWorkspaceId",
                         "TrialCountFixtures$Store#total");
@@ -91,7 +92,21 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
                 .anyMatch(piece ->
                         TeamAudienceReadersArchTest.named(piece).stream().anyMatch("review"::equalsIgnoreCase)
                                 && AGGREGATE.matcher(piece).find()
-                                && !SCOPE.matcher(piece).find());
+                                && !comparesReviewScope(piece));
+    }
+
+    private static boolean comparesReviewScope(String sql) {
+        var scope = SCOPE.matcher(sql);
+        while (scope.find()) {
+            var alias = scope.group(1);
+            // An item kind beside a review says nothing about whether the review was a trial.
+            if (alias == null
+                    || alias.equalsIgnoreCase("review")
+                    || Pattern.compile("(?i)\\breview\\s+(?:as\\s+)?" + Pattern.quote(alias) + "\\b")
+                            .matcher(sql)
+                            .find()) return true;
+        }
+        return false;
     }
 
     private static boolean isUndecidedDerivedCount(JavaClass type, JavaMethod method) {
