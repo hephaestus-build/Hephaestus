@@ -947,6 +947,30 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRetryAStaleFenceWhenTheSameClaimIsStillExpired() {
+        enqueue(workspace, AgentRunBand.BATCH, "review:still-expired");
+        var lease = claim().orElseThrow();
+        expire(lease.runId());
+        var handler = new RecordingHandler(5) {
+            @Override
+            public LossOutcome lost(AgentRunFence fence) {
+                throw new StaleRunException(fence);
+            }
+        };
+        try (var logs = new LogCapture(AgentRunReaper.class)) {
+            reaper(handler).reap();
+            reaper(handler).reap();
+            assertThat(logs.events("agent.run.reaper.failed"))
+                    .singleElement()
+                    .satisfies(fields -> assertThat(fields)
+                            .containsEntry("run.id", lease.runId().toString())
+                            .containsEntry("error.type", StaleRunException.class.getName())
+                            .containsKey("run.retry_at"));
+        }
+        assertThat(retryDelay(lease.runId())).isPositive();
+    }
+
+    @Test
     void shouldContinueWhenEvenTheRetryWriteFails() {
         enqueue(workspace, AgentRunBand.BATCH, "review:unwritable");
         enqueue(workspace, AgentRunBand.BATCH, "review:behind");

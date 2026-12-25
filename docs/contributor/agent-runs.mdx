@@ -653,8 +653,8 @@ Its deadline is that due time plus the execution window.
 The domain relink commits with these writes or all roll back.
 
 A conditional fence that loses to another reaper or a renewal throws `StaleRunException`.
-The reaper treats that transaction's rollback as an expected no-op, without a failure signal.
-Other failures keep their failure signal.
+If the same claim is still expired after rollback, the reaper records the failure and schedules a retry.
+If another writer moved the run, the lost fence gives no failure signal.
 At the kind's limit, or past its deadline, a run ends.
 A queued run that passes either [time limit](#clocks) ends in the same transaction as its domain row.
 After a failed take-back rolls back, a separate transaction records the first failure, count and next try on the run.
