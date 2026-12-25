@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -64,6 +66,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -238,6 +241,38 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         assertThat(provider.upstream).containsOnlyKeys(freshId);
         assertThat(provider.removals).containsExactly(target.resourceId());
         assertThat(rows.existsById(id)).isTrue();
+    }
+
+    /** The removal at the provider ends between the read of the owners and the first use of the operation. */
+    @Test
+    void shouldReadTheProgressOfARemovalThatEndsAtTheSameMoment() {
+        UUID id = pending();
+        var owner = references.findByOperation_Id(id).getFirst();
+        long workspaceId = owner.getWorkspaceId();
+        long connectionId = owner.getConnectionId();
+        var ends = new TransactionTemplate(manager);
+        ends.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var endingReferences = mock(ProviderResourceOperationOwnerRepository.class);
+        when(endingReferences.findByWorkspaceIdAndConnectionId(workspaceId, connectionId))
+                .thenAnswer(call -> {
+                    var read = references.findByWorkspaceIdAndConnectionId(workspaceId, connectionId);
+                    ends.executeWithoutResult(status -> {
+                        jdbc.update("DELETE FROM provider_resource_operation_owner WHERE operation_id = ?", id);
+                        jdbc.update("DELETE FROM provider_resource_operation WHERE id = ?", id);
+                    });
+                    return read;
+                });
+        var operations = new ProviderResourceOperations(
+                rows, endingReferences, beans.getBeanProvider(ProviderResourceAdapter.class), beans, clock);
+
+        var progress = transactions.execute(status -> operations.progressOf(workspaceId, connectionId));
+
+        assertThat(progress).singleElement().satisfies(removal -> {
+            assertThat(removal.id()).isEqualTo(id);
+            assertThat(removal.state()).isEqualTo(ProviderResourceOperationState.PENDING);
+        });
+        assertThat(rows.existsById(id)).isFalse();
+        assertThat(services.operations.progressOf(workspaceId, connectionId)).isEmpty();
     }
 
     @Test
