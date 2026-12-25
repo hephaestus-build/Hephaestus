@@ -290,6 +290,8 @@ A fault of a first use can show only in another story that uses the same code.
 The check misses it, unless that story is the first in its document to use the code.
 
 The job fails if the number of stories that ran is not the number in the index of the built Storybook.
+A run of all stories without a failed story also fails if no shared component opened an overlay.
+The check then no longer sees overlays, and would open too few cold pages.
 
 The accessibility scan is off in this check, because the story tests own its result.
 
@@ -297,7 +299,7 @@ A story that names a viewport which the preview does not define fails: the story
 A play fails when it throws, or when an error escapes it, such as a rejected promise or a timer callback that throws.
 A run that selects no story fails too.
 
-Each story that fails opens once more after the others, alone, in a new browser context.
+Each story that opened and failed opens once more after the others, alone, in a new browser context.
 The job fails even if the story then passes.
 The report shows both attempts, and the last three stories that ran before it in the same document.
 A story whose size the check could not read fails without opening.
