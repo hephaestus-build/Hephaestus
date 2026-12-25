@@ -6,6 +6,10 @@ hephaestus:
     cookie-name: HEPHAESTUS_AT
     # The development extension key's id; the extension E2E suite signs in through /auth/dev-login/client.
     browser-extension-ids: ijkajblcbajjpjbknfgdiiiljipafiko
+    rate-limit:
+      # The promise tests ask for reviews as one account, more often than a person does.
+      review-request:
+        capacity: 100
   workspace:
     init-default: false
     creation-policy: SELF_SERVICE

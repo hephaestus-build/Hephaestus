@@ -307,6 +307,15 @@ async function endReview(
 	return { resultId, problemId };
 }
 
+/** Ends the queued private review of a board. Its result names no person, because others can have written on the board. */
+export async function finishBoardReview(
+	reviewId: string,
+	source: string,
+	summary: string,
+): Promise<void> {
+	await endReview(reviewId, { person: null, source, summary });
+}
+
 /** Ends the queued review of a team's work with a result about the work, and with a question of `member` about it. */
 export async function finishTeamReview(
 	reviewId: string,

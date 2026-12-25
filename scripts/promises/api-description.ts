@@ -80,17 +80,19 @@ export const OPERATIONS: readonly Operation[] = Object.entries(
 		}),
 );
 
-/** What a team hands in from its editor. */
-export const BOARD = Buffer.from(
-	JSON.stringify({
-		normalizer: "figma-selection/1",
-		elements: [
-			{ id: "1:1", kind: "section", parent: null, name: "Plan" },
-			{ id: "1:2", kind: "sticky", parent: "1:1", text: "A step" },
-		],
-		limitations: [],
-	}),
-).toString("base64");
+/** What an editor captures: a board with one note, and `text` on it. */
+export const boardWith = (text: string) =>
+	Buffer.from(
+		JSON.stringify({
+			normalizer: "figma-selection/1",
+			elements: [
+				{ id: "1:1", kind: "section", parent: null, name: "Plan" },
+				{ id: "1:2", kind: "sticky", parent: "1:1", text },
+			],
+			limitations: [],
+		}),
+	).toString("base64");
+export const BOARD = boardWith("A step");
 
 /**
  * What a request needs besides its schema, because the server checks more than the schema says. A field that is
@@ -98,6 +100,7 @@ export const BOARD = Buffer.from(
  */
 const now = new Date().toISOString();
 const submission = { document: BOARD, kind: "team.board", normalizer: "figma-selection/1" };
+const capture = { ...submission, kind: "design.board" };
 const files = { "none.md": "None" };
 const schedule = { itemKind: "scm.pull_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
@@ -118,6 +121,8 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
 		entityType: "TEAM_PROJECT",
 	},
+	"POST /workspaces/{workspaceSlug}/host/previews": capture,
+	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
 	"POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews": submission,
 	"POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions": submission,
 	"POST /workspaces/{workspaceSlug}/practice-trials": { itemId: "9999999999" },

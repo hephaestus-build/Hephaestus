@@ -5,7 +5,7 @@ import { asRecord, asString } from "../../lib/json.ts";
 import type { everyRecord } from "../every-record.ts";
 import { connectWebhook, memberEvent, mergeRequestEvent } from "../gitlab-events.ts";
 import { exportOf } from "../own-data.ts";
-import { reviewed } from "../reviewed-workspace.ts";
+import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
 import { accountOf, openMergeRequest, places } from "../state.ts";
@@ -104,6 +104,7 @@ export async function twoPeople(
 		practicePage: marker("page"),
 		conversation: marker("conversation"),
 		onWork: marker("comment"),
+		...boardTexts(),
 	};
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	await colleague.json("PUT", "/user/personal-goal", { words: theirs.goal, revision: 0 });
@@ -113,6 +114,13 @@ export async function twoPeople(
 	});
 	const mergeRequest = await openMergeRequest(workspace, colleague, 6);
 	const review = await reviewed(place, colleague, mergeRequest.itemId, theirs);
+	const editor = await colleague.inTheEditor(await accountOf(colleague));
+	await reviewedBoard(
+		place,
+		editor,
+		asString(base.values.ownBoardPractice, "the practice for boards"),
+		theirs,
+	);
 	await owner.json(
 		"PUT",
 		`${place}/admin/team-projects/${asString(base.values.team, "team")}/members/${await accountOf(colleague)}`,
