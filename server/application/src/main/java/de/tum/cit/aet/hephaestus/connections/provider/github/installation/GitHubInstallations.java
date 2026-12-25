@@ -155,7 +155,8 @@ public class GitHubInstallations {
     /**
      * Whether an admin disconnected GitHub in the account's latest workspace. A new installation of the
      * account then waits for a person. The account matches by its immutable ID and kind, never by its login. A workspace
-     * that GitHub's uninstall closed does not count: no person of it decided to end the connection.
+     * that GitHub's uninstall closed does not count: no person of it decided to end the connection. One that an owner
+     * deletes does not count either: its deletion ends the connection, and nobody can connect it again.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean belongsToDisconnectedWorkspace(@Nullable Long accountId, AccountType kind) {
@@ -167,7 +168,9 @@ public class GitHubInstallations {
         return requests.findBoundByAccount(accountId, kind, Limit.of(1)).stream()
                 .anyMatch(latest -> {
                     long workspaceId = Objects.requireNonNull(latest.getWorkspaceId());
-                    return !closing.isClosed(workspaceId) && waits(workspaceId, latest.getInstallationId());
+                    return !closing.isClosed(workspaceId)
+                            && !closing.isBeingDeleted(workspaceId)
+                            && waits(workspaceId, latest.getInstallationId());
                 });
     }
 

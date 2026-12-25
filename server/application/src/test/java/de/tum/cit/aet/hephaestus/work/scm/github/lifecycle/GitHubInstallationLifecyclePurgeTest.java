@@ -133,11 +133,27 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         when(organizationService.findId(99L, 3L)).thenReturn(Optional.of(7L));
         when(workspaceRepository.findByOrganizationIdForUpdate(7L)).thenReturn(Optional.of(workspace));
 
-        assertThat(provisioning.lockForOrganization(99L)).contains(new OrganizationWorkspace(11L, false));
+        assertThat(provisioning.lockForOrganization(99L)).contains(new OrganizationWorkspace(11L, false, false));
 
         assertThat(workspace.getClosingAt()).isNull();
         assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+    }
+
+    @Test
+    void shouldNotReopenAClosedOrganizationWorkspaceWhileItsDeletionRuns() {
+        Workspace workspace = workspace(11L, "acme");
+        workspace.close();
+        WorkspaceStatusFixture.requestDeletion(workspace);
+        when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
+                .thenReturn(Optional.of(3L));
+        when(organizationService.findId(99L, 3L)).thenReturn(Optional.of(7L));
+        when(workspaceRepository.findByOrganizationIdForUpdate(7L)).thenReturn(Optional.of(workspace));
+
+        assertThat(provisioning.lockForOrganization(99L)).contains(new OrganizationWorkspace(11L, false, true));
+
+        assertThat(workspace.getClosingAt()).isNotNull();
+        verify(workspaceRepository, never()).save(workspace);
     }
 
     @Test
@@ -161,7 +177,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         when(organizationService.findId(99L, 3L)).thenReturn(Optional.of(7L));
         when(workspaceRepository.findByOrganizationIdForUpdate(7L)).thenReturn(Optional.of(workspace));
 
-        assertThat(provisioning.lockForOrganization(99L)).contains(new OrganizationWorkspace(11L, true));
+        assertThat(provisioning.lockForOrganization(99L)).contains(new OrganizationWorkspace(11L, true, false));
 
         verify(workspaceRepository, never()).save(workspace);
     }

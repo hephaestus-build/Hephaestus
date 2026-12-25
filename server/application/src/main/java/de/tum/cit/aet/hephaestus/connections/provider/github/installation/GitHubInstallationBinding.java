@@ -243,6 +243,12 @@ public class GitHubInstallationBinding {
                         installationId);
                 return Reported.UNBOUND;
             }
+            if (ofOrganization != null && ofOrganization.beingDeleted()) {
+                // The deletion ends each connection of the workspace and uninstalls its installation. The erasure of
+                // the connection or the purge frees the organization, and GitHubPendingInstallationJob then decides.
+                recordWaiting(installation);
+                return Reported.UNBOUND;
+            }
             if (ofOrganization != null && connector.usesToken(ofOrganization.id())) {
                 log.info(
                         "Skipped installation: reason=workspaceUsesToken, workspaceId={}, installationId={}",
