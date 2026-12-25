@@ -138,7 +138,13 @@ function PlanEditor({
 				title="Who the plan is for"
 				description="The people are not part of the draft. A change counts at once, also while the plan is published."
 				actions={
-					<Button variant="outline" data-agent-hidden onClick={onChangeAudience}>
+					<Button
+						variant="outline"
+						data-agent-hidden
+						disabled={pendingWrite !== undefined}
+						focusableWhenDisabled
+						onClick={onChangeAudience}
+					>
 						Change people
 					</Button>
 				}
@@ -165,7 +171,9 @@ function PlanEditor({
 					variant="destructive-outline"
 					// A deleted plan does not come back, so page tools cannot reach it (ADR 0170 decision 4).
 					data-agent-hidden
+					pending={pendingWrite === "delete"}
 					disabled={pendingWrite !== undefined}
+					focusableWhenDisabled
 					onClick={() => setDeleting(plan)}
 				>
 					{pendingWrite === "delete" ? "Deleting…" : "Delete plan"}
