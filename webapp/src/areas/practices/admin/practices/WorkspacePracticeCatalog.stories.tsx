@@ -167,6 +167,8 @@ const meta = preview.meta({
 		onReorderGroups: fn(),
 		onSetGroupVisual: fn(),
 		onDeletePractice: fn(),
+		onStopPractice: fn(),
+		onResumePractice: fn(),
 		onDownloadPractice: fn(),
 		onMovePractice: fn(),
 	},
@@ -804,6 +806,61 @@ export const BlockedDestinationDrag = meta.story({
 		]);
 
 		await expect(args.onMovePractice).not.toHaveBeenCalled();
+	},
+});
+
+const stoppedPractices = practices.map((practice) =>
+	practice.slug === longTextPractice.slug ? { ...practice, state: "STOPPED" as const } : practice,
+);
+
+/** Only the stopped practice carries the badge. It keeps its feedback mode, and its menu offers the resume. */
+export const Stopped = meta.story({
+	args: { practices: stoppedPractices },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getAllByText("Stopped")).toHaveLength(1);
+		await userEvent.click(
+			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
+		);
+		const menu = within(await screen.findByRole("menu"));
+		await expect(menu.queryByRole("menuitem", { name: "Stop practice" })).toBeNull();
+		await userEvent.click(menu.getByRole("menuitem", { name: "Resume practice" }));
+		await expect(args.onResumePractice).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: mockPracticeLongText.slug }),
+		);
+	},
+});
+
+/** A practice in use offers Stop in its menu. */
+export const OffersStop = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
+		);
+		const menu = within(await screen.findByRole("menu"));
+		await userEvent.click(menu.getByRole("menuitem", { name: "Stop practice" }));
+		await expect(args.onStopPractice).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: mockPracticeLongText.slug }),
+		);
+	},
+});
+
+/** While a practice is being stopped or resumed, its menu starts no second change. */
+export const ChangingItsState = meta.story({
+	args: {
+		practices: stoppedPractices,
+		pending: { ...idlePending, practiceSlugs: new Set([longTextPractice.slug]) },
+	},
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
+		);
+		const menu = within(await screen.findByRole("menu"));
+		await expect(menu.getByRole("menuitem", { name: "Resume practice" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

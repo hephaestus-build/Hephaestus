@@ -118,8 +118,8 @@ public class PersonDataService implements AccountErasure {
         request.setAdministratorAccountId(administratorId);
         request.setScopeJson(mapper.writeValueAsString(scope));
         requests.saveAndFlush(request);
-        // The counts say what an erasure removes, for the administrator. A delivery shows no count, and only the rows
-        // that the account's own scope selects.
+        // The counts name the stores of the request and say whether it found any data. No answer gives a count.
+        // A delivery shows only the rows that the account's own scope selects.
         var selected = registry.select(scopes.forErasure(scope));
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));

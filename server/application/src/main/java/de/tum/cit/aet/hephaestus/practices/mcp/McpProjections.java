@@ -36,6 +36,7 @@ final class McpProjections {
             @Nullable String name,
             String kind,
             @Nullable String groupSlug,
+            String state,
             int versionNumber,
             String expectedVersionId,
             FeedbackMode feedbackMode,
@@ -54,6 +55,7 @@ final class McpProjections {
                     version.name(),
                     practice.kind(),
                     practice.groupSlug(),
+                    practice.state().name(),
                     version.number(),
                     version.id(),
                     FeedbackMode.of(practice.feedbackMode()),
@@ -76,10 +78,12 @@ final class McpProjections {
 
     static final String PRACTICE_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["slug", "name", "kind", "groupSlug", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "definition", "proposedVersionId"],
+             "required": ["slug", "name", "kind", "groupSlug", "state", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "definition", "proposedVersionId"],
              "properties": {
                "slug": {"type": "string"}, "name": {"type": ["string", "null"]}, "kind": {"type": "string"},
-               "groupSlug": {"type": ["string", "null"]}, "versionNumber": {"type": "integer"},
+               "groupSlug": {"type": ["string", "null"]},
+               "state": {"type": "string", "description": "ACTIVE, or STOPPED when an admin stopped it: no review starts and no feedback is sent. set_practice_state changes it"},
+               "versionNumber": {"type": "integer"},
                "proposedVersionId": {"type": ["string", "null"], "description": "Only update_practice returns the ID of the proposal it saved. Pass that ID to try_practice. All other results return null, even when earlier proposals exist. The definition below is still current."},
                "expectedVersionId": {"type": "string", "description": "Send this with a change to the definition"},
                "feedbackMode": %s,

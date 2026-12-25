@@ -211,14 +211,17 @@ class CascadeTableTest extends BaseUnitTest {
                             "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
                                     + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote",
                             "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
-                                    + "shouldStartTheNextTurnFromTheQuestionWhenTheTurnSummarizedWhatItHadRead"),
+                                    + "shouldStartTheNextTurnFromTheQuestionWhenTheTurnSummarizedWhatItHadRead",
+                            "mentor.conversation.StoredToolOutputMigrationTest#"
+                                    + "shouldReplaceEachStoredOutputByTheNoteThatTheServerWrites",
+                            "mentor.conversation.StoredToolOutputMigrationTest#"
+                                    + "shouldReplaceEachSummaryAndChangeNoOtherRow"),
                     "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
                             + " context tool's result as its note, never its output, and this release's path renders an"
                             + " older row's output as its note (ADR 0154). A turn stores no summary that it wrote after"
                             + " its question, because that summary can quote an output. A running turn stores no summary after the"
-                            + " erasure commits, because its sandbox is revoked. Rows that an earlier release stored"
-                            + " keep their output until the migration of ADR 0154 decision 5 converts them, or the copy"
-                            + " retention erases them."),
+                            + " erasure commits, because its sandbox is revoked. The upgrade replaced the outputs"
+                            + " and the summaries that an earlier release stored (ADR 0154, decision 5)."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.CONVERSATION_COPY,

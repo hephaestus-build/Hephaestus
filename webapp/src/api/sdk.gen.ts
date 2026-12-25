@@ -444,6 +444,7 @@ export { setMentoringPlanAudience } from "./sdk/setMentoringPlanAudience.gen.js"
 export { setMentoringPlanContact } from "./sdk/setMentoringPlanContact.gen.js";
 export { setMentoringPlanStatus } from "./sdk/setMentoringPlanStatus.gen.js";
 export { setPracticeFeedbackMode } from "./sdk/setPracticeFeedbackMode.gen.js";
+export { setPracticeState } from "./sdk/setPracticeState.gen.js";
 export { setReviewScheduleEnabled } from "./sdk/setReviewScheduleEnabled.gen.js";
 export { setTeamProjectWorkEnd } from "./sdk/setTeamProjectWorkEnd.gen.js";
 export { setTeamWorkRetention } from "./sdk/setTeamWorkRetention.gen.js";

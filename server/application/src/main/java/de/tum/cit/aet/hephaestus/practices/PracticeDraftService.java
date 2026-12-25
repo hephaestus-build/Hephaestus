@@ -135,7 +135,7 @@ public class PracticeDraftService {
             PracticeVersionRepository.Proposal row, PracticeTrials.@Nullable FinishedTrial trial) {
         var state = PracticeState.valueOf(row.getState());
         var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
-        if (state == PracticeState.ACTIVE) {
+        if (state != PracticeState.DRAFT) {
             var current = mapper.readTree(row.getCurrentDefinition());
             definition = pins.forEdit(mapper.treeToValue(current, PracticeDefinition.class), definition);
             if (current.equals(mapper.valueToTree(definition))) return Optional.empty();

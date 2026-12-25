@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
@@ -74,6 +76,9 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommitErasure erasure;
+
+    @Autowired
+    private ActivityPersonDataCatalog activity;
 
     @Autowired
     private IdentityProviderLookup origins;
@@ -143,6 +148,27 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
         assertThat(actor(event)).isNull();
         assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
                 .isNull();
+    }
+
+    /** An erasure selects its rows and can then wait, and the provider's answer arrives in that time. */
+    @Test
+    void shouldKeepTheEventThatACorrectionGivesToAnotherPersonWhileAnErasureWaits() {
+        UUID cleared = event(workspace(), commit("other@example.com", wrong), wrong, "COMMIT_CREATED", "commit");
+        var store = activity.contributors().stream()
+                .filter(candidate -> candidate.store().equals("activity_event"))
+                .findFirst()
+                .orElseThrow();
+        var scope = new PersonScope(null, List.of(), List.of(wrong));
+        var selection = store.select(scope);
+        apply(new Answer.Account(correct, 2));
+        jdbc.update("UPDATE activity_event SET actor_id=NULL WHERE id=?", cleared);
+
+        assertThat(store.erase(selection, scope)).isEqualTo(1);
+
+        assertThat(actor(event)).isEqualTo(correct);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_event WHERE id=?", Long.class, cleared))
+                .as("an event that names nobody can still be the erased person's")
+                .isZero();
     }
 
     @Test

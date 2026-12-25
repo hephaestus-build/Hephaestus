@@ -56,6 +56,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             ReviewClosure.class,
                             ReviewFollowUp.class,
                             OffPracticeMilestones.class,
+                            OwedPractices.class,
                             ReviewOutcomeMeters.class,
                             PracticeReviewCoverageService.class,
                             WorkspaceReviewRepositories.class,

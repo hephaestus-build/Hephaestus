@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.type.TypeReference;
@@ -36,11 +35,5 @@ public record PersonDataStoreReceipt(
     /** Whether the store's step runs again after its receipt ({@link StillMatchingErasure#reapplyOnRetry()}). */
     static boolean reappliesOnRetry(PersonDataContributor store) {
         return store instanceof StillMatchingErasure stillMatching && stillMatching.reapplyOnRetry();
-    }
-
-    public static Map<String, Long> counts(ObjectMapper mapper, String json) {
-        Map<String, Long> counts = new LinkedHashMap<>();
-        read(mapper, json).forEach((store, receipt) -> counts.put(store, receipt.count()));
-        return Map.copyOf(counts);
     }
 }

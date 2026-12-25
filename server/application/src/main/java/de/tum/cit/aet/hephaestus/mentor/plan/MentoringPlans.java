@@ -123,12 +123,12 @@ class MentoringPlans {
     /** Changes at once who sees the plan, also while it is published. */
     public MentoringPlanDTO setAudience(
             long workspaceId, UUID planId, long revision, PlanAudience audience, Set<Long> accountIds) {
-        if (audience == PlanAudience.WORKSPACE && !accountIds.isEmpty()) {
-            throw refused("A plan for the whole workspace names nobody. Leave the list of people empty.");
-        }
         hold(workspaceId);
         var admitted = admit(workspaceId, planId, Role.AUDIENCE, accountIds);
         return change(workspaceId, planId, revision, plan -> {
+            if (audience == PlanAudience.WORKSPACE && !accountIds.isEmpty()) {
+                throw refused("A plan for the whole workspace names nobody. Leave the list of people empty.");
+            }
             if (audience == PlanAudience.NAMED_PEOPLE && accountIds.isEmpty() && plan.getPublishedVersion() != null) {
                 throw refused("This plan is published. Name at least one person, or withdraw the plan first.");
             }

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
@@ -39,8 +40,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -211,6 +214,91 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         assertThat(gate.evaluate(page, FeedbackCheckStage.EGRESS).reason())
                 .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+    }
+
+    /**
+     * The stop reaches the copy on the work and the practice page. The resume opens neither again for feedback whose
+     * review was asked for before the stop, and what the person already got stays.
+     */
+    @Test
+    void shouldRefuseWaitingFeedbackOfAStoppedPracticeAndKeepItUnsentAfterTheResume() {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        bind(page, result);
+        var seen = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        bind(seen, result);
+        assertThat(check().allowed()).isTrue();
+        assertThat(reasonOf(page)).isNull();
+        assertThat(reasonOf(seen)).isNull();
+
+        jdbc.update("UPDATE practice SET state='STOPPED',stopped_at=now() WHERE id=?", supportedPracticeId);
+
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(reasonOf(page)).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(gate.evaluate(page, FeedbackCheckStage.COMPOSITION).reason())
+                .isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+
+        jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", supportedPracticeId);
+
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(reasonOf(page)).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(reasonOf(seen)).as("already delivered").isNull();
+        prepare(page);
+        assertThat(deliveryOf(page)).isEqualTo("WITHHELD:PRACTICE_STOPPED");
+        prepare(Objects.requireNonNull(supportedFeedback));
+        assertThat(deliveryOf(supportedFeedback)).isEqualTo("WITHHELD:PRACTICE_STOPPED");
+        assertThat(sendsOf(supportedFeedback)).isEmpty();
+    }
+
+    /** A posted copy can still be corrected after the resume, and a copy that was never posted stays unsent. */
+    @Test
+    void shouldTellAPostedCopyFromTheRestOfItsFeedbackAfterItsPracticeWasStoppedAndResumed() {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        var partly = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        bind(partly, result);
+        summary(partly, FeedbackCopyState.POSTED);
+        UUID note = FeedbackIds.copy(partly.getId(), FeedbackCopyKind.LINE_NOTE, 1);
+        copies.saveAndFlush(FeedbackCopy.builder()
+                .id(note)
+                .workspaceId(workspace.getId())
+                .feedbackId(partly.getId())
+                .kind(FeedbackCopyKind.LINE_NOTE)
+                .position(1)
+                .body("Cover the failure case.")
+                .path("src/A.java")
+                .startLine(10)
+                .endLine(12)
+                .side(CitationSide.NEW)
+                .state(FeedbackCopyState.PLANNED)
+                .writeKey(note.toString())
+                .writeMarker(FeedbackTestMarkers.copyMarker(note))
+                .createdAt(AT)
+                .build());
+        assertThat(gate.stoppedSinceReview(partly)).isFalse();
+
+        jdbc.update("UPDATE practice SET state='STOPPED',stopped_at=now() WHERE id=?", supportedPracticeId);
+        jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", supportedPracticeId);
+
+        assertThat(reasonOf(partly)).isNull();
+        assertThat(gate.stoppedSinceReview(partly)).isTrue();
+    }
+
+    /** A review that was asked for after the stop belongs to the resumed practice, so its feedback is sent. */
+    @Test
+    void shouldSendTheFeedbackOfAReviewThatWasAskedForAfterTheResume() {
+        supportOnWorkFeedback();
+        jdbc.update(
+                "UPDATE practice SET stopped_at=? WHERE id=?",
+                Timestamp.from(AT.minusSeconds(60)),
+                supportedPracticeId);
+
+        assertThat(check().allowed()).isTrue();
+    }
+
+    private @Nullable FeedbackStopReason reasonOf(Feedback row) {
+        return gate.evaluate(row, FeedbackCheckStage.EGRESS).reason();
     }
 
     @AfterEach

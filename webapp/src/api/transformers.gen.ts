@@ -234,6 +234,7 @@ import type {
 	SetMentoringPlanContactResponse,
 	SetMentoringPlanStatusResponse,
 	SetPracticeFeedbackModeResponse,
+	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
 	SetTeamProjectWorkEndResponse,
 	SetTeamWorkRetentionResponse,
@@ -4739,6 +4740,13 @@ export const movePracticeResponseTransformer = async (data: any): Promise<MovePr
 export const bindPracticeGroupResponseTransformer = async (
 	data: any,
 ): Promise<BindPracticeGroupResponse> => {
+	data = practiceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setPracticeStateResponseTransformer = async (
+	data: any,
+): Promise<SetPracticeStateResponse> => {
 	data = practiceSchemaResponseTransformer(data);
 	return data;
 };

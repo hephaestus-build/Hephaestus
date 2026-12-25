@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -69,6 +70,7 @@ public class FeedbackGate {
     private final PracticeVersionRepository versions;
     private final ResultFreshness freshness;
     private final FeedbackReviews reviews;
+    private final StoppedPractices stoppedPractices;
     private final FeedbackModeQuery feedbackModes;
     private final EvidenceAuthorization evidence;
     private final PersonProcessingSuppression suppression;
@@ -313,6 +315,8 @@ public class FeedbackGate {
         else if (reads.accountSuppressed(feedback.getDeveloperId())) refusal = FeedbackStopReason.PERSON_SUPPRESSED;
         else if (stop != null) refusal = stop;
         else if (!deliveryEnabled) refusal = FeedbackStopReason.DELIVERY_OFF;
+        // Before the mode, which a stopped practice keeps: its resume opens the same places again.
+        else if (reads.stopped(feedback, reads.practiceIds(support))) refusal = FeedbackStopReason.PRACTICE_STOPPED;
         else if (reads.modes(support).contains(FeedbackMode.OFF)) refusal = FeedbackStopReason.FEEDBACK_OFF;
         // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
         else if (!reads.places(support).stream()
@@ -340,10 +344,21 @@ public class FeedbackGate {
     }
 
     public boolean off(Feedback feedback) {
-        return modes(feedback).contains(FeedbackMode.OFF);
+        return modes(practiceIds(feedback), feedback.getWorkspaceId()).contains(FeedbackMode.OFF);
     }
 
-    private List<FeedbackMode> modes(Feedback feedback) {
+    /**
+     * Whether an admin stopped one of the feedback's practices after its review was asked for, also when it was
+     * resumed since. {@link #evaluate} lets feedback with a posted copy through after the resume, so that this copy
+     * can be corrected. A copy that was never posted asks here before its write.
+     */
+    @Transactional(readOnly = true)
+    public boolean stoppedSinceReview(Feedback feedback) {
+        var stopped = stoppedPractices.ofReview(feedback.getWorkspaceId(), feedback.getReviewId());
+        return !stopped.isEmpty() && practiceIds(feedback).stream().anyMatch(stopped::contains);
+    }
+
+    private List<Long> practiceIds(Feedback feedback) {
         var support = results.findByWorkspaceIdAndIdIn(
                 feedback.getWorkspaceId(),
                 basis
@@ -353,18 +368,17 @@ public class FeedbackGate {
                         .map(FeedbackBasis::getResultId)
                         .distinct()
                         .toList());
-        return modes(support, feedback.getWorkspaceId());
+        return support.stream().map(Result::getPracticeId).toList();
     }
 
     public FeedbackMode mode(Result result) {
-        return modes(List.of(result), result.getWorkspaceId()).getFirst();
+        return modes(List.of(result.getPracticeId()), result.getWorkspaceId()).getFirst();
     }
 
-    private List<FeedbackMode> modes(List<Result> support, long workspaceId) {
-        var modes = feedbackModes.effectiveModes(
-                workspaceId, support.stream().map(Result::getPracticeId).toList());
-        return support.stream()
-                .map(result -> modes.getOrDefault(result.getPracticeId(), FeedbackMode.OFF))
+    private List<FeedbackMode> modes(List<Long> practiceIds, long workspaceId) {
+        var modes = feedbackModes.effectiveModes(workspaceId, practiceIds);
+        return practiceIds.stream()
+                .map(practiceId -> modes.getOrDefault(practiceId, FeedbackMode.OFF))
                 .toList();
     }
 
@@ -489,6 +503,7 @@ public class FeedbackGate {
         private final Map<Long, Optional<Practice>> practicesById = new HashMap<>();
         private final Map<Long, CurrentWork> works = new HashMap<>();
         private final Map<Long, Boolean> refusals = new HashMap<>();
+        private final Map<UUID, Set<Long>> stoppedByReview = new HashMap<>();
         private final Map<UUID, Boolean> scoped = new HashMap<>();
         private final Map<Long, FeedbackPlaces> placesByPractice = new HashMap<>();
         // Filled by prefetch for a batch; a single evaluation asks the evidence check for its own support.
@@ -507,6 +522,11 @@ public class FeedbackGate {
                                     .toList())
                     .forEach(review -> reviewsById.put(review.reviewId(), Optional.of(review)));
             pieces.forEach(piece -> reviewsById.putIfAbsent(piece.getReviewId(), Optional.empty()));
+            var waiting = pieces.stream()
+                    .filter(piece -> piece.getDeliveredAt() == null)
+                    .map(Feedback::getReviewId)
+                    .collect(Collectors.toSet());
+            if (!waiting.isEmpty()) stoppedByReview.putAll(stoppedPractices.ofReviews(workspaceId, waiting));
             deliverable = support.isEmpty()
                     ? Set.of()
                     : evidence.permitsForNewDelivery(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
@@ -575,13 +595,32 @@ public class FeedbackGate {
                             .equals(practice.get().getCurrentVersion().getReviewDigest());
         }
 
+        /**
+         * Whether an admin stopped one of the practices, or, for feedback that its person did not get yet, did so
+         * after its review was asked for. Such feedback stays unsent after the resume.
+         */
+        boolean stopped(Feedback feedback, List<Long> practiceIds) {
+            if (placesOf(practiceIds).stream().anyMatch(FeedbackPlaces::stopped)) return true;
+            if (feedback.getDeliveredAt() != null) return false;
+            var stopped = stoppedByReview.computeIfAbsent(
+                    feedback.getReviewId(), key -> stoppedPractices.ofReview(workspaceId, key));
+            return !stopped.isEmpty() && practiceIds.stream().anyMatch(stopped::contains);
+        }
+
+        List<Long> practiceIds(List<Result> support) {
+            return support.stream().map(Result::getPracticeId).toList();
+        }
+
         List<FeedbackMode> modes(List<Result> support) {
             return places(support).stream().map(FeedbackPlaces::mode).toList();
         }
 
         List<FeedbackPlaces> places(List<Result> support) {
-            var missing = support.stream()
-                    .map(Result::getPracticeId)
+            return placesOf(practiceIds(support));
+        }
+
+        private List<FeedbackPlaces> placesOf(List<Long> practiceIds) {
+            var missing = practiceIds.stream()
                     .filter(practiceId -> !placesByPractice.containsKey(practiceId))
                     .distinct()
                     .toList();
@@ -590,8 +629,8 @@ public class FeedbackGate {
                 missing.forEach(practiceId -> placesByPractice.put(
                         practiceId, effective.getOrDefault(practiceId, FeedbackPlaces.of(FeedbackMode.OFF))));
             }
-            return support.stream()
-                    .map(result -> Objects.requireNonNull(placesByPractice.get(result.getPracticeId())))
+            return practiceIds.stream()
+                    .map(id -> Objects.requireNonNull(placesByPractice.get(id)))
                     .toList();
         }
     }

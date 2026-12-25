@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -18,6 +19,12 @@ public record PracticeDTO(
         String groupSlug,
 
         int position,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "A stopped practice starts no review and sends no feedback until an admin resumes it")
+        PracticeState state,
+
         FeedbackModeAssignmentDTO feedbackMode,
         CatalogOriginDTO catalogOrigin,
 

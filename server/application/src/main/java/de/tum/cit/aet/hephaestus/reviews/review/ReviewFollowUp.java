@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ReviewFollowUp {
     private final ReviewRepository reviews;
-    private final ReviewItemRepository memberships;
+    private final OwedPractices owed;
     private final ProductItemQuery items;
     private final ItemIndexService itemLocks;
     private final ItemEventService itemEvents;
@@ -48,8 +48,7 @@ class ReviewFollowUp {
         // A review still open, or an occasion still waiting, at this version ends later and decides then.
         if (reviews.existsOtherOpenReviewAtVersion(workspace, itemId, version, review.getId())
                 || itemEvents.open(workspace, itemId).stream().anyMatch(open -> version.equals(open.itemVersion()))
-                || memberships
-                        .owedAtVersion(workspace, itemId, version, ReviewWithholdings.FOLLOW_UP)
+                || owed.atVersion(workspace, itemId, version, ReviewWithholdings.FOLLOW_UP)
                         .isEmpty()) return;
         var occasion =
                 reviews.newestEventOccasionAtVersion(workspace, itemId, version).orElse(null);
