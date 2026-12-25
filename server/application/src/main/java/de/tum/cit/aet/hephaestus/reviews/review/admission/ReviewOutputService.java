@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
@@ -308,14 +309,12 @@ public class ReviewOutputService {
         // The verified candidate can lack its example, whose note then claims nothing.
         // Without a verified one, the checks below read the candidate as it was submitted.
         var kept = candidate;
-        Candidate verified = null;
         SourceGap gap = null;
         try {
-            verified = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
-            kept = verified;
+            kept = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
             var reads = assignment.practice().definition().reads(level);
-            requireDeclaredSources(reads, verified);
+            requireDeclaredSources(reads, kept);
             // A file's search covers its assigned file, whose complete read the check above requires.
             if (level == PracticeLevel.ITEM)
                 requireSearchedAbsence(
@@ -331,11 +330,14 @@ public class ReviewOutputService {
             refusals.addAll(refusal.refusals());
             gap = refusal.gap();
         }
-        var incomplete = incompleteCapture(kept, captured);
+        // The checks above compare the exact words with searches, criteria and quotes. From here on, the words are read
+        // by people: the store and the refusals below keep no key that they repeat.
+        var shown = kept.withWords(CredentialForm::withoutValues);
+        var incomplete = incompleteCapture(shown, captured);
         if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
-        var unconfirmed = unconfirmedProblem(kept);
+        var unconfirmed = unconfirmedProblem(shown);
         if (unconfirmed != null) refusals.add(new Refused(CandidateRefusal.PROBLEM_UNCONFIRMED, unconfirmed));
-        return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals), gap);
+        return new Assessed(refusals.isEmpty() ? shown : null, List.copyOf(refusals), gap);
     }
 
     /**
@@ -625,7 +627,9 @@ public class ReviewOutputService {
         return more > 0 ? named + ". " + more + " more do not count" : named;
     }
 
-    private static String quoted(String text) {
+    /** Part of a claim or a search, for a refusal. A cut can split a key, so its value goes first. */
+    private static String quoted(String exact) {
+        var text = CredentialForm.withoutValues(exact);
         if (text.length() <= QUOTED_CHARS) return '"' + text + '"';
         int end = Character.isHighSurrogate(text.charAt(QUOTED_CHARS - 1)) ? QUOTED_CHARS - 1 : QUOTED_CHARS;
         return '"' + text.substring(0, end) + "…\"";
@@ -691,6 +695,11 @@ public class ReviewOutputService {
             CandidateRefusal reason,
             String message,
             @Nullable SourceGap gap) {
+        /** The message is stored and can quote the result or a search, so it repeats no key. */
+        public WithheldAssignment {
+            message = CredentialForm.withoutValues(message);
+        }
+
         WithheldAssignment(ReviewAssignmentSnapshot assignment, CandidateRefusal reason, String message) {
             this(assignment, reason, message, null);
         }

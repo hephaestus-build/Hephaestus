@@ -493,7 +493,6 @@ export const zCheckState = z.enum([
 
 export const zCitationProof = z.object({
 	itemSha256: z.string(),
-	quoteSha256: z.string(),
 	status: z.enum(["VERIFIED"]),
 });
 

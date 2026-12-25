@@ -302,7 +302,7 @@ public class PracticeTrialService {
                         citation.path(),
                         citation.startLine(),
                         citation.endLine(),
-                        citation.quote()))
+                        citation.shownQuote()))
                 .toList();
     }
 }

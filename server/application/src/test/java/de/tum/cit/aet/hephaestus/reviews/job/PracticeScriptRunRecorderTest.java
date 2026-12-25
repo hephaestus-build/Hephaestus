@@ -105,6 +105,39 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         });
     }
 
+    @Test
+    void shouldStoreTheErrorOfAScriptWithoutTheKeyInIt() {
+        var runs = mock(ScriptRunRepository.class);
+        var assignments = mock(ReviewJobAssignments.class);
+        var job = RuntimeReviewTestData.job();
+        when(assignments.admissible(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var recorded = new ArrayList<ScriptRun>();
+        doAnswer(invocation -> {
+                    Iterable<ScriptRun> rows = invocation.getArgument(0);
+                    rows.forEach(recorded::add);
+                    return rows;
+                })
+                .when(runs)
+                .saveAll(any());
+        var mapper = new JsonMapper();
+        var meters = new SimpleMeterRegistry();
+        // Joined here, so that no scanner reads it as a committed key.
+        byte[] report = """
+            {"schemaVersion":3,"truncated":false,"practices":[
+             {"practiceSlug":"clear-names","program":{"kind":"builtin","digest":null},"status":"failed","stopReason":"error",
+              "error":"Error: found key %s in App.java","calls":{"review":1},
+              "coverageReached":{"reads":0,"truncatedReads":0,"failedReads":0},"durationMs":1}]}
+            """.formatted("glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0").getBytes(StandardCharsets.UTF_8);
+
+        new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments)
+                .record(job, report, Instant.EPOCH, Instant.EPOCH);
+
+        assertThat(recorded)
+                .singleElement()
+                .extracting(ScriptRun::getError)
+                .isEqualTo("Error: found key glpat-*** in App.java");
+    }
+
     @ParameterizedTest
     @CsvSource({"off-format,failed", "too-large,too_large"})
     void shouldKeepTheSessionCountsAndCountSizeLimitsSeparately(String stopReason, String meterStatus) {
