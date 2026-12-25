@@ -81,7 +81,7 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | `ADMITTED` | `EXECUTING` | A claim takes the action. The epoch and the attempt rise by one. |
 | `ADMITTED` | `CANCELLED` | The action expired before it started. |
 | `EXECUTING` | `EXECUTING` | A claim takes the action again after its lease expired, before the action expires or to read back a write that may have started. The epoch and the attempt rise by one. |
-| `EXECUTING` | `ADMITTED` | A proven retry, a deferral, or an attempt that leaves the decision to a pending restore check. |
+| `EXECUTING` | `ADMITTED` | The action waits for its next attempt or for its restore check, and no write may have reached the provider. |
 | `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. A restore check that found the effect ends it `DONE` after its lease expired. |
 | `PROPOSED`, `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
 | `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
@@ -98,7 +98,7 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 | Answer | Actions | What happens |
 | --- | --- | --- |
 | `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | An action that is due ends `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send it. If its write may have started, it runs, because only a readback can settle it. |
-| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the resolution of a thread | The action waits for the resume and spends no attempt. If its write may have started, it returns `Unreadable`: it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
+| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the resolution of a thread | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
 | `ADAPTER_DECIDES` | A deletion for an erasure or for a deleted question, an effect of a conversation, an email, and a private report | The action runs. |
 
 A deletion for an erasure or for a deleted question, the confirmation of a consent withdrawal, and a restore check still reach Slack.
@@ -163,24 +163,33 @@ For a Slack post, the same transaction checks Silent Mode after the source check
 It checks the remaining lease again before it sets the write marker.
 After that transaction commits, the gateway calls Slack without another settings read.
 If the source check refuses, the executor ends the action as `CANCELLED` with `WITHDRAWN`, whatever the adapter returns.
-A Slack 429 defers the action so the next attempt checks its source again.
+After a Slack 429 the action waits, and the next attempt checks its source again.
 No provider call runs inside a transaction ([Transactions and side effects](./transactions.mdx)).
 
 ## What an adapter returns
 
+`MessageRule` decides the next step of an action from the result, the attempts, the fence, the lease, the expiry and the restore check.
+It is a plain function, and `WaitingWorkTest` lists its cases.
+The SQL of the outbox selects the due rows, compares the epoch and writes the step.
+
+A result clears only a fence that its own attempt set.
+If an earlier attempt may have written, the action keeps its fence through each wait, stays `EXECUTING`, and the next attempt reads back first.
+Only `Absent` clears the fence of an earlier attempt.
+
 | Result | Use it when | Usual outcome | While a restore check is `PENDING` |
 | --- | --- | --- | --- |
 | `Done` | The provider confirmed the effect. | `DONE`, with the provider's reference in `readback_ref`. | `DONE` settles the check as `FOUND`. |
-| `Retry` | The provider proved that it holds nothing, and a later attempt may succeed. | `ADMITTED` after the wait, or `FAILED` at the last attempt. The fence is cleared. | At the last attempt, `ADMITTED` with the check due now. Otherwise unchanged. |
-| `Defer` | Not now, and nothing was written, such as a rate limit. | `ADMITTED` after the wait. The attempt does not count. | The check stays pending. |
-| `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. | At the last attempt, `ADMITTED` with the check due now. Otherwise the check waits for the lease to end. |
-| `Unreadable` | The effect may exist, but no readback can settle it now. The workspace is not active, Silent Mode holds the readback, or the write can still arrive. | Still `EXECUTING`, with its fence. The attempt does not count. | The check waits for the lease to end. |
-| `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. | `ADMITTED` with the check due now. |
-| `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. | `ADMITTED` with the check due now. |
-| `Cancelled` | Nothing should be written. | `CANCELLED`. | `ADMITTED` with the check due now. |
+| `Retry` | The provider proved that it holds nothing from this attempt, and a later attempt may succeed. | `ADMITTED` after the wait, or `FAILED` at the last attempt. With the fence of an earlier attempt, `UNCERTAIN` at the last attempt. | At the last attempt, the check is due now. Otherwise unchanged. |
+| `NotWritten` | The provider refused the one write of this attempt, such as with a rate limit, or the write never left. | `ADMITTED` after the wait. The attempt does not count. | The check stays pending. |
+| `Defer` | Not now: a pace, a workspace that is not active, or a write that can still arrive. Also when a first call went out and a later one was refused. | `ADMITTED` after the wait, or `EXECUTING` if the fence is set. The attempt does not count. An at-most-once kind with its fence set ends `UNCERTAIN`. | The check stays pending. It waits for the lease to end. |
+| `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. | At the last attempt, the check is due now. Otherwise it waits for the lease to end. |
+| `Absent` | A complete read proves that the effect of an earlier write does not exist. | `ADMITTED` after the wait, without the fence. Only a kind with `ActionKind.absenceProvable` permits this. For each other kind it is a `Reread`, because people can delete a comment or an issue. | The check stays pending. |
+| `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. | The check is due now. |
+| `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. | The check is due now. |
+| `Cancelled` | Nothing should be written. | `CANCELLED`. | The check is due now. |
 | `Abandoned` | The fence refused. | Nothing. Another holder owns the action. | The check stays pending. |
 
-An exception from an adapter counts as `Retry` before the fence.
+An exception from an adapter counts as `Retry` before the fence, and as `Defer` if a limit of the provider caused it.
 After the fence, it counts as `Reread` for a kind that reads back, and as `Uncertain` for an at-most-once kind.
 `ABSENT` ends an action whose readback proved that the effect does not exist and should not be made now.
 
@@ -258,7 +267,7 @@ It uses the result and the question state to decide what the outbox does next.
 | --- | --- | --- | --- |
 | Absent | Skipped | Attempt the post with fresh admission. | Withdraw the reply. |
 | Present | Matching post found | Confirm delivery. | Confirm delivery. |
-| Present | Complete history, no match | Retry. The outbox clears the marker so the next attempt needs fresh admission. The last attempt ends as `FAILED/ATTEMPTS_EXHAUSTED`. | Withdraw the reply. |
+| Present | Complete history, no match | Return `Absent`. The outbox clears the marker so the next attempt needs fresh admission. The last attempt ends as `FAILED/ATTEMPTS_EXHAUSTED`. | Withdraw the reply. |
 | Present | Incomplete history, no match | Keep the marker and read again. | Keep the marker and read again. |
 | Present | Unreadable history | Keep the marker and read again. | Keep the marker and read again. |
 
@@ -363,14 +372,14 @@ The executor's lease rule cannot tell an attempt that runs now from a lease that
   A late confirmation can still settle the action if the epoch matches.
   A check with the old token then records nothing.
 - The barrier itself can cause a `CANCELLED` result with `SILENCED` when the guard refuses a write.
-  All `CANCELLED`, `FAILED` and `UNCERTAIN` results return the action to `ADMITTED`.
+  All `CANCELLED`, `FAILED` and `UNCERTAIN` results leave the action to its check.
   So does a `Retry` or `Reread` at the last attempt.
-  The statement clears the lease and write fence, keeps the payload and makes the pending check due now.
-  Without the fence, the next attempt does not read back first.
-  The check's read by the marker takes the place of that read.
+  The statement keeps the payload and makes the pending check due now.
+  If no write may have reached the provider, the action returns to `ADMITTED`.
+  Otherwise it keeps its fence and stays `EXECUTING` with a lease that ends now, so the first attempt after the lift reads back first.
   The attempt does not count, so even at the limit an `ABSENT` action can run again after the lift.
 - A `Defer` leaves the check pending.
-  With attempts left, a `Retry` releases the lease and a `Reread` holds it until its wait ends.
+  With attempts left, a `Retry` releases the lease, unless an earlier attempt may have written. A `Reread` holds it until its wait ends.
 - If the restore brought back a lease without its attempt, the check waits until the lease runs out.
 - The guard trigger lets only a write without a check token end an action as `FOUND` under a live lease. A check holds a token.
 

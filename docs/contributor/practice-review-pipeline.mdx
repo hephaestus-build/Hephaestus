@@ -2534,7 +2534,7 @@ The reaper then ends the action `EXPIRED`, and the end withholds its copies as `
 
 The first write clears `expires_at` in the transaction that starts it.
 After that, the send settles as before, however long it takes.
-A defer or a retry clears the action's write fence but sets no new deadline.
+A refusal of the provider clears the action's write fence but sets no new deadline.
 So readback still settles a write that may have landed, and a package that started still sends its other writes.
 A send that a person starts has no deadline: a repair, a retry, a restore or a recheck.
 

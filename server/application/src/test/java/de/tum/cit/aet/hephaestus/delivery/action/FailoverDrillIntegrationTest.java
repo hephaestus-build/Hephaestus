@@ -176,11 +176,11 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         assertThat(replacement.epoch()).isGreaterThan(old.epoch());
 
         // The old holder reports while the replacement still holds the action.
-        assertThat(store.settle(id, old.epoch(), new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {}))
+        assertThat(store.settle(old, new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {}))
                 .isEmpty();
         assertThat(state(id)).isEqualTo("EXECUTING");
 
-        assertThat(store.settle(id, replacement.epoch(), new ActionResult.Done("found"), ended -> {}))
+        assertThat(store.settle(replacement, new ActionResult.Done("found"), ended -> {}))
                 .isPresent();
         assertThat(state(id)).isEqualTo("DONE");
     }

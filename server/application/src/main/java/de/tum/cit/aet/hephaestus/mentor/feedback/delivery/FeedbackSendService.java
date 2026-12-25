@@ -102,7 +102,7 @@ public class FeedbackSendService {
         // spending an attempt, so lifting Silent Mode settles it.
         if (attempt.action() != FeedbackSendAction.RETRACT
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
-                && silentMode.isSilentModeEngaged()) return waitForReadback(owner, SILENCED);
+                && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         if (syncSources && reconciling) syncSources(workspaceId, feedbackId, true);
         boolean issueCopyUnconfirmed = false;
         try {
@@ -183,14 +183,6 @@ public class FeedbackSendService {
     }
 
     /**
-     * The wait of a send that must read a copy back later. A send that started the write keeps its mark, so a workspace
-     * that is suspended meanwhile does not end the send before its readback.
-     */
-    private static ActionResult waitForReadback(ActionAttempt owner, Duration wait) {
-        return owner.writeStarted() ? new ActionResult.Unreadable(wait) : new ActionResult.Defer(wait);
-    }
-
-    /**
      * A started write is read back also when the sources of its feedback cannot be fetched, for example because the
      * workspace is suspended: their age decides nothing about a copy that may be on the work.
      */
@@ -250,7 +242,7 @@ public class FeedbackSendService {
         var planned = copies(attempt, FeedbackCopyState.PLANNED);
         // Silent Mode can engage while the send refreshes its sources or resolves its target. Readback can delete a
         // leftover draft, a write that Silent Mode refuses.
-        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return waitForReadback(owner, SILENCED);
+        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         // While a write may have reached the provider, only readback may settle it: a planned sibling is not sent.
         if (!unresolved.isEmpty() && !planned.isEmpty()) {
             transactions.withholdCopies(
@@ -302,7 +294,7 @@ public class FeedbackSendService {
                 if (found.stream().noneMatch(receipt -> receipt.copyId().equals(copy.getId())))
                     settling |= !transactions.absent(
                             copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId(), readAt);
-            return settling ? waitForReadback(owner, SETTLING) : null;
+            return settling ? new ActionResult.Defer(SETTLING) : null;
         }
         // The locked checks read this server's copy of the work, which can miss a push. The provider's head decides,
         // read once for this send. Nothing is written for a reviewed version that is no longer the head.

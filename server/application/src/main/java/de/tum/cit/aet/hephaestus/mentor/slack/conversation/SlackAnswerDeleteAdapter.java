@@ -98,7 +98,7 @@ class SlackAnswerDeleteAdapter implements ActionAdapter {
     /** A pace that Slack asks for never spends an attempt. */
     private static ActionResult notNow(ActionAttempt attempt, @Nullable Duration retryAfter) {
         return retryAfter != null
-                ? new ActionResult.Defer(retryAfter)
+                ? new ActionResult.NotWritten(retryAfter)
                 : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
     }
 }

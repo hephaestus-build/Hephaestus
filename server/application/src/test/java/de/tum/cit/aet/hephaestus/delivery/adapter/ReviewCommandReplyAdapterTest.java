@@ -2,7 +2,11 @@ package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -22,6 +26,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
@@ -50,8 +56,16 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     private final ActionAttempt.Fence fence = mock(ActionAttempt.Fence.class);
     private final ConnectionQueries.Activity connections = mock(ConnectionQueries.Activity.class);
     private final WorkDeliveryTarget targets = mock(WorkDeliveryTarget.class);
-    private final ReviewCommandReplyAdapter adapter = new ReviewCommandReplyAdapter(
-            actions, List.of(sink), connections, targets, JsonMapper.shared(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ReviewCommandReplyAdapter adapter = adapter(List.of(sink), ScmFeedbackFixtures.formatter());
+
+    private ReviewCommandReplyAdapter adapter(List<ScmCommentReplySink> sinks, ScmFeedbackFormatter formatter) {
+        return new ReviewCommandReplyAdapter(
+                actions, sinks, connections, targets, formatter, JsonMapper.shared(), Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private static String body(String marker) {
+        return ScmFeedbackFixtures.formatter().requestAnswer(2L, 3L, "Answer") + "\n" + marker;
+    }
 
     @Test
     void shouldIdentifyTheNativeCommandAcrossRedeliveryAndRestore() {
@@ -83,11 +97,47 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         when(sink.read(2L, ConnectionPurpose.STARTED_WRITE, "repo#4", "45", marker))
                 .thenReturn(new Target("pr", null, true, "comment"));
         when(fence.beginWrite()).thenReturn(true);
-        when(sink.reply(2L, 3L, target, "Answer", marker)).thenThrow(new IllegalStateException("lost receipt"));
+        when(sink.reply(2L, target, body(marker))).thenThrow(new IllegalStateException("lost receipt"));
         assertThatThrownBy(() -> adapter.execute(attempt(request, false))).isInstanceOf(IllegalStateException.class);
         assertThat(adapter.execute(attempt(request, true))).isEqualTo(new ActionResult.Done("comment"));
         verify(fence).beginWrite();
-        verify(sink).reply(2L, 3L, target, "Answer", marker);
+        verify(sink).reply(2L, target, body(marker));
+    }
+
+    @Test
+    void shouldAnswerInPlainTextWithALinkAndItsMarker() {
+        var request = queue("Nothing changed. Ask @someone");
+        var marker = DeliveryKeys.replyMarker(request.deliveryKey());
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker))
+                .thenReturn(new Target("pr", null, true, null));
+        when(fence.beginWrite()).thenReturn(true);
+        when(sink.reply(anyLong(), any(), any())).thenReturn("comment");
+
+        assertThat(adapter.execute(attempt(request, false))).isEqualTo(new ActionResult.Done("comment"));
+
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(sink).reply(eq(2L), any(), body.capture());
+        assertThat(body.getValue())
+                .startsWith("Nothing changed.")
+                // Posted text: a name never notifies anyone.
+                .contains("`@someone`")
+                .contains("/feedback/3")
+                .endsWith(ScmFeedbackFormatter.REQUEST_ANSWER_MARKER + "\n" + marker);
+    }
+
+    /** An answer that was never sent must not count as one that may exist. */
+    @Test
+    void shouldStartNoWriteWhenTheTextCannotBeBuilt() {
+        var request = queue();
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenReturn(new Target("pr", null, true, null));
+        var formatter = mock(ScmFeedbackFormatter.class);
+        when(formatter.requestAnswer(2L, 3L, "Answer")).thenThrow(new IllegalStateException("no workspace"));
+
+        assertThatThrownBy(() -> adapter(List.of(sink), formatter).execute(attempt(request, false)))
+                .hasMessage("no workspace");
+        verifyNoInteractions(fence);
+        verify(sink, never()).reply(anyLong(), any(), any());
     }
 
     /** Somebody can delete the answer, also together with the command, before the next attempt reads. */
@@ -138,8 +188,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.check(check)).isEqualTo(new CheckResult.Found("receipt"));
         assertThat(adapter.check(check)).isEqualTo(new CheckResult.Absent());
-        var missing = new ReviewCommandReplyAdapter(
-                actions, List.of(), connections, targets, JsonMapper.shared(), Clock.systemUTC());
+        var missing = adapter(List.of(), ScmFeedbackFixtures.formatter());
         assertThat(missing.check(check)).isEqualTo(new CheckResult.Unknown());
         assertThat(missing.execute(attempt(request, false)))
                 .isEqualTo(new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED));
@@ -166,7 +215,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var target = new Target("pr", null, true, null);
         when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker)).thenReturn(target);
         when(fence.beginWrite()).thenReturn(true);
-        when(sink.reply(2L, 3L, target, "Answer", marker)).thenThrow(new OutboundEgressSuppressedException("reply"));
+        when(sink.reply(2L, target, body(marker))).thenThrow(new OutboundEgressSuppressedException("reply"));
 
         assertThat(adapter.execute(attempt(request, false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
@@ -181,15 +230,16 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 .thenThrow(limited(NOW.plusSeconds(90)))
                 .thenReturn(target);
         when(fence.beginWrite()).thenReturn(true);
-        when(sink.reply(2L, 3L, target, "Answer", marker)).thenThrow(limited(NOW.minusSeconds(1)));
+        when(sink.reply(2L, target, body(marker))).thenThrow(limited(NOW.minusSeconds(1)));
 
-        assertThat(adapter.execute(attempt(request, false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(90)));
+        assertThat(adapter.execute(attempt(request, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofSeconds(90)));
         assertThat(adapter.execute(attempt(request, false)))
                 .as("a limit that ended meanwhile")
-                .isEqualTo(new ActionResult.Defer(Duration.ofSeconds(1)));
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofSeconds(1)));
     }
 
-    /** The executor keeps an open write on an exception, and a deferral would clear it. */
+    /** The readback of an earlier write spends its attempt, so the executor decides. */
     @Test
     void shouldKeepAnEarlierWriteOpenWhileTheProviderLimitsTheRead() {
         var request = queue();
@@ -242,8 +292,12 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     }
 
     private ActionRequest queue() {
+        return queue("Answer");
+    }
+
+    private ActionRequest queue(String text) {
         when(sink.kind()).thenReturn(IntegrationKind.GITHUB);
-        adapter.reply(IntegrationKind.GITHUB, "45", 2L, 3L, "repo#4", "Answer");
+        adapter.reply(IntegrationKind.GITHUB, "45", 2L, 3L, "repo#4", text);
         var request = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions).enqueue(request.capture());
         return request.getValue();

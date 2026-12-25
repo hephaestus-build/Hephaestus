@@ -82,7 +82,7 @@ class SlackAnswerDeleteAdapterTest extends BaseUnitTest {
                         new ActionResult.Retry(Duration.ofSeconds(30))),
                 Arguments.of(
                         new Outcome.Transient("ratelimited", Duration.ofSeconds(90)),
-                        new ActionResult.Defer(Duration.ofSeconds(90))),
+                        new ActionResult.NotWritten(Duration.ofSeconds(90))),
                 Arguments.of(new Outcome.Transient("not_admitted", null), new ActionResult.Abandoned()));
     }
 

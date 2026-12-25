@@ -574,7 +574,7 @@ class FeedbackSendServiceTest {
                 silent,
                 Clock.systemUTC());
 
-        assertThat(sender.send(attempt)).isEqualTo(new ActionResult.Unreadable(FeedbackSendService.SILENCED));
+        assertThat(sender.send(attempt)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
     }
 
     @Test

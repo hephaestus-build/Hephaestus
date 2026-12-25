@@ -117,10 +117,15 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRetryOnlyAfterReadbackProvesTheAppIsNotAMember() {
+    void shouldJoinAgainOnlyAfterReadbackProvesTheAppIsNotAMember() {
         membership(false);
-        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Retry(Duration.ZERO));
+        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Absent(Duration.ZERO, true));
         verify(client, never()).joinPublicChannel(WORKSPACE, CHANNEL);
+
+        assertThat(adapter.execute(attempt(false, true)))
+                .as("the attempt after the proof")
+                .isEqualTo(new ActionResult.Done(CHANNEL));
+        verify(client).joinPublicChannel(WORKSPACE, CHANNEL);
     }
 
     @Test
@@ -186,7 +191,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         doThrow(new SlackSendException(WORKSPACE, CHANNEL, "ratelimited", 120_000))
                 .when(client)
                 .joinPublicChannel(WORKSPACE, CHANNEL);
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
     }
 
     private ActionCheck restoreCheck() {
@@ -366,6 +371,6 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 .when(client)
                 .joinPublicChannel(WORKSPACE, CHANNEL);
 
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(5)));
     }
 }

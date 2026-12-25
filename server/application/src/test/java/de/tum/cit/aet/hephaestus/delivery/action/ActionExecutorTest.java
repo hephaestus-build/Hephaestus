@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -56,7 +55,7 @@ class ActionExecutorTest extends BaseUnitTest {
                 .run(claim(false));
 
         assertThat(result).isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        verify(store).settle(eq(ID), eq(7L), eq(result), any());
+        verify(store).settle(eq(claim(false)), eq(result), any());
     }
 
     @Test
@@ -125,7 +124,7 @@ class ActionExecutorTest extends BaseUnitTest {
                     .run(claim(false));
 
             assertThat(result).isEqualTo(new ActionResult.Retry(ActionExecutor.backoff(1)));
-            verify(store).settle(eq(ID), eq(7L), eq(result), any());
+            verify(store).settle(eq(claim(false)), eq(result), any());
             assertThat(logs.events("action.attempt.failed"))
                     .as("the event names the action and the failure class, never the provider's message")
                     .singleElement()
@@ -142,7 +141,7 @@ class ActionExecutorTest extends BaseUnitTest {
     @Test
     void shouldNameTheActionAndItsWorkspaceWhenItEndsUncertain() {
         var executor = executor(attempt -> new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        when(store.settle(any(), anyLong(), any(), any()))
+        when(store.settle(any(), any(), any()))
                 .thenReturn(Optional.of(new ActionStore.Settled(
                         ID,
                         42L,
@@ -416,7 +415,7 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     private ActionExecutor executor(Function<ActionAttempt, ActionResult> execute, Duration lease) {
-        when(store.settle(any(), anyLong(), any(), any())).thenReturn(Optional.empty());
+        when(store.settle(any(), any(), any())).thenReturn(Optional.empty());
         return new ActionExecutor(
                 store,
                 JsonMapper.builder().build(),

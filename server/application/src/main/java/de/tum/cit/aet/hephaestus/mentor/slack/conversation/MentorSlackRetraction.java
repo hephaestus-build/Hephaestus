@@ -144,12 +144,12 @@ final class MentorSlackRetraction {
     }
 
     /**
-     * After a started delete, a history that still holds the post proves that nothing was deleted. The deferral refunds
-     * this readback and clears the write marker, so the next attempt decides afresh and may name why the post stays.
+     * After a started delete, a history that still holds the post proves that nothing was deleted. That clears the write
+     * marker and refunds this readback, so the next attempt decides afresh and may name why the post stays.
      */
     private ActionResult stillThere(Instant deadline) {
         return wire.canWait(deadline, MentorSlackWire.RETRY_DELAY)
-                ? new ActionResult.Defer(MentorSlackWire.RETRY_DELAY)
+                ? new ActionResult.Absent(MentorSlackWire.RETRY_DELAY, false)
                 : new ActionResult.Cancelled(ActionStopReason.EXPIRED);
     }
 
@@ -164,9 +164,8 @@ final class MentorSlackRetraction {
 
     /**
      * An operator restores the key or resumes the workspace, and the same token reads again, so the wait spends no
-     * attempt. An erasure treats a
-     * refusal and an unconfirmed delete alike and may drop the write marker. A deleted question keeps it, so a post
-     * that an earlier delete may have removed is never reported as kept.
+     * attempt. Only the readback of a deleted question spends one. This attempt deleted nothing. The write marker of an
+     * earlier delete stays, so a post that it may have removed is never reported as kept.
      */
     private ActionResult await(
             ActionAttempt attempt, RetractReason reason, Instant deadline, ActionStopReason atDeadline) {
@@ -175,7 +174,7 @@ final class MentorSlackRetraction {
         }
         return attempt.writeStarted() && reason == RetractReason.QUESTION_DELETED
                 ? new ActionResult.Reread(SILENCED_WAIT)
-                : new ActionResult.Defer(SILENCED_WAIT);
+                : new ActionResult.NotWritten(SILENCED_WAIT);
     }
 
     /** An erasure reaches Slack also while the workspace is not active; a deleted question waits for the resume. */
@@ -224,14 +223,14 @@ final class MentorSlackRetraction {
             if ("message_not_found".equals(code)) return absent(ts);
             if ("silent_mode_engaged".equals(code)) {
                 return wire.canWait(deadline, SILENCED_WAIT)
-                        ? new ActionResult.Defer(SILENCED_WAIT)
+                        ? new ActionResult.NotWritten(SILENCED_WAIT)
                         : new ActionResult.Cancelled(ActionStopReason.SILENCED);
             }
             // A rate limit did nothing, so it spends no attempt: an erasure may wait out many of them.
             if (failure.isRateLimited()) {
                 Duration after = MentorSlackWire.retryDelay(failure);
                 return wire.canWait(deadline, after)
-                        ? new ActionResult.Defer(after)
+                        ? new ActionResult.NotWritten(after)
                         : new ActionResult.Cancelled(ActionStopReason.EXPIRED);
             }
             // Slack can also throttle without an HTTP 429.

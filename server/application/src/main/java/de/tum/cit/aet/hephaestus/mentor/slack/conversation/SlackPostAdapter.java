@@ -244,7 +244,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
         if (found != null) return found;
         // Only complete history proves absence. A new attempt can send only after fresh admission.
         return messages.hasQuestion(workspace, questionId)
-                ? new ActionResult.Retry(ConversationSlackReplies.REREAD)
+                ? new ActionResult.Absent(ConversationSlackReplies.REREAD, true)
                 : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
     }
 
@@ -318,7 +318,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
             // A rate limit means Slack accepted no post. A transport failure or invalid receipt leaves the outcome
             // unknown.
             if (failed.isRateLimited())
-                return new ActionResult.Defer(Duration.ofMillis(
+                return new ActionResult.NotWritten(Duration.ofMillis(
                         Math.max(ConversationSlackReplies.REREAD.toMillis(), failed.retryAfterMillis())));
             return failed.isOutcomeUnknown()
                     ? new ActionResult.Reread(ConversationSlackReplies.REREAD)

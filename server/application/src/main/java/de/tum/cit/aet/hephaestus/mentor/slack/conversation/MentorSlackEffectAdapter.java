@@ -272,10 +272,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             return wire.unreadable(attempt, intent.deadline(), unavailable);
         }
         if (attempt.writeStarted()) {
-            // The complete history proves that the post is absent. A deferral refunds this readback and clears the
-            // write marker, so the next send passes admission again.
+            // The complete history proves that the post is absent. That clears the write marker and refunds this
+            // readback, so the next send passes admission again.
             return wire.canWait(intent.deadline(), MentorSlackWire.RETRY_DELAY)
-                    ? new ActionResult.Defer(MentorSlackWire.RETRY_DELAY)
+                    ? new ActionResult.Absent(MentorSlackWire.RETRY_DELAY, false)
                     : new ActionResult.Cancelled(ActionStopReason.ABSENT);
         }
         if (allowed.render().kind() != intent.kind())

@@ -1209,7 +1209,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         .orElseThrow())
                 .isInstanceOf(ActionResult.Defer.class);
         assertThat(jdbc.queryForObject(
-                        "SELECT write_started_at IS NULL FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
+                        "SELECT write_started_at IS NOT NULL FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
                         Boolean.class,
                         lane))
                 .isTrue();

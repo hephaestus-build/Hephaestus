@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
@@ -45,6 +46,7 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
     private final List<ScmCommentReplySink> sinks;
     private final ConnectionQueries.Activity connections;
     private final WorkDeliveryTarget targets;
+    private final ScmFeedbackFormatter formatter;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -122,16 +124,15 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
             return answer(sink, workspaceId, payload, attempt);
         } catch (RuntimeException failure) {
             var limited = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
-            // A deferral clears the mark of an earlier write, and the answer of that write can be on the provider.
+            // The readback of an earlier write spends its attempt, so the executor decides that one.
             if (limited == null || attempt.writeStarted()) throw failure;
             // A provider that limits a write did not write, so the wait costs no attempt.
             Duration wait = Duration.between(clock.instant(), limited.until());
-            return new ActionResult.Defer(wait.compareTo(SHORTEST_WAIT) > 0 ? wait : SHORTEST_WAIT);
+            return new ActionResult.NotWritten(wait.compareTo(SHORTEST_WAIT) > 0 ? wait : SHORTEST_WAIT);
         }
     }
 
-    private static ActionResult answer(
-            ScmCommentReplySink sink, long workspaceId, Payload payload, ActionAttempt attempt) {
+    private ActionResult answer(ScmCommentReplySink sink, long workspaceId, Payload payload, ActionAttempt attempt) {
         String marker = DeliveryKeys.replyMarker(attempt.deliveryKey());
         // Even a new admission can follow a restore or the expiry of a previous receipt.
         // A suspended workspace still reads its started answer back.
@@ -141,10 +142,12 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         // Somebody can have deleted the answer of an earlier write. Not found is no proof that nothing was posted.
         if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
         if (!target.commandPresent()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        // The executor retries exceptions before the fence and schedules a readback for exceptions after it.
+        // The executor retries exceptions before the fence and schedules a readback for exceptions after it. So a text
+        // that cannot be built fails before the fence.
+        String body = formatter.requestAnswer(workspaceId, payload.itemId(), payload.text()) + "\n" + marker;
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         try {
-            return new ActionResult.Done(sink.reply(workspaceId, payload.itemId(), target, payload.text(), marker));
+            return new ActionResult.Done(sink.reply(workspaceId, target, body));
         } catch (OutboundEgressSuppressedException suppressed) {
             return new ActionResult.Cancelled(ActionStopReason.SILENCED);
         }
