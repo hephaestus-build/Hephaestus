@@ -359,6 +359,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         eraseArrivals(kind, true);
     }
 
+    @Test
+    void shouldDetachPersonalCallsAndDeleteAttemptsBeforeTheirRunsAndTheAccount() {
+        assertThat(registry.stores())
+                .extracting(PersonDataContributor::store)
+                .containsSubsequence("llm_usage_event", "mentor_attempt", "agent_run", "account");
+    }
+
     /**
      * Each erasure step commits on its own. A withdrawal hides its feedback's text, also from a new account export, so
      * the step that deletes a withdrawal never commits before the one that deletes its feedback.
