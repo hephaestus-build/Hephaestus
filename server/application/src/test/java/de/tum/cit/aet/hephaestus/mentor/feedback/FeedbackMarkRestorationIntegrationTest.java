@@ -1545,8 +1545,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 feedbackId);
 
         store.retry(workspace.getId(), feedbackId, developerId);
-        sendUntilItEnds();
+        newSender().send(workspace.getId(), feedbackId);
 
+        // The comment that stays does not keep the send open.
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         assertThat(provider.corrected).containsExactly(children().get(1).getId());
         assertThat(provider.restored).isEmpty();
         assertThat(provider.deleted).isEmpty();
