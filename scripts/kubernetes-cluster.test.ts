@@ -1376,6 +1376,7 @@ await test('"No AI" passes only when it stopped the answer and the other person 
 		"it is FAILED after 1 more requests",
 	]);
 	assert.deepEqual(failures({}, { later: kept.atChange }), ["it is DONE after 0 more requests"]);
+	assert.equal(failures({}, { turn: { status: "DONE", entries: 1, answers: 0 } }).length, 1);
 });
 
 await test("a leave passes only when it ended the leaver's answer and no other", () => {

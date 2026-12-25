@@ -17,8 +17,8 @@
  *            bench's fake model provider, then a Slack message that gets its answer, with a Slack Web API
  *            fake. --pod-cidr opens both fakes to the release
  *   turn-removal  with the same fakes: deleting a question fences the reply that runs on it, and the
- *            next model request holds none of a removed thread anchor's text. "No AI" stops the answer that
- *            its person waits for
+ *            next model request holds none of a removed thread anchor's text. "No AI" and a leave
+ *            stop the answer that their person waits for, and a deleted account leaves no text behind
  *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
  *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md).
  *            With --live-journey, --live-base-url, --live-key-file and --live-model, --live-passes LIVE passes follow,
@@ -2166,7 +2166,7 @@ function report(checks: readonly RollCheck[], drill = "turn roll"): void {
 	}
 }
 
-/** Reads `read` every five seconds until `done`, for up to `minutes`. */
+/** Reads `read` every two seconds until `done`, for up to `minutes`. */
 async function until<T>(
 	what: string,
 	minutes: number,
@@ -3630,7 +3630,7 @@ export function fencedChecks(atRemoval: RemovedTurn, later: RemovedTurn): RollCh
 	];
 }
 
-/** One held turn after a person chose "No AI": how it ended, and the model requests with its text. */
+/** One held turn after a change by a person: how it ended, and the model requests with its text. */
 export interface HeldTurn {
 	turn: RemovedTurn;
 	atChange: Seen;
@@ -3672,7 +3672,7 @@ export interface Copies {
 
 /**
  * A search that finds nothing before the deletion proves nothing, so each place must hold a text first. `later` is read
- * after another person got an answer, so the model had a request that could hold the text.
+ * after another person got an answer, so the model had requests after the deletion, and the running turn had time for one.
  */
 export function deletionChecks(before: Copies, later: Copies): RollCheck[] {
 	let tables: string | undefined;
@@ -3741,7 +3741,9 @@ export function choiceChecks(chosen: HeldTurn, kept: HeldTurn): RollCheck[] {
 		{
 			claim: "the turn of a person who changed nothing is answered",
 			failure:
-				kept.turn.status === "DONE" && kept.later.containing > kept.atChange.containing
+				kept.turn.status === "DONE" &&
+				kept.turn.answers > 0 &&
+				kept.later.containing > kept.atChange.containing
 					? undefined
 					: `it is ${kept.turn.status} after ${kept.later.containing - kept.atChange.containing} more requests`,
 		},
@@ -3985,8 +3987,9 @@ async function seenByFake(marker: string): Promise<Seen> {
 /**
  * A developer's removal fences the reply that is running on it and keeps the removed text out of later model
  * requests (#5271, #5279). Two server replicas serve the turns, and the sign-in server takes the drill's
- * requests, so each removal reaches the turn through another server process. A person's choice of "No AI" stops the
- * answer that they wait for.
+ * requests, so each removal reaches the turn through another server process. A person's choice of "No AI" and
+ * their leave each stop the answer that they wait for. A deleted account leaves its texts in no table, sandbox or later
+ * model request.
  */
 export async function turnRemoval(
 	work: string,
@@ -4040,10 +4043,7 @@ export async function turnRemoval(
 		const [chosen, kept, left] = await Promise.all([hold(chooser), hold(keeper), hold(leaver)]);
 		// First the leave: the choice below ends the sandboxes of the workspace, so after it no turn can go on in one.
 		const beforeLeave = await drillTurnState(kept.id);
-		await syntheticApi(base, token)(
-			"DELETE",
-			`/workspaces/${ROLL_WORKSPACE}/members/${await accountOf("capacity-bench-003")}`,
-		);
+		await syntheticApi(base, leaver)("DELETE", `/workspaces/${ROLL_WORKSPACE}/members/me`);
 		const [leftAtChange, keptAtLeave] = await Promise.all([
 			seenByFake(left.marker),
 			seenByFake(kept.marker),
@@ -4125,7 +4125,13 @@ export async function turnRemoval(
 				const inThread = await ask(conversation, token, "What should I check next?", quoting);
 				await answered(inThread.id);
 			}
-			return { marker, beforeReply, afterQuestionReply, afterAnswerReply, beforeNext };
+			const next = await ask(conversation, token, "What threads are open?");
+			await answered(next.id);
+			const afterNext = await seenByFake(marker);
+			report(
+				anchorChecks({ beforeReply, afterQuestionReply, afterAnswerReply, beforeNext, afterNext }),
+				"turn removal",
+			);
 		};
 		// A person who will delete their account waits for an answer again. The fake answered their first question with its
 		// text, so an answer holds the marker too. A sandbox that received context ends with its turn, so only a running
@@ -4138,7 +4144,7 @@ export async function turnRemoval(
 			const running = await ask(conversation, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
 			return { marker, claim: await holdsItsCommand(running.id) };
 		};
-		const [{ marker, ...anchorSeen }, deleted] = await Promise.all([quoted(), waits()]);
+		const [deleted] = await Promise.all([waits(), quoted()]);
 
 		const [chosenEnded, keptEnded] = await Promise.all([endedTurn(chosen.id), endedTurn(kept.id)]);
 		report(
@@ -4160,28 +4166,33 @@ export async function turnRemoval(
 		};
 		await deleteAccount(base, deleter, await accountOf("capacity-bench-004"));
 		const seen = await seenByFake(deleted.marker);
-		const tables = await until(
-			"a table still holds a text of the deleted account",
+		await until(
+			"the deletion did not complete",
 			3,
-			async () => tablesWith([deleted.marker]),
-			(observed) => observed.length === 0,
+			async () => psql("SELECT count(*) FROM person_data_request WHERE completed_at IS NOT NULL"),
+			(observed) => observed.trim() === "1",
 			"turn removal",
 		);
-		const { answers } = await removedTurnState(kept.id);
+		const tables = await tablesWith([deleted.marker]);
+		// The deletion also erases the answers of other people that read the workspace's data, but never their questions
+		// (docs/admin/dsms/personal-data-map.mdx § Shared source content and Hephaestus tool results).
+		const question = await psql(
+			`SELECT count(*) FROM conversation_entry WHERE turn_id = '${kept.id}' AND kind = 'QUESTION' AND text LIKE '%${kept.marker}%'`,
+		);
 		report(
 			[
 				{
-					claim: "the answer of another person is still there",
-					failure: answers === 1 ? undefined : `the turn has ${answers} answers`,
+					claim: "the question of another person is still there",
+					failure:
+						question.trim() === "1" ? undefined : `${question.trim()} questions have its text`,
 				},
 			],
 			"turn removal",
 		);
 
-		// The question after both removals: its requests could hold the removed texts.
-		const next = await ask(conversation, token, "What threads are open?");
-		await answered(next.id);
-		report(anchorChecks({ ...anchorSeen, afterNext: await seenByFake(marker) }), "turn removal");
+		// The model answers once more, so it gets requests after the deletion.
+		const afterwards = await ask(conversation, token, "What should I check next?");
+		await answered(afterwards.id);
 		report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
 		report(
 			deletionChecks(
