@@ -1,0 +1,43 @@
+package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.Map;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
+import tools.jackson.databind.ObjectMapper;
+
+/** Builds the real adapter of the Slack replies around a test's own answers to a delete. */
+public final class SlackPostTestSupport {
+    private SlackPostTestSupport() {}
+
+    public static ActionAdapter deleting(ApplicationContext context, SlackReplyDeletion slack) {
+        var beans = new StaticListableBeanFactory(Map.of("deletion", slack));
+        var client = beans.getBeanProvider(SlackMessageService.class);
+        return new SlackPostAdapter(
+                client,
+                context.getBean(ConversationSlackReplies.class),
+                context.getBean(ConversationSlackMessages.class),
+                context.getBean(ConversationTurnCompletion.class),
+                context.getBean(ModelLinkHosts.class),
+                context.getBean(ObjectMapper.class),
+                context.getBean(WorkspaceSummaryQuery.class),
+                EgressGuards.open(),
+                new SlackReplyRemoval(
+                        beans.getBeanProvider(SlackReplyDeletion.class),
+                        client,
+                        context.getBean(ConnectionQueries.class),
+                        context.getBean(ErasureReplyRecord.class),
+                        context.getBean(MeterRegistry.class)));
+    }
+}
