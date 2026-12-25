@@ -69,8 +69,7 @@ public class FeedbackRestoreCheck {
                         check.payload().path("copyLane").asString(null))
                 .orElse(null);
         if (snapshot == null) return new CheckResult.Unknown();
-        var target = new DeliveryMarkers.WorkItem(snapshot.providerTarget());
-        var read = reader.read(workspaceId, target);
+        var read = reader.read(workspaceId, snapshot.work());
         if (!(read instanceof DeliveryMarkers.Complete complete)) return new CheckResult.Unknown();
         return inspect(workspaceId, check.deliveryKey(), snapshot, reconciling, complete.markers());
     }

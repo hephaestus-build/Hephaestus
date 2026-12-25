@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { OPERATIONS, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
+import { join } from "./state.ts";
 import { inAWorkspace, inputs, keyOf, NO_CONTROL, unnamedInputs } from "./workspace-inputs.ts";
 
 const HERE = "/workspaces/{workspaceSlug}";
@@ -64,24 +65,26 @@ const actorOf =
 			: one.people.owner;
 	};
 
+const unknownFor = (values: Values): Values =>
+	Object.fromEntries(Object.entries(values).map(([kind, value]) => [kind, unknownLike(value)]));
+
+const ask = async (pairs: readonly Pair[], who: ReturnType<typeof actorOf>) => {
+	const people = Map.groupBy(pairs, ({ operation }) => who(operation));
+	const answers = await Promise.all(
+		[...people].map(async ([person, theirPairs]) => tellsApart(person, theirPairs)),
+	);
+	return {
+		different: answers.flatMap(({ different }) => different),
+		hidden: answers.flatMap(({ hidden }) => hidden),
+	};
+};
+
 void test("workspaces cannot see each other", async (t) => {
 	// The test asks nothing about such an input. `vp run gate:promise-inputs` says so sooner.
 	assert.deepEqual(unnamedInputs(inAWorkspace), []);
 	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
 	const theirs = other.values;
-	const unknown = Object.fromEntries(
-		Object.entries(theirs).map(([kind, value]) => [kind, unknownLike(value)]),
-	);
-	const ask = async (pairs: readonly Pair[], who = actorOf(own)) => {
-		const people = Map.groupBy(pairs, ({ operation }) => who(operation));
-		const answers = await Promise.all(
-			[...people].map(async ([person, theirPairs]) => tellsApart(person, theirPairs)),
-		);
-		return {
-			different: answers.flatMap(({ different }) => different),
-			hidden: answers.flatMap(({ hidden }) => hidden),
-		};
-	};
+	const unknown = unknownFor(theirs);
 
 	await t.test("their workspace is like one that does not exist", async () => {
 		const pairs = inAWorkspace.map((operation) => ({
@@ -99,17 +102,19 @@ void test("workspaces cannot see each other", async (t) => {
 		assert.deepEqual(hidden, []);
 	});
 
-	await t.test("in the own workspace, a thing of theirs is like one that nothing has", async () => {
+	type Workspace = typeof own;
+	const findsNothingOf = async (foreign: Workspace, home: Workspace) => {
+		const unknownThings = unknownFor(foreign.values);
 		const things = [...inputs.values()].filter(({ kind }) => kind !== "workspace");
 		const pairs = things.map(({ operation, input, kind }) => ({
 			operation,
 			input,
-			first: { ...own.values, [kind]: theirs[kind] ?? "" },
-			second: { ...own.values, [kind]: unknown[kind] ?? "" },
+			first: { ...home.values, [kind]: foreign.values[kind] ?? "" },
+			second: { ...home.values, [kind]: unknownThings[kind] ?? "" },
 			valueOf,
 		}));
 		t.diagnostic(`${pairs.length} inputs that name a thing`);
-		const { different, hidden } = await ask(pairs);
+		const { different, hidden } = await ask(pairs, actorOf(home));
 		assert.deepEqual(different, []);
 		assert.deepEqual(
 			REFUSED_BY_THE_THING.filter((about) => !hidden.some((entry) => entry.startsWith(about))),
@@ -121,7 +126,10 @@ void test("workspaces cannot see each other", async (t) => {
 			[],
 			"the server refused these for another cause, so they show nothing",
 		);
-	});
+	};
+	await t.test("in the own workspace, a thing of theirs is like one that nothing has", async () =>
+		findsNothingOf(other, own),
+	);
 
 	await t.test(
 		"to its own people, a thing of the workspace is not like one that nothing has",
@@ -146,4 +154,14 @@ void test("workspaces cannot see each other", async (t) => {
 			);
 		},
 	);
+
+	// Last, because these people are no strangers in the own workspace from here on. The people of the own workspace
+	// cannot ask again: they sent all these requests once, and some operations limit how often one person may ask.
+	await t.test("so it is for people who belong to both workspaces", async () => {
+		await join(own.workspace, other.people.owner, "OWNER");
+		await join(own.workspace, other.people.developer, "MEMBER");
+		await other.people.owner.json("GET", own.place);
+		await other.people.developer.json("GET", own.place);
+		await findsNothingOf(own, other);
+	});
 });

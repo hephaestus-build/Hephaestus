@@ -747,35 +747,41 @@ export const usesHelm = (item: unknown) =>
 export const installsHelm = (item: unknown) =>
 	isMap(item) && item.get("uses") === "./.github/actions/setup-helm";
 
-export function clusterMatrix(queue: boolean, arm64 = false, variants = true) {
+export function clusterMatrix(queue: boolean, arm64 = false, variants = true, restore = false) {
 	const workflow = parseDocument(readFileSync(".github/workflows/ci-kubernetes.yml", "utf8"));
-	const include = ["k3d-1-35-amd64", "k3d-1-35-arm64", "k3d", "k3d-drills", "calico"].flatMap(
-		(key) => {
-			if (
-				!jobRuns(workflow, key, "pull_request", { schema: { result: "success" } }, false, {
-					queue,
-					arm64,
-					variants,
-				})
-			) {
-				return [];
-			}
-			const distribution = key === "calico" ? "calico" : "k3d";
-			return [
-				{
-					leg: key === "k3d-drills" ? "drills" : distribution,
-					minor:
-						key === "calico"
-							? "1.35"
-							: String(workflow.getIn(["jobs", key, "env", "KUBERNETES_MINOR"])),
-					arch:
-						key === "calico"
-							? "amd64"
-							: String(workflow.getIn(["jobs", key, "env", "KUBERNETES_ARCH"])),
-				},
-			];
-		},
-	);
+	const include = [
+		"k3d-1-35-amd64",
+		"k3d-1-35-arm64",
+		"k3d",
+		"k3d-drills",
+		"k3d-restore",
+		"calico",
+	].flatMap((key) => {
+		if (
+			!jobRuns(workflow, key, "pull_request", { schema: { result: "success" } }, false, {
+				queue,
+				arm64,
+				variants,
+				"backup-drill": restore,
+			})
+		) {
+			return [];
+		}
+		const distribution = key === "calico" ? "calico" : "k3d";
+		return [
+			{
+				leg: { "k3d-drills": "drills", "k3d-restore": "restore" }[key] ?? distribution,
+				minor:
+					key === "calico"
+						? "1.35"
+						: String(workflow.getIn(["jobs", key, "env", "KUBERNETES_MINOR"])),
+				arch:
+					key === "calico"
+						? "amd64"
+						: String(workflow.getIn(["jobs", key, "env", "KUBERNETES_ARCH"])),
+			},
+		];
+	});
 	return { include };
 }
 
@@ -799,7 +805,7 @@ export function evaluateLeg(
 	const context: unknown = JSON.parse(
 		JSON.stringify({
 			inputs: { queue, ...leg },
-			env: { KUBERNETES_MINOR: leg.minor, KUBERNETES_ARCH: leg.arch },
+			env: { KUBERNETES_MINOR: leg.minor, KUBERNETES_ARCH: leg.arch, DRILLS: "false" },
 		}),
 		data.reviver,
 	);
@@ -824,13 +830,21 @@ export const PUBLISHED_IMAGE_LEGS = [
 ];
 
 /** The legs that publish nothing. They run beside Security, whose verdict the gate still needs. */
-export const LEGS_BESIDE_SECURITY = ["Quality", "server-package", "Test", "Build", "Browser-tests"];
+export const LEGS_BESIDE_SECURITY = [
+	"Quality",
+	"server-package",
+	"server-test-classes",
+	"Test",
+	"Build",
+	"Browser-tests",
+];
 
 /** The jobs that `cicd.yml` runs before the gate, in an order where each follows what it needs. */
 export const RUN_ORDER = [
 	"vulnerability-database",
 	"Security",
 	"server-package",
+	"server-test-classes",
 	"Quality",
 	"upstream-images",
 	"Test",
@@ -941,6 +955,13 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 		"all-images",
 		"e2e",
 		"extension-e2e",
+	],
+	"server-test-classes": [
+		"server-tests",
+		"api-clients",
+		"postgres-image",
+		"postgres-drill",
+		"build-config",
 	],
 	Build: [
 		"server",

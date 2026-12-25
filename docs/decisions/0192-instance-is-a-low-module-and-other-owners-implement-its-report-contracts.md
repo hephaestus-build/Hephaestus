@@ -1,6 +1,6 @@
 # ADR 0192: Instance is a low module, and other owners implement its report contracts
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md)
 **Date:** 2026-12-20
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-20.

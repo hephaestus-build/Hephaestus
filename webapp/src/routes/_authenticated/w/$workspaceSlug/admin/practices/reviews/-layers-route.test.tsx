@@ -69,13 +69,18 @@ const CACHE_404 = /A cache miss and a permission failure come back as the same 4
 
 const fixtureReview = reviews.find((review) => review.id === LINEAGE_REVIEW_ID);
 const servedReview = { ...reviewDetail(LINEAGE_REVIEW_ID), id: REVIEW };
-/** Each practice that the review planned opens its definition. */
-const reviewPracticeLevels = servedReview.practices.map(
-	({ practiceSlug }) => `practice:${practiceSlug}`,
-);
+/** The work, for its other reviews, and each practice that the review planned, for its definition. */
+const reviewRelatives = [
+	`item:${servedReview.item.id}`,
+	...servedReview.practices.map(({ practiceSlug }) => `practice:${practiceSlug}`),
+];
 const ITEM = `item:${reviewItem.id}`;
 const servedResult = resultDetail(RESULT);
-const resultFeedbackLevels = servedResult.feedback.map((feedback) => `feedback:${feedback.id}`);
+/** The review that recorded the observation, and the feedback written from it. */
+const resultRelatives = [
+	`review:${servedResult.reviewId}`,
+	...servedResult.feedback.map((feedback) => `feedback:${feedback.id}`),
+];
 const [firstResultFeedback] = servedResult.feedback;
 assert(firstResultFeedback);
 const itemReview = reviews.find((review) => review.item.id === reviewItem.id);
@@ -83,6 +88,11 @@ assert(itemReview);
 const itemReviewLevels = itemTraceOf(itemReview).reviews.map((review) => `review:${review.id}`);
 const [fixtureResult] = reviewResults;
 const [fixtureFeedback] = reviewFeedback;
+
+/** The answer of the item routes for a team's work, and for work that does not exist. */
+function unknownItem() {
+	return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
+}
 
 function page(content: unknown[]) {
 	return HttpResponse.json({ content, totalElements: content.length });
@@ -396,7 +406,7 @@ describe("the trace and a record over it", () => {
 		);
 		const over = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
 		expect(within(over).queryByRole("group", { name: "How this came about" })).toBeNull();
-		expectNoStrayRecordLinks(over, resultFeedbackLevels);
+		expectNoStrayRecordLinks(over, resultRelatives);
 		await within(over).findByRole("button", { name: "Mark incorrect" }, ROUTE_RENDER_WAIT);
 		const [feedbackLink] = within(
 			within(over).getByRole("list", { name: "Feedback written from this observation" }),
@@ -535,10 +545,10 @@ describe("a record's sheet", () => {
 		};
 
 		for (const [level, relatedLevels] of [
-			[`review:${REVIEW}`, reviewPracticeLevels],
-			[`result:${RESULT_ROW}`, resultFeedbackLevels],
+			[`review:${REVIEW}`, reviewRelatives],
+			[`result:${RESULT_ROW}`, resultRelatives],
 			[`feedback:${FEEDBACK_ROW}`, []],
-			[ITEM, itemReviewLevels],
+			[ITEM, [...itemReviewLevels, `review:${REVIEW}`]],
 			[`practice:${String(practiceCounts[0]?.practiceSlug)}`, []],
 		] as const) {
 			const alone = await sheetAt([level], relatedLevels);
@@ -593,5 +603,81 @@ describe("a trace without a chain", () => {
 		);
 		await act(async () => router.history.push(`${REVIEWS}?detail=${TRACE}`));
 		await screen.findByText("No trace listed", undefined, ROUTE_RENDER_WAIT);
+	});
+});
+
+describe("the reviews of a piece of work", () => {
+	it("lists them on the sheet of the work, and each opens its review", async () => {
+		server.use(http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([itemReview])));
+		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
+		const list = await within(await frontSheet(1)).findByRole(
+			"list",
+			{ name: "Reviews of this work" },
+			ROUTE_RENDER_WAIT,
+		);
+		const [link] = within(list).getAllByRole("link");
+		assert(link);
+		expect(
+			linkedLevels(new URL(String(link.getAttribute("href")), "https://hephaestus.invalid")),
+		).toStrictEqual([`review:${itemReview.id}`]);
+		const asked = requestsTo("/practices/reviews").at(-1)?.searchParams;
+		expect([asked?.get("itemId"), asked?.get("size")]).toStrictEqual([reviewItem.id, "20"]);
+		expect(screen.queryByText(/^A review of other work/u)).toBeNull();
+	});
+
+	it("lists the reviews of work whose item routes answer 404", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([itemReview])),
+			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", unknownItem),
+			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/facts", unknownItem),
+		);
+		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
+		const sheet = await frontSheet(1);
+		await within(sheet).findByRole("list", { name: "Reviews of this work" }, ROUTE_RENDER_WAIT);
+		expect(within(sheet).queryByRole("alert")).toBeNull();
+		expect(within(sheet).queryByRole("heading", { name: "State and history" })).toBeNull();
+	});
+
+	it("names a review of other work that also includes this work", async () => {
+		const trace = itemTraceOf(itemReview);
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([])),
+			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", () =>
+				HttpResponse.json({
+					...trace,
+					reviews: trace.reviews.map((review) => ({
+						...review,
+						kind: "SCAN",
+						item: { ...review.item, id: "9999" },
+					})),
+				}),
+			),
+		);
+		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
+		await screen.findByText(/^A review of other work/u, undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("No reviews of this work to show.")).toBeNull();
+	});
+
+	it("does not list the reviews when the work fails to load for another reason", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([itemReview])),
+			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", () =>
+				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+			),
+		);
+		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
+		await within(await frontSheet(1)).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("list", { name: "Reviews of this work" })).toBeNull();
+	});
+
+	it("says that work which does not exist did not load", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([])),
+			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", unknownItem),
+			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/facts", unknownItem),
+		);
+		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
+		await screen.findByText(/find this work/u, undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("list", { name: "Reviews of this work" })).toBeNull();
 	});
 });

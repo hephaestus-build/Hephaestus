@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
@@ -22,11 +21,15 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record PublicFeedbackSnapshot(
         Instant readAt, @Nullable String publicationContext, History history) {
-    public record History(ItemRefDTO item, List<Entry> feedback) {
+    public record History(Item item, List<Entry> feedback) {
         public History {
             feedback = List.copyOf(feedback);
         }
     }
+
+    /** The work the feedback is about, by the kind and the address that a reader compares with its own work. */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Item(String kind, @Nullable String url) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Entry(

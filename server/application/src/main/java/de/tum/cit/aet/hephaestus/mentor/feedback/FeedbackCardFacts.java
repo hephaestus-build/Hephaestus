@@ -227,7 +227,7 @@ record FeedbackCardFacts(
 
     /**
      * Whether the package is unconfirmed only because no read found some of its comments, while the provider confirmed
-     * another one. The confirmed comments then decide the card, with their links and commands.
+     * another one. The confirmed comments then decide the card, with their links.
      */
     private static boolean onlyNotFoundBesidePosted(List<FeedbackCopy> own) {
         return own.stream()

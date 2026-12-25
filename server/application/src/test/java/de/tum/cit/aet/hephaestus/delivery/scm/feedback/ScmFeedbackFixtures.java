@@ -18,18 +18,15 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.mockito.Answers;
 
 public final class ScmFeedbackFixtures {
+    private static final String SERVER_URL = "https://github.com";
     private static final AtomicLong NEXT = new AtomicLong(100);
-    private static final Map<ItemRef, String> SUBJECTS = new ConcurrentHashMap<>();
 
     private ScmFeedbackFixtures() {}
 
@@ -44,29 +41,26 @@ public final class ScmFeedbackFixtures {
                 subject.contains("/issues/") || (integration.kind().name().equals("GITLAB") && subject.contains("#"));
         ItemRef item = new ItemRef(
                 integration.workspaceId(), id, new ItemKind(issue ? "scm.issue" : "scm.pull_request"), id, null, null);
-        SUBJECTS.put(item, subject);
         ItemVersion version = head == null
                 ? new ItemVersion("test-unpinned", null)
                 : ScmVersion.pullRequest(base, head, "Test", null);
-        return new FeedbackTarget(item, integration, version);
+        // The scripted GitLab gives a merge request its number as its global ID, unless a test says otherwise.
+        long nativeId = Long.parseLong(subject.replaceFirst(".*\\D", ""));
+        var place = new FeedbackTarget.Place(SERVER_URL, subject, nativeId, head == null ? null : base, head);
+        return new FeedbackTarget(item, integration, version).at(place);
     }
 
     public static ScmFeedbackTargetResolver resolver() {
         return mock(ScmFeedbackTargetResolver.class, call -> {
-            if (call.getMethod().getName().equals("serverUrl")) return "https://github.com";
-            if (call.getMethod().getName().equals("subject")) {
-                FeedbackTarget target = call.getArgument(0);
-                String subject = SUBJECTS.get(target.item());
-                if (subject == null) throw new IllegalArgumentException("Unregistered test target");
-                return subject;
-            }
-            // The scripted GitLab gives a merge request its number as its global ID, unless a test says otherwise.
-            if (call.getMethod().getName().equals("nativeId")) {
-                FeedbackTarget target = call.getArgument(0);
-                String subject = Objects.requireNonNull(SUBJECTS.get(target.item()), "Unregistered test target");
-                return Long.parseLong(subject.substring(subject.lastIndexOf('!') + 1));
-            }
-            return Answers.RETURNS_DEFAULTS.answer(call);
+            return switch (call.getMethod().getName()) {
+                case "serverUrl" ->
+                    call.<FeedbackTarget>getArgument(0).reachable().serverUrl();
+                case "subject" ->
+                    call.<FeedbackTarget>getArgument(0).reachable().subject();
+                case "nativeId" ->
+                    call.<FeedbackTarget>getArgument(0).reachable().nativeId();
+                default -> Answers.RETURNS_DEFAULTS.answer(call);
+            };
         });
     }
 

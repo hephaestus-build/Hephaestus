@@ -37,5 +37,14 @@ public enum ItemCaptureCode {
      * An event review's occasion has no usable record of the work as it was: none was kept, or it expired, was erased
      * or exceeded the size limit. It never becomes available later, and the source never substitutes the current work.
      */
-    OCCASION_EVIDENCE_UNAVAILABLE
+    OCCASION_EVIDENCE_UNAVAILABLE;
+
+    /**
+     * The code as an answer to staff and a log line name it. What a person set for themselves is private (ADR 0125
+     * decision 1), so a consent that is not in place reads as work that Hephaestus may not read, as a lost connection or
+     * permission does.
+     */
+    public ItemCaptureCode shownToStaff() {
+        return this == CONSENT_WITHHELD ? ITEM_NOT_VISIBLE : this;
+    }
 }

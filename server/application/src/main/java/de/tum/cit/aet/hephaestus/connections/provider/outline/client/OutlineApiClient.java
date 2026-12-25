@@ -60,6 +60,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<OutlineResponse<List<OutlineCollectionModel>>> COLLECTION_LIST =
             new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<OutlineResponse<OutlineCollectionModel>> COLLECTION_INFO =
+            new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<OutlineResponse<List<OutlineNavigationNode>>> COLLECTION_DOCUMENTS =
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<OutlineResponse<List<OutlineDocumentModel>>> DOCUMENT_LIST =
@@ -237,8 +239,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     }
 
     /**
-     * Fetches one document's metadata ({@code documents.info}); empty on HTTP 404 (the webhook refresh treats
-     * that as a tombstone), rethrows every other failure.
+     * Fetches one document's metadata ({@code documents.info}); empty when Outline does not have it (the
+     * webhook refresh treats that as a tombstone), and every other failure is thrown.
      */
     public Optional<OutlineDocumentModel> getDocumentInfo(String serverUrl, String token, String documentId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
@@ -251,7 +253,36 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             }
             throw e;
         }
-        return Optional.ofNullable(body == null ? null : body.data());
+        OutlineDocumentModel document = body == null ? null : body.data();
+        if (document == null) {
+            throw new OutlineApiException("Outline documents.info returned no data for document " + documentId);
+        }
+        return Optional.of(document);
+    }
+
+    /** {@link #getDocumentInfo}, but also empty on a 403 that is about this document and not about the key. */
+    public Optional<OutlineDocumentModel> findReadableDocument(String serverUrl, String token, String documentId) {
+        try {
+            return getDocumentInfo(serverUrl, token, documentId);
+        } catch (OutlineApiException e) {
+            if (hides(e)) return Optional.empty();
+            throw e;
+        }
+    }
+
+    /**
+     * Asks {@code collections.info} whether a collection is deleted.
+     */
+    public boolean isCollectionDeleted(String serverUrl, String token, String collectionId) {
+        String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
+        try {
+            post(resolvedUrl, token, "/api/collections.info", Map.of("id", collectionId), COLLECTION_INFO);
+            return false;
+        } catch (OutlineApiException e) {
+            if (hides(e)) return false;
+            if (isNotFound(e)) return true;
+            throw e;
+        }
     }
 
     /**
@@ -385,10 +416,11 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         throw new OutlineApiException("Outline subscription listing exceeded its page limit");
     }
 
-    /** A permanent failure whose wire cause was an HTTP 404 — the addressed resource is gone upstream. */
+    /** Only Outline's own answer counts: a proxy can also answer 404, and an absence clears documents. */
     private static boolean isNotFound(OutlineApiException e) {
-        return (e.getCause() instanceof WebClientResponseException wire
-                && wire.getStatusCode().value() == 404);
+        return e.getCause() instanceof WebClientResponseException wire
+                && wire.getStatusCode().value() == 404
+                && wire.getResponseBodyAsString().contains("\"not_found\"");
     }
 
     /**
@@ -407,6 +439,18 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     private static boolean isForbidden(OutlineApiException e) {
         return (e.getCause() instanceof WebClientResponseException wire
                 && wire.getStatusCode().value() == 403);
+    }
+
+    /**
+     * Outline's own 403 about the one document or collection, and not about the key or from a proxy. Older versions of
+     * Outline name it {@code permission_required}. From Outline 1.8, a key without the scope for the method also
+     * gets {@code authorization_error}, and only the message tells the two apart.
+     */
+    private static boolean hides(OutlineApiException e) {
+        if (!isForbidden(e) || !(e.getCause() instanceof WebClientResponseException wire)) return false;
+        String body = wire.getResponseBodyAsString();
+        return (body.contains("\"authorization_error\"") || body.contains("\"permission_required\""))
+                && !body.contains("does not have access to this resource");
     }
 
     /** Exports a document's body as Markdown ({@code documents.export}); {@code null} when Outline responds without a body. */

@@ -103,7 +103,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -1218,7 +1217,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(repairs.status(1, job.getReviewId()))
                 .thenReturn(
                         new FeedbackRepairStatus(UUID.randomUUID(), FeedbackRepairStatus.State.READBACK, 0, List.of()));
-        var item = new ItemRefDTO("2", "docs.document", null, null, "Document", null, null, null, null, null);
+        var item = new PublicFeedbackSnapshot.Item("docs.document", null);
         when(history.publicSameItemFeedback(job, List.of(assignment)))
                 .thenReturn(new PublicHistoryContentSource.PublicHistoryRead(
                         new PublicFeedbackSnapshot(

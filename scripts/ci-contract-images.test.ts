@@ -136,7 +136,9 @@ void describe("ci-contract: images", () => {
 			"Resolve the pinned pack",
 			"Set up pack",
 			"Resolve the buildpack dependencies",
-			"Download the executable JAR",
+			"Pull the builder and the health checker",
+			"Start the download of the executable JAR",
+			"Finish the download of the executable JAR",
 			"Build with Buildpacks and CDS",
 			"Export digests",
 		]) {
@@ -199,7 +201,7 @@ void describe("ci-contract: images", () => {
 		const background = steps.items.filter(isMap).filter((item) => item.get("background") === true);
 		assert.deepEqual(
 			background.map((item) => item.get("name")),
-			["Build with Buildpacks and CDS"],
+			["Pull the builder and the health checker", "Build with Buildpacks and CDS"],
 		);
 		// Concurrent action starts can expose incomplete event data, so only shell steps run in the background.
 		assert.ok(background.every((item) => item.has("run")));
@@ -218,6 +220,52 @@ void describe("ci-contract: images", () => {
 			assert.ok(at(name) > join, name);
 		}
 	});
+
+	void test(
+		"the early pull takes the digests of the project descriptor, and its failure leaves the pull to pack",
+		{ skip: process.platform === "win32" },
+		async () => {
+			const workflow = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+			const steps = workflow.getIn(["jobs", "build", "steps"]);
+			assert.ok(isSeq(steps));
+			const at = (name: string) =>
+				steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+			const pull = at("Pull the builder and the health checker");
+			const mirror = steps.items.findIndex(
+				(item) => isMap(item) && String(item.get("uses")).includes("docker-hub-mirror"),
+			);
+			assert.ok(mirror !== -1 && mirror < pull, "the mirror serves the early pull");
+			assert.ok(pull < at("Start the download of the executable JAR"));
+			assert.ok(
+				at("Finish the download of the executable JAR") < at("Build with Buildpacks and CDS"),
+			);
+			const script = runScript(
+				workflow,
+				["jobs", "build"],
+				"Pull the builder and the health checker",
+			);
+			const descriptor = await readFile("server/application/project.toml", "utf8");
+			for (const status of [0, 1]) {
+				const run = await runStep(
+					`timeout() { echo "PULLED $*" >&2; return ${status}; }\n${script}`,
+					{ PROJECT_DESCRIPTOR: "server/application/project.toml" },
+				);
+				assert.equal(run.failed, false, run.diagnosis);
+				const pulled = [
+					...run.diagnosis.matchAll(/PULLED 3m docker pull --quiet (?<image>\S+)/gu),
+				].map(({ groups }) => String(groups?.image));
+				assert.equal(pulled.length, 2, run.diagnosis);
+				for (const image of pulled) {
+					assert.match(image, /@sha256:[a-f0-9]{64}$/u);
+					assert.ok(descriptor.includes(image), image);
+				}
+			}
+			// `if-not-present` accepts a stored image by its name, so each name must fix the content.
+			const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+			const runImage = caller.getIn(["jobs", "Image-build", "with", "run-image"]);
+			assert.match(String(runImage), /@sha256:[a-f0-9]{64}$/u);
+		},
+	);
 
 	void test("validates extension patch changes", async () => {
 		const source = await readFile(".github/workflows/cicd.yml", "utf8");

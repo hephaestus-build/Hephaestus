@@ -159,6 +159,30 @@ jobs:
           echo "images=$images" >> "$GITHUB_OUTPUT"
           echo "bake-targets=$(jq -r '[.[] | select(. != "server")] | join(",")' <<< "$images")" >> "$GITHUB_OUTPUT"
 
+      # Pulls what the project descriptor pins while the job sets pack up and waits for the JAR. pack pulls an
+      # image that is still missing, so a failure here is a warning.
+      - name: Pull the builder and the health checker
+        background: true
+        if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
+        env:
+          PROJECT_DESCRIPTOR: ${{ inputs.project-descriptor }}
+        run: |
+          set -uo pipefail
+          builder=$(sed -n 's/^builder = "\(.*\)"$/\1/p' "$PROJECT_DESCRIPTOR")
+          checker=$(sed -n 's|^uri = "docker://\(.*\)"$|\1|p' "$PROJECT_DESCRIPTOR")
+          for image in "$builder" "$checker"; do
+            timeout 3m docker pull --quiet "$image" ||
+              echo "::warning title=Early image pull::Could not pull '$image' early; pack pulls it itself"
+          done
+
+      - name: Start the download of the executable JAR
+        if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
+        uses: ./.github/actions/download-artifact-retry
+        with:
+          phase: start
+          name: ${{ inputs.application-artifact }}
+          path: ${{ runner.temp }}/application
+
       # The Server image takes the longest, so it builds in the background while the steps after it
       # build the Dockerfile images. Only shell steps run in the background:
       # concurrent action starts can expose incomplete event data (ci-cd.mdx § Parallelism and concurrency).
@@ -203,15 +227,16 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/buildpack-dependencies.ts
 
-      - name: Download the executable JAR
+      - name: Finish the download of the executable JAR
         if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
         uses: ./.github/actions/download-artifact-retry
         with:
-          name: ${{ inputs.application-artifact }}
+          phase: wait
           path: ${{ runner.temp }}/application
 
       # --trust-builder lets one creator container run every lifecycle phase; that is only safe
-      # because the builder is pinned by digest.
+      # because the builder is pinned by digest. `if-not-present` takes the images that the early pull stored:
+      # every image that pack reads here is named by digest, so a stored one is the pinned one.
       - name: Build with Buildpacks and CDS
         id: build-buildpacks
         background: true
@@ -237,11 +262,11 @@ jobs:
           if [ "$PUBLISH" != true ]; then
             # Nothing downstream of a build without registry writes reads a digest.
             pack build "$PER_ARCH_TAG" --path "${jars[0]}" --descriptor "$PROJECT_DESCRIPTOR" \
-              --run-image "$RUN_IMAGE" --platform "$MATRIX_PLATFORM" "${dependencies[@]}" --trust-builder 2>&1 | node scripts/summarize-buildpack-log.ts "$RUNNER_TEMP/buildpacks.log"
+              --run-image "$RUN_IMAGE" --platform "$MATRIX_PLATFORM" --pull-policy if-not-present "${dependencies[@]}" --trust-builder 2>&1 | node scripts/summarize-buildpack-log.ts "$RUNNER_TEMP/buildpacks.log"
             exit 0
           fi
           pack build "$PER_ARCH_TAG" --path "${jars[0]}" --descriptor "$PROJECT_DESCRIPTOR" \
-            --run-image "$RUN_IMAGE" --platform "$MATRIX_PLATFORM" "${dependencies[@]}" --publish --trust-builder 2>&1 | node scripts/summarize-buildpack-log.ts "$RUNNER_TEMP/buildpacks.log"
+            --run-image "$RUN_IMAGE" --platform "$MATRIX_PLATFORM" --pull-policy if-not-present "${dependencies[@]}" --publish --trust-builder 2>&1 | node scripts/summarize-buildpack-log.ts "$RUNNER_TEMP/buildpacks.log"
           # The lifecycle names the per-arch manifest that it pushed. Reading the tag back from GHCR
           # right after the push can fail with "not found" while the registry settles.
           mapfile -t reported < <(grep -oE '\*\*\* Images \(sha256:[a-f0-9]{64}\)' "$RUNNER_TEMP/buildpacks.log" | grep -oE 'sha256:[a-f0-9]{64}')

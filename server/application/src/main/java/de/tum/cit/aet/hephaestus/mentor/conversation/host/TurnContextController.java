@@ -90,7 +90,7 @@ public class TurnContextController {
                 turn -> contexts.document(turn, request.path())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)),
                 contexts::bindFetch,
-                document -> !document.repositories().isEmpty());
+                ConversationTurnContexts.Fetched::holdsRepositoryWords);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(fetched.document().getBytes(StandardCharsets.UTF_8));

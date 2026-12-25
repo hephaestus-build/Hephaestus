@@ -82,17 +82,28 @@ export function RemoveCollectionAlertDialog({
 				<AlertDialogHeader>
 					<AlertDialogTitle>Remove “{label}” and erase its mirror?</AlertDialogTitle>
 					<AlertDialogDescription>
-						This stops mirroring the collection and{" "}
-						<strong>
-							permanently erases{" "}
-							{documentCount === 1
-								? "its 1 mirrored document"
-								: `all ${documentCount} mirrored documents`}{" "}
-							from Hephaestus
-						</strong>
-						. This also erases the feedback on them and each answer that used them. The documents in
-						Outline itself are not affected. You can mirror the collection again later, but the
-						erased feedback and answers do not come back.
+						{collection.state === "DELETED" ? (
+							<>
+								This removes the collection from the list and{" "}
+								<strong>permanently erases what Hephaestus still has of it</strong>, with the
+								feedback on its documents and each answer that used them. The collection was deleted
+								in Outline, so you cannot mirror it again.
+							</>
+						) : (
+							<>
+								This stops mirroring the collection and{" "}
+								<strong>
+									permanently erases{" "}
+									{documentCount === 1
+										? "its 1 mirrored document"
+										: `all ${documentCount} mirrored documents`}{" "}
+									from Hephaestus
+								</strong>
+								. This also erases the feedback on them and each answer that used them. The
+								documents in Outline itself are not affected. You can mirror the collection again
+								later, but the erased feedback and answers do not come back.
+							</>
+						)}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

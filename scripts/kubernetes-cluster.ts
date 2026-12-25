@@ -12,13 +12,15 @@
  *   verify   every workload ready, and a sandbox of each SandboxTemplate passed the isolation
  *            gate (scripts/sandbox-isolation.ts)
  *   request  one HTTPS request to the web app and the API through that Gateway
- *   backup-drill  pgBackRest to a throwaway S3 server, then a point-in-time restore on a fresh node
+ *   backup-drill  installs the release, then pgBackRest to a throwaway S3 server and a point-in-time
+ *            restore on a fresh node
  *   turn-roll  a TURN run in its conversation sandbox through a server rollout, with the capacity
  *            bench's fake model provider, then a Slack message that gets its answer, with a Slack Web API
  *            fake. --pod-cidr opens both fakes to the release
  *   turn-removal  with the same fakes: deleting a question fences the reply that runs on it, and the
  *            next model request holds none of a removed thread anchor's text. "No AI" and a leave
- *            stop the answer that their person waits for, and a deleted account leaves no text behind
+ *            stop the answer that their person waits for, and a deleted account leaves no text behind.
+ *            `turn-roll turn-removal` runs both on one install
  *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
  *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md).
  *            With --live-journey, --live-base-url, --live-key-file and --live-model, --live-passes LIVE passes follow,
@@ -1561,18 +1563,71 @@ async function postgresMajorVersion(): Promise<number> {
 	return major;
 }
 
+/** Adds the restore's node to the cluster. The source volume is bound to an older node, so PostgreSQL stays there. */
+async function replacementNode(): Promise<void> {
+	const nodeName = `${DEV_CLUSTER}-restore-${process.pid}`;
+	await run("k3d", [
+		"node",
+		"create",
+		nodeName,
+		"--cluster",
+		DEV_CLUSTER,
+		"--role",
+		"agent",
+		"--k3s-arg",
+		"--kubelet-arg=pod-max-pids=4096",
+		"--k3s-node-label",
+		`hephaestus.build/restore-drill=${process.pid}`,
+		"--wait",
+		"--timeout",
+		"120s",
+	]);
+	// The new node is a sandbox node too, with a firewall of its own. Loading replaces the table on the others.
+	await sandboxIcmp(DEV_CLUSTER);
+}
+
+/** Waits until the restored PostgreSQL has replayed the WAL archive and accepts writes. */
+async function recoveryEnds(): Promise<void> {
+	let recovered = false;
+	let recoveryFailure: unknown;
+	for (let attempt = 0; attempt < 150; attempt += 1) {
+		try {
+			const recovery = await psql("SELECT pg_is_in_recovery()");
+			if (recovery.trim() === "f") {
+				recovered = true;
+				break;
+			}
+		} catch (error) {
+			recoveryFailure = error;
+		}
+		await sleep(2000);
+	}
+	if (!recovered) {
+		throw new Error("PostgreSQL did not finish recovery before clone lockdown", {
+			cause: recoveryFailure,
+		});
+	}
+}
+
 /**
  * The backup and restore drill of docs/admin/backup-restore.mdx, on the bundled
- * PostgreSQL: a full backup, a row that only the WAL archive holds, a dropped table, and then a
- * point-in-time restore on a replacement node and volume that brings both rows back.
+ * PostgreSQL: a database without backups that turns them on, a full backup, a row that only the WAL
+ * archive holds, a dropped table, and then a point-in-time restore on a replacement node and volume
+ * that brings both rows back.
  */
-export async function backupDrill(work: string, podCidr: string): Promise<void> {
+export async function backupDrill(
+	work: string,
+	podCidr: string,
+	extra: readonly string[] = [],
+	profiles: readonly string[] = ["dev"],
+): Promise<void> {
 	const context =
 		process.env.CI === "true" ? await output("kubectl", ["config", "current-context"]) : "";
 	if (context.trim() !== `k3d-${DEV_CLUSTER}`) {
 		throw new Error("the destructive replacement-node drill requires the disposable CI cluster");
 	}
-	const credentials = await s3Storage(work);
+	// An installation without backups, with its servers running. An operator turns backups on in that state.
+	const [credentials] = await Promise.all([s3Storage(work), install(work, extra, profiles)]);
 	// Other field managers than `prepare`'s, so that these keys join the Secrets' existing ones.
 	const join = async (name: string, data: Record<string, string>) => {
 		await kubectl(
@@ -1637,7 +1692,16 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 		},
 	});
 	const backupOn = await drillLayer(work, source, "backup", backup({ enabled: false, time: "" }));
-	await install(work, backupOn);
+	const nodes = asArray(
+		asRecord(parseJson(await kubectl(["get", "nodes", "-o", "json"])), "nodes").items,
+		"nodes.items",
+	)
+		.filter((node) => asRecord(asRecord(node, "node").spec, "node spec").unschedulable !== true)
+		.map((node) =>
+			asString(asRecord(asRecord(node, "node").metadata, "node metadata").name, "node name"),
+		);
+	// A node takes a while to pull what each node runs, and the roll of the servers takes longer.
+	await Promise.all([install(work, backupOn), replacementNode()]);
 	// PostgreSQL reads the bucket's keys at its start, and an install that changes no value of its Pod keeps it.
 	await kubectl(["-n", NAMESPACE, "rollout", "restart", `statefulset/${RELEASE}-postgresql`]);
 	await kubectl([
@@ -1727,33 +1791,6 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 		asArray(asRecord(template.spec, "StatefulSet spec").volumeClaimTemplates, "claims")[0],
 		"claim template",
 	);
-	const nodes = asArray(
-		asRecord(parseJson(await kubectl(["get", "nodes", "-o", "json"])), "nodes").items,
-		"nodes.items",
-	)
-		.filter((node) => asRecord(asRecord(node, "node").spec, "node spec").unschedulable !== true)
-		.map((node) =>
-			asString(asRecord(asRecord(node, "node").metadata, "node metadata").name, "node name"),
-		);
-	const nodeName = `${DEV_CLUSTER}-restore-${process.pid}`;
-	await run("k3d", [
-		"node",
-		"create",
-		nodeName,
-		"--cluster",
-		DEV_CLUSTER,
-		"--role",
-		"agent",
-		"--k3s-arg",
-		"--kubelet-arg=pod-max-pids=4096",
-		"--k3s-node-label",
-		`hephaestus.build/restore-drill=${process.pid}`,
-		"--wait",
-		"--timeout",
-		"120s",
-	]);
-	// The new node is a sandbox node too, with a firewall of its own. Loading replaces the table on the others.
-	await sandboxIcmp(DEV_CLUSTER);
 	const replacement = asArray(
 		asRecord(
 			parseJson(
@@ -1838,25 +1875,7 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 		throw failure;
 	}
 	await install(work, [...backupOn, ...paused]);
-	let recovered = false;
-	let recoveryFailure: unknown;
-	for (let attempt = 0; attempt < 150; attempt += 1) {
-		try {
-			const recovery = await psql("SELECT pg_is_in_recovery()");
-			if (recovery.trim() === "f") {
-				recovered = true;
-				break;
-			}
-		} catch (error) {
-			recoveryFailure = error;
-		}
-		await sleep(2000);
-	}
-	if (!recovered) {
-		throw new Error("PostgreSQL did not finish recovery before clone lockdown", {
-			cause: recoveryFailure,
-		});
-	}
+	await recoveryEnds();
 	const restoredPod = asRecord(
 		parseJson(
 			await kubectl(["-n", NAMESPACE, "get", "pod", `${RELEASE}-postgresql-0`, "-o", "json"]),
@@ -2166,7 +2185,7 @@ function report(checks: readonly RollCheck[], drill = "turn roll"): void {
 	}
 }
 
-/** Reads `read` every two seconds until `done`, for up to `minutes`. */
+/** Reads `read` twice a second until `done`, for up to `minutes`. */
 async function until<T>(
 	what: string,
 	minutes: number,
@@ -2183,7 +2202,7 @@ async function until<T>(
 		if (Date.now() > deadline) {
 			throw new Error(`${drill}: ${what} in ${minutes} minutes; last ${JSON.stringify(value)}`);
 		}
-		await sleep(2000);
+		await sleep(500);
 	}
 }
 
@@ -2472,8 +2491,46 @@ interface TurnDrillOptions {
 	liveUpstream?: string;
 }
 
+/** Starts the sign-in Pod `name` from the release's server Deployment and waits until it is ready. */
+async function startSignIn(name: string): Promise<void> {
+	const server = parseJson(
+		await kubectl(["-n", NAMESPACE, "get", "deployment", `${RELEASE}-server`, "-o", "json"]),
+	);
+	await kubectl(["-n", NAMESPACE, "delete", "pod", name, "--ignore-not-found", "--wait=true"]);
+	await apply(signInPod(server, name, { [SLACK_API_BASE_ENV]: SLACK_API_BASE }));
+	try {
+		await kubectl([
+			"-n",
+			NAMESPACE,
+			"wait",
+			"--for=jsonpath={.status.phase}=Running",
+			`pod/${name}`,
+			"--timeout=5m",
+		]);
+		// The container's readiness probe passes; the Pod's readiness gate keeps it out of the Service.
+		await kubectl([
+			"-n",
+			NAMESPACE,
+			"wait",
+			"--for=jsonpath={.status.containerStatuses[0].ready}=true",
+			`pod/${name}`,
+			"--timeout=10m",
+		]);
+	} catch (error) {
+		// `withTurnDrill` deletes the Pod when it fails, so what it shows must be printed now.
+		for (const args of [
+			["describe", "pod", name],
+			["logs", name, "--tail=200"],
+		]) {
+			const shown = await kubectl(["-n", NAMESPACE, ...args]).catch(String);
+			process.stdout.write(`${name}: kubectl ${args.join(" ")}\n${shown}\n`);
+		}
+		throw error;
+	}
+}
+
 /**
- * Installs the release with the fake model provider in roll mode and the Slack fake, starts the sign-in server,
+ * Installs the release beside the fake model provider in roll mode and the Slack fake, starts the sign-in server,
  * signs in the synthetic admin and binds the fake model to its workspace, then runs `body` on that release.
  */
 async function withTurnDrill(
@@ -2518,13 +2575,8 @@ async function withTurnDrill(
 	const signIn = `${RELEASE}-${name}-sign-in`;
 	let forward: { port: number; stop: () => void } | undefined;
 	try {
-		await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/replay", "--timeout=5m"]);
-		await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/slack", "--timeout=5m"]);
-		if (options.liveUpstream !== undefined) {
-			await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/live", "--timeout=5m"]);
-		}
-		// New for this run and kept in the release's Secret, which the Pods of the install read. Both turn drills
-		// write them under one field manager, so the second drill on a release replaces the first's secrets.
+		// New for this run and kept in the release's Secret, which the Pods of the install read. Each run writes
+		// them under one field manager, so a later run on a release replaces the secrets of an earlier one.
 		const slackSecrets = {
 			SLACK_SIGNING_SECRET: randomBytes(32).toString("hex"),
 			SLACK_CLIENT_SECRET: randomBytes(32).toString("hex"),
@@ -2540,58 +2592,51 @@ async function withTurnDrill(
 		);
 		// docs/admin/private-network.mdx § Admit a model endpoint on a private network, with the Pod network as that network.
 		const host = REPLAY_HOST;
-		await install(
-			work,
-			[
-				...extra,
-				...(await layer(work, name, {
-					config: {
-						llmPrivateHosts: [host, ...(options.liveUpstream === undefined ? [] : [LIVE_HOST])],
-						llmPrivateHostsAllowHttp: true,
-						slack: { enabled: true, clientId: "turn-roll-slack-client" },
-					},
-					// Both fakes, and the team proof's forwarder, serve on 8080 in the Pod network.
-					networkPolicy: { modelEndpoints: [{ cidr: podCidr, ports: [8080] }] },
-				})),
-			],
-			profiles,
-		);
+		const settings = [
+			...extra,
+			...(await layer(work, name, {
+				config: {
+					llmPrivateHosts: [host, ...(options.liveUpstream === undefined ? [] : [LIVE_HOST])],
+					llmPrivateHostsAllowHttp: true,
+					slack: { enabled: true, clientId: "turn-roll-slack-client" },
+				},
+				// Both fakes, and the team proof's forwarder, serve on 8080 in the Pod network.
+				networkPolicy: { modelEndpoints: [{ cidr: podCidr, ports: [8080] }] },
+			})),
+		];
+		const fakes = ["replay", "slack", ...(options.liveUpstream === undefined ? [] : ["live"])];
+		const deployment = `deployment/${RELEASE}-server`;
+		const installed = await kubectl([
+			"-n",
+			NAMESPACE,
+			"get",
+			deployment,
+			"--ignore-not-found",
+			"-o",
+			"name",
+		]);
+		// On a first install the sign-in server starts beside the release's own, and all of them wait for the schema.
+		// Otherwise the Deployment holds the settings of an earlier run until this one has changed it.
+		const early = installed.trim() === "" && options.serverEnv === undefined;
+		// The install takes longer, and no server calls a fake before the first request below.
+		await Promise.all([
+			install(work, settings, profiles),
+			...(early
+				? [
+						kubectl(["-n", NAMESPACE, "wait", "--for=create", deployment, "--timeout=5m"]).then(
+							async () => startSignIn(signIn),
+						),
+					]
+				: []),
+			...fakes.map(async (fake) =>
+				kubectl(["-n", ROLL_PROVIDER, "rollout", "status", `deployment/${fake}`, "--timeout=5m"]),
+			),
+		]);
 		if (options.serverEnv !== undefined) {
 			await rollRestart(`${RELEASE}-server`, options.serverEnv);
 		}
-		const server = parseJson(
-			await kubectl(["-n", NAMESPACE, "get", "deployment", `${RELEASE}-server`, "-o", "json"]),
-		);
-		await kubectl(["-n", NAMESPACE, "delete", "pod", signIn, "--ignore-not-found", "--wait=true"]);
-		await apply(signInPod(server, signIn, { [SLACK_API_BASE_ENV]: SLACK_API_BASE }));
-		try {
-			await kubectl([
-				"-n",
-				NAMESPACE,
-				"wait",
-				"--for=jsonpath={.status.phase}=Running",
-				`pod/${signIn}`,
-				"--timeout=5m",
-			]);
-			// The container's readiness probe passes; the Pod's readiness gate keeps it out of the Service.
-			await kubectl([
-				"-n",
-				NAMESPACE,
-				"wait",
-				"--for=jsonpath={.status.containerStatuses[0].ready}=true",
-				`pod/${signIn}`,
-				"--timeout=10m",
-			]);
-		} catch (error) {
-			// The cleanup below deletes the Pod, so what it shows must be printed now.
-			for (const args of [
-				["describe", "pod", signIn],
-				["logs", signIn, "--tail=200"],
-			]) {
-				const shown = await kubectl(["-n", NAMESPACE, ...args]).catch(String);
-				process.stdout.write(`${name}: kubectl ${args.join(" ")}\n${shown}\n`);
-			}
-			throw error;
+		if (!early) {
+			await startSignIn(signIn);
 		}
 		forward = await portForward(signIn, 8080);
 		const base = `http://127.0.0.1:${forward.port}/api`;
@@ -3427,8 +3472,11 @@ async function bashEnded(claim: string): Promise<boolean> {
 	}
 }
 
-/** From now on the fake answers each model call instead of asking for another command, except for a `ROLL_HOLD` question. */
-async function releaseRollProvider(): Promise<void> {
+/**
+ * After `release`, the fake answers each model call instead of asking for another command, except for a `ROLL_HOLD`
+ * question. After `hold`, it asks for commands again, as from its start.
+ */
+async function switchRollProvider(to: "release" | "hold"): Promise<void> {
 	await kubectl([
 		"-n",
 		ROLL_PROVIDER,
@@ -3437,7 +3485,7 @@ async function releaseRollProvider(): Promise<void> {
 		"--",
 		"node",
 		"-e",
-		"fetch('http://127.0.0.1:8080/release',{method:'POST'}).then((r)=>process.exit(r.status===204?0:1))",
+		`fetch('http://127.0.0.1:8080/${to}',{method:'POST'}).then((r)=>process.exit(r.status===204?0:1))`,
 	]);
 }
 
@@ -3445,128 +3493,96 @@ async function releaseRollProvider(): Promise<void> {
  * A conversation sandbox's TURN run keeps its bash command and run fence while the server rolls.
  * The fake model repeats a 30 s command until the drill releases it, then answers with each output.
  */
-export async function turnRoll(
-	work: string,
-	podCidr: string,
-	extra: readonly string[],
-	profiles: readonly string[],
-): Promise<void> {
-	await withTurnDrill(
-		"turn-roll",
-		work,
-		podCidr,
-		extra,
-		profiles,
-		async ({ base, token, slackSigningSecret }) => {
-			const submitted = await submitTurn(
-				`${base}/workspaces/${ROLL_WORKSPACE}/conversation`,
-				token,
-				{
-					requestId: randomUUID(),
-					text: "Run the turn-roll command.",
-				},
-			);
-			if ("status" in submitted || !UUID.test(submitted.id)) {
-				throw new Error(`turn roll: the question was refused: ${JSON.stringify(submitted)}`);
-			}
-			process.stdout.write(`turn roll: asked turn ${submitted.id}\n`);
-			const state = async () => drillTurnState(submitted.id);
-			const running = await until(
-				"the turn did not start in its conversation sandbox",
-				5,
-				state,
-				(observed) =>
-					observed.status !== "QUEUED" &&
-					(observed.status !== "RUNNING" || observed.sandboxId !== null),
-			);
-			const { sandboxId, claim } = running;
-			if (
-				running.status !== "RUNNING" ||
-				sandboxId === null ||
-				claim === null ||
-				running.epoch < 1
-			) {
-				throw new Error(
-					`turn roll: the turn ended ${running.status} before it held its conversation sandbox`,
-				);
-			}
-			const recorded = {
-				attempt: running.attempt,
-				runId: running.runId,
-				epoch: running.epoch,
-				sandboxId,
-				claim,
-			};
-			await until(
-				"the conversation sandbox did not start its bash command",
-				5,
-				async () => bashRunning(claim),
-				(observed) => observed,
-			);
-			const claimUid = await sandboxClaimIdentity(claim, sandboxId);
-			report([
-				{
-					claim: `the physical conversation sandbox claim ${claim} exists`,
-					failure: claimUid === null ? "it does not" : undefined,
-				},
-			]);
-			process.stdout.write(
-				`turn roll: run ${recorded.runId} epoch ${recorded.epoch} runs in sandbox ${sandboxId} claim ${claim}\n`,
-			);
-
-			// This roll carries the Slack fake's address to the release's own server, as the sign-in Pod has it from its start.
-			await rollRestart(`${RELEASE}-server`, { [SLACK_API_BASE_ENV]: SLACK_API_BASE });
-			report([
-				...heldChecks("after the server roll", recorded, await state()),
-				{
-					claim: `after the server roll, the physical claim and Pod ${claim} are unchanged`,
-					failure:
-						(await sandboxClaimIdentity(claim, sandboxId)) === claimUid
-							? undefined
-							: "the claim is gone or was replaced",
-				},
-			]);
-
-			// The fake answers at the next model call, after the command that runs now.
-			await releaseRollProvider();
-			await until(
-				"the turn did not end",
-				5,
-				state,
-				(observed) => !["QUEUED", "RUNNING"].includes(observed.status),
-			);
-			const outcome = turnOutcome(
-				await psql(
-					`SELECT json_build_object('status', t.status, 'attempt', t.attempt, 'answer', coalesce((SELECT string_agg(e.text, E'\\n' ORDER BY e.seq) FROM conversation_entry e WHERE e.turn_id = t.id AND e.kind = 'ANSWER'), ''), 'bash', coalesce((SELECT json_agg(json_build_object('isError', coalesce((e.payload->'message'->>'isError')::boolean, false), 'text', coalesce((SELECT string_agg(c->>'text', '') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload->'message'->'content') = 'array' THEN e.payload->'message'->'content' ELSE '[]'::jsonb END) c), '')) ORDER BY e.seq) FROM conversation_entry e WHERE e.turn_id = t.id AND e.kind = 'TOOL_RESULT' AND e.payload->'message'->>'toolName' = 'bash'), '[]'::json)) FROM conversation_turn t WHERE t.id = '${submitted.id}'`,
-				),
-			);
-			report(outcomeChecks(outcome));
-			// A conversation can switch surfaces. Even a turn that only ran bash can leave files outside its folder.
-			await until(
-				"the app turn's sandbox was not retired before the Slack turn",
-				5,
-				state,
-				(ended) => ended.sandboxId !== sandboxId && ended.claim !== claim,
-			);
-			await until(
-				"the app turn's physical sandbox claim was not deleted",
-				5,
-				async () =>
-					kubectl([
-						"-n",
-						SANDBOXES,
-						"get",
-						"sandboxclaim",
-						claim,
-						"--ignore-not-found",
-						"-o",
-						"name",
-					]),
-				(name) => name.trim() === "",
-			);
-			await slackTurn(base, token, slackSigningSecret);
-		},
+async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise<void> {
+	const submitted = await submitTurn(`${base}/workspaces/${ROLL_WORKSPACE}/conversation`, token, {
+		requestId: randomUUID(),
+		text: "Run the turn-roll command.",
+	});
+	if ("status" in submitted || !UUID.test(submitted.id)) {
+		throw new Error(`turn roll: the question was refused: ${JSON.stringify(submitted)}`);
+	}
+	process.stdout.write(`turn roll: asked turn ${submitted.id}\n`);
+	const state = async () => drillTurnState(submitted.id);
+	const running = await until(
+		"the turn did not start in its conversation sandbox",
+		5,
+		state,
+		(observed) =>
+			observed.status !== "QUEUED" &&
+			(observed.status !== "RUNNING" || observed.sandboxId !== null),
 	);
+	const { sandboxId, claim } = running;
+	if (running.status !== "RUNNING" || sandboxId === null || claim === null || running.epoch < 1) {
+		throw new Error(
+			`turn roll: the turn ended ${running.status} before it held its conversation sandbox`,
+		);
+	}
+	const recorded = {
+		attempt: running.attempt,
+		runId: running.runId,
+		epoch: running.epoch,
+		sandboxId,
+		claim,
+	};
+	await until(
+		"the conversation sandbox did not start its bash command",
+		5,
+		async () => bashRunning(claim),
+		(observed) => observed,
+	);
+	const claimUid = await sandboxClaimIdentity(claim, sandboxId);
+	report([
+		{
+			claim: `the physical conversation sandbox claim ${claim} exists`,
+			failure: claimUid === null ? "it does not" : undefined,
+		},
+	]);
+	process.stdout.write(
+		`turn roll: run ${recorded.runId} epoch ${recorded.epoch} runs in sandbox ${sandboxId} claim ${claim}\n`,
+	);
+
+	// This roll carries the Slack fake's address to the release's own server, as the sign-in Pod has it from its start.
+	await rollRestart(`${RELEASE}-server`, { [SLACK_API_BASE_ENV]: SLACK_API_BASE });
+	report([
+		...heldChecks("after the server roll", recorded, await state()),
+		{
+			claim: `after the server roll, the physical claim and Pod ${claim} are unchanged`,
+			failure:
+				(await sandboxClaimIdentity(claim, sandboxId)) === claimUid
+					? undefined
+					: "the claim is gone or was replaced",
+		},
+	]);
+
+	// The fake answers at the next model call, after the command that runs now.
+	await switchRollProvider("release");
+	await until(
+		"the turn did not end",
+		5,
+		state,
+		(observed) => !["QUEUED", "RUNNING"].includes(observed.status),
+	);
+	const outcome = turnOutcome(
+		await psql(
+			`SELECT json_build_object('status', t.status, 'attempt', t.attempt, 'answer', coalesce((SELECT string_agg(e.text, E'\\n' ORDER BY e.seq) FROM conversation_entry e WHERE e.turn_id = t.id AND e.kind = 'ANSWER'), ''), 'bash', coalesce((SELECT json_agg(json_build_object('isError', coalesce((e.payload->'message'->>'isError')::boolean, false), 'text', coalesce((SELECT string_agg(c->>'text', '') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload->'message'->'content') = 'array' THEN e.payload->'message'->'content' ELSE '[]'::jsonb END) c), '')) ORDER BY e.seq) FROM conversation_entry e WHERE e.turn_id = t.id AND e.kind = 'TOOL_RESULT' AND e.payload->'message'->>'toolName' = 'bash'), '[]'::json)) FROM conversation_turn t WHERE t.id = '${submitted.id}'`,
+		),
+	);
+	report(outcomeChecks(outcome));
+	// A conversation can switch surfaces. Even a turn that only ran bash can leave files outside its folder.
+	await until(
+		"the app turn's sandbox was not retired before the Slack turn",
+		5,
+		state,
+		(ended) => ended.sandboxId !== sandboxId && ended.claim !== claim,
+	);
+	await until(
+		"the app turn's physical sandbox claim was not deleted",
+		5,
+		async () =>
+			kubectl(["-n", SANDBOXES, "get", "sandboxclaim", claim, "--ignore-not-found", "-o", "name"]),
+		(name) => name.trim() === "",
+	);
+	await slackTurn(base, token, slackSigningSecret);
 }
 
 /** How many completion requests the fake kept, and how many of them contained a text. */
@@ -3991,223 +4007,237 @@ async function seenByFake(marker: string): Promise<Seen> {
  * their leave each stop the answer that they wait for. A deleted account leaves its texts in no table, sandbox or later
  * model request.
  */
-export async function turnRemoval(
+async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
+	const conversation = `${base}/workspaces/${ROLL_WORKSPACE}/conversation`;
+	const readyReplicas = await kubectl([
+		"-n",
+		NAMESPACE,
+		"get",
+		"deployment",
+		`${RELEASE}-server`,
+		"-o",
+		"jsonpath={.status.readyReplicas}",
+	]);
+	// A Deployment with no ready replica omits the field, so the read is empty.
+	const ready = readyReplicas.trim() === "" ? 0 : Number(readyReplicas.trim());
+	report(
+		[
+			{
+				claim:
+					"two server replicas serve the turns, and the sign-in server takes the drill's requests",
+				failure: ready >= 2 ? undefined : `${ready} server replicas are ready`,
+			},
+		],
+		"turn removal",
+	);
+
+	// Until the release, the fake gives each turn one short command after the other. Three people wait for an answer.
+	// One of them leaves the workspace, and then another one chooses "No AI".
+	// A fourth person deletes their account later.
+	const [chooser, keeper, leaver, deleter] = await Promise.all([
+		syntheticSession(base, "capacity-bench-001", false),
+		syntheticSession(base, "capacity-bench-002", false),
+		syntheticSession(base, "capacity-bench-003", false),
+		syntheticSession(base, "capacity-bench-004", false),
+	]);
+	// The seed again: it makes members of the accounts that signed in since.
+	await psql(
+		await readFile(path.join(ROOT, "scripts", "capacity-bench", "seed-identities.sql"), "utf8"),
+	);
+	const hold = async (person: string) => {
+		const marker = `held-drill-${randomUUID().slice(0, 8)}`;
+		const { id } = await ask(
+			conversation,
+			person,
+			`${ROLL_BRIEF}Run the turn-roll command. ${marker}`,
+		);
+		await holdsItsCommand(id);
+		return { id, marker };
+	};
+	const [chosen, kept, left] = await Promise.all([hold(chooser), hold(keeper), hold(leaver)]);
+	// First the leave: the choice below ends the sandboxes of the workspace, so after it no turn can go on in one.
+	const beforeLeave = await drillTurnState(kept.id);
+	await syntheticApi(base, leaver)("DELETE", `/workspaces/${ROLL_WORKSPACE}/members/me`);
+	const [leftAtChange, keptAtLeave] = await Promise.all([
+		seenByFake(left.marker),
+		seenByFake(kept.marker),
+	]);
+	const leftEnded = await endedTurn(left.id);
+	const keptAfterLeave = await until(
+		"the other person's turn made no model request after the leave",
+		2,
+		async () => seenByFake(kept.marker),
+		(observed) => observed.containing > keptAtLeave.containing,
+		"turn removal",
+	);
+	report(
+		leaveChecks(
+			{ turn: leftEnded, atChange: leftAtChange, later: await seenByFake(left.marker) },
+			{
+				before: beforeLeave,
+				after: await drillTurnState(kept.id),
+				requests: keptAfterLeave.containing - keptAtLeave.containing,
+			},
+		),
+		"turn removal",
+	);
+
+	await syntheticApi(base, chooser)("PUT", "/user/ai-choice", { choice: "NO_AI" });
+	const [chosenAtChange, keptAtChange] = await Promise.all([
+		seenByFake(chosen.marker),
+		seenByFake(kept.marker),
+	]);
+
+	// A removal overtakes a running reply. Its turn starts after the choice, which ends the sandboxes of the
+	// workspace: only the removal stops this one.
+	const held = await ask(conversation, token, `${ROLL_BRIEF}Run the turn-roll command.`);
+	const claim = await holdsItsCommand(held.id);
+	await deleteEntry(conversation, token, held.questionId);
+	const atRemoval = await removedTurnState(held.id);
+	await switchRollProvider("release");
+	// A reply that outlived the removal would answer at its next model call, once the command has ended. The
+	// turns below then each run from question to answer before the last check of this drill reads the stopped turn.
+	await until(
+		"the stopped turn's bash command did not end",
+		5,
+		async () => bashEnded(claim),
+		(observed) => observed,
+		"turn removal",
+	);
+
+	// These two parts need nothing of each other, so they run at the same time.
+	const quoted = async () => {
+		// A removed question's text, quoted by an answer that anchors its own thread (#5279). A reply in each thread
+		// reads the text while its source exists; after the source's removal no model request may hold it.
+		const marker = `removal-drill-${randomUUID().slice(0, 8)}`;
+		const anchor = await ask(conversation, token, `${ROLL_ECHO}Pin the image by ${marker}.`);
+		await answered(anchor.id);
+		const quoting = await quotingAnswer(anchor.id, marker);
+		const beforeReply = await seenByFake(marker);
+		const onQuestion = await ask(
+			conversation,
+			token,
+			"What should I check next?",
+			anchor.questionId,
+		);
+		await answered(onQuestion.id);
+		const afterQuestionReply = await seenByFake(marker);
+		const onAnswer = await ask(conversation, token, "Which tag was it?", quoting);
+		await answered(onAnswer.id);
+		const afterAnswerReply = await seenByFake(marker);
+		await deleteEntry(conversation, token, anchor.questionId);
+		const beforeNext = await seenByFake(marker);
+		// Erasing the quoting answer with its source also leaves its thread without a parent to reply to.
+		if (await redacted(quoting)) {
+			process.stdout.write(
+				"turn removal: the quoting answer was erased with its question, so its thread takes no reply\n",
+			);
+		} else {
+			process.stdout.write(
+				"turn removal: the quoting answer stays; a reply in its thread must not carry the quote\n",
+			);
+			const inThread = await ask(conversation, token, "What should I check next?", quoting);
+			await answered(inThread.id);
+		}
+		const next = await ask(conversation, token, "What threads are open?");
+		await answered(next.id);
+		const afterNext = await seenByFake(marker);
+		report(
+			anchorChecks({ beforeReply, afterQuestionReply, afterAnswerReply, beforeNext, afterNext }),
+			"turn removal",
+		);
+	};
+	// A person who will delete their account waits for an answer again. The fake answered their first question with its
+	// text, so an answer holds the marker too. A sandbox that received context ends with its turn, so only a running
+	// turn has one.
+	const waits = async () => {
+		const marker = `account-drill-${randomUUID().slice(0, 8)}`;
+		const first = await ask(conversation, deleter, `${ROLL_ECHO}Pin the image by ${marker}.`);
+		await answered(first.id);
+		await quotingAnswer(first.id, marker);
+		const running = await ask(conversation, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
+		return { marker, claim: await holdsItsCommand(running.id) };
+	};
+	const [deleted] = await Promise.all([waits(), quoted()]);
+
+	const [chosenEnded, keptEnded] = await Promise.all([endedTurn(chosen.id), endedTurn(kept.id)]);
+	report(
+		choiceChecks(
+			{
+				turn: chosenEnded,
+				atChange: chosenAtChange,
+				later: await seenByFake(chosen.marker),
+			},
+			{ turn: keptEnded, atChange: keptAtChange, later: await seenByFake(kept.marker) },
+		),
+		"turn removal",
+	);
+
+	// Only now, because the deletion ends the sandboxes of the workspace, and a turn has two attempts.
+	const before = {
+		tables: await tablesWith([deleted.marker]),
+		sandbox: (await sandboxHolds(deleted.claim, deleted.marker)) ? deleted.claim : null,
+	};
+	await deleteAccount(base, deleter, await accountOf("capacity-bench-004"));
+	const seen = await seenByFake(deleted.marker);
+	await until(
+		"the deletion did not complete",
+		3,
+		async () => psql("SELECT count(*) FROM person_data_request WHERE completed_at IS NOT NULL"),
+		(observed) => observed.trim() === "1",
+		"turn removal",
+	);
+	// The deletion also erases the answers of other people that read the workspace's data, but never their questions
+	// (docs/admin/dsms/personal-data-map.mdx § Shared source content and Hephaestus tool results).
+	const question = await psql(
+		`SELECT count(*) FROM conversation_entry WHERE turn_id = '${kept.id}' AND kind = 'USER' AND text LIKE '%${kept.marker}%'`,
+	);
+	report(
+		[
+			{
+				claim: "the question of another person is still there",
+				failure: question.trim() === "1" ? undefined : `${question.trim()} questions have its text`,
+			},
+		],
+		"turn removal",
+	);
+
+	// The model answers once more, so it gets requests after the deletion.
+	const afterwards = await ask(conversation, token, "What should I check next?");
+	await answered(afterwards.id);
+	report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
+	report(
+		deletionChecks(
+			{ ...before, seen },
+			{
+				tables: await tablesWith([deleted.marker]),
+				sandbox: await sandboxPod(deleted.claim),
+				seen: await seenByFake(deleted.marker),
+			},
+		),
+		"turn removal",
+	);
+}
+
+const TURN_DRILLS = { "turn-roll": turnRoll, "turn-removal": turnRemoval };
+type TurnDrillName = keyof typeof TURN_DRILLS;
+
+const isTurnDrill = (name: string): name is TurnDrillName => Object.hasOwn(TURN_DRILLS, name);
+
+/** Runs the named drills one after the other on one install, with one fake provider and one sign-in server. */
+async function turnDrills(
+	names: readonly TurnDrillName[],
 	work: string,
 	podCidr: string,
 	extra: readonly string[],
 	profiles: readonly string[],
 ): Promise<void> {
-	await withTurnDrill("turn-removal", work, podCidr, extra, profiles, async ({ base, token }) => {
-		const conversation = `${base}/workspaces/${ROLL_WORKSPACE}/conversation`;
-		const readyReplicas = await kubectl([
-			"-n",
-			NAMESPACE,
-			"get",
-			"deployment",
-			`${RELEASE}-server`,
-			"-o",
-			"jsonpath={.status.readyReplicas}",
-		]);
-		// A Deployment with no ready replica omits the field, so the read is empty.
-		const ready = readyReplicas.trim() === "" ? 0 : Number(readyReplicas.trim());
-		report(
-			[
-				{
-					claim:
-						"two server replicas serve the turns, and the sign-in server takes the drill's requests",
-					failure: ready >= 2 ? undefined : `${ready} server replicas are ready`,
-				},
-			],
-			"turn removal",
-		);
-
-		// Until the release, the fake gives each turn one short command after the other. Three people wait for an answer.
-		// One of them leaves the workspace, and then another one chooses "No AI".
-		// A fourth person deletes their account later.
-		const [chooser, keeper, leaver, deleter] = await Promise.all([
-			syntheticSession(base, "capacity-bench-001", false),
-			syntheticSession(base, "capacity-bench-002", false),
-			syntheticSession(base, "capacity-bench-003", false),
-			syntheticSession(base, "capacity-bench-004", false),
-		]);
-		// The seed again: it makes members of the accounts that signed in since.
-		await psql(
-			await readFile(path.join(ROOT, "scripts", "capacity-bench", "seed-identities.sql"), "utf8"),
-		);
-		const hold = async (person: string) => {
-			const marker = `held-drill-${randomUUID().slice(0, 8)}`;
-			const { id } = await ask(
-				conversation,
-				person,
-				`${ROLL_BRIEF}Run the turn-roll command. ${marker}`,
-			);
-			await holdsItsCommand(id);
-			return { id, marker };
-		};
-		const [chosen, kept, left] = await Promise.all([hold(chooser), hold(keeper), hold(leaver)]);
-		// First the leave: the choice below ends the sandboxes of the workspace, so after it no turn can go on in one.
-		const beforeLeave = await drillTurnState(kept.id);
-		await syntheticApi(base, leaver)("DELETE", `/workspaces/${ROLL_WORKSPACE}/members/me`);
-		const [leftAtChange, keptAtLeave] = await Promise.all([
-			seenByFake(left.marker),
-			seenByFake(kept.marker),
-		]);
-		const leftEnded = await endedTurn(left.id);
-		const keptAfterLeave = await until(
-			"the other person's turn made no model request after the leave",
-			2,
-			async () => seenByFake(kept.marker),
-			(observed) => observed.containing > keptAtLeave.containing,
-			"turn removal",
-		);
-		report(
-			leaveChecks(
-				{ turn: leftEnded, atChange: leftAtChange, later: await seenByFake(left.marker) },
-				{
-					before: beforeLeave,
-					after: await drillTurnState(kept.id),
-					requests: keptAfterLeave.containing - keptAtLeave.containing,
-				},
-			),
-			"turn removal",
-		);
-
-		await syntheticApi(base, chooser)("PUT", "/user/ai-choice", { choice: "NO_AI" });
-		const [chosenAtChange, keptAtChange] = await Promise.all([
-			seenByFake(chosen.marker),
-			seenByFake(kept.marker),
-		]);
-
-		// A removal overtakes a running reply. Its turn starts after the choice, which ends the sandboxes of the
-		// workspace: only the removal stops this one.
-		const held = await ask(conversation, token, `${ROLL_BRIEF}Run the turn-roll command.`);
-		const claim = await holdsItsCommand(held.id);
-		await deleteEntry(conversation, token, held.questionId);
-		const atRemoval = await removedTurnState(held.id);
-		await releaseRollProvider();
-		// A reply that outlived the removal would answer at its next model call, once the command has ended. The
-		// turns below then each run from question to answer before the last check of this drill reads the stopped turn.
-		await until(
-			"the stopped turn's bash command did not end",
-			5,
-			async () => bashEnded(claim),
-			(observed) => observed,
-			"turn removal",
-		);
-
-		// These two parts need nothing of each other, so they run at the same time.
-		const quoted = async () => {
-			// A removed question's text, quoted by an answer that anchors its own thread (#5279). A reply in each thread
-			// reads the text while its source exists; after the source's removal no model request may hold it.
-			const marker = `removal-drill-${randomUUID().slice(0, 8)}`;
-			const anchor = await ask(conversation, token, `${ROLL_ECHO}Pin the image by ${marker}.`);
-			await answered(anchor.id);
-			const quoting = await quotingAnswer(anchor.id, marker);
-			const beforeReply = await seenByFake(marker);
-			const onQuestion = await ask(
-				conversation,
-				token,
-				"What should I check next?",
-				anchor.questionId,
-			);
-			await answered(onQuestion.id);
-			const afterQuestionReply = await seenByFake(marker);
-			const onAnswer = await ask(conversation, token, "Which tag was it?", quoting);
-			await answered(onAnswer.id);
-			const afterAnswerReply = await seenByFake(marker);
-			await deleteEntry(conversation, token, anchor.questionId);
-			const beforeNext = await seenByFake(marker);
-			// Erasing the quoting answer with its source also leaves its thread without a parent to reply to.
-			if (await redacted(quoting)) {
-				process.stdout.write(
-					"turn removal: the quoting answer was erased with its question, so its thread takes no reply\n",
-				);
-			} else {
-				process.stdout.write(
-					"turn removal: the quoting answer stays; a reply in its thread must not carry the quote\n",
-				);
-				const inThread = await ask(conversation, token, "What should I check next?", quoting);
-				await answered(inThread.id);
-			}
-			const next = await ask(conversation, token, "What threads are open?");
-			await answered(next.id);
-			const afterNext = await seenByFake(marker);
-			report(
-				anchorChecks({ beforeReply, afterQuestionReply, afterAnswerReply, beforeNext, afterNext }),
-				"turn removal",
-			);
-		};
-		// A person who will delete their account waits for an answer again. The fake answered their first question with its
-		// text, so an answer holds the marker too. A sandbox that received context ends with its turn, so only a running
-		// turn has one.
-		const waits = async () => {
-			const marker = `account-drill-${randomUUID().slice(0, 8)}`;
-			const first = await ask(conversation, deleter, `${ROLL_ECHO}Pin the image by ${marker}.`);
-			await answered(first.id);
-			await quotingAnswer(first.id, marker);
-			const running = await ask(conversation, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
-			return { marker, claim: await holdsItsCommand(running.id) };
-		};
-		const [deleted] = await Promise.all([waits(), quoted()]);
-
-		const [chosenEnded, keptEnded] = await Promise.all([endedTurn(chosen.id), endedTurn(kept.id)]);
-		report(
-			choiceChecks(
-				{
-					turn: chosenEnded,
-					atChange: chosenAtChange,
-					later: await seenByFake(chosen.marker),
-				},
-				{ turn: keptEnded, atChange: keptAtChange, later: await seenByFake(kept.marker) },
-			),
-			"turn removal",
-		);
-
-		// Only now, because the deletion ends the sandboxes of the workspace, and a turn has two attempts.
-		const before = {
-			tables: await tablesWith([deleted.marker]),
-			sandbox: (await sandboxHolds(deleted.claim, deleted.marker)) ? deleted.claim : null,
-		};
-		await deleteAccount(base, deleter, await accountOf("capacity-bench-004"));
-		const seen = await seenByFake(deleted.marker);
-		await until(
-			"the deletion did not complete",
-			3,
-			async () => psql("SELECT count(*) FROM person_data_request WHERE completed_at IS NOT NULL"),
-			(observed) => observed.trim() === "1",
-			"turn removal",
-		);
-		// The deletion also erases the answers of other people that read the workspace's data, but never their questions
-		// (docs/admin/dsms/personal-data-map.mdx § Shared source content and Hephaestus tool results).
-		const question = await psql(
-			`SELECT count(*) FROM conversation_entry WHERE turn_id = '${kept.id}' AND kind = 'USER' AND text LIKE '%${kept.marker}%'`,
-		);
-		report(
-			[
-				{
-					claim: "the question of another person is still there",
-					failure:
-						question.trim() === "1" ? undefined : `${question.trim()} questions have its text`,
-				},
-			],
-			"turn removal",
-		);
-
-		// The model answers once more, so it gets requests after the deletion.
-		const afterwards = await ask(conversation, token, "What should I check next?");
-		await answered(afterwards.id);
-		report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
-		report(
-			deletionChecks(
-				{ ...before, seen },
-				{
-					tables: await tablesWith([deleted.marker]),
-					sandbox: await sandboxPod(deleted.claim),
-					seen: await seenByFake(deleted.marker),
-				},
-			),
-			"turn removal",
-		);
+	await withTurnDrill("turn-drills", work, podCidr, extra, profiles, async (drill) => {
+		for (const name of names) {
+			// The drill before this one released the fake.
+			await switchRollProvider("hold");
+			await TURN_DRILLS[name](drill);
+		}
 	});
 }
 
@@ -5536,7 +5566,12 @@ if (import.meta.main) {
 					"backup-drill needs --pod-cidr <the cluster's Pod CIDR>, for the storage egress rule",
 				);
 			}
-			await backupDrill(work, cidr);
+			await backupDrill(
+				work,
+				cidr,
+				values.set.flatMap((setting) => ["--set", setting]),
+				values.profile,
+			);
 			break;
 		}
 		case "turn-roll":
@@ -5547,7 +5582,12 @@ if (import.meta.main) {
 					`${command} needs --pod-cidr <the cluster's Pod CIDR>, for the fake model provider's egress rule`,
 				);
 			}
-			await (command === "turn-roll" ? turnRoll : turnRemoval)(
+			const unknown = positionals.filter((name) => !isTurnDrill(name));
+			if (unknown.length > 0) {
+				throw new Error(`${unknown.join(", ")} is no turn drill`);
+			}
+			await turnDrills(
+				positionals.filter(isTurnDrill),
 				work,
 				cidr,
 				values.set.flatMap((setting) => ["--set", setting]),

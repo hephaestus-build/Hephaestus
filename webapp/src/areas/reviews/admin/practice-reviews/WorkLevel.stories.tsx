@@ -20,8 +20,10 @@ import {
 	mergedPullRequestFacts,
 	openIssueFacts,
 	pullRequestReviewItem,
+	resultCounts,
 	reviewDetailCompleted,
 	reviewItem,
+	reviews,
 	trackerIssue,
 } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
@@ -34,6 +36,10 @@ const retryItem = fn();
 const REQUESTED_REVIEW_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
 const reviewItemEvents = itemEventsOf(reviewDetailCompleted);
 
+/** The reviews of the work, as the Reviews tab lists them. */
+const itemReviews = reviews.filter((review) => review.item.id === reviewItem.id);
+const noReviews = { status: "ready" as const, reviews: [], total: 0 };
+
 const requestedReview: ReviewRef = {
 	id: reviewDetailCompleted.id,
 	item: reviewItem,
@@ -43,6 +49,11 @@ const requestedReview: ReviewRef = {
 	status: "RUNNING",
 	createdAt: reviewDetailCompleted.createdAt,
 };
+
+/** The same reviews once someone asked for the newest one, so the header and the list agree. */
+const withRequested = itemReviews.map((review) =>
+	review.id === requestedReview.id ? { ...review, origin: requestedReview.origin } : review,
+);
 
 const withheldEvents = reviewItemEvents.slice(0, 1).map((event) => ({
 	...event,
@@ -63,6 +74,7 @@ const meta = preview.meta({
 		events: { status: "ready", events: reviewItemEvents },
 		facts: { status: "ready", facts: mergedPullRequestFacts.facts },
 		eventLabel,
+		reviewList: { status: "ready", reviews: itemReviews, total: itemReviews.length },
 		onRequestReview: fn(),
 	},
 	argTypes: { path: { control: false }, eventLabel: { control: false } },
@@ -84,9 +96,14 @@ export const WithEvents = meta.story({
 		const panel = within(panelElement);
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toStrictEqual([SHEET_SECTIONS.what, SHEET_SECTIONS.state, SHEET_SECTIONS.technical]);
+		).toStrictEqual([
+			SHEET_SECTIONS.what,
+			"Reviews",
+			SHEET_SECTIONS.state,
+			SHEET_SECTIONS.technical,
+		]);
 		// One line between each two sections, one section size, and every section folds.
-		await expectSectionLines(panelElement, 2);
+		await expectSectionLines(panelElement, 3);
 		await expectSectionHeadings(panelElement);
 		await expectSectionsFold(panelElement, userEvent);
 		const history = within(panel.getByRole("list", { name: "History" }));
@@ -249,6 +266,7 @@ export const IssueFacts = meta.story({
 	args: {
 		item: { status: "ready", item: trackerIssue },
 		events: { status: "ready", events: [] },
+		reviewList: noReviews,
 		facts: { status: "ready", facts: openIssueFacts.facts },
 	},
 	play: async () => {
@@ -263,6 +281,7 @@ export const PartOfAPullRequest = meta.story({
 	args: {
 		item: { status: "ready", item: pullRequestReviewItem },
 		events: { status: "ready", events: [] },
+		reviewList: noReviews,
 		facts: { status: "ready", facts: [] },
 		onRequestReview: undefined,
 	},
@@ -276,12 +295,23 @@ export const PartOfAPullRequest = meta.story({
 });
 
 export const NoEvents = meta.story({
-	args: { events: { status: "ready", events: [] } },
+	args: { events: { status: "ready", events: [] }, reviewList: noReviews },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		panel.getByText("No event was recorded on this work.");
 		await expect(panelElement.querySelector("[data-sheet-status]")).toBeNull();
+	},
+});
+
+/** A team's work and captured work: the sheet has the reviews, and claims nothing about events. */
+export const OnlyReviews = meta.story({
+	args: { events: undefined, facts: undefined, onRequestReview: undefined },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("list", { name: "Reviews of this work" })).toBeVisible();
+		await expect(panel.queryByRole("heading", { name: SHEET_SECTIONS.state })).toBeNull();
+		await expect(panel.queryByText("No event was recorded on this work.")).toBeNull();
 	},
 });
 
@@ -327,12 +357,30 @@ export const RequestedReviewRunning = meta.story({
 	args: {
 		events: { status: "ready", events: withheldEvents },
 		reviews: [requestedReview],
+		reviewList: {
+			status: "ready",
+			reviews: withRequested.map((review) =>
+				review.id === requestedReview.id
+					? {
+							...review,
+							status: "RUNNING",
+							completedAt: null,
+							sealedAt: null,
+							results: resultCounts([]),
+						}
+					: review,
+			),
+			total: withRequested.length,
+		},
 		requestBlocked: "A review of this work is already queued or running.",
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent("Running");
+		await expect(panel.getByRole("list", { name: "Reviews of this work" })).toHaveTextContent(
+			/Running.*Requested · .*No observations yet/u,
+		);
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("Running");
 		history.getByText(/Withheld/u);
@@ -362,6 +410,7 @@ export const WithRequestedReview = meta.story({
 				completedAt: reviewDetailCompleted.completedAt ?? undefined,
 			},
 		],
+		reviewList: { status: "ready", reviews: withRequested, total: withRequested.length },
 		requestOutcome: (
 			<ReviewRequestedNotice
 				review={<DetailStackLink entry={reviewLevel(REQUESTED_REVIEW_ID)} single />}
@@ -383,6 +432,7 @@ export const WithRequestedReview = meta.story({
 export const RequestedReviewComplete = meta.story({
 	args: {
 		events: { status: "ready", events: withheldEvents },
+		reviewList: { status: "ready", reviews: withRequested, total: withRequested.length },
 		reviews: [
 			{
 				...requestedReview,

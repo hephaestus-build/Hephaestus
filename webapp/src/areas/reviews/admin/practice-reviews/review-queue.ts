@@ -15,6 +15,11 @@ export const QUEUE_POLL_MS = 10_000;
  */
 export const LONG_WAIT_SECONDS = QUEUE_WAIT_THRESHOLDS.warningSeconds;
 
+/** Whether a wait is long, judged on the minutes it is shown in, so "30 min" is always one. */
+export function isLongWait(from: Date, to: Date): boolean {
+	return Math.round((to.getTime() - from.getTime()) / 60_000) * 60 >= LONG_WAIT_SECONDS;
+}
+
 /** How many of the queue's head the card lists before it links to the rest. */
 export const QUEUE_ROWS = 3;
 

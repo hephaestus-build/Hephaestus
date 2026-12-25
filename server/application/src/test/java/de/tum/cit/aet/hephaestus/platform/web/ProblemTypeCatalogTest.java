@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialRefusal;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import java.util.HashMap;
 import java.util.Map;
@@ -41,7 +40,7 @@ class ProblemTypeCatalogTest {
                 .map(ReviewRefusal::label)
                 .forEach(label -> assertThat(german).containsKey(label.code()));
         Stream.of(ItemCaptureCode.values())
-                .map(code -> MentoringCopy.code("work-unreadable.", ItemCaptureProblemAdvice.shown(code)))
+                .map(code -> MentoringCopy.code("work-unreadable.", code.shownToStaff()))
                 .forEach(code -> assertThat(german).containsKey(code));
     }
 

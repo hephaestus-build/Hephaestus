@@ -46,7 +46,10 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
     private static final String INBOX = "inbox";
     private static final String PROVIDER = "provider";
 
-    private static final Set<String> PARTS = Set.of(CONNECTION, CLEANUP, WEBHOOK, INBOX, PROVIDER);
+    /** What the parts decide, as plain code. It is no part of the picture, because it loads, stores and calls nothing. */
+    private static final String RULES = "rules";
+
+    private static final Set<String> PARTS = Set.of(CONNECTION, CLEANUP, WEBHOOK, INBOX, PROVIDER, RULES);
 
     private static final String WORK = "work";
 
@@ -66,6 +69,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
             Map.entry("Webhook Receiver", WEBHOOK),
             Map.entry("Event Inbox", INBOX),
             Map.entry("Provider Adapter", PROVIDER),
+            Map.entry("Rules", RULES),
             Map.entry("Work", WORK),
             Map.entry("Mentor", "mentor"),
             Map.entry("Delivery", "delivery"),
@@ -106,7 +110,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldPutEachTypeInOneOfTheFiveParts() {
+    void shouldPutEachTypeInOneOfTheFivePartsOrInTheRules() {
         assertThat(classes.stream()
                         .filter(ConnectionFoldersArchTest::inConnections)
                         .filter(type -> !type.getSimpleName().equals("package-info"))

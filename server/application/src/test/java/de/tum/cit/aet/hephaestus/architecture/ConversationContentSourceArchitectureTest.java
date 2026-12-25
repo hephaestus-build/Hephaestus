@@ -2,8 +2,13 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Sources;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,5 +71,30 @@ class ConversationContentSourceArchitectureTest extends HephaestusArchitectureTe
                         + "Spring AOP cannot intercept self-invocations, so @Transactional here is silently "
                         + "dropped — the comment lies about the safety net. Annotation belongs on contribute().");
         rule.check(classes);
+    }
+
+    /**
+     * An erasure takes the answers that read a person's work by what their attempts recorded, and an attempt records what
+     * its content sources name. A source outside this set that names nothing would leave the person's words in answers.
+     */
+    @Test
+    void everyContentSourceWithTheWorkOfOthersNamesWhatItHolds() {
+        var silent = classes.stream()
+                .filter(type -> type.isAssignableTo(ContentSource.class) && !type.isInterface())
+                .filter(type -> type.getAccessesFromSelf().stream()
+                        .noneMatch(ConversationContentSourceArchitectureTest::namesASource))
+                .map(JavaClass::getSimpleName);
+        assertThat(silent)
+                .as("content sources that name nothing: they hold only the catalog's or the developer's own data")
+                .containsExactlyInAnyOrder(
+                        "PracticeCatalogContentSource", "PracticeProfileContentSource", "UserContentSource");
+    }
+
+    /** A call of {@code Sources}, except the question which surfaces the turn reads, or of the shared SCM helpers. */
+    private static boolean namesASource(JavaAccess<?> access) {
+        String target = access.getTarget().getName();
+        return access.getTargetOwner().isEquivalentTo(Sources.class)
+                ? !target.equals("everySurface")
+                : access.getTargetOwner().getSimpleName().equals("ScmContextJson") && target.startsWith("nameItem");
     }
 }

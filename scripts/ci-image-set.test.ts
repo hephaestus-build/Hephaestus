@@ -315,6 +315,7 @@ const READ = new Set(
 	[
 		...[
 			"server-package",
+			"server-test-classes",
 			"vulnerability-database",
 			"Image-build",
 			"Docker",
@@ -449,6 +450,7 @@ function run(entry: Case) {
 		packageResult = entry.skip === "package-fails" ? "failure" : "success";
 	}
 	needs["server-package"] = { result: packageResult };
+	needs["server-test-classes"] = { result: job("server-test-classes") ? "success" : "skipped" };
 	needs["vulnerability-database"] = {
 		result: job("vulnerability-database") ? "success" : "skipped",
 	};

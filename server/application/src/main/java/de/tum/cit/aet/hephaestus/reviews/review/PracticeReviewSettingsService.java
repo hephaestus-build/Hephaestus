@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewPreconditionRequiredException;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSettingsDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
 import de.tum.cit.aet.hephaestus.workspaces.review.UpdatePracticeReviewSettingsRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewField;
@@ -137,7 +137,8 @@ public class PracticeReviewSettingsService {
 
     private PracticeReviewSettingsDTO toView(ReviewWorkspace workspace) {
         PracticeReviewPolicy s = workspace.reviewSettings();
-        WorkspaceReviewDefaults defaults = WorkspaceReviewDefaults.of(s);
+        WorkspaceReviewDefaults defaults =
+                WorkspaceReviewDefaults.of(workspace.defaultFeedbackMode(), workspace.workCopyEnabled());
         int recentVolume = recentVolume(workspace);
         return new PracticeReviewSettingsDTO(
                 EntityTagPrecondition.format(Long.toString(s.configVersion())),

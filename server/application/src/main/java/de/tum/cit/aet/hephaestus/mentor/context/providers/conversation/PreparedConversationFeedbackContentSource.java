@@ -64,6 +64,7 @@ public class PreparedConversationFeedbackContentSource implements ContentSource 
                     || !copies.record(copies.of(entry.custody()))) continue;
             waiting++;
             if (rows.size() == 3) continue;
+            request.sources().feedback(entry.feedbackId(), OUTPUT_KEY);
             var row = rows.addObject()
                     .put("feedbackId", entry.feedbackId().toString())
                     .put("body", entry.body());

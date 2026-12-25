@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -1214,7 +1213,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 workspace.getId(),
                 sourceId,
                 Timestamp.from(AT)));
-        doReturn(Optional.of("github:123#" + sourceId)).when(deliveryTargets).find(workspace.getId(), item);
+        workIs(item, "github:123#" + sourceId);
         return item;
     }
 

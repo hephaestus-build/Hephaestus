@@ -118,26 +118,20 @@ async function freePort(): Promise<number> {
 	return address.port;
 }
 
-await test("the provider answers scripted turns, refuses the rest and serves what it received", async () => {
-	const work = await mkdtemp(path.join(tmpdir(), "capacity-script-"));
+/** Runs `body` against the provider in `mode`, whose further arguments `args` gives for a work directory. */
+async function withProvider(
+	mode: string,
+	args: (work: string) => Promise<string[]>,
+	body: (base: string) => Promise<void>,
+): Promise<void> {
+	const work = await mkdtemp(path.join(tmpdir(), "capacity-provider-"));
 	const replay = path.join(work, "replay.json");
-	const file = path.join(work, "script.json");
 	await writeFile(
 		replay,
 		JSON.stringify({
 			provenance: "assumed",
 			source: "test",
 			samples: [{ ttftMs: 0, durationMs: 0, inputTokens: 1, outputTokens: 1, status: 200 }],
-		}),
-	);
-	await writeFile(
-		file,
-		JSON.stringify({
-			version: 1,
-			turns: [
-				{ id: "first", when: { contains: ["CANARY-ONE"] }, reply: { content: "scripted answer" } },
-				{ id: "never", when: { contains: ["CANARY-TWO"] }, reply: { content: "unused" } },
-			],
 		}),
 	);
 	const port = await freePort();
@@ -148,18 +142,75 @@ await test("the provider answers scripted turns, refuses the rest and serves wha
 			"--replay",
 			replay,
 			"--tool-mode",
-			"script",
-			"--script",
-			file,
+			mode,
+			...(await args(work)),
 			"--port",
 			String(port),
 		],
 		{ stdio: ["ignore", "ignore", "pipe"] },
 	);
-	const base = `http://127.0.0.1:${port}`;
 	try {
 		// The provider reports its start on stderr.
 		await once(provider.stderr, "data");
+		await body(`http://127.0.0.1:${port}`);
+	} finally {
+		provider.kill("SIGTERM");
+		await rm(work, { recursive: true, force: true });
+	}
+}
+
+await test("the roll fake asks for commands until its release, and again after a hold", async () => {
+	await withProvider(
+		"roll",
+		async () => [],
+		async (base) => {
+			const finish = async () => {
+				const response = await fetch(`${base}/v1/chat/completions`, {
+					method: "POST",
+					body: JSON.stringify({
+						model: "m",
+						messages: [{ role: "user", content: "Run the turn-roll command." }],
+						tools: [{ type: "function", function: { name: "bash" } }],
+					}),
+				});
+				const choices = asArray(asRecord(await response.json(), "completion").choices, "choices");
+				return at(choices[0], ["finish_reason"], "finish reason");
+			};
+			const control = async (to: string) => {
+				const response = await fetch(`${base}/${to}`, { method: "POST" });
+				return response.status;
+			};
+			assert.equal(await finish(), "tool_calls");
+			assert.equal(await control("release"), 204);
+			assert.equal(await finish(), "stop");
+			assert.equal(await control("hold"), 204);
+			assert.equal(await finish(), "tool_calls");
+		},
+	);
+});
+
+/** Writes a script of two turns, and gives the arguments that load it. */
+async function scriptArguments(work: string): Promise<string[]> {
+	const file = path.join(work, "script.json");
+	await writeFile(
+		file,
+		JSON.stringify({
+			version: 1,
+			turns: [
+				{
+					id: "first",
+					when: { contains: ["CANARY-ONE"] },
+					reply: { content: "scripted answer" },
+				},
+				{ id: "never", when: { contains: ["CANARY-TWO"] }, reply: { content: "unused" } },
+			],
+		}),
+	);
+	return ["--script", file];
+}
+
+await test("the provider answers scripted turns, refuses the rest and serves what it received", async () => {
+	await withProvider("script", scriptArguments, async (base) => {
 		const ask = async (text: string) =>
 			fetch(`${base}/v1/chat/completions`, {
 				method: "POST",
@@ -200,8 +251,5 @@ await test("the provider answers scripted turns, refuses the rest and serves wha
 			],
 		);
 		assert.match(String(received[1]?.body), /anything else/u);
-	} finally {
-		provider.kill("SIGTERM");
-		await rm(work, { recursive: true, force: true });
-	}
+	});
 });

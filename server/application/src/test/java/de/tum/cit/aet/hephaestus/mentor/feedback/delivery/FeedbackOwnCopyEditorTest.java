@@ -60,8 +60,10 @@ class FeedbackOwnCopyEditorTest {
     private final FeedbackCopyReader reader = mock(FeedbackCopyReader.class);
     private final LineNoteWriter writer = mock(LineNoteWriter.class);
     private final FeedbackTarget target = mock(FeedbackTarget.class);
+    private final WorkspaceConnectionRef integration = mock(WorkspaceConnectionRef.class);
     private final UUID previous = UUID.randomUUID();
     private final UUID edit = UUID.randomUUID();
+    private final FeedbackTargetResolver targets = FeedbackTargetResolverMocks.unmoved();
     private FeedbackCopy first = note(edit, 1, FeedbackCopyState.PLANNED);
     private final FeedbackCopy second = note(edit, 2, FeedbackCopyState.PLANNED);
     private final ActionAttempt owner = new ActionAttempt(
@@ -81,7 +83,6 @@ class FeedbackOwnCopyEditorTest {
 
     @BeforeEach
     void setUp() {
-        var integration = mock(WorkspaceConnectionRef.class);
         when(integration.kind()).thenReturn(IntegrationKind.GITLAB);
         when(target.integration()).thenReturn(integration);
         when(reader.kind()).thenReturn(IntegrationKind.GITLAB);
@@ -163,6 +164,22 @@ class FeedbackOwnCopyEditorTest {
     }
 
     @Test
+    void shouldEditANoteAtThePlaceThatWorkKnowsAfterTheRead() {
+        first = note(edit, 1, FeedbackCopyState.POSTED);
+        var renamed = mock(FeedbackTarget.class);
+        when(renamed.integration()).thenReturn(integration);
+        when(targets.current(target)).thenReturn(target, renamed);
+        when(writer.editOwn(eq(renamed), anyList()))
+                .thenReturn(List.of(new CopyUpdateReceipt(
+                        second.getId(), CopyUpdateKind.EDITED, "gid://gitlab/DiffNote/2", null, null)));
+
+        assertThat(edit()).isNull();
+
+        verify(writer).editOwn(eq(renamed), anyList());
+        verify(writer, never()).editOwn(eq(target), anyList());
+    }
+
+    @Test
     void shouldGoOnWithTheNoteThatWaited() {
         first = note(edit, 1, FeedbackCopyState.POSTED);
 
@@ -216,6 +233,7 @@ class FeedbackOwnCopyEditorTest {
                         List.of(writer),
                         transactions,
                         mock(FeedbackVisibilityService.class),
+                        targets,
                         Clock.systemUTC())
                 .edit(
                         new FeedbackSendTransactions.Attempt(row, FeedbackSendAction.EDIT, List.of(first, second), 1),

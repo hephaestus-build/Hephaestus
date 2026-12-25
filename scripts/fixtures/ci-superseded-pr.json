@@ -20,6 +20,9 @@
 		"server-package": {
 			"result": "success"
 		},
+		"server-test-classes": {
+			"result": "success"
+		},
 		"Build": {
 			"result": "cancelled"
 		},

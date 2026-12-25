@@ -133,7 +133,9 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                 mockGraphQlResponse("updatePullRequestReview.pullRequestReview.id", "PRR_prior");
         when(spec.execute()).thenReturn(Mono.just(response));
 
-        var reply = command ? new FeedbackTarget(target.item(), target.integration(), target.version(), 87L) : target;
+        var reply = command
+                ? new FeedbackTarget(target.item(), target.integration(), target.version(), 87L, target.place())
+                : target;
         var summary = ScmFeedbackFixtures.summary("corrected", "marker");
         var outcome = channel.updateSummary(reply, new SummaryHandle("PRR_prior", null), summary);
 

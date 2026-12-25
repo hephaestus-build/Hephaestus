@@ -1,0 +1,105 @@
+case	name	before	wish	actor	active_owners	answer
+C01	a member becomes an admin	MEMBER PROVIDER CURRENT	CHANGE_ROLE ADMIN	ADMIN other	other	CHANGE ADMIN PERSON CURRENT
+C02	an admin becomes a member	ADMIN PROVIDER CURRENT	CHANGE_ROLE MEMBER	ADMIN other	other	CHANGE MEMBER PERSON CURRENT
+C03	the same role again makes it a person's decision	ADMIN PROVIDER CURRENT	CHANGE_ROLE ADMIN	ADMIN other	other	CHANGE ADMIN PERSON CURRENT
+C04	the same decision again is still a change	ADMIN PERSON CURRENT	CHANGE_ROLE ADMIN	ADMIN other	other	CHANGE ADMIN PERSON CURRENT
+C05	an owner makes another owner	MEMBER PROVIDER CURRENT	CHANGE_ROLE OWNER	OWNER other	other	CHANGE OWNER PERSON CURRENT recent_sign_in
+C06	a person makes themselves an owner	ADMIN PERSON CURRENT	CHANGE_ROLE OWNER	OWNER self	other	CHANGE OWNER PERSON CURRENT recent_sign_in
+C07	an owner stays an owner	OWNER PERSON CURRENT	CHANGE_ROLE OWNER	OWNER other	self other	CHANGE OWNER PERSON CURRENT
+C08	the last owner stays an owner	OWNER PERSON CURRENT	CHANGE_ROLE OWNER	OWNER self	self	CHANGE OWNER PERSON CURRENT
+C09	an owner takes the role from another owner	OWNER PERSON CURRENT	CHANGE_ROLE ADMIN	OWNER other	self other	CHANGE ADMIN PERSON CURRENT recent_sign_in
+C10	an owner lowers their own role	OWNER PERSON CURRENT	CHANGE_ROLE MEMBER	OWNER self	self other	CHANGE MEMBER PERSON CURRENT
+C11	an admin makes no owner	MEMBER PROVIDER CURRENT	CHANGE_ROLE OWNER	ADMIN other	other	REFUSED MAY_NOT_MANAGE_ROLE
+C12	an admin takes no role from an owner	OWNER PERSON CURRENT	CHANGE_ROLE MEMBER	ADMIN other	self other	REFUSED MAY_NOT_MANAGE_ROLE
+C13	a person without the right changes no role	MEMBER PROVIDER CURRENT	CHANGE_ROLE ADMIN	NONE self	other	REFUSED MAY_NOT_MANAGE_ROLE
+C14	the missing right is told before the last owner	OWNER PERSON CURRENT	CHANGE_ROLE MEMBER	ADMIN other	self	REFUSED MAY_NOT_MANAGE_ROLE
+C15	a person whom the workspace does not know gets no role	-	CHANGE_ROLE MEMBER	OWNER other	other	REFUSED UNKNOWN_ACCOUNT
+C16	an unknown person is told before the missing right	-	CHANGE_ROLE OWNER	NONE other	other	REFUSED UNKNOWN_ACCOUNT
+C17	a hidden contributor who never joined gets no role	MEMBER PROVIDER NEVER_JOINED	CHANGE_ROLE MEMBER	OWNER other	other	REFUSED UNKNOWN_ACCOUNT
+C18	the last owner lowers their own role	OWNER PERSON CURRENT	CHANGE_ROLE ADMIN	OWNER self	self	REFUSED LAST_OWNER
+C19	another person lowers the last owner	OWNER PERSON CURRENT	CHANGE_ROLE ADMIN	OWNER other	self	REFUSED LAST_OWNER
+C20	an owner with a blocked account, where nobody else can act as an owner	OWNER PERSON CURRENT	CHANGE_ROLE ADMIN	OWNER other	none	REFUSED LAST_OWNER
+C21	an owner with a blocked account, beside an owner who can act	OWNER PERSON CURRENT	CHANGE_ROLE ADMIN	OWNER other	other	CHANGE ADMIN PERSON CURRENT recent_sign_in
+C22	a person who left comes back	MEMBER PERSON ENDED	CHANGE_ROLE MEMBER	ADMIN other	other	CHANGE MEMBER PERSON CURRENT
+C23	a person who was removed comes back with another role	MEMBER PROVIDER ENDED	CHANGE_ROLE ADMIN	ADMIN other	other	CHANGE ADMIN PERSON CURRENT
+C24	a former owner comes back as an owner	OWNER PERSON ENDED	CHANGE_ROLE OWNER	OWNER other	other	CHANGE OWNER PERSON CURRENT recent_sign_in
+C25	a former owner comes back as a member	OWNER PERSON ENDED	CHANGE_ROLE MEMBER	OWNER other	other	CHANGE MEMBER PERSON CURRENT
+C26	an admin brings back no former owner	OWNER PERSON ENDED	CHANGE_ROLE MEMBER	ADMIN other	other	REFUSED MAY_NOT_MANAGE_ROLE
+F01	the provider decides the role again	ADMIN PERSON CURRENT	FOLLOW_PROVIDER	ADMIN other	-	CHANGE ADMIN PROVIDER CURRENT
+F02	the provider already decides the role	ADMIN PROVIDER CURRENT	FOLLOW_PROVIDER	ADMIN other	-	STAYS
+F03	an owner role follows no provider	OWNER PERSON CURRENT	FOLLOW_PROVIDER	OWNER other	-	REFUSED OWNER_FOLLOWS_NO_PROVIDER
+F04	the owner role is told before the missing right	OWNER PERSON CURRENT	FOLLOW_PROVIDER	ADMIN other	-	REFUSED OWNER_FOLLOWS_NO_PROVIDER
+F05	a person without the right hands no role back	ADMIN PERSON CURRENT	FOLLOW_PROVIDER	NONE self	-	REFUSED MAY_NOT_MANAGE_ROLE
+F06	a person who left has no role to hand back	MEMBER PERSON ENDED	FOLLOW_PROVIDER	ADMIN other	-	REFUSED NO_MEMBERSHIP
+F07	a hidden contributor who never joined has no role to hand back	MEMBER PROVIDER NEVER_JOINED	FOLLOW_PROVIDER	ADMIN other	-	REFUSED NO_MEMBERSHIP
+R01	an admin removes a member	MEMBER PROVIDER CURRENT	REMOVE	ADMIN other	other	CHANGE MEMBER PROVIDER ENDED
+R02	a role that a person decided does not outlive the removal	ADMIN PERSON CURRENT	REMOVE	ADMIN other	other	CHANGE ADMIN PROVIDER ENDED
+R03	an owner removes another owner	OWNER PERSON CURRENT	REMOVE	OWNER other	self other	CHANGE OWNER PERSON ENDED recent_sign_in
+R04	an owner removes themselves	OWNER PERSON CURRENT	REMOVE	OWNER self	self other	CHANGE OWNER PERSON ENDED
+R05	an admin removes no owner	OWNER PERSON CURRENT	REMOVE	ADMIN other	self other	REFUSED MAY_NOT_MANAGE_ROLE
+R06	nobody removes the last owner	OWNER PERSON CURRENT	REMOVE	OWNER other	self	REFUSED LAST_OWNER
+R07	the last owner does not remove themselves	OWNER PERSON CURRENT	REMOVE	OWNER self	self	REFUSED LAST_OWNER
+R08	an owner with a blocked account is not removed, where nobody else can act as an owner	OWNER PERSON CURRENT	REMOVE	OWNER other	none	REFUSED LAST_OWNER
+R09	an owner with a blocked account is removed, beside an owner who can act	OWNER PERSON CURRENT	REMOVE	OWNER other	other	CHANGE OWNER PERSON ENDED recent_sign_in
+R10	a person who left is removed	MEMBER PERSON ENDED	REMOVE	ADMIN other	other	STAYS
+R11	a former owner is removed again, where nobody can act as an owner	OWNER PERSON ENDED	REMOVE	OWNER other	none	STAYS
+R12	an admin does not remove a former owner again	OWNER PERSON ENDED	REMOVE	ADMIN other	other	REFUSED MAY_NOT_MANAGE_ROLE
+R13	a person whom the workspace does not know is not removed	-	REMOVE	OWNER other	other	REFUSED NO_MEMBERSHIP
+R14	a hidden contributor who never joined is not removed	MEMBER PROVIDER NEVER_JOINED	REMOVE	OWNER other	other	REFUSED NO_MEMBERSHIP
+L01	a member leaves	MEMBER PROVIDER CURRENT	LEAVE	-	other	CHANGE MEMBER PERSON ENDED
+L02	an admin leaves	ADMIN PROVIDER CURRENT	LEAVE	-	other	CHANGE ADMIN PERSON ENDED
+L03	an owner leaves another owner behind	OWNER PERSON CURRENT	LEAVE	-	self other	CHANGE OWNER PERSON ENDED
+L04	the last owner does not leave	OWNER PERSON CURRENT	LEAVE	-	self	REFUSED LAST_OWNER
+L05	a member leaves a workspace without an owner	MEMBER PROVIDER CURRENT	LEAVE	-	none	CHANGE MEMBER PERSON ENDED
+L06	a person who left leaves again	MEMBER PERSON ENDED	LEAVE	-	other	STAYS
+L07	a removed person leaves, and the provider can still bring them back	MEMBER PROVIDER ENDED	LEAVE	-	other	STAYS
+L08	a person whom the workspace does not know does not leave	-	LEAVE	-	other	REFUSED NO_MEMBERSHIP
+L09	a hidden contributor who never joined does not leave	MEMBER PROVIDER NEVER_JOINED	LEAVE	-	other	REFUSED NO_MEMBERSHIP
+A01	an instance admin appoints an owner, where there is none	MEMBER PROVIDER CURRENT	APPOINT active	-	none	CHANGE OWNER PERSON CURRENT
+A02	an owner who can act decides, not an instance admin	MEMBER PROVIDER CURRENT	APPOINT active	-	other	REFUSED HAS_OWNER
+A03	the owner is told before the missing member	-	APPOINT inactive	-	other	REFUSED HAS_OWNER
+A04	a member with an account that is not active becomes no owner	MEMBER PROVIDER CURRENT	APPOINT inactive	-	none	REFUSED NO_ACTIVE_MEMBER
+A05	a person who left becomes no owner	ADMIN PERSON ENDED	APPOINT active	-	none	REFUSED NO_ACTIVE_MEMBER
+A06	a person whom the workspace does not know becomes no owner	-	APPOINT active	-	none	REFUSED NO_ACTIVE_MEMBER
+A07	a hidden contributor who never joined becomes no owner	MEMBER PROVIDER NEVER_JOINED	APPOINT active	-	none	REFUSED NO_ACTIVE_MEMBER
+J01	a new person joins through a link	-	JOIN_BY_LINK	-	-	CHANGE MEMBER PERSON CURRENT
+J02	a hidden contributor who never joined joins through a link	MEMBER PROVIDER NEVER_JOINED	JOIN_BY_LINK	-	-	CHANGE MEMBER PERSON CURRENT
+J03	a person who left joins again through a link	MEMBER PERSON ENDED	JOIN_BY_LINK	-	-	CHANGE MEMBER PERSON CURRENT
+J04	a former owner joins again through a link as a member	OWNER PERSON ENDED	JOIN_BY_LINK	-	-	CHANGE MEMBER PERSON CURRENT
+J05	a member who opens a link keeps their role	ADMIN PROVIDER CURRENT	JOIN_BY_LINK	-	-	STAYS
+H01	Hephaestus makes the first owner	-	CREATE OWNER	-	-	CHANGE OWNER PERSON CURRENT
+H02	Hephaestus makes a member	-	CREATE MEMBER	-	-	CHANGE MEMBER PROVIDER CURRENT
+H03	Hephaestus makes a hidden contributor a member	MEMBER PROVIDER NEVER_JOINED	CREATE ADMIN	-	-	CHANGE ADMIN PROVIDER CURRENT
+H04	Hephaestus brings back a person who left	MEMBER PERSON ENDED	CREATE ADMIN	-	-	CHANGE ADMIN PROVIDER CURRENT
+H05	Hephaestus makes no membership twice	MEMBER PROVIDER CURRENT	CREATE ADMIN	-	-	REFUSED ALREADY_A_MEMBER
+I01	a new person joins from a roster	-	ADMIT ACTIVE	-	-	CHANGE MEMBER PROVIDER CURRENT
+I02	a person who never signed in joins from a roster	-	ADMIT UNCLAIMED	-	-	CHANGE MEMBER PROVIDER CURRENT
+I03	a hidden contributor who never joined joins from a roster	MEMBER PROVIDER NEVER_JOINED	ADMIT ACTIVE	-	-	CHANGE MEMBER PROVIDER CURRENT
+I04	a blocked person does not join from a roster	-	ADMIT BLOCKED	-	-	STAYS
+I05	a person whose account is being erased does not join from a roster	-	ADMIT DELETING	-	-	STAYS
+I06	an erased person does not join from a roster	-	ADMIT DELETED	-	-	STAYS
+I07	a member on the roster keeps their role	ADMIN PERSON CURRENT	ADMIT ACTIVE	-	-	STAYS
+I08	a person who left does not come back from a roster	MEMBER PERSON ENDED	ADMIT ACTIVE	-	-	STAYS
+I09	a person whom the provider dropped does not come back from a roster	MEMBER PROVIDER ENDED	ADMIT ACTIVE	-	-	STAYS
+N01	the provider names a new person	-	NAMED unlisted	-	-	CHANGE MEMBER PROVIDER CURRENT
+N02	the provider names a hidden contributor who never joined	MEMBER PROVIDER NEVER_JOINED	NAMED unlisted	-	-	CHANGE MEMBER PROVIDER CURRENT
+N03	the provider names a member, who keeps their role	ADMIN PROVIDER CURRENT	NAMED listed	-	-	STAYS
+N04	a former member comes back when the provider lists them now	ADMIN PROVIDER ENDED	NAMED listed	-	-	CHANGE MEMBER PROVIDER CURRENT
+N05	an old roster brings back no former member	MEMBER PROVIDER ENDED	NAMED unlisted	-	-	STAYS
+N06	the provider does not undo a person's leave	MEMBER PERSON ENDED	NAMED listed	-	-	STAYS
+N07	a former owner stays out when the provider names them	OWNER PERSON ENDED	NAMED listed	-	-	STAYS
+P01	the provider lists a new person	-	LISTED ADMIN	-	-	CHANGE ADMIN PROVIDER CURRENT
+P02	the provider lists a hidden contributor who never joined	MEMBER PROVIDER NEVER_JOINED	LISTED ADMIN	-	-	CHANGE ADMIN PROVIDER CURRENT
+P03	the provider changes a role that it decided	MEMBER PROVIDER CURRENT	LISTED ADMIN	-	-	CHANGE ADMIN PROVIDER CURRENT
+P04	the provider lists the same role	ADMIN PROVIDER CURRENT	LISTED ADMIN	-	-	STAYS
+P05	the provider changes no role that a person decided	ADMIN PERSON CURRENT	LISTED MEMBER	-	-	STAYS
+P06	the provider changes no owner	OWNER PERSON CURRENT	LISTED MEMBER	-	-	STAYS
+P07	a former member comes back with the provider's role	ADMIN PROVIDER ENDED	LISTED MEMBER	-	-	CHANGE MEMBER PROVIDER CURRENT
+P08	the provider does not bring back a person who left	MEMBER PERSON ENDED	LISTED ADMIN	-	-	STAYS
+P09	the provider does not bring back a former owner	OWNER PERSON ENDED	LISTED MEMBER	-	-	STAYS
+D01	the provider drops a member	MEMBER PROVIDER CURRENT	DROPPED	-	-	CHANGE MEMBER PROVIDER ENDED
+D02	the provider drops a member whose role a person decided	ADMIN PERSON CURRENT	DROPPED	-	-	CHANGE ADMIN PROVIDER ENDED
+D03	the provider drops no owner	OWNER PERSON CURRENT	DROPPED	-	-	STAYS
+D04	the provider drops a person who left	MEMBER PERSON ENDED	DROPPED	-	-	STAYS
+D05	the provider drops a person whom the workspace does not know	-	DROPPED	-	-	STAYS
+D06	the provider drops a hidden contributor who never joined	MEMBER PROVIDER NEVER_JOINED	DROPPED	-	-	STAYS

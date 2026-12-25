@@ -467,9 +467,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Somebody restored and edited the document, and deleted it again, before the first deletion was handled. */
-    @ParameterizedTest
-    @ValueSource(strings = {"documents.delete", "collections.delete"})
-    void shouldStillApplyTheNewerDeletionAfterAnOlderOne(String event) {
+    @Test
+    void shouldStillApplyTheNewerDeletionAfterAnOlderOne() {
         ConnectionWebhookFixtures.store(
                 transactions,
                 connectionRepository,
@@ -480,7 +479,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var row = saveBody(connectionId, COLLECTION_ID, "restored words");
         row.setOutlineUpdatedAt(T2);
         documentRepository.saveAndFlush(row);
-        long older = received(event, event.startsWith("documents") ? DOC_ONE : COLLECTION_ID, COLLECTION_ID, T1);
+        long older = received("documents.delete", DOC_ONE, COLLECTION_ID, T1);
         long newer = received("documents.delete", DOC_ONE, COLLECTION_ID, T3);
 
         handle(older);
@@ -648,6 +647,36 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             return pending;
         });
         assertThat(Objects.requireNonNull(recorded).get(30, TimeUnit.SECONDS)).isPresent();
+    }
+
+    /** The sync read the document before the deletion of its collection, and stores it after. */
+    @Test
+    void shouldNotStoreADocumentAfterItsCollectionWasDeleted() {
+        saveBody(connectionId, COLLECTION_ID, "words of the first document");
+        retention.applyDeletion(
+                grant().ref(),
+                new OutlineDeletion(OutlineEventType.COLLECTION, COLLECTION_ID, T1),
+                EventAttempt.none());
+
+        for (String document : List.of(DOC_ONE, DOC_TWO)) {
+            mirrorWriter.upsertDocument(
+                    grant(),
+                    document,
+                    T2,
+                    doc -> {
+                        doc.setCollectionId(COLLECTION_ID);
+                        doc.setBodyMarkdown("words from before the deletion");
+                        doc.setOutlineUpdatedAt(T2);
+                        doc.setDeletedAt(null);
+                    },
+                    EventAttempt.none());
+        }
+
+        assertThat(mirroredRows()).singleElement().satisfies(row -> {
+            assertThat(row.isDeleted()).isTrue();
+            assertThat(row.getBodyMarkdown()).isNull();
+        });
+        assertThat(onlyCollection().getState()).isEqualTo(MirrorState.DELETED);
     }
 
     @Test

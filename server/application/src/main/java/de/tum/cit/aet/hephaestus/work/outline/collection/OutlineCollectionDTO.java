@@ -44,7 +44,10 @@ public record OutlineCollectionDTO(
         @Schema(description = "Collection description as shown in Outline") @Nullable
         String description,
 
-        @NonNull @Schema(description = "Mirror lifecycle state (PAUSED freezes sync but keeps documents)")
+        @NonNull
+        @Schema(
+                description =
+                        "Mirror lifecycle state (PAUSED freezes sync but keeps documents; DELETED: deleted in Outline, and its documents are cleared)")
         MirrorState state,
 
         @NonNull @Schema(description = "Whether a clean full pass has completed since registration or the last resume")

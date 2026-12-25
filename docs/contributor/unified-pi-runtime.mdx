@@ -920,8 +920,35 @@ A turn whose build read the document before the erasure is refused when its hand
 An attempt that read a document that is gone by its end stores nothing (`ConversationBasis.lostSource`).
 A workspace purge first ends the workspace's connections in the same way. It then deletes the conversations itself.
 
-The archive's repository files, document fetches and `load_context` are not in the basis yet.
-Their copies follow the copying tool results ([Personal data](#personal-data)).
+The same table records the other sources that an attempt can read, by ID:
+
+| Kind | Source | `source_id` |
+| --- | --- | --- |
+| `PERSON` | Each person with a role on an issue or a pull request that the attempt could read | `"user".id` |
+| `SCM_ITEM` | A pull request with a commit that had an unlinked author or co-author at that time | `issue.id` |
+| `REPOSITORY` | A repository | `repository.id` |
+| `CHAT_THREAD` | A chat thread | `slack_thread.id` |
+| `RESULT`, `FEEDBACK` | A result or feedback | The lower half of its ID. `source_revision` has the full ID. |
+
+Each `ContentSource` names what its document holds through `ConversationContextRequest.Sources`.
+It names an issue or a pull request, and `ConversationTurnContexts` finds the people with a role on it at that time.
+At the erasure, a comment can be gone, so the item could not tell who wrote it.
+
+Hephaestus can link the author of a commit to a profile later.
+So it also records a pull request with such a commit.
+The erasure of a person deletes the rows that name them.
+`ConversationContentSourceArchitectureTest` lists the sources that name nothing.
+
+The handoff of the archive binds the names with their file.
+The answer to a document fetch binds the names of that document, and `load_context` binds the repository with its commit.
+Each name is bound before its document leaves the server.
+So the handoff of the archive also marks the record of the attempt as complete: `conversation_turn.recorded_basis_id` gets its basis.
+A turn from an earlier release and a turn with team evidence have no complete record.
+
+A person's erasure asks at its last step which of the recorded sources are work of the person (`ConversationToolResultCopyPersonDataStore`).
+It erases the entries of the attempts that read one, and what derives from them.
+For an attempt without a complete record, it follows the copying tool results ([Personal data](#personal-data)).
+A removed repository, the Slack retention and a Slack channel removal do not use these records.
 
 ### The situation
 
@@ -1149,7 +1176,7 @@ After the erasure is requested, the fence refuses each later write:
 
 The erasure of a person (`ConversationPersonDataCatalog`) exports and deletes the person's own conversations.
 In the conversations of other people, it redacts the Hephaestus messages that showed feedback about the person, and the answers that read them (`ConversationFeedbackCopyPersonDataStore`).
-As its last step, it redacts the tool results that can copy the person's data (`ConversationToolResultCopyPersonDataStore`).
+As its last step, it redacts what the attempts stored that could read the person's work (`ConversationToolResultCopyPersonDataCatalog`).
 
 That step holds the context fence of each workspace that it selects and revokes the turn sandboxes there (`ConversationContextFence`).
 So a turn there either ended before the step selected, or cannot end after it and starts again on the erased data.

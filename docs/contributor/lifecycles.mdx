@@ -229,6 +229,7 @@ A repeated request is never refused for that reason, because the job goes on.
 
 `Workspace.create` is the one way to build a workspace.
 `WorkspaceCreationArchTest` refuses a call of the constructor outside `Workspace`.
+The creation publishes `WorkspaceCreatedEvent`. Before the commit, `PracticeCatalogInstallationManager` gives the workspace its row in `practice_settings` and its copy of the catalog.
 
 The database trigger `guard_workspace` also refuses a change of a purged workspace's status.
 
@@ -262,10 +263,10 @@ The database trigger `guard_person_data_request` also refuses a change to a comp
 
 ## Provider connections
 
-`Connection.connect` and `Connection.end` check the state before they change state, reason and lifecycle generation together.
-`Connection.connect` also checks the reconnect authority.
-A refused change changes none of them.
-`ConnectionLifecycle` changes nothing if the connection already has the state.
+`connections.rules.ConnectionLife` decides what a request to connect or to end does, and when the data of an ended connection may go.
+It is plain code: it gets the stored values and the time, and returns the decision. `ConnectionLifeTest` lists the cases.
+`ConnectionLifecycle` and `ConnectionErasures` ask it, and they load, lock and store the rows. `ConnectionLifecycle` also publishes the events.
+`Connection.connect` and `Connection.end` change the state and the lifecycle generation together, and refuse the state that the connection already has.
 
 ```mermaid
 stateDiagram-v2

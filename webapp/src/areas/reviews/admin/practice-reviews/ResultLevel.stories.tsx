@@ -127,11 +127,11 @@ export const Default = meta.story({
 			panel.queryByRole("group", { name: "How this came about" }),
 		).not.toBeInTheDocument();
 		const links = panel.queryAllByRole("link");
-		// A sheet links its own relatives: the result's problems and feedback. A reference with nowhere to go
-		// has no address.
+		// A sheet links its own relatives: its review, its problems and its feedback. A reference with nowhere
+		// to go has no address.
 		for (const link of links) {
 			await expect(String(link.getAttribute("href"))).toMatch(
-				/^(?:https:\/\/|null$)|\?detail=(?:problem|feedback):[^&]+$/u,
+				/^(?:https:\/\/|null$)|\?detail=(?:review|problem|feedback):[^&]+$/u,
 			);
 		}
 		await expect(

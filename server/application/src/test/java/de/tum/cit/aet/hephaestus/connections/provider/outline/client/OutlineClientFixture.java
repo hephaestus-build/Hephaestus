@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -34,6 +35,11 @@ public final class OutlineClientFixture {
 
     /** What Work reads with: the real key and grant handling in front of {@code client}. */
     public static OutlineContentClient content(OutlineConnectionResolver connections, OutlineApiClient client) {
+        return new GrantedOutlineContent(connections, connections, client, limits(Clock.systemUTC()));
+    }
+
+    /** What Work asks about an absent item, like {@link #content}. */
+    public static OutlineDeletionCheck deletionCheck(OutlineConnectionResolver connections, OutlineApiClient client) {
         return new GrantedOutlineContent(connections, connections, client, limits(Clock.systemUTC()));
     }
 

@@ -32,6 +32,9 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     private WebTestClient client;
 
     @Autowired
+    private RestoreNotices notices;
+
+    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -105,6 +108,8 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
         assertThat(read(token)).isEqualTo(new RestoreNoticeDTO(later, restorePoint(), false));
         assertThat(dismiss(token, earlier).dismissed()).isFalse();
         assertThat(dismiss(token, later).dismissed()).isTrue();
+        // An old tab sends the earlier time again: the dismissal of the later notice stays.
+        assertThat(dismiss(token, earlier).dismissed()).isTrue();
     }
 
     /** Row 49: an account created after the restore lost nothing to it. */
@@ -135,6 +140,25 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
             purger.purgeInCurrentTransaction(account);
         });
 
+        assertThat(accounts.findById(account).orElseThrow().getRestoreNoticeDismissedAt())
+                .isNull();
+    }
+
+    /** A dismissal that arrives while the account is erased, or after it, leaves nothing in the account. */
+    @Test
+    void shouldRecordNoDismissalInAnAccountThatIsBeingErasedOrIsErased() {
+        long account = signup();
+        Instant restoredAt = restore();
+        var transaction = new TransactionTemplate(transactions);
+
+        transaction.executeWithoutResult(
+                status -> accounts.findById(account).orElseThrow().startDeletion(Instant.now()));
+        notices.dismiss(account, restoredAt);
+        assertThat(accounts.findById(account).orElseThrow().getRestoreNoticeDismissedAt())
+                .isNull();
+
+        transaction.executeWithoutResult(status -> purger.purgeInCurrentTransaction(account));
+        notices.dismiss(account, restoredAt);
         assertThat(accounts.findById(account).orElseThrow().getRestoreNoticeDismissedAt())
                 .isNull();
     }

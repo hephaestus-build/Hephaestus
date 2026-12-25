@@ -90,6 +90,32 @@ export const Paused = meta.story({
 	},
 });
 
+/** Deleted in Outline: Hephaestus cleared its documents, and the only action left is to remove it. */
+export const DeletedInOutline = meta.story({
+	args: {
+		collection: {
+			...base,
+			id: "6",
+			collectionId: "col-onboarding",
+			name: "Onboarding",
+			urlId: "onboarding-2kR7s",
+			state: "DELETED",
+			documentCount: 0,
+			lastSyncError: "Collection was deleted in Outline",
+		},
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Deleted in Outline");
+		canvas.getByText("No longer synced");
+		// Not a failure of the sync, so there is no error to open.
+		await expect(canvas.queryByRole("button", { name: /sync error/iu })).not.toBeInTheDocument();
+
+		await userEvent.click(canvas.getByRole("button", { name: /actions for onboarding/iu }));
+		await expectSettledVisible(await screen.findByRole("menuitem", { name: /remove and erase/iu }));
+		await expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+	},
+});
+
 /** First pass still running — a PENDING collection with no clean sync yet. */
 export const Syncing = meta.story({
 	args: {

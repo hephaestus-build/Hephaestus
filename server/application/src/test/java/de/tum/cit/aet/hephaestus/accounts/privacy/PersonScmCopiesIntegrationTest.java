@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -232,20 +231,12 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEraseAndExportThePersonsCommitSignerLoginAndKeepTheDiffContextOfTheirReviewComment() {
+    void shouldKeepTheDiffContextOfTheirReviewComment() {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://signer.example.test"));
-        long otherProviderId = Objects.requireNonNull(providers
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.signer.example.test"))
-                .getId());
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://diff-context.example.test"));
         long providerId = Objects.requireNonNull(provider.getId());
-        var signer = TestUserFactory.createUser(42L, "Signing-Target", provider);
-        // A display name can be the login of somebody else.
-        signer.setName("Signing-Third");
-        var target = users.saveAndFlush(signer);
-        var third = users.saveAndFlush(TestUserFactory.createUser(126L, "signing-third", provider));
-        var other = users.saveAndFlush(TestUserFactory.createUser(84L, "signing-other", provider));
+        var target = users.saveAndFlush(TestUserFactory.createUser(42L, "reviewing-target", provider));
         var administrator = new Account("Administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId =
@@ -254,178 +245,30 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         // The seeder resolves no foreign keys, so the review comment is seeded without its review and thread.
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            var rows = new SchemaRowSeeder(jdbc);
-            rows.insert("repository", Map.of("id", 996601L, "native_id", 996601L, "provider_id", providerId));
-            rows.insert("repository", Map.of("id", 996607L, "native_id", 996607L, "provider_id", otherProviderId));
-            // On another provider, the same login can belong to another person.
-            rows.insert(
-                    "git_commit",
-                    Map.of(
-                            "id",
-                            996608L,
-                            "repository_id",
-                            996607L,
-                            "sha",
-                            "8".repeat(40),
-                            "author_id",
-                            target.getId(),
-                            "signature_signer_login",
-                            "signing-target"));
-            rows.insert(
-                    "git_commit",
-                    Map.of(
-                            "id",
-                            996602L,
-                            "repository_id",
-                            996601L,
-                            "sha",
-                            "d".repeat(40),
-                            "author_id",
-                            target.getId(),
-                            // GitHub compares logins without case, so the signature still names the person.
-                            "signature_signer_login",
-                            "Signing-Target"));
-            rows.insert(
-                    "git_commit",
-                    Map.of(
-                            "id",
-                            996603L,
-                            "repository_id",
-                            996601L,
-                            "sha",
-                            "e".repeat(40),
-                            "author_id",
-                            other.getId(),
-                            "committer_id",
-                            target.getId(),
-                            "signature_signer_login",
-                            "signing-target"));
-            rows.insert(
-                    "git_commit",
-                    Map.of(
-                            "id",
-                            996604L,
-                            "repository_id",
-                            996601L,
-                            "sha",
-                            "f".repeat(40),
-                            "author_id",
-                            other.getId(),
-                            "committer_id",
-                            other.getId(),
-                            "signature_signer_login",
-                            "signing-other"));
-            rows.insert(
-                    "git_commit",
-                    Map.of(
-                            "id",
-                            996606L,
-                            "repository_id",
-                            996601L,
-                            "sha",
-                            "9".repeat(40),
-                            "author_id",
-                            target.getId(),
-                            "committer_id",
-                            other.getId(),
-                            "signature_signer_login",
-                            "signing-other"));
-            // The person can also sign a commit that others wrote and committed.
-            rows.insert(
-                    "git_commit",
-                    Map.of(
-                            "id",
-                            996609L,
-                            "repository_id",
-                            996601L,
-                            "sha",
-                            "7".repeat(40),
-                            "author_id",
-                            other.getId(),
-                            "committer_id",
-                            other.getId(),
-                            "signature_signer_login",
-                            "signing-TARGET"));
-            rows.insert(
-                    "git_commit",
-                    Map.of(
-                            "id",
-                            996610L,
-                            "repository_id",
-                            996607L,
-                            "sha",
-                            "6".repeat(40),
-                            "signature_signer_login",
-                            "signing-target"));
-            rows.insert(
-                    "git_commit",
-                    Map.of(
-                            "id",
-                            996611L,
-                            "repository_id",
-                            996601L,
-                            "sha",
-                            "5".repeat(40),
-                            "author_id",
-                            other.getId(),
-                            "signature_signer_login",
-                            third.getLogin()));
-            rows.insert(
-                    "pull_request_review_comment",
-                    Map.of(
-                            "id",
-                            996605L,
-                            "native_id",
-                            996605L,
-                            "provider_id",
-                            providerId,
-                            "author_id",
-                            target.getId(),
-                            "body",
-                            "Target review words",
-                            "diff_hunk",
-                            diffHunk));
+            new SchemaRowSeeder(jdbc)
+                    .insert(
+                            "pull_request_review_comment",
+                            Map.of(
+                                    "id",
+                                    996605L,
+                                    "native_id",
+                                    996605L,
+                                    "provider_id",
+                                    providerId,
+                                    "author_id",
+                                    target.getId(),
+                                    "body",
+                                    "Target review words",
+                                    "diff_hunk",
+                                    diffHunk));
         });
 
         var preview = service.preview(adminId, null, List.of(new PersonIdentity(providerId, "42", null)));
-        var export = PersonDataBundles.of(
-                        service,
-                        Objects.requireNonNull(transactions.getTransactionManager()),
-                        preview.request().getId())
-                .path("stores");
-        // The person's own signature exports. Another person who signed the person's commit is named by key only.
-        assertThat(export.path("git_commit"))
-                .extracting(
-                        row -> row.path("id").asLong(),
-                        row -> row.path("signature_signer_login").isNull()
-                                ? null
-                                : row.path("signature_signer_login").asString())
-                .containsExactly(tuple(996602L, "Signing-Target"), tuple(996606L, null), tuple(996608L, null));
-        assertThat(export.path("git_commit_committer"))
-                .singleElement()
-                .satisfies(row -> assertThat(row.path("signature_signer_login").asString())
-                        .isEqualTo("signing-target"));
-        assertThat(export.toString()).doesNotContain("signing-other");
         service.requestErasure(preview.request().getId(), adminId, true, false);
-        // The restriction empties the profile, and the sweep can do so before the erasure reads the commits.
-        jdbc.update("UPDATE \"user\" SET login = 'erased:' || id, name = NULL WHERE id = ?", target.getId());
         service.run(preview.request().getId());
+
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-
-        assertThat(jdbc.queryForList(
-                        "SELECT signature_signer_login FROM git_commit WHERE id IN (996602, 996603, 996606, 996608, 996609)",
-                        String.class))
-                .containsOnlyNulls()
-                .hasSize(5);
-        assertThat(jdbc.queryForObject("SELECT signature_signer_login FROM git_commit WHERE id=996604", String.class))
-                .isEqualTo("signing-other");
-        assertThat(jdbc.queryForObject("SELECT signature_signer_login FROM git_commit WHERE id=996610", String.class))
-                .as("the same login on another provider belongs to another person")
-                .isEqualTo("signing-target");
-        assertThat(jdbc.queryForObject("SELECT signature_signer_login FROM git_commit WHERE id=996611", String.class))
-                .as("the name of the erased person is the login of another person")
-                .isEqualTo("signing-third");
         assertThat(jdbc.queryForObject(
                         "SELECT author_id IS NULL AND body IS NULL AND diff_hunk=? FROM pull_request_review_comment"
                                 + " WHERE id=996605",

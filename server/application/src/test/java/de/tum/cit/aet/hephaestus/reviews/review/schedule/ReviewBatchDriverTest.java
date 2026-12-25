@@ -6,6 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -18,6 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
@@ -33,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentMatchers;
+import org.slf4j.LoggerFactory;
 
 class ReviewBatchDriverTest extends BaseUnitTest {
     final ReviewBatchRepository batches = mock(ReviewBatchRepository.class);
@@ -223,6 +229,32 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         assertThat(batch.getFailedCount()).isOne();
         assertThat(batch.getSubmittedCount()).isOne();
         assertThat(batch.getCursorItemId()).isEqualTo(2L);
+    }
+
+    /** The place that threw the refusal can tell a person's choice from a lost connection, so the line names neither. */
+    @Test
+    void shouldLogRefusedWorkLikeWorkWhoseConnectionIsGone() {
+        when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of(1L, 2L));
+        when(submitter.offer(batch, 1, null))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "consent"));
+        when(submitter.offer(batch, 2, null))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "connection"));
+        var logger = (Logger) LoggerFactory.getLogger(ReviewBatchDriver.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            driver.advance(batch);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(batch.getFailedCount()).isEqualTo(2);
+        assertThat(appender.list)
+                .hasSize(2)
+                .allSatisfy(line -> assertThat(line.getThrowableProxy()).isNull());
+        assertThat(appender.list.getFirst().getFormattedMessage().replace("item 1", "item 2"))
+                .isEqualTo(appender.list.get(1).getFormattedMessage());
     }
 
     @Test

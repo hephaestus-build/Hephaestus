@@ -31,21 +31,30 @@ public record ConversationContextRequest(
      */
     public interface Sources {
         /** A source that hears nothing: a build whose documents no conversation stores. */
-        Sources NONE = new Sources() {
-            @Override
-            public void outlineDocument(long documentId, String file) {}
-
-            @Override
-            public void repository(long repositoryId, String file) {}
-        };
+        Sources NONE = new Sources() {};
 
         /**
          * A mirrored Outline document ({@code outline_document.id}) whose words the document at {@code file} holds.
          */
-        void outlineDocument(long documentId, String file);
+        default void outlineDocument(long documentId, String file) {}
 
         /** A mirrored repository ({@code repository.id}) whose words the document at {@code file} holds. */
-        void repository(long repositoryId, String file);
+        default void repository(long repositoryId, String file) {}
+
+        /**
+         * An issue or a pull request ({@code issue.id}) whose words the document at {@code file} holds: its own, or
+         * those of a comment, a review or a commit on it.
+         */
+        default void scmItem(long itemId, String file) {}
+
+        /** A chat thread ({@code slack_thread.id}) whose messages the document at {@code file} holds. */
+        default void chatThread(long threadId, String file) {}
+
+        /** A result ({@code result.id}) whose words the document at {@code file} holds. */
+        default void result(UUID resultId, String file) {}
+
+        /** A piece of feedback ({@code feedback.id}) whose words the document at {@code file} holds. */
+        default void feedback(UUID feedbackId, String file) {}
 
         /**
          * Whether the turn reads entries from every surface. By default, a turn reads only its own surface.

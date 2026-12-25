@@ -268,7 +268,7 @@ class GitLabFeedbackCopyReaderTest {
         var copy = new CopyReadRequest(COPY, "gid://gitlab/Note/1", "gid://gitlab/Discussion/1", MARKER, null);
         var target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, null, 1L), "group/repo!3", HEAD);
-        var command = new FeedbackTarget(target.item(), target.integration(), target.version(), 87L);
+        var command = new FeedbackTarget(target.item(), target.integration(), target.version(), 87L, target.place());
         var reader = reader(data(note), request -> Mono.just(answer(rest())));
         assertThat(reader.read(command, List.of(copy)).getFirst().status()).isEqualTo(CopyReadback.Status.FOUND);
         var restored = new CopyReadRequest(COPY, "gid://gitlab/Note/1", null, MARKER, null);

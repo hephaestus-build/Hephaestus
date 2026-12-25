@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,13 +26,6 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
     private final WorkspaceRepository workspaces;
     private final RepositoryToMonitorRepository monitors;
     private final ReviewScopeRepositoryRepository targets;
-
-    @Override
-    public void markPracticeCatalogInstalled(long workspaceId, Instant installedAt) {
-        var workspace = workspaces.findByIdForUpdate(workspaceId).orElseThrow();
-        workspace.setPracticeCatalogInstalledAt(installedAt);
-        workspaces.save(workspace);
-    }
 
     @Override
     public PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy, boolean sendingPaused) {

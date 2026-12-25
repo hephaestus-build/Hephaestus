@@ -162,20 +162,24 @@ public class Membership {
     }
 
     /**
-     * The member ended this membership themselves, or it was an owner's. Provider sync does not bring it back. A
-     * workspace admin can, by giving the person a role again.
-     */
-    public boolean endedByPerson() {
-        return leftAt != null && roleSource == RoleSource.PERSON;
-    }
-
-    /**
      * The provider no longer lists the member. The role source returns to the provider, so the person rejoins when
      * the provider lists them again: a role set in Hephaestus does not outlive the membership.
      */
     public void departByProvider(Instant at) {
         setLeftAt(at);
         this.roleSource = RoleSource.PROVIDER;
+    }
+
+    /** What {@link MembershipRequest} asks about this row. */
+    MembershipRequest.Place place() {
+        return MembershipRequest.Place.of(role, roleSource, leftAt, neverJoined);
+    }
+
+    /** Takes over what {@link MembershipRequest} answered. An end is written with this time. */
+    void become(MembershipRequest.Place place, Instant now) {
+        setRoleSource(place.source());
+        setRole(place.role());
+        setLeftAt(place.standing() == MembershipRequest.Standing.CURRENT ? null : now);
     }
 
     /**

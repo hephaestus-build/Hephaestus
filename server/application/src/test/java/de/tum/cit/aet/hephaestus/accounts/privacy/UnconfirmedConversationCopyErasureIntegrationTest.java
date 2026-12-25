@@ -1712,7 +1712,22 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         request))
                 .containsExactlyInAnyOrder(atAdmission + " NOT_CONFIRMED_GONE", now + " DELETED");
         assertThat(personData.get(request).copies())
-                .containsExactly(new ListedCopy(workspace.getId(), atAdmission, CopyHandler.DELETE_FAILED));
+                .containsExactlyInAnyOrder(
+                        new ListedCopy(workspace.getId(), atAdmission, CopyHandler.DELETE_FAILED),
+                        new ListedCopy(workspace.getId(), now, CopyHandler.HEPHAESTUS));
+    }
+
+    /** The request names one reply in two DMs. Slack deleted it by the first locator, so the second one needs no delete. */
+    @Test
+    void shouldAnswerBothLocatorsOfAReplyWithOneConfirmedDelete() {
+        Asked plain = answered(main, null);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, plain) + SlackReplyDeletion.DM_UNRECORDED);
     }
 
     /** #5842: a later step failed after the replies were settled. The next pass still finds a reply confirmed since. */

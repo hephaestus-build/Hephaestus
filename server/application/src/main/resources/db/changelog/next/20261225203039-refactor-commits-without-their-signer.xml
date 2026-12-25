@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798220755000-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="git_commit" columnName="signature_signer_login"/>
+        </preConditions>
+        <comment>No code writes or shows the login of the person who signed a commit, so the column goes with its values. The trigger names the column and its function clears it, so both change first. The function keeps every other rule. The rollback restores the empty column, the function and the trigger, but not the logins.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE FUNCTION public.git_commit_keeps_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    address text;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+        NEW.author_erased := OLD.author_erased OR NEW.author_erased;
+        NEW.committer_erased := OLD.committer_erased OR NEW.committer_erased;
+        address := lower(COALESCE(NEW.author_email, OLD.author_email));
+        IF address <> '' AND address = lower(COALESCE(NEW.committer_email, OLD.committer_email)) THEN
+            NEW.author_erased := NEW.author_erased OR (NEW.committer_erased AND NEW.author_id IS NULL);
+            NEW.committer_erased := NEW.committer_erased OR (NEW.author_erased AND NEW.committer_id IS NULL);
+        END IF;
+    END IF;
+    NEW.authored_text_erased := NEW.authored_text_erased OR NEW.author_erased;
+    IF NEW.authored_text_erased THEN
+        NEW.message := '';
+        NEW.message_body := NULL;
+    END IF;
+    IF NEW.author_erased THEN
+        NEW.author_id := NULL;
+        NEW.author_email := NULL;
+    END IF;
+    IF NEW.committer_erased THEN
+        NEW.committer_id := NULL;
+        NEW.committer_email := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_git_commit_keeps_erased
+    BEFORE INSERT OR UPDATE OF message, message_body, author_id, author_email, committer_id, committer_email,
+        authored_text_erased, author_erased, committer_erased ON public.git_commit
+    FOR EACH ROW EXECUTE FUNCTION public.git_commit_keeps_erased();
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_keeps_erased;
+        ]]></sql>
+        <dropColumn tableName="git_commit" columnName="signature_signer_login"/>
+        <rollback>
+            <addColumn tableName="git_commit">
+                <column name="signature_signer_login" type="VARCHAR(255)"/>
+            </addColumn>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.git_commit_keeps_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    address text;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+        NEW.author_erased := OLD.author_erased OR NEW.author_erased;
+        NEW.committer_erased := OLD.committer_erased OR NEW.committer_erased;
+        address := lower(COALESCE(NEW.author_email, OLD.author_email));
+        IF address <> '' AND address = lower(COALESCE(NEW.committer_email, OLD.committer_email)) THEN
+            NEW.author_erased := NEW.author_erased OR (NEW.committer_erased AND NEW.author_id IS NULL);
+            NEW.committer_erased := NEW.committer_erased OR (NEW.author_erased AND NEW.committer_id IS NULL);
+        END IF;
+    END IF;
+    NEW.authored_text_erased := NEW.authored_text_erased OR NEW.author_erased;
+    IF NEW.authored_text_erased THEN
+        NEW.message := '';
+        NEW.message_body := NULL;
+    END IF;
+    IF NEW.author_erased THEN
+        NEW.author_id := NULL;
+        NEW.author_email := NULL;
+        NEW.signature_signer_login := NULL;
+    END IF;
+    IF NEW.committer_erased THEN
+        NEW.committer_id := NULL;
+        NEW.committer_email := NULL;
+        NEW.signature_signer_login := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_git_commit_keeps_erased
+    BEFORE INSERT OR UPDATE OF message, message_body, author_id, author_email, committer_id, committer_email,
+        signature_signer_login, authored_text_erased, author_erased, committer_erased ON public.git_commit
+    FOR EACH ROW EXECUTE FUNCTION public.git_commit_keeps_erased();
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_keeps_erased;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

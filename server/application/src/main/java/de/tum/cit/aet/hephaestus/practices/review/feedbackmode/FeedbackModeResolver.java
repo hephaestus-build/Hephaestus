@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.feedbackmode;
 
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
-import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaults;
+import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeSource;
 import org.jspecify.annotations.Nullable;

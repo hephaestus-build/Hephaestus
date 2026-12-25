@@ -1,0 +1,94 @@
+---
+title: Workspaces
+description: The target for the Workspaces module. Its three parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has the module `workspaces`, but not yet the three packages. The work is in [#7483](https://github.com/hephaestus-build/Hephaestus/issues/7483).
+
+- Workspaces says who belongs together, in which role, and if Hephaestus may work for them now.
+- It decides if a workspace exists and is open, and who is a member and since when.
+- It decides if a request or a piece of work may go on.
+- Accounts decides who somebody is and what they chose for AI. Connections decides if a tool works. Work decides which repositories are read.
+
+[Workspace context](../workspace-context.mdx) describes the isolation of workspaces on main.
+
+## The three parts
+
+The questions about rights are at the right border. All other interfaces are at the left border.
+
+<SystemDiagram name="module-workspaces" title="Component view: Workspaces, the target" alt="Component diagram of the target for Workspaces: Workspace, Membership and Access, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Workspaces API | Workspace, Membership | The web app |
+| Workspace of Account | Workspace | Connections |
+| Workspace Events | Workspace, Membership | Practices, AI, Delivery |
+| Connected Provider | Connections | Workspace, Membership |
+| Closed Workspaces | Workspace | Delivery |
+| Provider Members | Membership | Work |
+| Members | Access | Connections, Delivery, AI, Work, Practices, Reviews, Mentor, Instance |
+| Workspace Grants | Access | Accounts |
+| Workspace State | Workspace | Access, Membership |
+| Memberships | Membership | Access |
+| First Owner | Membership | Workspace |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Workspace** | `workspaces.workspace` | If a workspace exists, its name and address, its features, and if it is open, paused, closed or being removed. |
+| **Membership** | `workspaces.membership` | Who belongs, with which role, where the role comes from, and since when. |
+| **Access** | `workspaces.access` | If this request may enter, and if work for this person may go on. It makes one answer from the account, the membership and the state. It has no table. |
+
+None of these packages is on main yet.
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| Workspaces API | An owner pauses the workspace. An admin makes Ada an admin, and Ben leaves. | **Yes.** The page that shows what a removal waits for: **not built yet** ([#7577](https://github.com/hephaestus-build/Hephaestus/issues/7577)) |
+| Workspace of Account | An organization installs the GitHub App and has no workspace yet. Later it changes its name, and in the end it removes the app. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
+| Closed Workspaces | The app was removed and the workspace closed. Delivery asks which owners have not decided about the data yet. | **Yes** |
+| Workspace Events | A workspace is created, and Practices installs the catalog. Ada becomes an admin and gets an email. | **Yes** for these two cases. The role event is in Accounts. AI does not listen yet |
+| Connected Provider | The list of workspaces shows the provider of each one. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
+| Provider Members | GitLab sends a list of members. Work hands it over and says if it is complete. | **Changes** ([#7495](https://github.com/hephaestus-build/Hephaestus/issues/7495)) |
+| Members | Ada turns off AI while a review of their work runs. Before the next paid call, Access is asked and says no. | **Yes** for "may this work go on". The other questions about rights: **changes** ([#7493](https://github.com/hephaestus-build/Hephaestus/issues/7493)) |
+| Workspace Grants | Ada connects an AI client to this workspace. Accounts asks if they may, and if the workspace asks for a passkey. | **Changes** ([#7575](https://github.com/hephaestus-build/Hephaestus/issues/7575)) |
+| Workspace State | A request arrives for a paused workspace, and Access refuses it. | **Changes.** Each reader reads the row itself today |
+| Memberships | Ada left yesterday and joined again today. Access asks for the time of the last leave. | **Changes.** Access reads the table today |
+| First Owner | Somebody creates a workspace. In the same transaction they become its owner. | **Changes.** This is a call inside one package today |
+
+The view leaves out annotations such as `@WorkspaceScopedController`. They belong to Access and carry no answer.
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**An organization installs the GitHub App.**
+
+1. GitHub tells Connections that the app was installed. Connections asks *Workspace of Account* if this organization has a workspace. It has none.
+2. Workspace creates it and asks *First Owner* for the person who installed the app. The connection is stored in the same transaction.
+3. *Workspace Events* says "created". Practices installs the catalog before the commit. If that fails, no workspace exists.
+4. Work reads the people of the organization and hands them over (*Provider Members*).
+
+**Somebody leaves while a review of their work runs.**
+
+1. Ada leaves the workspace (*Workspaces API*). Membership stores the time.
+2. AI is about to make the next paid call for a review of Ada's work. The owner of the run asks *Members*.
+3. Access reads *Workspace State* and *Memberships*, and asks Accounts about the account. It says that the work must end. AI does not make the call.
+4. A day later Ada joins again. The old review stays ended, because it was requested before Ada left. New work goes on.
+
+## What still changes
+
+- The settings of reviews and feedback go to the modules that obey them ([#7529](https://github.com/hephaestus-build/Hephaestus/issues/7529)).
+- The followed repositories go to Work ([#7512](https://github.com/hephaestus-build/Hephaestus/issues/7512)).
+- Other modules read the row of a workspace as an entity. They get values instead.
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

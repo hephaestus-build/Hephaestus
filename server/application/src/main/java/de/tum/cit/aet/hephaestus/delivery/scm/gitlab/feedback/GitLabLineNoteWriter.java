@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
@@ -114,8 +113,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     public LiveHead liveHead(FeedbackTarget target) {
         long workspace = target.item().workspaceId();
         try {
-            String reviewed = ScmVersion.reviewedHead(target.version());
-            if (reviewed == null) return LiveHead.READ_FAILED;
+            String reviewed = target.reachable().reviewedHead();
             var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
             var reviewedRequest = "gid://gitlab/MergeRequest/" + targets.nativeId(target, kind());
             var client = gitlab.ofWorkspace(workspace).graphQl(GRAPHQL_TIMEOUT);
@@ -202,18 +200,16 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         try {
             var footer = formatter.footer(target.item());
             var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
-            if (target.version().baseVersion() == null
+            var place = target.reachable();
+            if (place.base() == null
                     && publication.notes().stream()
                             .anyMatch(note -> note.anchor().side() == CitationSide.OLD))
                 return LineNoteWriter.notSent(
                         this, target, publication, CopyNotSentReason.ANCHOR_VERSION_MISSING, Level.WARN);
-            String revision;
-            try {
-                revision = ScmVersion.reviewedHead(target.version());
-            } catch (IllegalArgumentException unreadable) {
+            String revision = place.head();
+            if (revision == null)
                 return LineNoteWriter.notSent(
                         this, target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
-            }
             GitLabCalls.Access access;
             try {
                 access = gitlab.ofWorkspace(workspace);
@@ -235,7 +231,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             GitLabDiffPositions.Version version = null;
             if (publication.notes().stream().anyMatch(note -> note.anchor().endLine() != null)) {
                 try {
-                    version = diffVersions.read(workspace, access, mr, target.version());
+                    version = diffVersions.read(workspace, access, mr, place.base(), revision);
                 } catch (FeedbackDeliveryException unavailable) {
                     if (FeedbackDeliveryException.beforeWrite(unavailable) == CopyNotSentReason.RATE_LIMITED)
                         throw unavailable;
@@ -255,9 +251,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                                 this, target, publication, CopyNotSentReason.ANCHOR_SIDE_MISSING, Level.WARN);
                 }
                 var position = version == null ? null : GitLabDiffPositions.build(version, note.anchor());
-                String anchorVersion = note.anchor().side() == CitationSide.OLD
-                        ? Objects.requireNonNull(target.version().baseVersion())
-                        : revision;
+                String anchorVersion =
+                        note.anchor().side() == CitationSide.OLD ? Objects.requireNonNull(place.base()) : revision;
                 var linked = Map.<String, Object>of(
                         "note", locationBody(footer, project, anchorVersion, note.anchor(), note));
                 if (position == null) {
@@ -802,8 +797,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     if ("DiffNote".equals(type)) return lineBody(footer, item);
                     var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
                     String revision = item.anchor().side() == CitationSide.OLD
-                            ? target.version().baseVersion()
-                            : ScmVersion.reviewedHead(target.version());
+                            ? target.reachable().base()
+                            : target.reachable().reviewedHead();
                     return revision == null
                             ? null
                             : locationBody(
@@ -825,8 +820,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     if ("DiffNote".equals(type)) return lineBody(footer, edit.note());
                     var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
                     String revision = edit.note().anchor().side() == CitationSide.OLD
-                            ? target.version().baseVersion()
-                            : ScmVersion.reviewedHead(target.version());
+                            ? target.reachable().base()
+                            : target.reachable().reviewedHead();
                     return revision == null
                             ? null
                             : locationBody(

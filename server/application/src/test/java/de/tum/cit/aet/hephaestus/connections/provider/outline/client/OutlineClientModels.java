@@ -59,6 +59,16 @@ public final class OutlineClientModels {
         return document;
     }
 
+    /** A document as {@code documents.info} gives it, with the fields that say where it is. */
+    public static OutlineDocumentModel document(
+            String id, String collectionId, @Nullable Instant publishedAt, @Nullable Instant deletedAt) {
+        OutlineDocumentModel document =
+                document(id, null, id, null, null, id, null, collectionId, null, null, null, null);
+        setField(document, "publishedAt", publishedAt);
+        setField(document, "deletedAt", deletedAt);
+        return document;
+    }
+
     public static OutlineUser user(@Nullable String id, @Nullable String name) {
         OutlineUser user = new OutlineUser(
                 "fixture-id",

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -57,9 +58,9 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     @BeforeEach
     void permitDelivery() {
         jdbc.update("""
-            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4,
-                practice_default_feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?
+            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?
             """, workspace.getId());
+        PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         jdbc.update("""
             INSERT INTO instance_settings(id,silent_mode_engaged,version) VALUES(1,false,0)
@@ -163,7 +164,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         var copyOnWork = onWork(result);
         bind(page, result);
         bind(conversation, result);
-        jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
+        PracticeSettingsFixtures.workCopyOff(workspace.getId());
 
         // The result is recorded and offered to nobody on the work; the private places stay open.
         assertThat(results.findById(result.getId())).isPresent();
@@ -254,6 +255,6 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     }
 
     private void workspaceMode(@Nullable String mode) {
-        jdbc.update("UPDATE workspace SET practice_default_feedback_mode=? WHERE id=?", mode, workspace.getId());
+        PracticeSettingsFixtures.defaultMode(workspace.getId(), mode);
     }
 }

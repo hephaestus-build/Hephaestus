@@ -10,7 +10,7 @@ export const LEVEL_FOLDS = {
 	problem: ["what", "why", "evidence", "next-step"],
 	feedback: ["what", "state", "says", "will-send", "based-on", "checks", "technical"],
 	practice: ["what", "state", "technical"],
-	work: ["what", "state", "technical"],
+	work: ["what", "reviews", "state", "technical"],
 } as const;
 
 export type FoldingLevel = keyof typeof LEVEL_FOLDS;

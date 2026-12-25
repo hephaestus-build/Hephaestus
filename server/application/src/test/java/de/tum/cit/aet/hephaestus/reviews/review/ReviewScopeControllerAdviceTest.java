@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewPreconditionRequiredException;
+import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -29,6 +31,27 @@ class ReviewScopeControllerAdviceTest extends BaseUnitTest {
 
         assertThat(problem.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         assertThat(problem.getDetail()).isEqualTo("The practice request could not be processed.");
+    }
+
+    @Test
+    void shouldAnswerConflictWhenTheSettingsChangedAfterTheyWereLoaded() {
+        ProblemDetail problem = advice.handleStaleReviewSettings(new StalePracticeReviewSettingsException());
+
+        assertThat(problem.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
+        assertThat(problem.getTitle()).isEqualTo("Practice review settings changed");
+        assertThat(problem.getDetail())
+                .isEqualTo("The practice review settings changed after you loaded them. Reload and try again.");
+    }
+
+    @Test
+    void shouldAnswerPreconditionRequiredWhenTheVersionIsMissing() {
+        ProblemDetail problem =
+                advice.handleReviewPreconditionRequired(new PracticeReviewPreconditionRequiredException());
+
+        assertThat(problem.getStatus()).isEqualTo(HttpStatus.PRECONDITION_REQUIRED.value());
+        assertThat(problem.getTitle()).isEqualTo("Practice review settings version required");
+        assertThat(problem.getDetail())
+                .isEqualTo("The If-Match header must contain the current ETag of the practice review settings.");
     }
 
     @Test

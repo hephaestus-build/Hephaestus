@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
-import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider;
+import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.ArrayList;
 import java.util.Arrays;

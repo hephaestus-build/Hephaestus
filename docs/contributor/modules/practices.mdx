@@ -1,0 +1,83 @@
+---
+title: Practices
+description: The target for the Practices module. Its three parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has the module `practices`. Its package `catalog` has the name of one part, but not yet its full content. The other two packages are not on main. The work is in [#7487](https://github.com/hephaestus-build/Hephaestus/issues/7487).
+
+- Practices keeps what a team values: each practice with its question, its text for people, and its group.
+- It decides which practices are in use, and what a changed text means for old results.
+- It decides what an update of the catalog may change.
+- Reviews decides what the work shows about a practice. The Mentor decides what a person hears about it.
+
+[Practice catalog](../practice-catalog.mdx) describes the catalog on main.
+
+## The three parts
+
+The one border interface of Version is at the right. It asks what Work can read. All other interfaces are at the left border.
+
+<SystemDiagram name="module-practices" title="Component view: Practices, the target" alt="Component diagram of the target for Practices: Practice, Version and Catalog, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Practices API | Practice, Catalog | The web app |
+| Practice Versions | Practice | Reviews, Mentor, Instance |
+| Draft Erasure | Reviews | Practice |
+| Workspace Events | Workspaces | Catalog |
+| Evidence | Work | Version |
+| Saved Versions | Version | Practice, Catalog |
+| Practice Changes | Practice | Catalog |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Practice** | `practices.practice` | If a practice is a draft, in use or stopped, in which group it is, and where its feedback may go. |
+| **Version** | `practices.version` | What a valid practice is, what its files mean, and if a change makes a new question. A saved version never changes, because results rest on it. |
+| **Catalog** | `practices.catalog` | What Hephaestus offers, what an instance changed in it, and what an update does to a practice that a workspace has changed. |
+
+The catalog belongs to the instance. The other two parts belong to a workspace.
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| Practices API | An admin writes a practice and puts it in use. An admin takes a group from the catalog, and later sees what is new in it. | **Yes** |
+| Practice Versions | A review stores the version that it asked. Weeks later the Mentor shows the result with the name that the practice had then. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)) |
+| Draft Erasure | An admin deletes a draft that was tried. Reviews deletes the trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `calibration` does it today |
+| Workspace Events | Somebody creates a workspace, and it starts with the practices of the catalog. | **Yes** |
+| Evidence | An admin writes "review when a pull request is merged". Version refuses a moment that this kind of work does not have. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
+| Saved Versions | An admin corrects a typing error in the text for people. The question is the same, so the old results still count. | **Changes.** Practice and Catalog are not separate parts today |
+| Practice Changes | An admin accepts an update from the catalog. It takes the same lock as every other change of a practice. | **Changes.** Practice and Catalog are not separate parts today |
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**A practice is changed while people work.**
+
+1. An admin changes the question of a practice in use, and tries the new text on three old pull requests. Practice saves a new version (*Saved Versions*). The version in use stays the same.
+2. Reviews runs the three trials and records their state at Practices (*Practice Versions*).
+3. The admin puts the version in use. Version says that it is a new question.
+4. The next review takes the new version. An old result does not count for the new question. Reviews asks Practices about this. Practices does not know any result.
+5. The admin stops the practice. No review asks it.
+
+**Hephaestus is updated.**
+
+1. The new release brings a better text for a practice of the catalog. Catalog compares the old offer, the new offer, and what the workspace has (*Saved Versions*).
+2. If the workspace has changed nothing, the admin sees the new version and accepts it (*Practice Changes*).
+3. If the workspace has its own text, Catalog shows what is different. It does not write over it.
+
+## What still changes
+
+- Reviews and the Mentor read rows and classes of Practices directly. They get values instead ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)).
+- Settings of practices are in Workspaces. They go to Practices ([#7529](https://github.com/hephaestus-build/Hephaestus/issues/7529)).
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

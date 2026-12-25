@@ -1611,10 +1611,7 @@ final class PersonErasureAllStoresFixture {
                 "message",
                 CANARY,
                 "message_body",
-                CANARY,
-                "signature_signer_login",
-                // A login of its own for each person, because the other person signed their own commit.
-                CANARY + "-login-" + base);
+                CANARY);
         row(
                 "commit_contributor",
                 "commit_id",

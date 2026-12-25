@@ -67,6 +67,16 @@ export const SingleDoc = meta.story({
 	},
 });
 
+/** Deleted in Outline — there is nothing to mirror again, and its documents are cleared already. */
+export const DeletedInOutline = meta.story({
+	args: { collection: { ...collection, state: "DELETED", documentCount: 0 } },
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		dialog.getByText(/you cannot mirror it again/iu);
+		await expect(dialog.queryByText(/mirrored documents/iu)).not.toBeInTheDocument();
+	},
+});
+
 /** A rejected removal keeps the dialog open so the admin can retry. */
 export const Rejected = meta.story({
 	args: {

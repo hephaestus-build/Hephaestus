@@ -2,7 +2,13 @@ import { expect, it } from "vitest";
 
 import type { ReviewUsageAttempt } from "@/api/types.gen";
 
-import { attemptCostText, costText, inputFromCacheText, reviewCacheUsage } from "./review-usage";
+import {
+	attemptCostText,
+	attemptUsageText,
+	costText,
+	inputFromCacheText,
+	reviewCacheUsage,
+} from "./review-usage";
 
 it("weights attempts by all input tokens, including cache writes", () => {
 	expect(
@@ -112,4 +118,11 @@ it.each([
 	[attempt({ pricingState: "NO_CHARGE", costUsd: "0" }), "no charge"],
 ])("says the cost of one attempt", (one, sentence) => {
 	expect(attemptCostText(one)).toBe(sentence);
+});
+
+it.each([
+	[attempt(), "13,000 tokens read · 614 written · 4 calls"],
+	[attempt({ calls: 1, cacheReadTokens: 2000 }), "13,000 tokens read · 614 written · 1 call"],
+])("says the tokens and calls of one attempt", (one, sentence) => {
+	expect(attemptUsageText(one)).toBe(sentence);
 });

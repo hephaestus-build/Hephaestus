@@ -605,15 +605,7 @@ final class CompositionEvalCases {
         // What Hephaestus already delivered on this work.
         var history = (ObjectNode) json(golden("public-history.json"));
         history.put("readAt", READ_AT);
-        var historyItem = (ObjectNode) history.path("history").path("item");
-        historyItem.put("provider", gitlab ? "GITLAB" : "GITHUB");
-        historyItem.put(
-                "label",
-                work.path("repository").asString()
-                        + (gitlab ? "!" : "#")
-                        + work.path("number").asInt());
-        historyItem.put("title", work.path("title").asString());
-        historyItem.put("url", url);
+        ((ObjectNode) history.path("history").path("item")).put("url", url);
         var feedback = ((ObjectNode) history.path("history")).putArray("feedback");
         for (JsonNode said : item.path("alreadySaid")) {
             String feedbackId = uuid(id, said.path("id").asString());

@@ -1,0 +1,246 @@
+// The target for Reviews: its four parts.
+// Left border: the other modules and the web app. Right border: what a check needs to run.
+// The page docs/contributor/modules/reviews.mdx says what main has today.
+umlDiagram(showComponentKeyword = false) {
+    // @shared-style
+    // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
+    styles {
+        vars {
+            providedInterfaceSize = 21
+            requiredInterfaceSize = 41
+            strokeWidth = 1.5
+            componentIconSize = 13
+        }
+        type("span") {
+            fontSize = 17
+        }
+        cls("label-element") {
+            vAlign = "center"
+            hAlign = "center"
+        }
+        cls("provided-interface") {
+            width = 21
+            height = 21
+        }
+        cls("required-interface") {
+            width = 41
+            height = 41
+        }
+        cls("port-element") {
+            width = 12
+            height = 12
+        }
+        cls("component-icon") {
+            vAlign = "top"
+            height = 13
+        }
+        cls("frame") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 7
+                }
+            }
+        }
+        // The top margin puts the name in the middle of its box.
+        cls("b0Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 309
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b1Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 193
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b2Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 77
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b3Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 309
+                    marginBottom = 0
+                }
+            }
+        }
+    }
+
+    module = component("Reviews") styles {
+        class += "frame"
+    } layout {
+        pos = apos(535, 738)
+        width = 790
+        height = 1476
+    }
+    apos(140, 36) -- apos(930, 36)
+    b0 = component("Review") styles {
+        class += "b0Box"
+    } layout {
+        pos = apos(350, 382)
+        width = 340
+        height = 644
+    }
+    b1 = component("Result") styles {
+        class += "b1Box"
+    } layout {
+        pos = apos(350, 982)
+        width = 340
+        height = 412
+    }
+    b2 = component("Standing") styles {
+        class += "b2Box"
+    } layout {
+        pos = apos(350, 1350)
+        width = 340
+        height = 180
+    }
+    b3 = component("Check") styles {
+        class += "b3Box"
+    } layout {
+        pos = apos(820, 382)
+        width = 140
+        height = 644
+    }
+    p0 = module.port(0.609417)
+    module.provides("Reviews\nAPI", 0.609417, dist = 32, namePos = [-52, 0])
+    p0 -- b0 with {
+        over = start(0).line(end(0.612578))
+    }
+    p1 = module.port(0.599593)
+    module.provides("Reviews", 0.599593, dist = 32, namePos = [-52, 0])
+    p1 -- b0 with {
+        over = start(0).line(end(0.590062))
+    }
+    p2 = module.port(0.58977)
+    module.requires("Review\nEnded", 0.58977, dist = 32, namePos = [-49, 0])
+    p2 -- b0 with {
+        over = start(0).line(end(0.567547))
+    }
+    p3 = module.port(0.579946)
+    module.requires("Work\nItems", 0.579946, dist = 32, namePos = [-46, 0])
+    p3 -- b0 with {
+        over = start(0).line(end(0.545031))
+    }
+    p4 = module.port(0.570122)
+    module.requires("Work Item\nChanged", 0.570122, dist = 32, namePos = [-61, 0])
+    p4 -- b0 with {
+        over = start(0).line(end(0.522516))
+    }
+    p5 = module.port(0.560298)
+    module.requires("Connection\nEvents", 0.560298, dist = 32, namePos = [-64, 0])
+    p5 -- b0 with {
+        over = start(0).line(end(0.5))
+    }
+    p6 = module.port(0.550474)
+    module.requires("Practice\nVersions", 0.550474, dist = 32, namePos = [-55, 0])
+    p6 -- b0 with {
+        over = start(0).line(end(0.477484))
+    }
+    p7 = module.port(0.54065)
+    module.provides("Item\nErasure", 0.54065, dist = 32, namePos = [-49, 0])
+    p7 -- b0 with {
+        over = start(0).line(end(0.454969))
+    }
+    p8 = module.port(0.530827)
+    module.provides("Draft\nErasure", 0.530827, dist = 32, namePos = [-49, 0])
+    p8 -- b0 with {
+        over = start(0).line(end(0.432453))
+    }
+    p9 = module.port(0.511179)
+    module.requires("Feedback\nOf Results", 0.511179, dist = 32, namePos = [-61, 0])
+    p9 -- b0 with {
+        over = start(0).line(end(0.387422))
+    }
+    p10 = module.port(0.521003)
+    module.provides("Data\nErasure", 0.521003, dist = 32, namePos = [-49, 0])
+    p10 -- b0 with {
+        over = start(0).line(end(0.409938))
+    }
+    p11 = module.port(0.488144)
+    module.provides("Reviews\nAPI", 0.488144, dist = 32, namePos = [-52, 0])
+    p11 -- b1 with {
+        over = start(0).line(end(0.605583))
+    }
+    p12 = module.port(0.47832)
+    module.provides("Results", 0.47832, dist = 32, namePos = [-48, 0])
+    p12 -- b1 with {
+        over = start(0).line(end(0.570388))
+    }
+    p13 = module.port(0.468496)
+    module.requires("Results\nChanged", 0.468496, dist = 32, namePos = [-54, 0])
+    p13 -- b1 with {
+        over = start(0).line(end(0.535194))
+    }
+    p14 = module.port(0.458672)
+    module.requires("Feedback\nOf Results", 0.458672, dist = 32, namePos = [-61, 0])
+    p14 -- b1 with {
+        over = start(0).line(end(0.5))
+    }
+    p15 = module.port(0.448848)
+    module.requires("Work\nItems", 0.448848, dist = 32, namePos = [-46, 0])
+    p15 -- b1 with {
+        over = start(0).line(end(0.464806))
+    }
+    p16 = module.port(0.439024)
+    module.requires("Evidence", 0.439024, dist = 32, namePos = [-56, 0])
+    p16 -- b1 with {
+        over = start(0).line(end(0.429612))
+    }
+    p17 = module.port(0.429201)
+    module.requires("Practice\nVersions", 0.429201, dist = 32, namePos = [-55, 0])
+    p17 -- b1 with {
+        over = start(0).line(end(0.394417))
+    }
+    p18 = module.port(0.406165)
+    module.provides("Reviews\nAPI", 0.406165, dist = 32, namePos = [-52, 0])
+    p18 -- b2 with {
+        over = start(0).line(end(0.580556))
+    }
+    p19 = module.port(0.396341)
+    module.provides("Standings", 0.396341, dist = 32, namePos = [-57, 0])
+    p19 -- b2 with {
+        over = start(0).line(end(0.5))
+    }
+    p20 = module.port(0.386518)
+    module.requires("Practice\nVersions", 0.386518, dist = 32, namePos = [-55, 0])
+    p20 -- b2 with {
+        over = start(0).line(end(0.419444))
+    }
+    i21 = b3.provides("Checks", 0.5, dist = 115, namePos = [0, -31])
+    i21Use = b0.requires(0.0, i21) with {
+        over = start(0).line(end(0))
+    }
+    i22 = b1.provides("Result\nStore", 0.669118, dist = 36, namePos = [51, 0])
+    i22Use = b0.requires(0.330882, i22) with {
+        over = start(0).line(end(0))
+    }
+    i23 = b0.provides("Successors", 0.213235, dist = 36, namePos = [72, 0])
+    i23Use = b1.requires(0.786765, i23) with {
+        over = start(0).line(end(0))
+    }
+    i24 = b1.provides("Results", 0.330882, dist = 36, namePos = [56, 0])
+    i24Use = b2.requires(0.669118, i24) with {
+        over = start(0).line(end(0))
+    }
+    p25 = module.port(0.915142)
+    module.requires("Runs", 0.915142, dist = 32, namePos = [40, 0])
+    p25 -- b3 with {
+        over = start(0.5).line(end(0.943711))
+    }
+    p26 = module.port(0.964262)
+    module.requires("Evidence", 0.964262, dist = 32, namePos = [56, 0])
+    p26 -- b3 with {
+        over = start(0.5).line(end(0.056289))
+    }
+}

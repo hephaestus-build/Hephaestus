@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798201800000-1" author="hephaestus">
+        <comment>person_view also says whether the link of a person to the account stands now, so a statement about members does not read the table identity. The columns before it stay as they are.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE VIEW public.person_view WITH (security_invoker = true) AS
+    SELECT i.provider_id, i.provider_team_id, i.provider_user_key, i.account_id,
+        (SELECT p.outline_origin FROM public.identity_provider p
+            WHERE p.id = i.provider_id AND p.type = 'OUTLINE') AS outline_origin,
+        (SELECT CASE WHEN a.status = 'DELETING' OR a.status = 'DELETED' THEN 'HIDDEN'
+                     WHEN a.public_activity_visible THEN 'SHOWN'
+                     WHEN a.status = 'UNCLAIMED' THEN 'NOT_ANSWERED'
+                     ELSE 'HIDDEN' END
+            FROM public.account a WHERE a.id = i.account_id) AS public_activity,
+        EXISTS (SELECT 1 FROM public.account a WHERE a.id = i.account_id AND a.ai_choice = 'NO_AI') AS refuses_ai,
+        false AS refuses_records,
+        i.disabled_at IS NULL AS link_stands
+    FROM public.identity i
+    UNION ALL
+    SELECT r.provider_id, r.provider_team_id, r.provider_user_key, NULL,
+        (SELECT p.outline_origin FROM public.identity_provider p
+            WHERE p.id = r.provider_id AND p.type = 'OUTLINE'),
+        'HIDDEN', false, r.kind = 'ERASED', false
+    FROM public.identity_restriction r;
+COMMENT ON COLUMN public.person_view.link_stands IS 'The person did not remove the link, so the identity belongs to the account now. False if the answer has no account. A statement that must also find ended links, such as one about public activity or AI, does not filter by it.';
+        ]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DROP VIEW public.person_view;
+CREATE VIEW public.person_view WITH (security_invoker = true) AS
+    SELECT i.provider_id, i.provider_team_id, i.provider_user_key, i.account_id,
+        (SELECT p.outline_origin FROM public.identity_provider p
+            WHERE p.id = i.provider_id AND p.type = 'OUTLINE') AS outline_origin,
+        (SELECT CASE WHEN a.status = 'DELETING' OR a.status = 'DELETED' THEN 'HIDDEN'
+                     WHEN a.public_activity_visible THEN 'SHOWN'
+                     WHEN a.status = 'UNCLAIMED' THEN 'NOT_ANSWERED'
+                     ELSE 'HIDDEN' END
+            FROM public.account a WHERE a.id = i.account_id) AS public_activity,
+        EXISTS (SELECT 1 FROM public.account a WHERE a.id = i.account_id AND a.ai_choice = 'NO_AI') AS refuses_ai,
+        false AS refuses_records
+    FROM public.identity i
+    UNION ALL
+    SELECT r.provider_id, r.provider_team_id, r.provider_user_key, NULL,
+        (SELECT p.outline_origin FROM public.identity_provider p
+            WHERE p.id = r.provider_id AND p.type = 'OUTLINE'),
+        'HIDDEN', false, r.kind = 'ERASED'
+    FROM public.identity_restriction r;
+COMMENT ON VIEW public.person_view IS 'What Accounts answers about a provider identity. One identity can have several rows, and a refusal in one row counts. An identity without a row has no answer. Accounts owns it. A statement of another module reads it instead of the tables account, identity, identity_provider and identity_restriction.';
+COMMENT ON COLUMN public.person_view.account_id IS 'The account that the identity belongs to, also after the person removed the link. Empty if the answer has no account.';
+COMMENT ON COLUMN public.person_view.outline_origin IS 'The Outline server of the identity. Empty for every other tool.';
+COMMENT ON COLUMN public.person_view.public_activity IS 'SHOWN or HIDDEN on public pages. NOT_ANSWERED while nobody claimed the account and no choice hides or shows it.';
+COMMENT ON COLUMN public.person_view.refuses_ai IS 'The person chose that AI does not read their text.';
+COMMENT ON COLUMN public.person_view.refuses_records IS 'Nothing new about the identity may be recorded, because the person was erased. For an Outline identity, a row without a team counts at every team.';
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1798201800000-2" author="hephaestus">
+        <comment>Accounts promises the lists of other modules what they may show about an account. Such a statement reads this view and not the table account. Each list keeps its own rule about the status. The view runs with the rights of the reader.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE VIEW public.account_view WITH (security_invoker = true) AS
+    SELECT id AS account_id, status, COALESCE(ai_choice = 'NO_AI', false) AS refuses_ai
+    FROM public.account;
+COMMENT ON VIEW public.account_view IS 'One row for each account. Accounts owns it. A statement of another module that lists people reads it instead of the table account.';
+COMMENT ON COLUMN public.account_view.status IS 'The status of the account. Each list has its own rule about the statuses that it shows.';
+COMMENT ON COLUMN public.account_view.refuses_ai IS 'The person chose that AI does not read their text. An account without a choice does not refuse.';
+        ]]></sql>
+        <rollback><sql>DROP VIEW public.account_view</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

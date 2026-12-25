@@ -1,0 +1,175 @@
+// The target for Instance: its three parts.
+// Left border: the web app. Right border: what each part asks of the other modules. No line between the parts: they need nothing from each other.
+// The page docs/contributor/modules/instance.mdx says what main has today.
+umlDiagram(showComponentKeyword = false) {
+    // @shared-style
+    // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
+    styles {
+        vars {
+            providedInterfaceSize = 21
+            requiredInterfaceSize = 41
+            strokeWidth = 1.5
+            componentIconSize = 13
+        }
+        type("span") {
+            fontSize = 17
+        }
+        cls("label-element") {
+            vAlign = "center"
+            hAlign = "center"
+        }
+        cls("provided-interface") {
+            width = 21
+            height = 21
+        }
+        cls("required-interface") {
+            width = 41
+            height = 41
+        }
+        cls("port-element") {
+            width = 12
+            height = 12
+        }
+        cls("component-icon") {
+            vAlign = "top"
+            height = 13
+        }
+        cls("frame") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 7
+                }
+            }
+        }
+        // The top margin puts the name in the middle of its box.
+        cls("b0Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 76
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b1Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 109
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b2Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 170
+                    marginBottom = 0
+                }
+            }
+        }
+    }
+
+    module = component("Instance") styles {
+        class += "frame"
+    } layout {
+        pos = apos(535, 480)
+        width = 790
+        height = 960
+    }
+    apos(140, 36) -- apos(930, 36)
+    b0 = component("Public Pages") styles {
+        class += "b0Box"
+    } layout {
+        pos = apos(535, 149)
+        width = 710
+        height = 178
+    }
+    b1 = component("Research Exports") styles {
+        class += "b1Box"
+    } layout {
+        pos = apos(535, 396)
+        width = 710
+        height = 244
+    }
+    b2 = component("Product Reports") styles {
+        class += "b2Box"
+    } layout {
+        pos = apos(535, 737)
+        width = 710
+        height = 366
+    }
+    p0 = module.port(0.586198)
+    module.provides("Instance\nAPI", 0.586198, dist = 32, namePos = [-55, 0])
+    p0 -- b0 with {
+        over = start(0).line(end(0.5))
+    }
+    p1 = module.port(0.521875)
+    module.provides("Instance\nAPI", 0.521875, dist = 32, namePos = [-55, 0])
+    p1 -- b1 with {
+        over = start(0).line(end(0.5))
+    }
+    p2 = module.port(0.433073)
+    module.provides("Instance\nAPI", 0.433073, dist = 32, namePos = [-55, 0])
+    p2 -- b2 with {
+        over = start(0).line(end(0.5))
+    }
+    p3 = module.port(0.898698)
+    module.requires("Reviews", 0.898698, dist = 32, namePos = [54, 0])
+    p3 -- b0 with {
+        over = start(0.5).line(end(0.918539))
+    }
+    p4 = module.port(0.913802)
+    module.requires("Mentor\nFigures", 0.913802, dist = 32, namePos = [50, 0])
+    p4 -- b0 with {
+        over = start(0.5).line(end(0.0))
+    }
+    p5 = module.port(0.928906)
+    module.requires("Provider\nCalls", 0.928906, dist = 32, namePos = [53, 0])
+    p5 -- b0 with {
+        over = start(0.5).line(end(0.081461))
+    }
+    p6 = module.port(0.955469)
+    module.requires("Results", 0.955469, dist = 32, namePos = [50, 0])
+    p6 -- b1 with {
+        over = start(0.5).line(end(0.910861))
+    }
+    p7 = module.port(0.970573)
+    module.requires("Mentor\nFigures", 0.970573, dist = 32, namePos = [50, 0])
+    p7 -- b1 with {
+        over = start(0.5).line(end(0.970287))
+    }
+    p8 = module.port(0.985677)
+    module.requires("Practice\nVersions", 0.985677, dist = 32, namePos = [55, 0])
+    p8 -- b1 with {
+        over = start(0.5).line(end(0.029713))
+    }
+    p9 = module.port(0.000781)
+    module.requires("Work\nItems", 0.000781, dist = 32, namePos = [46, 0])
+    p9 -- b1 with {
+        over = start(0.5).line(end(0.089139))
+    }
+    p10 = module.port(0.036719)
+    module.requires("Runs", 0.036719, dist = 32, namePos = [40, 0])
+    p10 -- b2 with {
+        over = start(0.5).line(end(0.920765))
+    }
+    p11 = module.port(0.051823)
+    module.requires("Messages", 0.051823, dist = 32, namePos = [59, 0])
+    p11 -- b2 with {
+        over = start(0.5).line(end(0.960383))
+    }
+    p12 = module.port(0.066927)
+    module.requires("Notices", 0.066927, dist = 32, namePos = [50, 0])
+    p12 -- b2 with {
+        over = start(0.5).line(end(0.0))
+    }
+    p13 = module.port(0.082031)
+    module.requires("Provider\nCalls", 0.082031, dist = 32, namePos = [53, 0])
+    p13 -- b2 with {
+        over = start(0.5).line(end(0.039617))
+    }
+    p14 = module.port(0.097135)
+    module.requires("Followed\nRepositories", 0.097135, dist = 32, namePos = [69, 0])
+    p14 -- b2 with {
+        over = start(0.5).line(end(0.079235))
+    }
+}

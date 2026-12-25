@@ -50,6 +50,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -1547,8 +1548,12 @@ class MentorReviewRunnerTest {
 
     /** A refusal that is private to the people of the review is counted, and no line names the review with it. */
     @ParameterizedTest
-    @CsvSource({"AUTHORITY_CHANGED, 1", "INPUTS_GONE, 0"})
-    void shouldOnlyCountARefusalForInputsThatCanNoLongerBeUsed(String reason, int lines) {
+    @CsvSource({
+        "AUTHORITY_CHANGED, authorization_changed, 1",
+        "INPUTS_GONE, authorization_changed, 0",
+        "AI_CHOICE, consent_changed, 0"
+    })
+    void shouldOnlyCountARefusalThatIsPrivateToAPerson(String reason, String tag, int lines) {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));
         var logger = (Logger) LoggerFactory.getLogger(ReviewCallRefusals.class);
         var appender = new ListAppender<ILoggingEvent>();
@@ -1559,13 +1564,57 @@ class MentorReviewRunnerTest {
 
             assertThat(logged(appender)).hasSize(lines);
             assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED)
-                            .tag("refusal", "authorization_changed")
+                            .tag("refusal", tag)
                             .counter()
                             .count())
                     .isOne();
         } finally {
             logger.detachAppender(appender);
         }
+    }
+
+    /** The commit asks for authority again, so it can store a private end for a call refused for another reason. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ROUTE_CHANGED", "BUDGET"})
+    void shouldLogAPrivateEndOfARefusedCallAsAChangedAuthorization(String reason) {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));
+        var end = new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED);
+        when(attempts.commit(any(), any())).thenReturn(end);
+        when(attempts.keepWork(any(), any())).thenReturn(end);
+
+        assertThat(loggedEndReasons("mentor.review.call_refused")).containsExactly("AUTHORIZATION_CHANGED");
+    }
+
+    /** The same for an answer that the check refused. */
+    @Test
+    void shouldLogAPrivateEndOfARefusedAnswerAsAChangedAuthorization() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+        var end = new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED);
+        when(attempts.commit(any(), any())).thenReturn(end);
+        when(attempts.keepWork(any(), any())).thenReturn(end);
+
+        assertThat(loggedEndReasons("mentor.review.check_refused")).containsExactly("AUTHORIZATION_CHANGED");
+    }
+
+    /** Runs the review and gives the end reason of each log record of that event. */
+    private List<Object> loggedEndReasons(String event) {
+        var logger = (Logger) LoggerFactory.getLogger(ReviewCallRefusals.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            runner.run(ACCOUNT);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return logged(appender).stream()
+                .map(line -> line.getKeyValuePairs().stream()
+                        .collect(Collectors.toMap(pair -> pair.key, pair -> pair.value)))
+                .filter(fields -> event.equals(fields.get("event.name")))
+                .map(fields -> fields.get("mentor.attempt.end_reason"))
+                .toList();
     }
 
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */

@@ -273,7 +273,7 @@ Nobody can delete a pull request in the interface or the API of GitHub, so a mis
 
 ### Reconciliation-only: an `INITIAL` job never infers a deletion
 
-`INITIAL` jobs never sweep.
+`INITIAL` jobs never sweep for absent items.
 A mirror still under population has nothing stale in it.
 A set difference would treat every row not yet fetched as an upstream deletion. For the same reason, the API rejects a manual `INITIAL`. Only `RECONCILIATION` and `BACKFILL` are client-triggerable.
 
@@ -284,9 +284,19 @@ deletion sweep, and `OutlineDocumentSyncService#syncOneCollection` before `tombs
 needs no `type` gate, and its runner does not use `type`. It compares only rows that it already stores
 with a complete read of their range. A mirror that is still filling cannot read as a deletion.
 
-The two guards are independent and both must hold before anything is tombstoned: the enumeration must
-be provably **complete**, *and* the job must be a **`RECONCILIATION`**. A budget-exhausted or
-truncated Outline pass therefore deletes nothing even on a reconcile.
+The two guards are independent, and both must hold before the absence of a document sets a tombstone.
+The enumeration must be provably **complete**, *and* the job must be a **`RECONCILIATION`**. A budget-exhausted or
+truncated Outline pass therefore infers no deletion even on a reconcile.
+
+Outline has a third guard, because one pass reads its live list and its archived list one after the other.
+A document that somebody restores from the archive between the two reads is in neither list.
+So `OutlineDeletionSweep#tombstoneVanished` asks `documents.info` for each absent document before it clears it.
+It also clears a document that Outline refuses to the key.
+Outline gives the same answer for a document in the trash that the user of the key cannot restore.
+
+A collection that is absent from `collections.list` can also be hidden from the key.
+Hephaestus clears its documents only if `collections.info` answers that the collection does not exist.
+This answer is a proof and not an inference, so `OutlineDeletionSweep#clearDeletedCollections` needs neither guard. It also runs in an `INITIAL` job.
 
 ### Tombstone ≠ erasure
 
@@ -469,7 +479,8 @@ For these, the compare and the write are one step, also when a sync writes the s
 - An Outline archive of a document without a version reads current provider state before it changes the mirror.
   A delete does the same if the delivery does not show the document as deleted, or has no version.
 - Any other Outline delete of a document clears the copy, unless the copy is newer.
-  The delete of a collection has no version. It clears the documents that are not newer than its delivery.
+  The delete of a collection clears each of its documents, also a newer one, because Outline cannot restore a collection.
+  It first sets the state of the collection to `DELETED`, and no later write can store a document in it.
 - A GitHub thread resolve or unresolve applies only if its event date is not older than the stored one.
   The thread stores that date also when the event finds the state it sets.
   Events of the same second keep their arrival order.
@@ -927,7 +938,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | --- | --- |
 | Job types and what each implies | `work.sync.SyncJobType` |
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
-| Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineMirrorRetentionService#tombstoneVanished` |
+| Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineDeletionSweep#tombstoneVanished` |
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |

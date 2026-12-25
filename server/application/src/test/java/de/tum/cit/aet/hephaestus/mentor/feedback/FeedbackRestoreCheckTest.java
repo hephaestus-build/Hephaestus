@@ -115,7 +115,7 @@ class FeedbackRestoreCheckTest {
         // The planned line note is not expected: a reconciling check reads only the started summary.
         when(lookup.snapshot(WS, feedbackId, KEY, true, null))
                 .thenReturn(Optional.of(new FeedbackRestoreLookup.Snapshot(
-                        TARGET,
+                        work(TARGET),
                         feedbackId,
                         SUBJECT,
                         List.of(SUBJECT),
@@ -125,7 +125,7 @@ class FeedbackRestoreCheckTest {
                         1,
                         Set.of(),
                         Map.of())));
-        when(markers.read(WS, new DeliveryMarkers.WorkItem(TARGET)))
+        when(markers.read(WS, work(TARGET)))
                 .thenReturn(new DeliveryMarkers.Complete(List.of(marker(KEY, "summary", lane(WS, SUBJECT), 1, false))));
 
         assertThat(((CheckResult.WithFollowUp) restore.check(reconciling)).decision())
@@ -449,7 +449,7 @@ class FeedbackRestoreCheckTest {
             Map<String, FeedbackRestoreLookup.StartedPart> startedParts) {
         when(lookup.snapshot(WS, feedbackId, KEY, false, null))
                 .thenReturn(Optional.of(new FeedbackRestoreLookup.Snapshot(
-                        target,
+                        work(target),
                         feedbackId,
                         SUBJECT,
                         List.of(SUBJECT, OTHER, AUTHOR),
@@ -459,7 +459,11 @@ class FeedbackRestoreCheckTest {
                         ownGeneration,
                         foreignKeys,
                         startedParts)));
-        when(markers.read(WS, new DeliveryMarkers.WorkItem(target))).thenReturn(result);
+        when(markers.read(WS, work(target))).thenReturn(result);
+    }
+
+    private static DeliveryMarkers.WorkItem work(String target) {
+        return new DeliveryMarkers.WorkItem(target, "https://github.com", "group/project");
     }
 
     private static DeliveryMarkers workReader() {

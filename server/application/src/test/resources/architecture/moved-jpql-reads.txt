@@ -1,2 +1,0 @@
-# debt: shrink-only
-# Empty, and no test reads this file. The lists in borders/ replace it.

@@ -44,6 +44,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -306,6 +308,23 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
         verify(collectionRepository, never()).save(any());
         verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = MirrorState.class,
+            names = {"ENABLED", "PAUSED"})
+    void updateState_collectionDeletedInOutline_isRefusedAndStaysDeleted(MirrorState target) {
+        OutlineCollectionAdminService service = service();
+        OutlineCollection row = registeredRow(MirrorState.DELETED, SyncStatus.COMPLETE);
+        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+                .thenReturn(Optional.of(row));
+
+        assertThatThrownBy(() -> service.updateState(WS, COLLECTION_ID, target))
+                .isInstanceOf(UnknownOutlineCollectionException.class);
+
+        assertThat(row.getState()).isEqualTo(MirrorState.DELETED);
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 

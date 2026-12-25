@@ -1,0 +1,15 @@
+{
+	"title": "The ten modules",
+	"pages": [
+		"accounts",
+		"workspaces",
+		"connections",
+		"delivery",
+		"ai",
+		"work",
+		"practices",
+		"reviews",
+		"mentor",
+		"instance"
+	]
+}
