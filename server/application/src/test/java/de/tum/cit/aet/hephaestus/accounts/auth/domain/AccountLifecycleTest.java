@@ -18,7 +18,7 @@ class AccountLifecycleTest extends BaseUnitTest {
         account.claim();
         account.block();
         assertThat(account.getStatus()).isEqualTo(Status.BLOCKED);
-        account.unblock();
+        account.unblock(false);
         assertThat(account.getStatus()).isEqualTo(Status.ACTIVE);
 
         account.startDeletion(Instant.EPOCH);
@@ -47,17 +47,22 @@ class AccountLifecycleTest extends BaseUnitTest {
         var account = new Account("Signed-in person");
 
         assertThatIllegalStateException().isThrownBy(account::claim);
-        assertThatIllegalStateException().isThrownBy(account::unblock);
+        assertThatIllegalStateException().isThrownBy(() -> account.unblock(false));
         assertThatIllegalStateException().isThrownBy(account::markDeleted);
         assertThat(account.getStatus()).isEqualTo(Status.ACTIVE);
         assertThat(account.getDeletedAt()).isNull();
     }
 
+    /** Only a restore recovery blocks an unclaimed account, with SQL. An admin cannot. */
     @Test
-    void shouldRefuseToBlockAnAccountThatNobodyHasClaimed() {
-        var account = Account.unclaimed("Roster person");
+    void shouldGiveABlockedAccountThatNobodyClaimedBackForTheFirstSignIn() {
+        assertThatIllegalStateException()
+                .isThrownBy(() -> Account.unclaimed("Roster person").block());
+        var account = new Account("Roster person");
+        account.block();
+        assertThatIllegalStateException().isThrownBy(account::claim);
+        account.unblock(true);
 
-        assertThatIllegalStateException().isThrownBy(account::block);
         assertThat(account.getStatus()).isEqualTo(Status.UNCLAIMED);
     }
 
@@ -67,7 +72,7 @@ class AccountLifecycleTest extends BaseUnitTest {
         account.startDeletion(Instant.EPOCH);
 
         assertThatIllegalStateException().isThrownBy(account::block);
-        assertThatIllegalStateException().isThrownBy(account::unblock);
+        assertThatIllegalStateException().isThrownBy(() -> account.unblock(false));
         assertThatIllegalStateException().isThrownBy(account::claim);
         assertThatIllegalStateException().isThrownBy(() -> account.startDeletion(Instant.now()));
         assertThat(account.getStatus()).isEqualTo(Status.DELETING);
@@ -75,7 +80,7 @@ class AccountLifecycleTest extends BaseUnitTest {
 
         account.markDeleted();
         assertThatIllegalStateException().isThrownBy(() -> account.startDeletion(Instant.now()));
-        assertThatIllegalStateException().isThrownBy(account::unblock);
+        assertThatIllegalStateException().isThrownBy(() -> account.unblock(false));
         assertThat(account.getStatus()).isEqualTo(Status.DELETED);
     }
 }

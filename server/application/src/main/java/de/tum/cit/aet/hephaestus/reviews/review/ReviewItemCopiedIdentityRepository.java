@@ -49,6 +49,9 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
 
         @Nullable
         Boolean getOnlyNamed();
+
+        @Nullable
+        Boolean getMadeChange();
     }
 
     /**
@@ -60,7 +63,7 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
                     SELECT m.review_id AS "reviewId", m.practice_id AS "practiceId", m.item_id AS "itemId",
                            CAST(m.detail->'custody' AS text) AS "custody", c.provider_type AS "providerType",
                            c.provider_origin AS "providerOrigin", c.subject AS "subject", c.team_id AS "teamId",
-                           c.only_named AS "onlyNamed"
+                           c.only_named AS "onlyNamed", c.made_change AS "madeChange"
                     FROM jsonb_to_recordset(CAST(:members AS jsonb)) AS wanted(review_id uuid, practice_id bigint,
                                                                                  item_id bigint)
                     JOIN review_item m ON m.workspace_id = :workspaceId AND m.review_id = wanted.review_id

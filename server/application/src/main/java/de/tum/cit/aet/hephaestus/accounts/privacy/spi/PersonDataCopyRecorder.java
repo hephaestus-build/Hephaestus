@@ -9,7 +9,15 @@ import java.util.UUID;
  */
 public interface PersonDataCopyRecorder {
 
+    /** Records a person whose words are copied, or whom the copy names. It says nothing about their changes. */
     void recordIdentity(PersonCopyIdentity identity);
+
+    /**
+     * Records a person who made the change that the copy is allowed to read: the author, a committer or a co-author of a
+     * commit in it, or of a commit that is stored for the same work. Call it only after the person's consent allows the
+     * copy, and never for a person of copied history.
+     */
+    void recordChangeMaker(PersonCopyIdentity identity);
 
     void recordRepository(long repositoryId);
 
@@ -23,6 +31,7 @@ public interface PersonDataCopyRecorder {
     Capture begin();
 
     interface Capture extends AutoCloseable {
+        /** Each person once. Those of {@link #recordChangeMaker} have the mark, and the others have none. */
         List<PersonCopyIdentity> identities();
 
         List<Long> repositoryIds();

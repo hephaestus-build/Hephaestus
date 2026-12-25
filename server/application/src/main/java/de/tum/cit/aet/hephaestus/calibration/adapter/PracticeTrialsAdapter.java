@@ -25,11 +25,6 @@ class PracticeTrialsAdapter implements PracticeTrials {
     }
 
     @Override
-    public boolean ranToTheEnd(long workspaceId, Set<Long> versionIds) {
-        return trials.ranToTheEnd(workspaceId, versionIds);
-    }
-
-    @Override
     public void deleteAll(long workspaceId, long practiceId) {
         trials.deleteAll(workspaceId, practiceId);
     }

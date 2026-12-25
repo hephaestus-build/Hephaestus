@@ -134,7 +134,7 @@ public class OutlineMirrorRetentionService {
 
     /**
      * Applies a deletion that Outline reported. It asks Outline nothing, so it also runs while the workspace is suspended
-     * or Outline refuses the key. It clears only a copy that is older than the deletion.
+     * or Outline refuses the key. A copy that is newer than the deletion stays.
      */
     public void applyDeletion(WorkspaceConnectionRef source, OutlineDeletion deletion, EventAttempt attempt) {
         if (deletion.type() == OutlineEventType.DOCUMENT) {

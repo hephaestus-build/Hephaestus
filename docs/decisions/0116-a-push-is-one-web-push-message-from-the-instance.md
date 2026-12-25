@@ -111,3 +111,8 @@ Not enforced. The Web Push implementation pull request adds the tests of this li
 [rfc8030]: https://www.rfc-editor.org/rfc/rfc8030
 [rfc8292]: https://www.rfc-editor.org/rfc/rfc8292
 [webkit-ios]: https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/
+
+## Update — 2026-12-24: no workspace host
+
+[ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the workspace hosts.
+The web app has only the instance origin, so no other page links to the notification setting.

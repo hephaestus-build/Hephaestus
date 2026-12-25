@@ -111,13 +111,16 @@ Each writes an **Account blocked or unblocked** audit record with the admin and 
 ```mermaid
 stateDiagram-v2
     accTitle: Account access states
-    accDescr: An instance admin can block an active account or unblock a blocked account. Other account states cannot use these transitions.
+    accDescr: An instance admin can block an active account or unblock a blocked account. An erasure recovery can also block an unclaimed account, and unblocking it makes it unclaimed again.
     ACTIVE --> BLOCKED: Block account
     BLOCKED --> ACTIVE: Unblock account
+    UNCLAIMED --> BLOCKED: Erasure recovery
+    BLOCKED --> UNCLAIMED: Unblock account that nobody signed in to
 ```
 
-Only active or blocked accounts can change between these states.
-Unclaimed accounts and accounts whose deletion has started cannot be blocked or unblocked.
+An instance admin can block only an active account, and unblock only a blocked one.
+After a restore, an [erasure recovery](./erasure-recovery) can also block an unclaimed account of a person who was blocked.
+If you unblock it, it becomes unclaimed again, and the person can sign in or connect it to their account.
 
 A block applies to the account and its linked identities.
 A provider login that is not linked to the account creates a new account at sign-in.
@@ -194,6 +197,33 @@ A closed workspace stays closed. Its new owner can have it erased. [A closed wor
 
 In a suspended workspace that is not closed, resume it first: select **Open administration** in its row, then select **Resume workspace**.
 If GitHub suspended the app installation, Hephaestus refuses that. Unsuspend the installation on GitHub first.
+
+### Workspace names
+
+A workspace slug is a DNS label of 3 to 51 lowercase ASCII letters, digits and single hyphens.
+It cannot start or end with a hyphen.
+Infrastructure and application names are reserved, such as `www`, `api`, `docs`, `admin`, `auth`, `login`, `mail`, `status`, `staging`, `preview` and `pr` followed by digits.
+The [RFC 2142 mailbox names](https://www.rfc-editor.org/rfc/rfc2142.html) are reserved too.
+
+A workspace display name has 1 to 120 characters.
+A team project name has 1 to 100 characters, without the spaces around it.
+Each of these names must contain at least one visible character.
+Hephaestus refuses a display name or a team project name that contains one of these characters:
+
+- A control character or a line break.
+- A direction override, such as U+202E, or a direction isolate, U+2066 to U+2069.
+- A different hidden format character, such as the zero-width space U+200B or the byte order mark U+FEFF.
+- A letter that shows as a blank space, such as U+3164 or U+2800.
+
+Hephaestus permits a zero-width joiner (U+200D) between two emoji, because it joins them into one emoji.
+It also permits a zero-width joiner or a zero-width non-joiner (U+200C) between two letters of one script.
+This applies only to a script that uses these characters to change the shape of letters.
+These scripts are Arabic (also for Persian), Syriac, N'Ko, Mongolian, Adlam and the Indic scripts, such as Devanagari.
+Latin, Greek, Cyrillic, Han and all other scripts do not use them, so Hephaestus refuses them there.
+These rules prevent two different names that look the same in a list.
+
+A renamed workspace keeps its old slug, which redirects its signed-in members to the new one.
+A used slug cannot name another workspace, also after the workspace is deleted.
 
 ## Personal data in the console
 
@@ -332,6 +362,7 @@ Include only information you can share with them.
 
 Hephaestus removes the webhooks and access that it created at a provider and no longer needs.
 This is a GitHub App installation, a GitLab group webhook or project webhook, a Slack bot token, or an Outline webhook subscription.
+It also revokes a GitLab group or project access token that only one workspace used, as [Connect GitLab](./connect-gitlab) describes.
 Most removals start when a connection ends.
 If Hephaestus cannot be sure that a removal finished, it blocks the old resource, so that a new connection cannot use it.
 Workspace admins see the blocks of their connections on the integration page, and only instance admins can release them.

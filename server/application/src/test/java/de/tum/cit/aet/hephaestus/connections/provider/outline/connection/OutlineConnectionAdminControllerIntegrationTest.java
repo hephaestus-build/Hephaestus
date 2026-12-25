@@ -559,7 +559,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         assertThat(adopted).isFalse();
         verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription");
-        assertThat(operations.idsOf(workspace.getId(), connection.getId())).isEmpty();
+        assertThat(operations.progressOf(workspace.getId(), connection.getId())).isEmpty();
         connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
                 .expectStatus()
                 .isOk()

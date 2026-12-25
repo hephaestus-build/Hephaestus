@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
@@ -12,6 +15,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
@@ -178,6 +182,46 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         newSender().send(workspace.getId(), feedbackId);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(provider.noteCreates).isEqualTo(1);
+    }
+
+    /** The summary was posted before an admin stopped the practice, and its note was not. */
+    @Test
+    void shouldNotSendTheRestOfPartlyPostedFeedbackWhenItsPracticeWasStopped() {
+        prepare(true);
+        provider.noteFailure = Failure.NOT_SENT;
+        sender.send(workspace.getId(), feedbackId);
+        provider.noteFailure = Failure.NONE;
+        store.retry(workspace.getId(), feedbackId, developerId);
+        when(gate.stoppedSinceReview(any())).thenReturn(true);
+
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.noteCreates).isZero();
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    @Test
+    void shouldRestoreThePostedCopyButRefuseTheRetryOfAFailedOneWhenThePracticeWasStopped() {
+        prepare(true);
+        provider.noteFailure = Failure.NOT_SENT;
+        sender.send(workspace.getId(), feedbackId);
+        provider.noteFailure = Failure.NONE;
+        when(gate.stoppedSinceReview(any())).thenReturn(true);
+
+        assertThatThrownBy(() -> store.retry(workspace.getId(), feedbackId, developerId))
+                .hasMessageContaining("does not permit this retry");
+        withdraw();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        endWithdrawal();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(provider.noteCreates).isZero();
     }
 
     @Test

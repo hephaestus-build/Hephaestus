@@ -62,6 +62,7 @@ final class PersonDataStoreAdministrationContributor implements PersonDataContri
                 key.columns().get("account"));
     }
 
+    /** The administrator's own part of each receipt: what the store held is the other person's (ADR 0197). */
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         List<JsonNode> rows = new ArrayList<>();
@@ -69,7 +70,7 @@ final class PersonDataStoreAdministrationContributor implements PersonDataContri
             rows.addAll(jdbc.query(
                     """
                 SELECT jsonb_build_object('requestId',id,'store',:store,
-                    'receipt',completed_json::jsonb->CAST(:store AS text))::text
+                    'receipt',(completed_json::jsonb->CAST(:store AS text)) - 'count')::text
                 FROM person_data_request WHERE id=:id
                 """, parameters(key), (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
         return List.copyOf(rows);

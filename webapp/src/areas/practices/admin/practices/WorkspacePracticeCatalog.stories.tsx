@@ -4,6 +4,7 @@ import { currentDefinition } from "@/areas/practices/admin/practices/practice-de
 
 import type { Practice, PracticeDefinition } from "@/api/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
+import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { nextFrame } from "@/test/async";
@@ -161,10 +162,13 @@ const meta = preview.meta({
 		onUpdateGroup: fn(async () => true),
 		onSetGroupShownToDevelopers: fn(),
 		onDeleteGroup: fn(),
+		removedFocusId: "practice-setup-heading",
 		onResetGroup: fn(),
 		onReorderGroups: fn(),
 		onSetGroupVisual: fn(),
 		onDeletePractice: fn(),
+		onStopPractice: fn(),
+		onResumePractice: fn(),
 		onDownloadPractice: fn(),
 		onMovePractice: fn(),
 	},
@@ -511,6 +515,53 @@ export const RowActions = meta.story({
 	},
 });
 
+/**
+ * The confirmation was dismissed while the delete ran, so focus is back on the group's actions. The
+ * button keeps it, and opens no menu, until the group leaves. Then the page's heading takes it.
+ */
+export const GroupLeavesWithItsFocusedActions = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<StatefulPatch initial={{ groups: args.groups, pending: args.pending }}>
+			{(view, patch) => (
+				<>
+					<h1 id={args.removedFocusId} tabIndex={-1}>
+						Practice setup
+					</h1>
+					<WorkspacePracticeCatalog
+						{...args}
+						{...view}
+						onDeleteGroup={(slug) => {
+							patch({ pending: { ...args.pending, groupSlugs: new Set([slug]) } });
+							void standInRequest().then(() =>
+								patch({
+									groups: args.groups.filter((group) => group.slug !== slug),
+									pending: args.pending,
+								}),
+							);
+						}}
+					/>
+				</>
+			)}
+		</StatefulPatch>
+	),
+	play: async ({ canvas, canvasElement, userEvent }) => {
+		const name = `More actions for ${issueAuthoringGroup.name}`;
+		const actions = canvas.getByRole("button", { name });
+		await userEvent.click(actions);
+		await userEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
+		await waitFor(async () => expect(actions).toHaveFocus());
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(actions).toHaveAttribute("aria-expanded", "false");
+		await expectPendingKeepsFocus(canvasElement, name);
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Practice setup" })).toHaveFocus(),
+		);
+		await expect(canvas.queryByRole("button", { name })).not.toBeInTheDocument();
+	},
+});
+
 export const MoveGroupWithoutDragging = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
@@ -758,94 +809,58 @@ export const BlockedDestinationDrag = meta.story({
 	},
 });
 
-/**
- * A practice edited in the practice repository takes its definition and group from its folder there.
- * Its menu keeps those actions in view but unavailable, under the label that says why; its order
- * inside the group stays the workspace's.
- */
-export const EditedInRepository = meta.story({
-	args: {
-		practices: practices.map((practice) =>
-			practice.slug === longTextPractice.slug
-				? { ...practice, editedIn: "REPOSITORY" as const }
-				: practice,
-		),
-	},
-	parameters: { chromatic: { disableSnapshot: true } },
+const stoppedPractices = practices.map((practice) =>
+	practice.slug === longTextPractice.slug ? { ...practice, state: "STOPPED" as const } : practice,
+);
+
+/** Only the stopped practice carries the badge. It keeps its feedback mode, and its menu offers the resume. */
+export const Stopped = meta.story({
+	args: { practices: stoppedPractices },
 	play: async ({ args, canvas, userEvent }) => {
-		// Only the practice edited there carries the badge.
-		await expect(canvas.getAllByText("Edited in the practice repository")).toHaveLength(1);
+		await expect(canvas.getAllByText("Stopped")).toHaveLength(1);
 		await userEvent.click(
 			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
 		);
 		const menu = within(await screen.findByRole("menu"));
-		await expect(menu.getByText("Edited in the practice repository")).toBeVisible();
-		await expect(menu.getByRole("menuitem", { name: "Edit practice" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
-		// Each unavailable item says why on itself: the label sits far from Move to and Delete.
-		for (const item of [
-			menu.getByRole("menuitem", { name: "Edit practice" }),
-			menu.getByRole("menuitem", { name: "Delete practice" }),
-			menu.getByRole("menuitemradio", { name: issueAuthoringGroup.name }),
-			menu.getByRole("menuitemradio", { name: "Unassigned" }),
-		]) {
-			await expect(item).toHaveAttribute("aria-disabled", "true");
-			await expect(item).toHaveAccessibleDescription("Edited in the practice repository");
-		}
-		// Download reads the practice and changes nothing, so it stays.
-		await expect(menu.getByRole("menuitem", { name: "Download as files" })).not.toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
-
-		await userEvent.click(menu.getByRole("menuitem", { name: "Move down" }));
-		await expect(args.onMovePractice).toHaveBeenCalledTimes(1);
-		await expect(args.onMovePractice).toHaveBeenCalledWith(
-			mockPracticeLongText.slug,
-			longNamedGroup.slug,
-			1,
+		await expect(menu.queryByRole("menuitem", { name: "Stop practice" })).toBeNull();
+		await userEvent.click(menu.getByRole("menuitem", { name: "Resume practice" }));
+		await expect(args.onResumePractice).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: mockPracticeLongText.slug }),
 		);
 	},
 });
 
-export const RepositoryPracticeDragStaysInItsGroup = meta.story({
-	args: {
-		groups: mockGroups,
-		practices: [{ ...prDescriptionPractice, groupSlug: null, editedIn: "REPOSITORY" }],
-	},
+/** A practice in use offers Stop in its menu. */
+export const OffersStop = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
-		const handle = canvas.getByRole("button", { name: `Reorder ${nameOf(prDescriptionPractice)}` });
-		const destinationGroup = canvas
-			.getByText(issueAuthoringGroup.name)
-			.closest<HTMLElement>('[data-slot="accordion-item"]');
-		if (!destinationGroup) {
-			throw new Error("Destination group not rendered");
-		}
-		const destination = within(destinationGroup).getByText("No practices here");
-		const start = handle.getBoundingClientRect();
-		const end = destination.getBoundingClientRect();
+		await userEvent.click(
+			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
+		);
+		const menu = within(await screen.findByRole("menu"));
+		await userEvent.click(menu.getByRole("menuitem", { name: "Stop practice" }));
+		await expect(args.onStopPractice).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: mockPracticeLongText.slug }),
+		);
+	},
+});
 
-		await userEvent.pointer([
-			{
-				target: handle,
-				coords: { x: start.left + start.width / 2, y: start.top + start.height / 2 },
-				keys: "[MouseLeft>]",
-			},
-			{
-				target: handle,
-				coords: { x: start.left + start.width / 2, y: start.top + start.height / 2 + 10 },
-			},
-			{
-				target: destination,
-				coords: { x: end.left + end.width / 2, y: end.top + end.height / 2 },
-			},
-			{ target: destination, keys: "[/MouseLeft]" },
-		]);
-
-		await expect(args.onMovePractice).not.toHaveBeenCalled();
+/** While a practice is being stopped or resumed, its menu starts no second change. */
+export const ChangingItsState = meta.story({
+	args: {
+		practices: stoppedPractices,
+		pending: { ...idlePending, practiceSlugs: new Set([longTextPractice.slug]) },
+	},
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
+		);
+		const menu = within(await screen.findByRole("menu"));
+		await expect(menu.getByRole("menuitem", { name: "Resume practice" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

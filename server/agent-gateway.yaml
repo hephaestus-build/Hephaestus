@@ -3088,6 +3088,7 @@ components:
         - RESTORE_HELD
         - LINEAGE_CLOSED
         - WRITTEN_BY_ANOTHER_ACCOUNT
+        - PRACTICE_STOPPED
     HostCoverage:
       allOf:
         - $ref: "#/components/schemas/ResultCoverage"
@@ -3775,6 +3776,7 @@ components:
         - SOURCES_MOVED
         - NOT_RUN
         - AUTHORITY_CHANGED
+        - PRACTICES_DISABLED
         - TEAM_AI_NOT_PERMITTED
         - PERSON_ATTRIBUTION_UNKNOWN
     RuntimeNonResultDTO:

@@ -417,21 +417,17 @@ await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, a
 	assert.equal(redirect.spec.hostnames, undefined);
 	assert.deepEqual(redirect.spec.parentRefs, [{ name: "traefik-gateway", sectionName: "web" }]);
 
-	for (const certificates of [
-		rendered(...args, ...extra),
-		rendered(...args, ...extra, "--public-workspace-hosts", "--dns01-issuer", "zone-dns"),
-	]) {
-		assert.equal(certificates.status, 0, certificates.stderr);
-		for (const host of ["old.example.org", "alias.example.org"]) {
-			const certificate = named(certificates.resources, "Certificate", `${host}-tls`);
-			assert.ok(certificate && isRecord(certificate.metadata) && isRecord(certificate.spec));
-			assert.equal(certificate.metadata.namespace, "traefik");
-			assert.deepEqual(certificate.spec, {
-				secretName: `${host}-tls`,
-				dnsNames: [host],
-				issuerRef: { kind: "ClusterIssuer", name: "gateway" },
-			});
-		}
+	const certificates = rendered(...args, ...extra);
+	assert.equal(certificates.status, 0, certificates.stderr);
+	for (const host of ["old.example.org", "alias.example.org"]) {
+		const certificate = named(certificates.resources, "Certificate", `${host}-tls`);
+		assert.ok(certificate && isRecord(certificate.metadata) && isRecord(certificate.spec));
+		assert.equal(certificate.metadata.namespace, "traefik");
+		assert.deepEqual(certificate.spec, {
+			secretName: `${host}-tls`,
+			dnsNames: [host],
+			issuerRef: { kind: "ClusterIssuer", name: "gateway" },
+		});
 	}
 
 	const custom = path.join(
@@ -443,16 +439,6 @@ await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, a
 		for (const [refused, message] of [
 			[["--extra-host", "old.example.org", "--extra-host", "old.example.org"], /given twice/u],
 			[["--extra-host", "heph.example.org"], /is the --host/u],
-			[
-				[
-					"--extra-host",
-					"acme.heph.example.org",
-					"--public-workspace-hosts",
-					"--dns01-issuer",
-					"zone",
-				],
-				/is a workspace host of heph\.example\.org/u,
-			],
 			[["--extra-host", "Old.example.org"], /lowercase DNS name/u],
 			[["--extra-host", ""], /one lowercase DNS name/u],
 			[["--extra-host", "*"], /one lowercase DNS name/u],
@@ -497,25 +483,13 @@ await test("the node options take only an address and a DNS name", (t) => {
 	}
 });
 
-await test("workspace certificates use DNS-01, and backup Jobs get their own client identity", (t) => {
+await test("backup Jobs get their own client identity", (t) => {
 	if (skipsOnWindows(t)) {
 		return;
 	}
-	const result = rendered(
-		"--host",
-		"heph.example.org",
-		"--email",
-		"ops@example.org",
-		"--public-workspace-hosts",
-		"--dns01-issuer",
-		"zone-dns",
-	);
+	const result = rendered("--host", "heph.example.org", "--email", "ops@example.org");
 	assert.equal(result.status, 0, result.stderr);
 	const { resources } = result;
-	const gateway = named(resources, "Certificate", "hephaestus-tls");
-	assert.ok(gateway && isRecord(gateway.spec) && isRecord(gateway.spec.issuerRef));
-	assert.deepEqual(gateway.spec.dnsNames, ["heph.example.org", "*.heph.example.org"]);
-	assert.equal(gateway.spec.issuerRef.name, "zone-dns");
 	const backup = named(resources, "Certificate", "hephaestus-postgresql-backup-tls");
 	assert.ok(
 		backup &&
@@ -526,11 +500,6 @@ await test("workspace certificates use DNS-01, and backup Jobs get their own cli
 	assert.equal(backup.spec.commonName, "hephaestus-backup");
 	assert.equal(backup.spec.issuerRef.name, "hephaestus-postgresql-ca");
 	assert.ok(backup.spec.usages.includes("client auth"));
-	assert.notEqual(
-		rendered("--host", "heph.example.org", "--email", "ops@example.org", "--public-workspace-hosts")
-			.status,
-		0,
-	);
 });
 
 await test(
@@ -570,23 +539,28 @@ const nodeStatus = {
 	nodeInfo: { osImage: "Ubuntu 24.04.4 LTS", kernelVersion: "6.8.0-100-generic" },
 };
 
-/** Run the installer's operator-facing check against recorded API responses, with real Helm parsing. */
+/**
+ * Run the installer's operator-facing check against recorded API responses, with real Helm parsing.
+ * The check asks 31 times before it refuses. `once` answers its first question whole and then gives
+ * no node, so only the first attempt compares. `always` compares in each attempt, and `settling`
+ * gives the state of a node before a restart until its second configz.
+ */
 function checkKubelet(
 	live: Record<string, unknown>,
 	status: Record<string, unknown> = nodeStatus,
 	args: readonly string[] = [],
-	settlesAfterRestart = false,
+	answers: "once" | "always" | "settling" = "once",
 ) {
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-kubelet-"));
 	try {
 		cpSync(PLATFORM, directory, { recursive: true });
-		writeFileSync(path.join(directory, "site.yaml"), "publicWorkspaceHosts:\n  enabled: true\n");
+		writeFileSync(path.join(directory, "site.yaml"), "host: heph.example.org\n");
 		writeFileSync(path.join(directory, "configz.json"), JSON.stringify({ kubeletconfig: live }));
 		writeFileSync(
 			path.join(directory, "nodes.json"),
 			JSON.stringify({ items: [{ metadata: { name: "one-host" }, status }] }),
 		);
-		if (settlesAfterRestart) {
+		if (answers === "settling") {
 			writeFileSync(path.join(directory, "settling"), "");
 			writeFileSync(
 				path.join(directory, "stale-nodes.json"),
@@ -607,6 +581,7 @@ set -eu
 printf '%s\\n' "$*" >> "$KUBELET_FIXTURE/calls"
 case "$*" in
 'get nodes -o json')
+if [ -f "$KUBELET_FIXTURE/answered" ]; then exit 1; fi
 if [ -f "$KUBELET_FIXTURE/settling" ]; then cat "$KUBELET_FIXTURE/stale-nodes.json"; exit 0; fi
 cat "$KUBELET_FIXTURE/nodes.json" ;;
 'get --raw /api/v1/nodes/one-host/proxy/configz')
@@ -614,6 +589,7 @@ if [ -f "$KUBELET_FIXTURE/settling" ]; then
  if [ ! -f "$KUBELET_FIXTURE/body-ready" ]; then touch "$KUBELET_FIXTURE/body-ready"; exit 1; fi
  rm "$KUBELET_FIXTURE/settling"
 fi
+if [ "$KUBELET_ANSWERS" = once ]; then : > "$KUBELET_FIXTURE/answered"; fi
 cat "$KUBELET_FIXTURE/configz.json" ;;
 *) echo "unexpected cluster command" >&2; exit 1 ;;
 esac
@@ -630,6 +606,7 @@ esac
 					...process.env,
 					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
 					KUBELET_FIXTURE: directory,
+					KUBELET_ANSWERS: answers,
 				},
 			},
 		);
@@ -666,15 +643,15 @@ await test("an overridden or absent kubelet budget stops the upgrade check", (t)
 	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
-	for (const [key, value] of [
-		["kubeReserved", null],
-		["evictionSoft", { "memory.available": "1Gi" }],
-		["failSwapOn", false],
-		["enforceNodeAllocatable", ["pods", "system-reserved"]],
-		["imageGCHighThresholdPercent", 85],
-		["containerLogMaxFiles", 20],
+	for (const [key, value, answers] of [
+		["kubeReserved", null, "always"],
+		["evictionSoft", { "memory.available": "1Gi" }, "once"],
+		["failSwapOn", false, "once"],
+		["enforceNodeAllocatable", ["pods", "system-reserved"], "once"],
+		["imageGCHighThresholdPercent", 85, "once"],
+		["containerLogMaxFiles", 20, "once"],
 	] as const) {
-		const result = checkKubelet({ ...wanted, [key]: value });
+		const result = checkKubelet({ ...wanted, [key]: value }, nodeStatus, [], answers);
 		assert.notEqual(result.status, 0, key);
 		assert.match(result.stderr, /effective kubelet policy differs/u);
 		assert.ok(result.stderr.includes(key), result.stderr);
@@ -754,7 +731,7 @@ await test("verification waits for configz and refreshed allocatable after resta
 	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
-	const result = checkKubelet(wanted, nodeStatus, [], true);
+	const result = checkKubelet(wanted, nodeStatus, [], "settling");
 	assert.equal(result.status, 0, result.stderr);
 	assert.match(result.stdout, /Effective kubelet policy and node allocatable match/u);
 	assert.equal(result.calls.filter((call) => call === "get nodes -o json").length, 3);
@@ -1500,55 +1477,35 @@ await test("repeat installs require an explicit certificate choice before changi
 		mkdirSync(path.join(directory, "bin"));
 		// A regressed guard must never reach a real sudo during a unit test.
 		writeFileSync(path.join(directory, "bin", "sudo"), "#!/bin/sh\nexit 97\n", { mode: 0o755 });
-		for (const enabled of [true, false]) {
-			writeFileSync(
-				path.join(directory, "site.yaml"),
-				`publicWorkspaceHosts:\n  enabled: ${String(enabled)}\n`,
-			);
-			const args = ["--host", "heph.example.org", "--email", "ops@example.org"];
-			const implicit = installerAt(directory, ...args);
-			assert.notEqual(implicit.status, 0);
-			assert.match(implicit.stderr, /site.yaml exists: choose/u);
-			assert.deepEqual(implicit.resources, []);
-			const wildcard = renderedAt(
-				directory,
-				...args,
-				"--public-workspace-hosts",
-				"--dns01-issuer",
-				"zone-dns",
-			);
-			assert.equal(wildcard.status, 0, wildcard.stderr);
-			assert.deepEqual(
-				named(wildcard.resources, "Certificate", "hephaestus-tls")?.spec,
-				named(
-					rendered(...args, "--public-workspace-hosts", "--dns01-issuer", "zone-dns").resources,
-					"Certificate",
-					"hephaestus-tls",
-				)?.spec,
-			);
-			const customFile = path.join(directory, "saved-certificates.yaml");
-			writeFileSync(
-				customFile,
-				wildcard.resources.map((resource) => JSON.stringify(resource)).join("\n---\n"),
-				{ mode: 0o600 },
-			);
-			const custom = renderedAt(directory, ...args, "--certificates", customFile);
-			assert.equal(custom.status, 0, custom.stderr);
-			assert.deepEqual(custom.resources, wildcard.resources);
-			const standard = renderedAt(directory, ...args, "--standard-certificates");
-			assert.equal(standard.status, 0, standard.stderr);
-			const issuer = named(standard.resources, "ClusterIssuer", "gateway");
-			assert.ok(issuer && isRecord(issuer.spec) && isRecord(issuer.spec.acme));
-			assert.equal(issuer.spec.acme.server, "https://acme-v02.api.letsencrypt.org/directory");
-			const preview = renderedAt(directory, ...args);
-			assert.equal(preview.status, 0, preview.stderr);
-			assert.deepEqual(preview.resources, standard.resources);
-			assert.notEqual(
-				renderedAt(directory, ...args, "--standard-certificates", "--certificates", customFile)
-					.status,
-				0,
-			);
-		}
+		writeFileSync(path.join(directory, "site.yaml"), "host: heph.example.org\n");
+		const args = ["--host", "heph.example.org", "--email", "ops@example.org"];
+		const implicit = installerAt(directory, ...args);
+		assert.notEqual(implicit.status, 0);
+		assert.match(implicit.stderr, /site.yaml exists: choose/u);
+		assert.deepEqual(implicit.resources, []);
+		const saved = rendered(...args, "--staging");
+		const customFile = path.join(directory, "saved-certificates.yaml");
+		writeFileSync(
+			customFile,
+			saved.resources.map((resource) => JSON.stringify(resource)).join("\n---\n"),
+			{ mode: 0o600 },
+		);
+		const custom = renderedAt(directory, ...args, "--certificates", customFile);
+		assert.equal(custom.status, 0, custom.stderr);
+		assert.deepEqual(custom.resources, saved.resources);
+		const standard = renderedAt(directory, ...args, "--standard-certificates");
+		assert.equal(standard.status, 0, standard.stderr);
+		const issuer = named(standard.resources, "ClusterIssuer", "gateway");
+		assert.ok(issuer && isRecord(issuer.spec) && isRecord(issuer.spec.acme));
+		assert.equal(issuer.spec.acme.server, "https://acme-v02.api.letsencrypt.org/directory");
+		const preview = renderedAt(directory, ...args);
+		assert.equal(preview.status, 0, preview.stderr);
+		assert.deepEqual(preview.resources, standard.resources);
+		assert.notEqual(
+			renderedAt(directory, ...args, "--standard-certificates", "--certificates", customFile)
+				.status,
+			0,
+		);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
@@ -1870,7 +1827,8 @@ await test(
 
 /**
  * Runs the installer's condition wait against a kubectl stub that gives one answer per call. The
- * answer `error` is what kubectl printed for a Certificate that had no status yet.
+ * answer `error` is what kubectl printed for a Certificate that had no status yet. The clock is a
+ * file that only `sleep` moves, so the wait takes no time and each call has a certain second.
  */
 function waitCondition(answers: string[], seconds: string) {
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-wait-"));
@@ -1891,7 +1849,14 @@ printf '%s' "$answer"
 `,
 			{ mode: 0o755 },
 		);
-		const started = Date.now();
+		const clock = path.join(directory, "clock");
+		writeFileSync(clock, "1000\n");
+		writeFileSync(path.join(directory, "date"), `#!/bin/sh\ncat "${clock}"\n`, { mode: 0o755 });
+		writeFileSync(
+			path.join(directory, "sleep"),
+			`#!/bin/sh\nread -r now < "${clock}"\necho "$((now + $1))" > "${clock}"\n`,
+			{ mode: 0o755 },
+		);
 		const result = spawnSync(
 			"sh",
 			[
@@ -1911,7 +1876,6 @@ printf '%s' "$answer"
 			status: result.status,
 			stderr: result.stderr,
 			calls: readFileSync(calls, "utf8").trim().split("\n"),
-			elapsed: Date.now() - started,
 		};
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
@@ -1929,13 +1893,13 @@ await test("a certificate without a status yet is waited for, not a failure", ()
 });
 
 await test("a certificate that never becomes ready fails the wait after its timeout, saying which", () => {
-	const waited = waitCondition(["", "error", "error", "error", "error", "error"], "1");
+	const waited = waitCondition(["", "error", "error", "error"], "3");
 	assert.equal(waited.status, 1);
 	assert.match(
 		waited.stderr,
-		/certificate\/hephaestus-postgresql-tls is not Ready after 1 seconds/u,
+		/certificate\/hephaestus-postgresql-tls is not Ready after 3 seconds/u,
 	);
-	assert.ok(waited.elapsed < 10_000, `${waited.elapsed} ms`);
+	assert.equal(waited.calls.length, 3, "it asks at once, after 2 seconds, and after the deadline");
 });
 
 await test("the installer waits for every cert-manager condition through the wait that tolerates a missing status", () => {

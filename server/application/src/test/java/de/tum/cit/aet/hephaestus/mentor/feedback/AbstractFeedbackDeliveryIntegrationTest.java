@@ -140,6 +140,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @BeforeEach
     void configureProvider() {
+        when(gate.hold(any())).thenReturn(true);
         when(gate.evaluate(any(), any())).thenAnswer(call -> {
             Feedback row = call.getArgument(0);
             boolean incorrect = basis.isIncorrect(row.getWorkspaceId(), row.getId());

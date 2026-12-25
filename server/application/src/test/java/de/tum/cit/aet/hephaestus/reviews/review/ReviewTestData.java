@@ -43,7 +43,21 @@ public final class ReviewTestData {
                 definition.name(),
                 "v6:" + "a".repeat(64),
                 new JsonMapper().valueToTree(definition));
-        return new PracticeFacts(workspaceId, practiceId, slug, kind, 0, null, version);
+        return new PracticeFacts(workspaceId, practiceId, slug, kind, 0, null, version, false, null);
+    }
+
+    /** The same practice after an admin stopped it. */
+    public static PracticeFacts stopped(PracticeFacts practice) {
+        return new PracticeFacts(
+                practice.workspaceId(),
+                practice.id(),
+                practice.slug(),
+                practice.kind(),
+                practice.position(),
+                practice.group(),
+                practice.current(),
+                true,
+                Instant.EPOCH);
     }
 
     public static ResultView view(long itemId, UUID reviewId, Instant at, ItemKind kind, ResultOutcome outcome) {

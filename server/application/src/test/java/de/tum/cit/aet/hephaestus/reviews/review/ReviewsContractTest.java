@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.RepositoryCommitVersionDTO;
@@ -344,7 +343,6 @@ class ReviewsContractTest {
         var practices = List.of(new ReviewPracticeDTO(
                 "flows-name-their-goal",
                 "flows-name-their-goal",
-                PracticeEditedIn.HEPHAESTUS,
                 "1",
                 1,
                 ReviewPracticeStatus.WITHHELD,
@@ -564,18 +562,7 @@ class ReviewsContractTest {
 
     private static ReviewPracticeDTO practice(
             String slug, PracticeLevel level, ReviewItemCountsDTO counts, @Nullable ReviewResultCountsDTO results) {
-        return new ReviewPracticeDTO(
-                slug,
-                slug,
-                PracticeEditedIn.HEPHAESTUS,
-                "1",
-                1,
-                ReviewPracticeStatus.DONE,
-                null,
-                counts,
-                results,
-                null,
-                level);
+        return new ReviewPracticeDTO(slug, slug, "1", 1, ReviewPracticeStatus.DONE, null, counts, results, null, level);
     }
 
     /** The outcomes of a review, the sum of its practices' outcomes; null where a personal review leaves them out. */

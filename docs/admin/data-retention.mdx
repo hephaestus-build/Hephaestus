@@ -22,7 +22,9 @@ The provider event inbox in PostgreSQL stores each verified webhook delivery wit
 At the end of the handling, Hephaestus empties the payload. You cannot see the content of the event after that.
 A waiting event and a failed event keep the payload, because a retry or a replay needs it.
 
-There is one exception. A Slack direct message that the mentor takes is stored as a handled event. It keeps its text until the row is deleted, but only if the mentor opens a request for it. The press of a button in Slack keeps no payload.
+Of an Outline event, Hephaestus stores only the event, the IDs and the times. It drops the title, the text and the people before it stores the event.
+
+A Slack direct message that the mentor takes is an exception. It is stored as a handled event. It keeps its text until the row is deleted, but only if the mentor opens a request for it. The press of a button in Slack keeps no payload.
 
 | Event | Retention | Where to change it |
 | --- | --- | --- |
@@ -109,6 +111,12 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Product feedback cleanup locators | Until external cleanup completes. After 30 days, incomplete work needs manual action. The locator remains until completion or admin confirmation. | None | Cleanup or confirmed manual completion ([Product feedback](./product-feedback.mdx#handle-erasure)) |
 | Research disclosure records | No automatic deletion. The released file is not stored. | None | Closure of the disclosure removes its mapping |
 
+## Lost access to a repository
+
+A person can lose access to a repository and stay a member of the workspace.
+While the workspace monitors the repository, they can still read the feedback and practice results on their own work there.
+These can cite lines of the repository.
+
 ## Work and repositories deleted in GitHub or GitLab
 
 GitHub sends an event when a person deletes an issue, a comment or a repository.
@@ -126,10 +134,15 @@ It handles what a tool no longer lists as follows:
 
 - An issue that the tool no longer lists is deleted with its comments, but only on proof. The tool itself must say that the issue does not exist. It must also still show the repository to the same access.
 - The same rule holds for a merge request in GitLab. It is deleted with its comments, reviews and diff comments.
+- In GitLab, an issue or merge request that Hephaestus stored in the last 10 minutes is not deleted yet. The next reconciliation checks it again.
 - Any other issue or merge request that the tool no longer lists only gets a mark. Examples are an issue that moved, a lost permission or a private repository. Others are a banned author in GitLab, a rate limit or an outage. Hephaestus keeps its text and no longer uses it as current work. The next reconciliation checks it again.
 - A pull request that GitHub no longer lists only gets the mark. Nobody can delete a pull request in the interface or the API of GitHub.
-- A GitLab comment that the tool no longer lists is deleted.
+- A GitLab comment that the tool no longer lists is deleted. A comment of the last 10 minutes waits for the next reconciliation.
 - A GitHub comment has no such check. If its event did not arrive, the comment stays until its issue or pull request goes.
+
+Hephaestus keeps the ID of each issue, merge request and comment that it deleted for one of these reasons, without its text or its author.
+A comment that was deleted with its issue or merge request needs no ID of its own.
+So an event that arrives late does not store the item again. The ID goes with the repository.
 
 A list that stops early removes nothing.
 One reconciliation checks at most 100 issues and 100 merge requests of a repository. The next one can check others.
@@ -147,7 +160,7 @@ Outline sends an event when a person deletes a document or a collection.
 Hephaestus then erases the stored text and authors of each document that is gone. It keeps an entry with the title, but without text and authors. A sync deletes the entry after 30 days (`hephaestus.integration.outline.removed-document-retention`).
 
 Hephaestus applies the deletion also while the workspace is suspended or Outline refuses the API key.
-The exception is the deletion of a document whose event does not contain the time of its last change. Hephaestus then asks Outline first, so it does not take this event in a suspended workspace.
+There is one exception. The event of a deleted document must show the document as deleted and contain the time of its last change. If it does not, Hephaestus asks Outline first, so it does not take this event in a suspended workspace.
 
 If the event of a deleted document does not arrive, the next complete Outline sync of its collection finds the deletion.
 If the event of a deleted collection does not arrive, no sync erases its documents. The collection then shows an error. To erase the documents, select **Remove and erase…** in the actions menu of the collection ([Connect Outline](/user/integrations#connect-outline)).

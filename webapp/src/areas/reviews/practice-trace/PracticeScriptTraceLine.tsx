@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, ScanSearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { PracticeEditedIn, PracticeScriptRun } from "@/api/types.gen";
+import type { PracticeScriptRun } from "@/api/types.gen";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	practiceScriptFix,
@@ -17,8 +17,6 @@ export interface PracticeScriptTraceLineProps {
 	workspaceSlug: string;
 	practiceSlug: string;
 	practiceName: string;
-	/** Where the practice is edited now, which decides where its script's fix link leads. */
-	editedIn: PracticeEditedIn;
 	reviewId: string;
 	run: PracticeScriptRun;
 	/**
@@ -35,7 +33,6 @@ export function PracticeScriptTraceLine({
 	workspaceSlug,
 	practiceSlug,
 	practiceName,
-	editedIn,
 	reviewId,
 	run,
 	reviewLink,
@@ -58,7 +55,6 @@ export function PracticeScriptTraceLine({
 						workspaceSlug={workspaceSlug}
 						practiceSlug={practiceSlug}
 						practiceName={practiceName}
-						editedIn={editedIn}
 						fix={fix}
 					/>
 				)}

@@ -123,7 +123,7 @@ Each row covers the page and its API. The API can return a field that the page d
 | **Audit log** of a workspace | The account that acted. Also, by account ID, the members whose role or visibility changed, and the members that the review scope selects | The change, and its time. For the account that acted, also the name and email address |
 | **Overview** and **Audit log** of the instance | The account that an event is about, and the account that acted | Name and email address, the sign-in or the change, and its time. The audit log also has the IP address and the browser |
 | **Users**, **Workspaces**, **GitHub installations** | The account, or the owner | Name, primary email address, instance role and account status. For a workspace or an installation, the login of its owner. To appoint an owner, also the name, login and role of the members of the workspace |
-| **Person data** | The person of the request | Their identities, and the number of rows in each store ([Answer a person data request](./person-data-requests.mdx)) |
+| **Person data** | The person of the request | Their name, identities and provider logins. Whether Hephaestus holds data about them, and how far an erasure is with each store. When their records were delivered to them. The copies outside Hephaestus that an erasure must remove ([Answer a person data request](./person-data-requests.mdx)) |
 | **Reports** | The person who sent the report, and the admin who resolved it | Name and email address, and the report |
 
 A title of the work, or a quote from it, can still contain a name.

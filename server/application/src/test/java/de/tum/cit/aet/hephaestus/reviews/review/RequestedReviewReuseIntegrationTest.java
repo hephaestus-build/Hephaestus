@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
@@ -94,6 +95,9 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewItemRepository memberships;
+
+    @Autowired
+    ReviewItemCustody custodies;
 
     @Autowired
     ReviewPracticeRepository assignments;
@@ -248,6 +252,33 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
         assertThat(reusedResults.of(workspace, pending.review().getId()))
                 .extracting(Result::getId)
                 .containsExactly(earlier.getId());
+    }
+
+    /** So a reused result is open or closed to each reader as the original is. */
+    @Test
+    void shouldKeepWhatTheRecordSaysOfEachPersonWhenItReusesAResult() {
+        var copy = new PersonCopyIdentity("GITHUB", "https://github.com", "1", null);
+        var recorded = new HistoryCustody(
+                true,
+                false,
+                List.of(
+                        copy.withMadeChange(true),
+                        new PersonCopyIdentity("GITHUB", "https://github.com", "2", null).withMadeChange(false),
+                        new PersonCopyIdentity("GITHUB", "https://github.com", "3", null).named()),
+                List.of(),
+                List.of());
+        var job = jdbc.queryForObject(
+                "SELECT job_id FROM review_item WHERE review_id=?", UUID.class, earlier.getReviewId());
+        when(custody.find(earlier.getWorkspaceId(), List.of(job))).thenReturn(recorded);
+        var pending = requested(ReviewOrigin.REQUEST);
+
+        assertThat(capture(pending, SAME)).containsExactly(scenario.practice().getId());
+
+        var member = memberships
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
+                        pending.review().getWorkspaceId(), pending.review().getId())
+                .getFirst();
+        assertThat(custodies.read(member)).contains(recorded);
     }
 
     @Test

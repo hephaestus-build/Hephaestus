@@ -146,14 +146,19 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         assertThat(suppression.isSuppressed(present, subject, null)).isFalse();
     }
 
-    @Test
-    void shouldEraseThePersonAtTheNewAddressWhenTheAccountLinksOnlyTheFormerOne() {
+    /** A restore recovery can block an account that nobody signed in to. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Account.Status.class,
+            names = {"UNCLAIMED", "BLOCKED"})
+    void shouldEraseThePersonAtTheNewAddressWhenTheAccountLinksOnlyTheFormerOne(Account.Status status) {
         long person = signedIn("Person", former, TEAM);
         var moved = connect(PRESENT, TEAM);
         long present = provider(PRESENT);
         var identity = new PersonIdentity(present, subject, TEAM);
         list(moved, identity);
         long listed = owner(present);
+        jdbc.update("UPDATE account SET status = ? WHERE id = ?", status.name(), listed);
         var document = document(moved);
         var otherTeam = document(connect(PRESENT, OTHER_TEAM));
 

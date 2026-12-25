@@ -61,14 +61,14 @@ export interface AppliedState {
 	release: string;
 	/** The last accepted deploy-state commit, which every environment's promotion moves. */
 	channelCommit: string;
-	/** The `requestIdentity` of the request last applied; absent in records written earlier. */
-	channelIdentity?: string;
+	/** The `requestIdentity` of the request last applied. */
+	channelIdentity: string;
 	appliedAt: string;
-	/** The release's source commit as the signed lock named it; absent in records written earlier. */
-	commit?: string;
+	/** The release's source commit as the signed lock named it. */
+	commit: string;
 	/** The last other release this host ran, whose tree pruning keeps for a rollback. */
 	previous?: string;
-	/** {@link valuesDigest} of the site values and profiles the release was last applied with; absent in records written earlier. */
+	/** {@link valuesDigest} of the site values and profiles the release was last applied with; absent without site values. */
 	valuesDigest?: string;
 }
 
@@ -215,26 +215,13 @@ export function requestIdentity(channelJson: string, signature: string): string 
 }
 
 /**
- * Whether the channel's request is the one `applied` records. Promoting another environment moves the
- * channel commit too, so only this channel's own request says whether anything was asked. A record
- * written before requests were kept has only the commit it accepted, and the channel at that commit
- * is the request it applied.
+ * Whether the host already runs what the channel and the site values ask for. Promoting another
+ * environment moves the channel commit too, so only the identity of this channel's own request says
+ * whether anything was asked.
  */
-function isAppliedRequest(
-	applied: AppliedState,
-	channelCommit: string,
-	channelIdentity: string,
-): boolean {
-	return applied.channelIdentity === undefined
-		? applied.channelCommit === channelCommit
-		: applied.channelIdentity === channelIdentity;
-}
-
-/** Whether the host already runs what the channel and the site values ask for. */
 function runsAlready(
 	channel: Channel,
 	applied: AppliedState | undefined,
-	channelCommit: string,
 	channelIdentity: string,
 	valuesChanged: boolean,
 ): boolean {
@@ -247,7 +234,7 @@ function runsAlready(
 	return (
 		applied?.release === channel.release &&
 		!valuesChanged &&
-		(freezesWhatRuns || isAppliedRequest(applied, channelCommit, channelIdentity))
+		(freezesWhatRuns || applied.channelIdentity === channelIdentity)
 	);
 }
 
@@ -269,7 +256,7 @@ export function decide(
 			reason: `channel commit ${channelCommit.slice(0, 8)} does not descend from the last accepted channel`,
 		};
 	}
-	if (runsAlready(channel, applied, channelCommit, channelIdentity, valuesChanged)) {
+	if (runsAlready(channel, applied, channelIdentity, valuesChanged)) {
 		return { action: "noop", reason: `already running ${channel.release}` };
 	}
 	// Two builds of the default branch can finish out of order, and the later-finishing older build
@@ -323,8 +310,6 @@ export function renderMetrics(state: {
 	success: boolean;
 	now: Date;
 	lastSuccessAt?: Date;
-	/** The applied record predates the kept commit, so the tooling waits for the next apply. */
-	toolingPending?: boolean;
 }): string {
 	const lines = [
 		"# HELP hephaestus_deploy_info The release this host currently runs.",
@@ -336,9 +321,6 @@ export function renderMetrics(state: {
 		"# HELP hephaestus_deploy_reconcile_timestamp_seconds When the last reconcile attempt ran.",
 		"# TYPE hephaestus_deploy_reconcile_timestamp_seconds gauge",
 		`hephaestus_deploy_reconcile_timestamp_seconds ${epochSeconds(state.now)}`,
-		"# HELP hephaestus_deploy_tooling_pending Whether the host still waits for an apply to record the tooling it should run.",
-		"# TYPE hephaestus_deploy_tooling_pending gauge",
-		`hephaestus_deploy_tooling_pending ${state.toolingPending === true ? 1 : 0}`,
 	];
 	if (state.lastSuccessAt) {
 		lines.push(
@@ -373,6 +355,7 @@ const POSTGRES_IMAGE = "HEPHAESTUS_IMAGE_POSTGRES";
  */
 export const POSTGRES_IMAGE_INPUTS = [
 	"docker/postgres/**",
+	".github/workflows/ci-images.yml",
 	".github/workflows/reusable-docker-build.yml",
 	"docker/docker-bake.hcl",
 ] as const;
@@ -577,10 +560,10 @@ function checkApplied(applied: AppliedState): void {
 	if (!isCommit(applied.channelCommit)) {
 		throw new Error("applied.channelCommit must be a Git commit");
 	}
-	if (applied.channelIdentity !== undefined && !SHA256_HEX.test(applied.channelIdentity)) {
+	if (!SHA256_HEX.test(applied.channelIdentity)) {
 		throw new Error("applied.channelIdentity must be a SHA-256 digest");
 	}
-	if (applied.commit !== undefined && !isCommit(applied.commit)) {
+	if (!isCommit(applied.commit)) {
 		throw new Error("applied.commit must be a Git commit");
 	}
 	if (applied.previous !== undefined && !isTarget(applied.previous)) {
@@ -603,11 +586,9 @@ export async function readApplied(file: string): Promise<AppliedState | undefine
 		const applied = {
 			release: asString(record.release, "applied.release"),
 			channelCommit: asString(record.channelCommit, "applied.channelCommit"),
-			...(record.channelIdentity === undefined
-				? {}
-				: { channelIdentity: asString(record.channelIdentity, "applied.channelIdentity") }),
+			channelIdentity: asString(record.channelIdentity, "applied.channelIdentity"),
 			appliedAt: asString(record.appliedAt, "applied.appliedAt"),
-			...(record.commit === undefined ? {} : { commit: asString(record.commit, "applied.commit") }),
+			commit: asString(record.commit, "applied.commit"),
 			...(record.previous === undefined
 				? {}
 				: { previous: asString(record.previous, "applied.previous") }),
@@ -657,21 +638,11 @@ async function adoptedAppliedTooling(
 	applied: AppliedState,
 	unitsDirectory: string,
 ): Promise<boolean> {
-	const commit = appliedCommit(applied);
-	if (commit === undefined) {
-		// Nothing on disk tells an accepted tree from one a failed re-promotion staged, so a record
-		// from before the commit was kept is never completed from a tree or a lock: the next apply
-		// records the commit, and until then the host reports the tooling as pending.
-		console.log(
-			`${applied.release} was recorded before its commit was kept; keeping the current tooling until the next apply`,
-		);
-		return false;
-	}
 	const { tree } = await ensureReleaseTree(
 		config.checkout,
 		releasesDirectory(config),
 		applied.release,
-		commit,
+		applied.commit,
 	);
 	if (await followTooling(config, tree, unitsDirectory)) {
 		console.log(`Adopted the tooling of ${applied.release}; the next run uses it`);
@@ -745,12 +716,7 @@ async function targetIsBehindApplied(
 	if (!applied || RELEASE_TAG.test(channel.release)) {
 		return false;
 	}
-	const previous = appliedCommit(applied);
-	if (previous === undefined) {
-		throw new OperatorActionRequiredError(
-			"The applied release has no recorded source commit. Pause reconciliation and promote the installed release again to record its source, then select a commit channel.",
-		);
-	}
+	const previous = applied.commit;
 	await run(
 		"git",
 		["fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main"],
@@ -790,22 +756,16 @@ async function recordUnchanged(
 	appliedFile: string,
 	applied: AppliedState | undefined,
 	channelCommit: string,
-	channelIdentity: string | undefined,
+	channelIdentity: string,
 	startedAt: Date,
-	siteDigest: string | undefined,
 ): Promise<void> {
-	// A record from before the digest was kept adopts the current values: they are what runs, unless an
-	// operator changed them in the same tick as the upgrade of this tooling.
-	const recordedDigest = applied?.valuesDigest ?? siteDigest;
 	if (
 		applied &&
-		(applied.channelCommit !== channelCommit ||
-			applied.channelIdentity !== channelIdentity ||
-			applied.valuesDigest !== recordedDigest)
+		(applied.channelCommit !== channelCommit || applied.channelIdentity !== channelIdentity)
 	) {
 		await writeAtomic(
 			appliedFile,
-			`${JSON.stringify({ ...applied, channelCommit, channelIdentity, ...(recordedDigest === undefined ? {} : { valuesDigest: recordedDigest }) }, null, "\t")}\n`,
+			`${JSON.stringify({ ...applied, channelCommit, channelIdentity }, null, "\t")}\n`,
 		);
 	}
 	if (isSet(config.metricsFile) && applied) {
@@ -818,7 +778,6 @@ async function recordUnchanged(
 				success: true,
 				now: startedAt,
 				lastSuccessAt: new Date(applied.appliedAt),
-				toolingPending: appliedCommit(applied) === undefined,
 			}),
 		);
 	}
@@ -901,9 +860,7 @@ export async function main(unitsDirectory = SYSTEMD_UNITS): Promise<void> {
 			: true;
 	const siteDigest = await readSiteValuesDigest(config);
 	const valuesChanged =
-		applied?.valuesDigest !== undefined &&
-		siteDigest !== undefined &&
-		applied.valuesDigest !== siteDigest;
+		applied !== undefined && siteDigest !== undefined && applied.valuesDigest !== siteDigest;
 	const decision = decide(
 		channel,
 		applied,
@@ -919,17 +876,8 @@ export async function main(unitsDirectory = SYSTEMD_UNITS): Promise<void> {
 	}
 	if (decision.action === "noop") {
 		console.log(`No change: ${decision.reason}`);
-		// A no-op means this request is the one that runs, which a record from before requests were kept
-		// learns here.
-		await recordUnchanged(
-			config,
-			appliedFile,
-			applied,
-			channelCommit,
-			channelIdentity,
-			startedAt,
-			siteDigest,
-		);
+		// A no-op means this request is the one that runs, such as a freeze of what already runs.
+		await recordUnchanged(config, appliedFile, applied, channelCommit, channelIdentity, startedAt);
 		return;
 	}
 	if (valuesChanged && applied.release === decision.release) {
@@ -1259,7 +1207,7 @@ async function crossesStop(
 	}
 	let recorded: StopEntry[] = [];
 	if (applied !== undefined) {
-		recorded = (await sourceStops(config.checkout, applied.commit ?? applied.release)) ?? [];
+		recorded = (await sourceStops(config.checkout, applied.commit)) ?? [];
 	} else if (installed.status === "deployed") {
 		recorded = running;
 	}
@@ -1289,22 +1237,6 @@ function matchesChartValues(
 	});
 }
 
-/**
- * Whether the installed values hold every server stopped for a stopped upgrade. A chart with
- * `server.stopped` states it there, and `server.replicas` stays the capacity. `helm get values --all`
- * includes the chart's defaults, so the key is present whenever the installed chart has it.
- *
- * A chart without the key (1.0.0-rc.8 and earlier) stops the servers with `server.replicas: 0`. This
- * tooling meets such a chart only when an operator installed it by hand on that host
- * (docs/admin/pull-based-deployment.mdx § Install newer reconciler tooling).
- */
-export function writersStopped(server: Readonly<Record<string, unknown>>): boolean {
-	if ("stopped" in server) {
-		return server.stopped === true;
-	}
-	return server.replicas === 0;
-}
-
 async function checkStoppedUpgrade(
 	settings: ChartSettings,
 	imagesFile: string,
@@ -1326,9 +1258,9 @@ async function checkStoppedUpgrade(
 	if (status === "deployed" && matchesChartValues(values, expected)) {
 		return "applied";
 	}
-	if (!writersStopped(asRecord(values.server, "server values"))) {
+	if (asRecord(values.server, "server values").stopped !== true) {
 		throw new OperatorActionRequiredError(
-			"This upgrade requires stopped writers: it changes the major release, or its migration guide has a new entry that starts with Stop every role. Pause reconciliation and complete phase 1 of Database maintenance before promoting the next chart: set `server.stopped=true`, or `server.replicas=0` on a chart without `server.stopped`.",
+			"This upgrade requires stopped writers: it changes the major release, or its migration guide has a new entry that starts with Stop every role. Pause reconciliation and complete phase 1 of Database maintenance before promoting the next chart: set `server.stopped=true`.",
 		);
 	}
 	const sandbox = asRecord(values.sandbox, "sandbox values");
@@ -1339,23 +1271,9 @@ async function checkStoppedUpgrade(
 	) {
 		throw new Error("installed chart has no valid sandbox namespace");
 	}
-	// A replica count of zero does not mean that a terminating server finished its drain.
-	await output(
-		"kubectl",
-		[
-			"wait",
-			"--for=delete",
-			"pods",
-			"--namespace",
-			settings.namespace,
-			"--selector",
-			`app.kubernetes.io/instance=${settings.release},app.kubernetes.io/component=server`,
-			"--timeout=100s",
-		],
-		{ signal: AbortSignal.timeout(120_000) },
-	);
+	await waitForServersGone(settings, 100);
 	if (sandboxNamespace !== "") {
-		// A source release from before agent-sandbox can have Jobs but no SandboxClaim API yet.
+		// A cluster without sandboxes can have no SandboxClaim API.
 		const resources = await output(
 			"kubectl",
 			["api-resources", "--api-group=extensions.agents.x-k8s.io", "--output=name"],
@@ -1379,23 +1297,6 @@ async function checkStoppedUpgrade(
 				{ signal: AbortSignal.timeout(120_000) },
 			);
 		}
-		// The source release can leave legacy review or conversation Jobs after its servers stop.
-		await output(
-			"kubectl",
-			[
-				"delete",
-				"jobs",
-				"--namespace",
-				sandboxNamespace,
-				"--selector",
-				"app.kubernetes.io/part-of=hephaestus",
-				"--cascade=foreground",
-				"--wait=true",
-				"--ignore-not-found",
-				"--timeout=100s",
-			],
-			{ signal: AbortSignal.timeout(120_000) },
-		);
 		await output(
 			"kubectl",
 			["wait", "--for=delete", "pods", "--namespace", sandboxNamespace, "--all", "--timeout=100s"],
@@ -1513,13 +1414,103 @@ async function recoverPendingRelease(
 	);
 }
 
+/** A replica count of zero does not mean that a terminating server finished its drain. */
+async function waitForServersGone(settings: ChartSettings, seconds: number): Promise<void> {
+	await output(
+		"kubectl",
+		[
+			"wait",
+			"--for=delete",
+			"pods",
+			"--namespace",
+			settings.namespace,
+			"--selector",
+			`app.kubernetes.io/instance=${settings.release},app.kubernetes.io/component=server`,
+			`--timeout=${seconds}s`,
+		],
+		{ signal: AbortSignal.timeout((seconds + 20) * 1000) },
+	);
+}
+
+/**
+ * Stops the servers of the revision that runs before a commit with a new stop-every-role entry. Helm takes the values
+ * of `--reuse-values` from the newest revision that succeeded, so only that revision's own chart fits them.
+ */
+async function stopServers(
+	config: HostConfig,
+	settings: ChartSettings,
+	installed: InstalledRevision,
+): Promise<void> {
+	const values = await installedValues(settings);
+	const stopped = asRecord(values.server, "server values").stopped === true;
+	if (installed.status !== "deployed" && !stopped) {
+		// Its chart does not fit the values that Helm would reuse, and the target can be its repair.
+		console.log(`The upgrade to ${installed.source} failed, so its servers are not stopped first`);
+		return;
+	}
+	// A stop that failed states stopped servers that can still run.
+	if (installed.status !== "deployed" || !stopped) {
+		if (
+			!(await succeeds("git", ["cat-file", "-e", `${installed.source}^{commit}`], {
+				cwd: config.checkout,
+			}))
+		) {
+			throw new OperatorActionRequiredError(
+				`This upgrade must stop the servers first, but ${config.checkout} does not have the installed ${installed.source}. Apply the installed chart with \`server.stopped=true\` and \`migration.enabled=false\`. The next tick then continues.`,
+			);
+		}
+		const commit = await revision(config.checkout, installed.source);
+		const { tree } = await ensureReleaseTree(
+			config.checkout,
+			releasesDirectory(config),
+			commit,
+			commit,
+		);
+		console.log(`Stopping the servers of ${installed.source}`);
+		// No `--wait`: another workload that is not ready must not keep the target from repairing it.
+		await run(
+			settings.helm,
+			[
+				"upgrade",
+				settings.release,
+				path.join(tree, "deploy/chart/hephaestus"),
+				"--namespace",
+				settings.namespace,
+				"--reuse-values",
+				"--set",
+				"server.stopped=true,migration.enabled=false",
+			],
+			{ stdin: "ignore", signal: AbortSignal.timeout(10 * 60 * 1000) },
+		);
+	}
+	await waitForServersGone(settings, config.waitTimeoutSeconds);
+}
+
+async function pruneChartFiles(
+	directory: string,
+	release: string,
+	previous: string | undefined,
+): Promise<void> {
+	// The previous release's file stays for a manual rollback, as its tree does.
+	const kept = new Set(
+		[release, previous ?? release].flatMap((name) => [
+			`${name}.images.yaml`,
+			...(RELEASE_TAG.test(name) ? [chartPackageName(name)] : []),
+		]),
+	);
+	for (const entry of await readdir(directory)) {
+		if ((entry.endsWith(".images.yaml") || entry.endsWith(".tgz")) && !kept.has(entry)) {
+			await rm(path.join(directory, entry), { force: true });
+		}
+	}
+}
+
 /**
  * Apply the verified release package or a commit chart. A stopped upgrade, which a new major or a new
  * stop-every-role entry needs, waits for stopped writers and starts the server alone. It has no automatic
  * rollback onto a schema, or onto indexes of another glibc, that the previous release cannot use.
  *
- * A host that follows commits takes each such entry as it merges, so it does not wait for a stop. It only loses the
- * automatic rollback.
+ * A host that follows commits takes each such entry as it merges, so it stops its own servers first.
  */
 async function applyChart(
 	config: HostConfig,
@@ -1577,6 +1568,9 @@ async function applyChart(
 		console.log(`Helm already deployed ${release}; completing its record and tooling adoption`);
 		return;
 	}
+	if (packaged === undefined && !rollback && installed !== undefined) {
+		await stopServers(config, settings, installed);
+	}
 	await run(
 		settings.helm,
 		[
@@ -1599,18 +1593,7 @@ async function applyChart(
 			signal: AbortSignal.timeout((config.waitTimeoutSeconds * 2 + 60) * 1000),
 		},
 	);
-	// The previous release's file stays for a manual rollback, as its tree does.
-	const kept = new Set(
-		[release, previous ?? release].flatMap((name) => [
-			`${name}.images.yaml`,
-			...(RELEASE_TAG.test(name) ? [chartPackageName(name)] : []),
-		]),
-	);
-	for (const entry of await readdir(directory)) {
-		if ((entry.endsWith(".images.yaml") || entry.endsWith(".tgz")) && !kept.has(entry)) {
-			await rm(path.join(directory, entry), { force: true });
-		}
-	}
+	await pruneChartFiles(directory, release, previous);
 }
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -1666,10 +1649,7 @@ export async function commitImages(
 	if (applied === undefined || refresh) {
 		return images;
 	}
-	const previous = appliedCommit(applied);
-	if (previous === undefined) {
-		return images;
-	}
+	const previous = applied.commit;
 	let appliedLockEnv: string | undefined;
 	try {
 		appliedLockEnv = await readFile(path.join(lockDirectory, `${applied.release}.env`), "utf8");
@@ -1741,11 +1721,6 @@ function releasesDirectory(config: HostConfig): string {
 
 function locksDirectory(config: HostConfig): string {
 	return path.join(config.stateDirectory, "release-locks");
-}
-
-/** The accepted source commit a record names: kept since it was recorded, or the release itself. */
-export function appliedCommit(applied: AppliedState): string | undefined {
-	return applied.commit ?? (isCommit(applied.release) ? applied.release : undefined);
 }
 
 /**
@@ -1923,9 +1898,10 @@ async function reportFailure(): Promise<void> {
 	if (!isSet(metricsFile) || !isSet(channel)) {
 		return;
 	}
+	// A record that nobody can read fails the tick, and the metric must still say so.
 	const applied = await readApplied(
 		path.join(process.env.STATE_DIRECTORY ?? "/var/lib/hephaestus", "applied.json"),
-	);
+	).catch(() => undefined);
 	await writeAtomic(
 		metricsFile,
 		renderMetrics({
@@ -1935,8 +1911,6 @@ async function reportFailure(): Promise<void> {
 			success: false,
 			now: new Date(),
 			lastSuccessAt: applied ? new Date(applied.appliedAt) : undefined,
-			// Pending is a fact about the record, so a failed run must not read as the apply that ends it.
-			toolingPending: applied !== undefined && appliedCommit(applied) === undefined,
 		}),
 	);
 }

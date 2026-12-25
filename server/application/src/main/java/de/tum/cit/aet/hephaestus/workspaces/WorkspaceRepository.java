@@ -277,6 +277,21 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             nativeQuery = true)
     List<Long> lockForMembershipChangeOf(@Param("accounts") Collection<Long> accounts);
 
+    /** What {@code ServingRequest} reads of a workspace, as committed now. */
+    record ServingFacts(
+            WorkspaceKind kind,
+            Workspace.WorkspaceStatus status,
+            @Nullable Instant closingAt,
+            Boolean practicesOn,
+            Boolean teamMentorOn) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$ServingFacts(
+            w.kind, w.status, w.closingAt, w.features.practicesEnabled, w.features.teamMentorEnabled)
+        FROM Workspace w WHERE w.id = :id
+        """)
+    Optional<ServingFacts> findServingFacts(@Param("id") long id);
+
     /** Share-locks the workspaces in id order ({@code holdForErasure}). */
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);

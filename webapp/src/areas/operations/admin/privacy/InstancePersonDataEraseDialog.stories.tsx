@@ -10,11 +10,32 @@ const meta = preview.meta({
 	args: {
 		open: true,
 		resume: false,
-		rowCount: 14,
-		storeCount: 5,
+		names: ["Ada Lovelace", "ada (GITLAB · https://gitlab.example.com)"],
 		externalDeliveryCount: 0,
 		onOpenChange: fn(),
 		onConfirm: fn(),
+	},
+});
+
+/** The admin sees whose data goes before they confirm. */
+export const KnownPerson = meta.story({
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		const person = within(dialog.getByRole("region", { name: "Person" }));
+		await waitFor(async () => expect(person.getByText("Ada Lovelace")).toBeVisible());
+		await expect(person.getByText("ada (GITLAB · https://gitlab.example.com)")).toBeVisible();
+	},
+});
+
+/** Hephaestus knows only the IDs, so the admin compares them with the request. */
+export const UnknownPerson = meta.story({
+	args: { names: [] },
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await waitFor(async () =>
+			expect(dialog.getByText(/knows no name and no login of this person/u)).toBeVisible(),
+		);
+		await expect(dialog.queryByRole("region", { name: "Person" })).toBeNull();
 	},
 });
 
@@ -22,7 +43,9 @@ const meta = preview.meta({
 export const EnterToConfirm = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
-		await waitFor(async () => expect(dialog.getByText(/14 rows in 5 stores/u)).toBeVisible());
+		await waitFor(async () =>
+			expect(dialog.getByText(/the data of this person in every store/u)).toBeVisible(),
+		);
 		const phrase = dialog.getByLabelText("Enter ERASE to confirm");
 		const submit = dialog.getByRole("button", { name: "Erase data" });
 

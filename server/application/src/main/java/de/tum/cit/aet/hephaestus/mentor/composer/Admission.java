@@ -193,6 +193,20 @@ record Admission(
                 Map.copyOf(pending));
     }
 
+    /**
+     * A read as a turn shows it. A piece may cite only {@link #results()}, so another result keeps its facts and loses
+     * its {@code resultId}: with it, the model cites the result and the check refuses the piece.
+     */
+    JsonNode shown(JsonNode read) {
+        var citable = results.stream()
+                .map(result -> result.path("resultId").asString())
+                .collect(Collectors.toSet());
+        var shown = read.deepCopy();
+        for (var source : shown.findParents("resultId"))
+            if (!citable.contains(source.path("resultId").asString())) ((ObjectNode) source).remove("resultId");
+        return shown;
+    }
+
     private static @Nullable JsonNode narrowed(
             @Nullable JsonNode read, String entries, String key, Set<String> available) {
         if (!(read instanceof ObjectNode object) || !read.path(entries).isArray()) return read;

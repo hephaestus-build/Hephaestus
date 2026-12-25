@@ -203,8 +203,8 @@ name in the release namespace, so its certificate must name exactly that host.
 
 {{/*
 Each database purpose has its own login (docs/admin/helm-chart.mdx § Database roles). When the release Secret
-exists, a missing key fails the render, and so do the keys of the single superuser login before 1.0, which no
-Pod reads. Without a cluster, as in `helm template`, the kubelet refuses a Pod whose key is missing.
+exists, a missing key fails the render. Without a cluster, as in `helm template`, the kubelet refuses a Pod whose
+key is missing.
 */}}
 {{- define "hephaestus.databaseSecretCheck" -}}
 {{- $secret := lookup "v1" "Secret" .Release.Namespace .Values.secret.name -}}
@@ -220,11 +220,6 @@ Pod reads. Without a cluster, as in `helm template`, the kubelet refuses a Pod w
 {{- range $required -}}
 {{- if not (hasKey $data .) -}}
 {{- fail (printf "the Secret %s needs the key %s: see docs/admin/helm-chart.mdx § Database roles" $.Values.secret.name .) -}}
-{{- end -}}
-{{- end -}}
-{{- range list "DATABASE_USERNAME" "DATABASE_PASSWORD" -}}
-{{- if hasKey $data . -}}
-{{- fail (printf "the Secret %s still has the key %s: the administrator's login is DATABASE_ADMIN_USERNAME and DATABASE_ADMIN_PASSWORD, and no Hephaestus Pod uses it. Follow the 1.0 upgrade guide, then remove the key" $.Values.secret.name .) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

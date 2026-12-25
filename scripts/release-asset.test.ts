@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { replaceSleep } from "./fixtures/replace-sleep.ts";
 import { downloadReleaseAsset } from "./lib/release-asset.ts";
 
 const direct = "https://github.com/example/tool/releases/download/v1.2.3/tool.tar.gz";
@@ -101,6 +102,10 @@ void test("an unavailable API asset is retried before the direct fallback", asyn
 			process.env.GITHUB_TOKEN = previous;
 		}
 	});
+	const waits: number[] = [];
+	replaceSleep(t, async (ms) => {
+		waits.push(ms);
+	});
 	const calls: string[] = [];
 	t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0]) => {
 		const url = input instanceof Request ? input.url : input.toString();
@@ -116,6 +121,7 @@ void test("an unavailable API asset is retried before the direct fallback", asyn
 	});
 	assert.equal(new TextDecoder().decode(await downloadReleaseAsset(direct)), "archive");
 	assert.deepEqual(calls, [tag, asset, asset, asset, tag, asset, asset, asset, direct]);
+	assert.deepEqual(waits, [1000, 2000, 1000, 2000]);
 });
 
 for (const status of [403, 618]) {

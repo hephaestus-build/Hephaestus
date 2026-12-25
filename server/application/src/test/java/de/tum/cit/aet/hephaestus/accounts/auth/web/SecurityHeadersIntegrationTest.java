@@ -65,7 +65,7 @@ class SecurityHeadersIntegrationTest extends RealAuthIntegrationTest {
                                         containsString("script-src 'self';"),
                                         containsString("img-src 'self' data: blob: https:"),
                                         containsString("object-src 'none'"),
-                                        // One app origin (ADR 0155): the page calls only its own API.
+                                        // One app origin (ADR 0200): the page calls only its own API.
                                         containsString("connect-src 'self';"),
                                         containsString("form-action 'self'"),
                                         containsString("frame-ancestors 'none'"),

@@ -500,6 +500,13 @@ erDiagram
         UUID team_id PK,FK
     }
 
+    PersonalGoal {
+        BIGINT account_id PK,FK
+        UUID goal_id UK
+        VARCHAR(500) words
+        BIGINT revision "NOT NULL"
+    }
+
     ProvenanceSigningKey {
         VARCHAR(64) kid PK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -739,6 +746,7 @@ erDiagram
     Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
+    Account ||--|| PersonalGoal : has
     Review ||--|| TeamThread : has
 
     %% One-to-Many relationships

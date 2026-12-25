@@ -133,10 +133,7 @@ public class EvidenceCaptures {
         try {
             try (admission;
                     provenance) {
-                capture.receipt()
-                        .set(
-                                "identities",
-                                mapper.valueToTree(capture.provenance().identities()));
+                capture.receipt().set("identities", mapper.valueToTree(people(capture)));
                 capture.receipt()
                         .set(
                                 "repositories",
@@ -189,8 +186,7 @@ public class EvidenceCaptures {
         try (admission;
                 lease;
                 provenance) {
-            capture.receipt()
-                    .set("identities", mapper.valueToTree(capture.provenance().identities()));
+            capture.receipt().set("identities", mapper.valueToTree(people(capture)));
             capture.receipt()
                     .set("repositories", mapper.valueToTree(capture.provenance().repositoryIds()));
             indexDependencies(capture);
@@ -213,7 +209,7 @@ public class EvidenceCaptures {
         var identities = new LinkedHashSet<JsonNode>();
         capture.receipt().path("identities").forEach(identities::add);
         capture.receipt().path(INHERITED_IDENTITIES).forEach(identities::add);
-        identities.addAll(dependencies.identities());
+        dependencies.identities().forEach(identity -> identities.add(ofHistory(identity)));
         var repositories = new LinkedHashSet<JsonNode>();
         capture.receipt().path("repositories").forEach(repositories::add);
         capture.receipt().path(INHERITED_REPOSITORIES).forEach(repositories::add);
@@ -225,6 +221,18 @@ public class EvidenceCaptures {
                 .put(EvidenceReceipts.DEPENDENCIES, dependencies.complete() ? EvidenceReceipts.COMPLETE : UNKNOWN);
         if (!dependencies.complete())
             incomplete(Assessment.CAPTURE, dependencies.counts()).log(INCOMPLETE_ASSESSMENT);
+    }
+
+    /** The people of the capture. The recorder heard of each who made the change, so the others made none of it. */
+    private static List<PersonCopyIdentity> people(ActiveCapture capture) {
+        return capture.provenance().identities().stream()
+                .map(person -> person.withMadeChange(Boolean.TRUE.equals(person.madeChange())))
+                .toList();
+    }
+
+    /** A person of copied history: their mark tells of the change of that copy, not of this one. */
+    private static JsonNode ofHistory(JsonNode identity) {
+        return identity instanceof ObjectNode person ? person.deepCopy().put("madeChange", false) : identity;
     }
 
     private enum Assessment {
@@ -337,6 +345,7 @@ public class EvidenceCaptures {
                 sources.remove(jobId);
                 var copiedIdentities = records.stream()
                         .flatMap(copy -> copy.identities().stream())
+                        .map(person -> person.withMadeChange(false))
                         .distinct()
                         .toList();
                 var identities =
@@ -408,8 +417,7 @@ public class EvidenceCaptures {
     }
 
     private void recordProgress(ActiveCapture capture) {
-        capture.receipt()
-                .set("identities", mapper.valueToTree(capture.provenance().identities()));
+        capture.receipt().set("identities", mapper.valueToTree(people(capture)));
         capture.receipt()
                 .set("repositories", mapper.valueToTree(capture.provenance().repositoryIds()));
         String payload = mapper.writeValueAsString(capture.receipt());

@@ -207,6 +207,10 @@ jobs:
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${POSTGRES_PASSWORD}"
           export POSTGRES_PASSWORD
+          # The server signs the webhook that it registers at the stand-in with it.
+          HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY="$(openssl rand -hex 24)"
+          echo "::add-mask::${HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY}"
+          export HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY
           SPRING_LIQUIBASE_PASSWORD="$(openssl rand -hex 24)"
           SPRING_DATASOURCE_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${SPRING_LIQUIBASE_PASSWORD}"
@@ -247,6 +251,7 @@ jobs:
           SERVER_PORT=8080 MANAGEMENT_PORT=9090 POSTGRES_PORT=5432 \
             HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001 \
             SPRING_DOCKER_COMPOSE_ENABLED=false APPLICATION_HOST_URL=http://localhost:4200 \
+            GITLAB_DEFAULT_SERVER_URL="$HEPHAESTUS_E2E_SCM_ORIGIN" \
             setsid java -jar "$SERVER_JAR" --spring.profiles.active=e2e,playwright \
             --hephaestus.integration.gitlab.enabled=true > e2e-server.log 2>&1 &
           SERVER_PID=$!

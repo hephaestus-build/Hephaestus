@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
@@ -27,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class OffPracticeMilestones {
+    private final ReviewPracticeQueries practiceQueries;
     private final FeedbackModeQuery feedbackModes;
     private final PracticeItemOptions itemOptions;
     private final JsonMapper json;
@@ -34,6 +36,14 @@ class OffPracticeMilestones {
     /** Whether every one of {@code occasions} continues: none of them is a milestone or an outcome. */
     boolean continuing(ItemKind kind, Collection<ItemEventName> occasions) {
         return occasions.stream().allMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.CONTINUING);
+    }
+
+    /** {@link #waitingForAMilestone(long, ItemKind, Collection)} for the practices of these IDs that are in use. */
+    Set<Long> waitingForAMilestone(long workspaceId, ItemKind kind, Set<Long> practiceIds) {
+        return waitingForAMilestone(
+                workspaceId,
+                kind,
+                practiceQueries.inUseById(workspaceId, practiceIds).values());
     }
 
     /** The practices that a continuing occasion of {@code kind} leaves out until a milestone. */

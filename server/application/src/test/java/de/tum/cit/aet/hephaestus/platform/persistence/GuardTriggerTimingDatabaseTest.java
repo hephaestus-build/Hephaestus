@@ -36,6 +36,7 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "membership.membership_join_ends_never_joined",
                     "clears the mark of a contributor who joins by setting NEW.never_joined"),
+            Map.entry("membership.membership_last_left", "keeps when the member last left by setting NEW.last_left_at"),
             Map.entry("problem.problem_parent_touch", "locks the parent result before the problem row, parent first"),
             Map.entry(
                     "llm_model.llm_model_own_call_pool",

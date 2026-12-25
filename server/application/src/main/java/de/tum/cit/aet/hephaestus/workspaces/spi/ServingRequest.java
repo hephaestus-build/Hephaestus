@@ -24,14 +24,14 @@ import org.jspecify.annotations.Nullable;
 public record ServingRequest(Space space, Audience audience, ServingUse use, Instant requestedAt) {
     public ServingRequest {
         boolean fits = switch (audience) {
-            case Nobody _ -> use == ServingUse.REVIEW;
+            case Nobody _ -> use.isReview();
             // The end for one writer leaves out only their words, so each writer is asked for alone.
             case People(var people) ->
                 use != ServingUse.TEAM_QUESTION && (use != ServingUse.WROTE_IN || people.size() == 1);
             // A personal space belongs to no team.
             case Team(var asker) ->
                 space.kind() == WorkspaceKind.TEAM
-                        && use == (asker == null ? ServingUse.REVIEW : ServingUse.TEAM_QUESTION);
+                        && (asker == null ? use.isReview() : use == ServingUse.TEAM_QUESTION);
         };
         if (!fits) throw new IllegalArgumentException("This audience cannot have the use " + use);
     }
@@ -61,7 +61,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
     /** A project team. Work that a member did not ask for names no person, so it asks for no member's choice. */
     public record Team(@Nullable TeamMember asker) implements Audience {}
 
-    /** Work that concerns no person, such as a trial. */
+    /** Work that is about no person, such as a scan. */
     public record Nobody() implements Audience {}
 
     public record TeamMember(Person person, Belonging team) {}
@@ -71,15 +71,13 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
      *
      * @param hidden whether an admin hid the person in this workspace
      * @param aiChoice null when the person has made none
-     * @param heldNow whether another transaction holds a row of these facts, so that they can change now
      */
     public record Person(
             long accountId,
             Account.Status account,
             Belonging workspace,
             boolean hidden,
-            @Nullable AiChoice aiChoice,
-            boolean heldNow) {
+            @Nullable AiChoice aiChoice) {
         /** Says nothing about the person. A log line can hold it beside the answer, which would tell their AI choice. */
         @Override
         public String toString() {
@@ -112,7 +110,6 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         if (!undecided.isEmpty()) return new ServingAnswer.PrivateEnd(PrivateReason.CHOOSE_FIRST, undecided);
         if (space.state() == SpaceState.PAUSED) return new ServingAnswer.Wait(WaitReason.PAUSED);
         if (space.state() == SpaceState.CLOSING) return new ServingAnswer.Wait(WaitReason.CLOSING);
-        if (people.stream().anyMatch(Person::heldNow)) return new ServingAnswer.Wait(WaitReason.BUSY);
         // The kind of workspace limits every use: a personal space uses no model of an undeclared kind.
         var models = EnumSet.copyOf(ServingUse.REVIEW.scope(space.kind()).modelsForNobody());
         for (var person : people) models.retainAll(scope.models(person.aiChoice()));
@@ -135,7 +132,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
     private Set<EndReason> ends() {
         var ends = EnumSet.noneOf(EndReason.class);
         if (space.state() == SpaceState.GONE) ends.add(EndReason.WORKSPACE_GONE);
-        if (use == ServingUse.REVIEW && !space.practicesOn()) ends.add(EndReason.SWITCHED_OFF);
+        if (use.isReview() && !space.practicesOn()) ends.add(EndReason.SWITCHED_OFF);
         if (audience instanceof Team(var asker)) {
             if (!space.teamMentorOn()) ends.add(asker == null ? EndReason.TEAM_AI_OFF : EndReason.SWITCHED_OFF);
             if (asker != null) addEnds(ends, asker.team(), EndReason.NOT_IN_THE_TEAM);

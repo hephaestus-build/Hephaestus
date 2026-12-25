@@ -46,7 +46,7 @@ import tools.jackson.databind.ObjectMapper;
     "config_audit_event_membership_subject",
     "instance_settings",
     "event_publication",
-    "person_data_request",
+    CorePrivacyPersonDataCatalog.REQUEST,
     "person_data_request_administration",
     "person_data_store_administration",
     CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL,
@@ -54,6 +54,9 @@ import tools.jackson.databind.ObjectMapper;
 })
 public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
     static final String PRIVACY_JOURNAL = "privacy_journal";
+
+    /** Holds the requests about a person, the one that selects it included. */
+    static final String REQUEST = "person_data_request";
 
     private static final String PUBLICATION_SUBJECT = """
         EXISTS (
@@ -69,7 +72,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
 
     private List<PersonDataRecovery.NativeIdentity> nativeTargets(PersonScope scope) {
         if (scope.identities().isEmpty()) return List.of();
-        var providers = identities.providers();
+        var providers = identities.providersOf(scope);
         return scope.identities().stream()
                 .flatMap(identity -> providers.stream()
                         .filter(provider -> provider.id() == identity.providerId())
@@ -401,7 +404,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
-                        "person_data_request",
+                        REQUEST,
                         "person_data_request",
                         "t.scope_json IS NOT NULL AND"
                                 + " ((t.scope_json::jsonb)->>'accountId'=CAST(:account AS text) OR"

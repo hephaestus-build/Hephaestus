@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798118155000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="git_commit" columnName="authored_text_erased"/>
+            <columnExists tableName="git_commit" columnName="author_erased"/>
+            <columnExists tableName="git_commit" columnName="committer_erased"/>
+            <columnExists tableName="git_commit" columnName="message"/>
+            <columnExists tableName="git_commit" columnName="message_body"/>
+            <columnExists tableName="git_commit" columnName="author_id"/>
+            <columnExists tableName="git_commit" columnName="author_email"/>
+            <columnExists tableName="git_commit" columnName="committer_id"/>
+            <columnExists tableName="git_commit" columnName="committer_email"/>
+            <columnExists tableName="git_commit" columnName="signature_signer_login"/>
+            <columnExists tableName="git_commit" columnName="git_details_captured_at"/>
+            <columnExists tableName="git_commit" columnName="changed_files"/>
+            <columnExists tableName="commit_contributor" columnName="commit_id"/>
+            <columnExists tableName="commit_contributor" columnName="user_id"/>
+            <columnExists tableName="commit_contributor" columnName="role"/>
+            <columnExists tableName="commit_contributor" columnName="email"/>
+            <columnExists tableName="commit_file_change" columnName="commit_id"/>
+            <columnExists tableName="user" columnName="provider_id"/>
+            <columnExists tableName="user" columnName="native_id"/>
+            <columnExists tableName="user" columnName="login"/>
+            <columnExists tableName="identity_restriction" columnName="provider_id"/>
+            <columnExists tableName="identity_restriction" columnName="provider_user_key"/>
+            <columnExists tableName="identity_restriction" columnName="kind"/>
+            <columnExists tableName="identity_restriction" columnName="active_request_id"/>
+            <columnExists tableName="identity_restriction" columnName="provider_team_id"/>
+            <columnExists tableName="person_data_request" columnName="state"/>
+        </preConditions>
+        <comment>Wrong rows: before this release, nothing recorded that an erasure removed parts of a commit, so a sync, a push or a clone could write them back. Two kinds of rows are corrected. First, each row that holds the exact output of an erasure gets its mark: no author, no author email and no message; no committer and no committer email after a capture, which always stores the email; an empty first line and no file list on a captured commit that counts changed files, which is what the erasure of a co-author leaves. Only an erasure deletes the file list of a captured commit, and it keeps the count. An earlier release could write the body of such a commit back below the empty first line, and the mark removes it again. An empty message alone is no proof, because an author can write no message, so such a commit gets no mark. The erased commit of a co-author gets none either when no capture ever read it or when it changed no file, because it looks the same. Second, each row that still names an erased person loses that person's part, and it gets the marks of the parts that an erasure would mark. As in an erasure, a contributor row of the person takes the author or the committer of the commit only when the commit has no such link and no other email in that role: another link or email is another person's. If that other person stays, an email that equals the one of the contributor row still goes, and so does a signer whose login is not the login of a linked author or committer. A mark of the author or the committer clears the signer in each case, as in an erasure. The mark of one role also marks the other when both hold the same email and the other has no link, as git_commit_keeps_erased does for each erasure. That second step does not look for the rows of a person whose erasure request is still running or stopped, because that request erases them itself. A row of such a person can still lose its message now, when it is one of the first kind, or when a person whose erasure is complete wrote it too. In the second case, its file list goes as well. Only the file list of a commit that names a person whose erasure is complete, as author or co-author, is deleted too. The list stays when only the email of an erased committer shows that they are also the author. The trigger that removes rows with a mark rests during the step, because it would also delete the list of a commit that only looks emptied, or of a person whose erasure has not finished. The step removes the contributor rows itself. The step is one transaction, so a retry after a failure starts from the old rows.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.git_commit DISABLE TRIGGER trg_git_commit_drops_erased_rows;
+DO $correction$
+DECLARE
+    erased bigint[];
+    marked bigint;
+BEGIN
+    UPDATE public.git_commit SET authored_text_erased = true, author_erased = true
+    WHERE NOT author_erased AND author_id IS NULL AND author_email IS NULL AND message = '' AND message_body IS NULL;
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Commits of an erased author marked: %', marked;
+    UPDATE public.git_commit SET committer_erased = true
+    WHERE NOT committer_erased AND committer_id IS NULL AND committer_email IS NULL
+      AND git_details_captured_at IS NOT NULL;
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Commits of an erased committer marked: %', marked;
+    UPDATE public.git_commit SET authored_text_erased = true
+    WHERE NOT authored_text_erased AND message = ''
+      AND git_details_captured_at IS NOT NULL AND changed_files > 0
+      AND NOT EXISTS (SELECT 1 FROM public.commit_file_change f WHERE f.commit_id = git_commit.id);
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Commits with an erased message marked: %', marked;
+
+    erased := ARRAY(
+        SELECT u.id FROM public."user" u
+        WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
+          AND NOT EXISTS (
+              SELECT 1 FROM public.identity_restriction r
+              JOIN public.person_data_request q ON q.id = r.active_request_id
+              WHERE r.provider_id = u.provider_id AND r.provider_user_key = u.native_id::text
+                AND r.provider_team_id = '' AND r.kind = 'ERASED' AND q.state IN ('ERASING', 'FAILED')));
+    IF cardinality(erased) = 0 THEN RETURN; END IF;
+
+    -- Before the marks clear the links that name these commits.
+    DELETE FROM public.commit_file_change WHERE commit_id IN (
+        SELECT id FROM public.git_commit WHERE author_id = ANY(erased)
+        UNION SELECT commit_id FROM public.commit_contributor
+        WHERE role <> 'COMMITTER' AND user_id = ANY(erased));
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'File rows of erased authors and co-authors deleted: %', marked;
+    UPDATE public.git_commit SET author_erased = true WHERE author_id = ANY(erased);
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Commits still linked to an erased author, corrected: %', marked;
+    UPDATE public.git_commit SET committer_erased = true WHERE committer_id = ANY(erased);
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Commits still linked to an erased committer, corrected: %', marked;
+    UPDATE public.git_commit c
+    SET authored_text_erased = c.authored_text_erased OR named.wrote,
+        author_erased = c.author_erased OR (c.author_id IS NULL AND (named.author_address
+            OR (named.author AND c.author_email IS NULL))),
+        author_email = CASE WHEN NOT named.author_address THEN c.author_email END,
+        committer_erased = c.committer_erased OR (c.committer_id IS NULL AND (named.committer_address
+            OR (named.committer AND c.committer_email IS NULL))),
+        committer_email = CASE WHEN NOT named.committer_address THEN c.committer_email END,
+        signature_signer_login = CASE WHEN NOT (named.author OR named.committer) OR EXISTS (
+            SELECT 1 FROM public."user" signer
+            WHERE signer.id IN (c.author_id, c.committer_id) AND lower(signer.login) = lower(c.signature_signer_login))
+            THEN c.signature_signer_login END
+    FROM (SELECT o.id, bool_or(actor.role <> 'COMMITTER') AS wrote,
+                 bool_or(actor.role = 'AUTHOR') AS author, bool_or(actor.role = 'COMMITTER') AS committer,
+                 bool_or(actor.role = 'AUTHOR' AND lower(actor.email) = lower(COALESCE(o.author_email, '')))
+                     AS author_address,
+                 bool_or(actor.role = 'COMMITTER' AND lower(actor.email) = lower(COALESCE(o.committer_email, '')))
+                     AS committer_address
+          FROM public.commit_contributor actor JOIN public.git_commit o ON o.id = actor.commit_id
+          WHERE actor.user_id = ANY(erased) GROUP BY o.id) named
+    WHERE c.id = named.id;
+    GET DIAGNOSTICS marked = ROW_COUNT;
+    RAISE NOTICE 'Commits with an erased contributor, corrected: %', marked;
+    DELETE FROM public.commit_contributor WHERE user_id = ANY(erased);
+END
+$correction$;
+DELETE FROM public.commit_contributor actor USING public.git_commit c
+WHERE actor.commit_id = c.id
+  AND ((c.author_erased AND actor.role = 'AUTHOR') OR (c.committer_erased AND actor.role = 'COMMITTER'))
+  AND actor.user_id IS NULL;
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_drops_erased_rows;
+        ]]></sql>
+        <rollback><stop>This step marked and redacted erased people's commits, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

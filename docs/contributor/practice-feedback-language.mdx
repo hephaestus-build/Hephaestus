@@ -244,9 +244,6 @@ This table records only their retired names.
 | **Draft practice** | A practice that exists to be tried. No event, schedule, scan or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
 | **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no observation and sends no feedback. | dry run, test run, preview |
 | **Tried version** | A version of a practice in use that is saved beside its current version to be tried. It never becomes current, and the version history leaves it out. | candidate version, shadow version |
-| **Practice repository** | The one monitored repository of a workspace whose default branch holds the folders of the practices that are edited there. | practices repo, config repository |
-| **Practice repository sync** | Hephaestus reads every practice folder at the head of the practice repository's default branch, and applies each folder to the workspace's practices. **Sync now** in Practice setup, the REST operation `POST …/practice-repository/sync` and the MCP tool `sync_practice_repository` start one. Its report gives the status of each folder. | practice import, repository pull |
-| **Edited in** | Where a practice's definition and group are changed: in Hephaestus, or in the practice repository. **Move to repository** and **Edit in Hephaestus** change it. A practice edited in the repository is read-only in the consoles and the MCP write tools, except for its feedback mode and position. | source of truth, managed by |
 | **Catalog** | The practices that an instance offers to its workspaces. Hephaestus supplies a catalog. | curated catalog |
 | **Workspace practices** | The independent practices that one workspace uses for reviews. | workspace catalog |
 | **Unassigned** | A practice that belongs to no practice group. | ungrouped, unbound |
@@ -462,8 +459,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Position** | A developer's place when Workspace activity sorts a count. Equal counts share a place. | rank, placing, standing |
 | **Automation** | Provider bots and machine users that a workspace admin excludes from people counts. | bots (for machine users), service account |
 | **Public activity page** | Work counts and links from public repositories, available without sign-in. It has no practice observations or feedback. | public leaderboard, public profile, public workspace |
-| **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. | vanity URL, tenant URL |
-| **Public workspace host** | A host name that an operator can give each workspace under the instance host. It redirects to the workspace address. | subdomain |
+| **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. A workspace has no host name of its own. | vanity URL, tenant URL, subdomain |
 | **Short name** | The part of a workspace's URL after `/w/`, such as `/w/my-team`. Use slug only in contributor documentation, code and API contracts. | slug, URL slug |
 | **Open work** | Open requests and assigned issues that need the developer or another person. | backlog, inbox, to-do |
 | **Needs you** | The Activity section of open work that waits for the developer: review requests, and the developer's pull requests that reviewers returned or approved. | inbox, to-do, action items |

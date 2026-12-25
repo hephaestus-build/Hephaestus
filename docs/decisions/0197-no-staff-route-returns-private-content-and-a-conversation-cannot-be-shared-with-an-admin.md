@@ -8,6 +8,8 @@
 
 **Amends:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 2, 3, 7 and 9. [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) decision 8.
 
+**Amended by:** The [amendment of 2026-12-24](#amendment-of-2026-12-24-a-person-data-request-shows-no-numbers) for decision 3.
+
 **Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)
 
 ## Context
@@ -86,6 +88,7 @@ Option 3.
 - `StaffRoutesReturnNoPrivateContentTest` and `FeedbackAnswerPrivacyArchTest` fail when a staff response holds a person's rating of feedback.
 - `StepUpGateIntegrationTest` fails when the old View as user headers reach a page.
 - `PersonDataDeliveryIntegrationTest` fails when another account downloads a delivery, or when a download shows a row that the preview did not freeze or that the person's current scope no longer selects.
+- `PersonDataDeliveryIntegrationTest` also fails when the answer to the admin differs between a store with rows and an empty store, or holds more of a store than its name and state. It fails too when an unknown identity reads as found data or gets a login, and when a completed request, the audit entry or the log holds the name or the login.
 - `SupportSharePersonErasureIntegrationTest` fails when an erasure leaves a stored share of the person, as its sharer or its recipient.
 - `SupportShareRetentionSweeperIntegrationTest` fails when a share stays past its age limit, or goes before it.
 - `WorkspacePurgeIntegrationTest` fails when the purge of a workspace deletes a stored share before its age limit.
@@ -101,3 +104,15 @@ No test refuses a new way to share a conversation. Review of the pull request th
 
 - Regulation (EU) 2016/679, the [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj), Article 5(1)(c). Personal data are "adequate, relevant and limited to what is necessary". This gives decision 7: support does not need a standing path into a conversation.
 - GDPR Article 15(3). The controller "shall provide a copy of the personal data undergoing processing". This gives decision 3 and the export of a stored share.
+
+## Amendment of 2026-12-24: a person-data request shows no numbers
+
+It changes decision 3 (#4988). Before it, the preview and the erasure showed the number of rows in each store for one person.
+
+- **An admin sees each store by its name and its state.** The state is not done, done or not confirmed. Done says that the step of the erasure ran: some stores keep a limited record by design. The answer gives no number of rows, and it does not say that a store is empty.
+- **Reason.** The admin confirms the scope of a request with its resolved identities and needs no numbers. Numbers of conversations, messages and results show how a person uses Hephaestus.
+- **The page now shows the name and the login of the person, so that an admin can check the ID.** An ID with a typing error can belong to another person. The page shows them only for the person of the request, in no list and no search. If Hephaestus knows none, the page says so.
+- **The name and the login are read for each answer, and no log keeps them.** The request itself keeps the person's GitHub or GitLab logins, display names and names on linked commits, because the erasure searches stored texts for them. It keeps them from the preview until it completes or expires. A completed or expired request holds none. The [personal data map](../admin/dsms/personal-data-map.mdx) describes them.
+- **The answer says whether the request found any data at all.** An identity with a typing error finds none, and the admin must see that before the reply to the person. The signal covers the whole request and names no store.
+- **The request still stores the numbers.** A Resume adds the rows of each pass to the receipt, and the server reads from the preview's numbers only the list of stores and whether there is data. No page shows them. An admin's own records for an access request list the receipts that name the admin, without the numbers.
+- **Limit.** The request still lists the copies outside Hephaestus that an erasure must remove, and says when it waits for Slack. The admin needs both to finish the erasure.

@@ -8,14 +8,10 @@ import {
 	getPracticeQueryKey,
 	listPracticeReleasesOptions,
 	listPracticeReleasesQueryKey,
-	listPracticesOptions,
 	listPracticesQueryKey,
 	listPracticeVersionsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import {
-	WorkspaceCatalogUpdatesPage,
-	type WorkspaceCatalogUpdatesPageProps,
-} from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesPage";
+import { WorkspaceCatalogUpdatesPage } from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesPage";
 import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
 import { panelState } from "@/components/common/panel-state";
 import { workspaceAdminHead } from "@/lib/page-title";
@@ -30,15 +26,6 @@ function CatalogUpdatesRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const queryClient = useQueryClient();
 	const query = useQuery(listPracticeReleasesOptions({ path: { workspaceSlug } }));
-	// The server refuses to accept an update for a practice edited in the practice repository, so the
-	// updates wait for the practices that say which ones those are. A failed read leaves Accept offered,
-	// and the server's refusal then explains itself.
-	const practicesQuery = useQuery(listPracticesOptions({ path: { workspaceSlug } }));
-	const editedInRepositorySlugs = new Set(
-		practicesQuery.data
-			?.filter((practice) => practice.editedIn === "REPOSITORY")
-			.map((practice) => practice.slug),
-	);
 	const refresh = async (practiceSlug: string) => {
 		const path = { workspaceSlug, practiceSlug };
 		await Promise.all([
@@ -62,10 +49,8 @@ function CatalogUpdatesRoute() {
 			toast.success("Practice update accepted");
 		},
 		onError: (error, variables) => {
-			// A stale offer is refused whole, and a practice moved to the practice repository meanwhile
-			// is refused as a conflict. Either way the inbox reloads as it now stands.
-			const status = problemStatusOf(error);
-			if (status === 412 || status === 409) {
+			// A stale offer is refused whole; the inbox reloads with the comparison as it now stands.
+			if (problemStatusOf(error) === 412) {
 				void refresh(variables.path.slug);
 			}
 			toast.error("We could not accept the update", { description: problemDetailOf(error) });
@@ -86,19 +71,11 @@ function CatalogUpdatesRoute() {
 		},
 	});
 	const pending = (accept.isPending ? "accept" : null) ?? (decline.isPending ? "decline" : null);
-	let state: WorkspaceCatalogUpdatesPageProps["state"] = panelState(query, (proposals) => ({
-		status: "ready" as const,
-		proposals,
-	}));
-	if (state.status === "ready" && practicesQuery.isPending) {
-		state = { status: "loading" };
-	}
 	return (
 		<WorkspaceCatalogUpdatesPage
 			workspaceSlug={workspaceSlug}
-			state={state}
+			state={panelState(query, (proposals) => ({ status: "ready" as const, proposals }))}
 			pending={pending}
-			editedInRepositorySlugs={editedInRepositorySlugs}
 			onAccept={(proposal, choices) =>
 				accept.mutate({
 					path: { workspaceSlug, slug: proposal.practiceSlug },

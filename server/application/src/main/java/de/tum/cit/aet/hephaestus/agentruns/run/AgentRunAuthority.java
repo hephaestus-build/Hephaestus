@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
-import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -19,7 +21,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The authorization recheck of a run (ADR 0134): a boundary compares the run's stamp with the current generations.
+ * The authorization recheck of a run (ADR 0134): a boundary asks {@link Members} whether the run's work may go on for the
+ * people whom it serves. An answer outside a workspace compares its stamp with the account's current generation.
  * When authority narrowed since the work was requested, the run ends {@link AgentRunStopReason#AUTHORITY_CHANGED}
  * with its domain row, and the boundary refuses with the reason. A false cancellation is safe; work under authority
  * that ended is not.
@@ -32,7 +35,7 @@ public class AgentRunAuthority {
     private static final Logger log = LoggerFactory.getLogger(AgentRunAuthority.class);
 
     private final AgentRuns runs;
-    private final AuthorityGenerations generations;
+    private final Members members;
     private final AccountGenerations accounts;
     private final TransactionTemplate transactions;
     private final MeterRegistry meters;
@@ -44,13 +47,13 @@ public class AgentRunAuthority {
      */
     AgentRunAuthority(
             AgentRuns runs,
-            AuthorityGenerations generations,
+            Members members,
             AccountGenerations accounts,
             TransactionTemplate transactions,
             MeterRegistry meters,
             @Lazy List<AgentRunHandler> handlers) {
         this.runs = runs;
-        this.generations = generations;
+        this.members = members;
         this.accounts = accounts;
         this.transactions = transactions;
         this.meters = meters;
@@ -67,8 +70,8 @@ public class AgentRunAuthority {
     public void check(AgentRunFence fence, AuthorityBoundary boundary) {
         runs.find(fence.run())
                 .flatMap(run -> refusal(run, fence.run(), boundary))
-                .ifPresent(refusal -> {
-                    throw new AuthorityRefusedException(refusal);
+                .ifPresent(refused -> {
+                    throw new AuthorityRefusedException(refused.refusal());
                 });
     }
 
@@ -96,8 +99,9 @@ public class AgentRunAuthority {
         AgentRun run = runs.find(fence.run())
                 .filter(found -> runs.isCurrent(fence.run(), fence.epoch()))
                 .orElseThrow(() -> new StaleRunException(fence));
-        Optional<AuthorityRefusal> refusal = refusal(run, fence.run(), boundary);
+        Optional<Refused> refusal = refusal(run, fence.run(), boundary);
         if (refusal.isEmpty()) return;
+        Refused refused = refusal.orElseThrow();
         AgentRunHandler handler = handler(run.getKind());
         boolean ended = Boolean.TRUE.equals(transactions.execute(status -> {
             // The domain moves first, as the reaper moves it, while the run still reads as its holder left it.
@@ -108,13 +112,15 @@ public class AgentRunAuthority {
                 status.setRollbackOnly();
                 return false;
             }
-            handler.ended(fence.run(), fence.epoch(), AgentRunStopReason.AUTHORITY_CHANGED);
+            if (handler instanceof WorkspaceRunHandler owner)
+                owner.refused(fence.run(), fence.epoch(), refused.cause());
+            else handler.ended(fence.run(), fence.epoch(), AgentRunStopReason.AUTHORITY_CHANGED);
             if (runs.end(fence, AgentRunStopReason.AUTHORITY_CHANGED) == AgentRuns.EndOutcome.ENDED) return true;
             status.setRollbackOnly();
             return false;
         }));
         if (!ended) throw new StaleRunException(fence);
-        refusal.get().count(meters);
+        refused.refusal().count(meters);
         log.atInfo()
                 .addKeyValue("event.name", "agent.run.authority_refused")
                 .addKeyValue(StructuredLogKeys.RUN_ID, fence.runId())
@@ -122,24 +128,58 @@ public class AgentRunAuthority {
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, fence.workspaceId())
                 .addKeyValue("run.kind", run.getKind().name())
                 .addKeyValue("authority.boundary", boundary.name())
-                .addKeyValue("authority.reason", refusal.get().reason().name())
-                .log("Run refused at a boundary because its authority narrowed; the run ended");
-        throw new AuthorityRefusedException(refusal.get());
+                .addKeyValue("authority.reason", refused.refusal().reason().name())
+                .log("Run refused at a boundary because its work may no longer go on; the run ended");
+        throw new AuthorityRefusedException(refused.refusal());
     }
+
+    /** @param cause the end that the run's owner may record, null when it is private or no end */
+    private record Refused(AuthorityRefusal refusal, ServingAnswer.@Nullable EndReason cause) {}
 
     /**
      * The refusal for the run's stamp at {@code boundary}; empty while its authority holds. A report draft is instance
      * work: it belongs to no workspace and no person, and carries no authority to recheck. An account stamp holds while
-     * the account that the run's owner names is active at the stamped generation. Any other stamp names a workspace.
+     * the account that the run's owner names is active at the stamped generation. Every other run does work in a
+     * workspace, and its owner names that work.
      */
-    private Optional<AuthorityRefusal> refusal(AgentRun run, AgentRunRef ref, AuthorityBoundary boundary) {
+    private Optional<Refused> refusal(AgentRun run, AgentRunRef ref, AuthorityBoundary boundary) {
         if (run.getKind() == AgentRunKind.DRAFT_REPORT) return Optional.empty();
         Long requested = run.getAuthorizationStamp().account();
-        if (requested == null) return generations.check(run.getAuthorizationStamp(), ref.workspaceId(), boundary);
+        if (requested == null) {
+            var work = handler(run.getKind()) instanceof WorkspaceRunHandler owner
+                    ? owner.work(ref).orElse(null)
+                    : null;
+            if (work == null)
+                return Optional.of(new Refused(
+                        new AuthorityRefusal(boundary, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED), null));
+            var answer = members.mayServe(work);
+            var cause = answer instanceof ServingAnswer.Ended(var reason) ? reason : null;
+            return narrowed(answer).map(reason -> new Refused(new AuthorityRefusal(boundary, reason), cause));
+        }
         OptionalLong account = handler(run.getKind()).account(ref);
         OptionalLong current = account.isPresent() ? accounts.active(account.getAsLong()) : OptionalLong.empty();
         if (current.isPresent() && current.getAsLong() == requested) return Optional.empty();
-        return Optional.of(new AuthorityRefusal(boundary, AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED));
+        return Optional.of(
+                new Refused(new AuthorityRefusal(boundary, AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED), null));
+    }
+
+    /** The authority that the answer says is gone; empty while the run goes on. It tells nothing of an AI choice. */
+    private static Optional<AuthorityRefusal.Reason> narrowed(ServingAnswer answer) {
+        return switch (answer) {
+            case ServingAnswer.Go _ -> Optional.empty();
+            case ServingAnswer.Wait(var reason) ->
+                switch (reason) {
+                    case BUSY -> Optional.empty();
+                    // A run does not wait for a workspace to come back.
+                    case PAUSED, CLOSING -> Optional.of(AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED);
+                };
+            case ServingAnswer.Ended(var reason) ->
+                Optional.of(
+                        reason == ServingAnswer.EndReason.PERSON_GONE || reason == ServingAnswer.EndReason.NOT_ACTIVE
+                                ? AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED
+                                : AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED);
+            case ServingAnswer.PrivateEnd _ -> Optional.of(AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED);
+        };
     }
 
     private AgentRunHandler handler(AgentRunKind kind) {

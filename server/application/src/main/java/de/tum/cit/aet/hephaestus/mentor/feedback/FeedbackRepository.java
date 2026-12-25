@@ -421,12 +421,17 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("reviewIds") UUID[] reviewIds,
             @Param("withLiveCopies") boolean withLiveCopies);
 
+    /**
+     * The person's newest card about the practice. A card that waited when an admin stopped the practice is never sent,
+     * so it does not stand in the way of a new one after the resume.
+     */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId
           AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED')
           AND EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
             JOIN practice p ON p.id = r.practice_id AND p.workspace_id = r.workspace_id
-            WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND p.slug = :practiceSlug)
+            WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND p.slug = :practiceSlug
+              AND (f.delivered_at IS NOT NULL OR p.stopped_at IS NULL OR f.created_at > p.stopped_at))
           AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC LIMIT 1
         """, nativeQuery = true)

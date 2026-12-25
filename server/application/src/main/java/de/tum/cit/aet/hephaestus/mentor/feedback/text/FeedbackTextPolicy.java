@@ -11,12 +11,14 @@ import de.tum.cit.aet.hephaestus.work.evidence.NumberWords;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -58,13 +60,16 @@ public final class FeedbackTextPolicy {
     }
 
     /**
-     * The rule that a text broke, and the field of the piece that holds it, such as {@code notes[1]}. {@code kind} names
-     * the kind of a refused credential, such as "GitHub token", never its value; every other rule has none.
+     * The rule that a text broke, the field of the piece that holds it, such as {@code notes[1]}, and what the model
+     * must rewrite. For each rule the correction can name numbers of a person's feedback, so it goes only to the model
+     * that wrote them. {@code kind} names the kind of a refused credential, such as "GitHub token", never its value;
+     * every other rule has none.
      */
-    public record Refusal(Rule rule, String field, @Nullable String kind) {
-        /** What the model must rewrite: it names the rule, the kind and the field, never the text. */
-        public String correction() {
-            return FeedbackTextPolicy.correction(rule.name(), field, kind);
+    public record Refusal(Rule rule, String field, @Nullable String kind, String correction) {
+        /** For a log: without the correction. */
+        @Override
+        public String toString() {
+            return rule + (kind == null ? "" : " (" + kind + ")") + " in " + field;
         }
     }
 
@@ -92,6 +97,23 @@ public final class FeedbackTextPolicy {
 
     // An item reference such as `#5`, or `!12` for a GitLab merge request: the item's number, not a count.
     private static final Pattern ITEM_REFERENCE = Pattern.compile("[#!]\\p{N}+");
+
+    private static final String GAP = "[\\s\\p{Z}]";
+    // A hyphen, also one that breaks no line, an en dash, or a minus sign.
+    private static final String DASH = "[\\u2010-\\u2013\\u2212-]";
+
+    // A zero that stands alone. In `0.5`, `0 %`, `0 - 5`, `0 to 5`, `0/5` or `0 of 5` it is part of a measure and stays
+    // a count.
+    private static final Pattern LONE_ZERO = Pattern.compile("(?iu)(?<![\\p{L}\\p{N}])(?<!\\p{N}[.,:])"
+            + "(?<!\\p{N}" + GAP + "{0,3}(?:/|" + DASH + ")" + GAP + "{0,3})"
+            + "(?<!\\p{N}" + GAP + "{1,3}to" + GAP + "{1,3})(?<!between" + GAP + "{1,3})(?:0|zero)"
+            + "(?![\\p{L}\\p{N}]|[.,:]\\p{N}|" + GAP + "*(?:%|/|" + DASH + GAP + "*\\p{N}"
+            + "|(?:" + DASH + GAP + "*)?(?:to|of|out(?:" + GAP + "|" + DASH + ")+of|percent|per" + GAP
+            + "+cent)(?![\\p{L}\\p{N}])))");
+
+    // A numeral as a text writes it, with its decimals, thousands and letters: `7.25`, `1,200` or `v2.5`.
+    private static final Pattern NUMERAL =
+            Pattern.compile("(?<![\\p{L}\\p{N}])[\\p{L}\\p{N}]*\\p{N}[\\p{L}\\p{N}]*(?:[.,]\\p{N}[\\p{L}\\p{N}]*)*");
 
     private final List<AdmittedResultSnapshot> results;
     private final Supplier<Stream<String>> quotes;
@@ -188,30 +210,64 @@ public final class FeedbackTextPolicy {
     public Refusal refusal(Map<String, ComposedText> textsByField, Set<String> verified) {
         for (var text : textsByField.entrySet()) {
             var rule = broken(text.getValue(), verified);
-            if (rule != null)
-                return new Refusal(
-                        rule,
-                        text.getKey(),
-                        rule == Rule.CREDENTIAL
-                                ? credential(
-                                                text.getValue().body(),
-                                                Reading.of(text.getValue().body()))
-                                        .map(CredentialForm::label)
-                                        .orElse(null)
-                                : null);
+            if (rule == null) continue;
+            String body = text.getValue().body();
+            String kind = rule == Rule.CREDENTIAL
+                    ? credential(body, Reading.of(body))
+                            .map(CredentialForm::label)
+                            .orElse(null)
+                    : null;
+            var numbers = countCorrection(textsByField, verified);
+            if (rule != Rule.COUNT) numbers = (correction(rule.name(), text.getKey(), kind) + " " + numbers).strip();
+            return new Refusal(rule, text.getKey(), kind, numbers);
         }
         return null;
     }
 
-    /** The words of a correction, for a {@link Rule} name or for {@code ONLY_REVIEW_TERMS}. */
+    /**
+     * Names every number of every text at once, also when another rule is broken first, because the model has only a few
+     * tries. A text that repeats a credential gives none, because a number of it can be a part of the value. Empty when
+     * each number has a source.
+     */
+    private String countCorrection(Map<String, ComposedText> textsByField, Set<String> verified) {
+        var correction = new StringBuilder();
+        textsByField.forEach((field, text) -> {
+            var read = Reading.of(text.body());
+            if (credential(text.body(), read).isPresent()) return;
+            var numbers = written(unsupplied(text, read, verified), read.prose.toString())
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            if (!numbers.isEmpty())
+                correction
+                        .append(' ')
+                        .append(named(field))
+                        .append(": ")
+                        .append(String.join("; ", numbers))
+                        .append('.');
+        });
+        return correction.isEmpty()
+                ? ""
+                : "Neither a cited quote nor the observation that the text rests on has these numbers." + correction
+                        + " Leave each number out, or state only a number that one of these has.";
+    }
+
+    /** These counts as the text writes them: {@code 7.25} for {@code 25}, and {@code 21} for "twenty-one". */
+    private static Stream<String> written(Set<String> counts, String prose) {
+        String counting = counting(prose);
+        var numerals = NUMERAL.matcher(counting)
+                .results()
+                .map(MatchResult::group)
+                .filter(numeral -> counted(numeral).anyMatch(counts::contains));
+        var words = counted(NUMERAL.matcher(counting).replaceAll(" x ")).filter(counts::contains);
+        return Stream.concat(numerals, words);
+    }
+
+    /** The words of a correction without numbers, for a {@link Rule} name or for {@code ONLY_REVIEW_TERMS}. */
     static String correction(String rule, String field, @Nullable String kind) {
         String broken = switch (rule) {
             case "CREDENTIAL" ->
                 "repeats a key, token or password" + (kind == null ? "" : " (" + kind + ")")
                         + ". Leave its value out. Name its kind, and write its place in backticks, such as `Config.java:12`";
             case "LINK" -> "has a link that no cited quote supplies. Write no links: Hephaestus adds its own";
-            case "COUNT" ->
-                "states a number that neither its observation nor a cited quote has. Leave the number out, or state only a number that one of them has";
             case "MENTION" ->
                 "has an @-mention or Slack mention. Mention no one, and put code such as `@Override` in backticks";
             case "HTML" -> "has raw HTML. Put code such as `List<String>` in backticks";
@@ -221,12 +277,14 @@ public final class FeedbackTextPolicy {
                 "has only sentences with internal review terms, such as a severity or a threshold, which Hephaestus removes. Say what to change in the work";
             default -> "breaks the feedback text rules";
         };
-        String name;
-        if (field.equals("summary")) name = "The summary";
-        else if (field.startsWith("notes[") && field.endsWith("]"))
-            name = "Inline note " + (Integer.parseInt(field.substring(6, field.length() - 1)) + 1);
-        else name = "The card's " + (field.equals("page.nextStep") ? "next step" : field.replaceFirst("^page\\.", ""));
-        return name + " " + broken + ".";
+        return named(field) + " " + broken + ".";
+    }
+
+    private static String named(String field) {
+        if (field.equals("summary")) return "The summary";
+        if (field.startsWith("notes[") && field.endsWith("]"))
+            return "Inline note " + (Integer.parseInt(field.substring(6, field.length() - 1)) + 1);
+        return "The card's " + (field.equals("page.nextStep") ? "next step" : field.replaceFirst("^page\\.", ""));
     }
 
     /** The first rule that the text breaks, or null when it may be prepared. */
@@ -249,11 +307,16 @@ public final class FeedbackTextPolicy {
         if (read.image) return Rule.IMAGE;
         if (MENTION.matcher(read.prose).find()) return Rule.MENTION;
         if (!read.links.isEmpty() && !supplied().containsAll(read.links)) return Rule.LINK;
-        var counts = new HashSet<>(statedCounts(read.prose.toString()));
+        return unsupplied(composed, read, verified).isEmpty() ? null : Rule.COUNT;
+    }
+
+    /** The counts that the text states and that nothing supplies, in the order of the text. */
+    private Set<String> unsupplied(ComposedText composed, Reading read, Set<String> verified) {
+        var counts = statedCounts(read.prose.toString());
         counts.removeAll(verified);
         if (!counts.isEmpty()) counts.removeAll(suppliedCounts());
         if (!counts.isEmpty()) counts.removeAll(countsOf(composed.observations().stream()));
-        return counts.isEmpty() ? null : Rule.COUNT;
+        return counts;
     }
 
     /** A credential as written, or as rendered: {@code ghp\_…} and {@code ghp_**…**} show the reader the whole token. */
@@ -296,15 +359,22 @@ public final class FeedbackTextPolicy {
     /**
      * The counts that a composed text states, such as {@code 13} or {@code fourteen}. A numeral right after {@code #}
      * or {@code !}, such as {@code #5} or {@code !12}, names an item and counts nothing. Nor does "one": it is also a
-     * pronoun and a determiner ("the one that", "add one"), and "one of 17" still states 17.
+     * pronoun and a determiner ("the one that", "add one"), and "one of 17" still states 17. Nor does zero
+     * alone: feedback names it as a value ("a zero amount", "exit code 0"), and "0 tests" says the same as "no tests".
      */
     private static Set<String> statedCounts(String prose) {
-        return NumberWords.counts(
-                        NumberWords.words(ITEM_REFERENCE.matcher(prose).replaceAll(" ")))
-                .stream()
+        return counted(counting(prose)).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** The prose without the numbers that count nothing. */
+    private static String counting(String prose) {
+        return LONE_ZERO.matcher(ITEM_REFERENCE.matcher(prose).replaceAll(" ")).replaceAll(" ");
+    }
+
+    private static Stream<String> counted(String counting) {
+        return NumberWords.counts(NumberWords.words(counting)).stream()
                 .filter(count -> !count.equals("one"))
-                .map(NumberWords::value)
-                .collect(Collectors.toUnmodifiableSet());
+                .map(NumberWords::value);
     }
 
     /** A bare link ends before trailing punctuation, and before a closing parenthesis that it does not open. */

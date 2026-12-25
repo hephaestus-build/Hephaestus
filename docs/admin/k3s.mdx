@@ -394,13 +394,11 @@ If the host has no such path, stop the installer, and run it again with your own
 
 On a repeat run, select certificates explicitly:
 
-- For standard apex certificates, pass `--standard-certificates`. Omit `--staging` to use the production issuer.
-- For standard wildcard certificates, repeat `--public-workspace-hosts --dns01-issuer NAME`.
-  `NAME` is a ClusterIssuer that you own and install first, with your DNS provider and its credential. [Public workspace hosts](./workspace-subdomains#helm-chart-and-k3s) describes it.
-- For custom certificates, including workspace hosts, pass the intended manifest with `--certificates FILE`.
-  Keep its issuer and every required apex and wildcard name.
+- For the standard certificates, pass `--standard-certificates`. Omit `--staging` to use the production issuer.
+- For custom certificates, pass the intended manifest with `--certificates FILE`.
+  Keep its issuer and every host name that you need.
 
-This check prevents a repeat run from replacing wildcard TLS with an implicit apex-only certificate.
+This check prevents a repeat run from replacing your own certificates with the standard ones.
 `--render-certificates` previews the selected manifest without host changes and needs no repeat-install choice.
 `--render-platform` prints the `k3s-platform.yaml` that the run would install, and stops without host changes.
 `--render-site` prints the `site.yaml` that a first install would write, and stops without host changes.
@@ -451,14 +449,12 @@ Use it for an alias or for a redirect from an old host name. Repeat it for each 
 
 For each name, the installer adds an HTTPS listener whose name and host name are `NAME`.
 cert-manager issues the certificate `traefik/NAME-tls` through the HTTP-01 challenge of the `gateway` issuer.
-It uses that issuer also when the main host uses a DNS-01 issuer.
 The redirect from HTTP to HTTPS covers each name.
 The installer waits up to 10 minutes for each certificate.
 
 The route of the chart serves only `host`.
 To serve an extra name, attach your own HTTPRoute to its listener.
 `--extra-host` does not work with `--certificates`. Put the certificates of extra names in that file yourself.
-With `--public-workspace-hosts`, an extra name cannot be a workspace host of `host`.
 
 1. Point a DNS record of the name to this host. The installer stops when the name does not resolve.
 2. Give `--extra-host NAME` on each run of the installer, also with `--platform-only` and `--check-platform`.

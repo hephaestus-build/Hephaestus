@@ -168,8 +168,8 @@ public class AuthEvent {
         WORKSPACE_DELETION,
         // Refusal of a provider adoption-fence release without a recent sign-in; success is on config audit.
         PROVIDER_RESOURCE_RELEASE,
-        // A change of where a workspace's practices are edited, refused for want of a recent sign-in; the change
-        // itself is on the workspace's config audit trail.
+        // Historical only: a change of the repository that held a workspace's practices, refused for want of a recent
+        // sign-in. Nothing writes it now (ADR 0199).
         PRACTICE_REPOSITORY_CHANGE,
         // A change of a workspace's own AI provider connection, refused for want of a recent sign-in; the change
         // itself is on the workspace's config audit trail.

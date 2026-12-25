@@ -46,7 +46,12 @@ public interface ReviewPracticeQueries {
         }
     }
 
-    /** Selection and standing need the definition in effect when the practice was read. */
+    /**
+     * Selection and standing need the definition in effect when the practice was read. A stopped practice stays in use
+     * with its definition, but Hephaestus starts no review of it.
+     *
+     * @param stoppedAt when an admin last stopped the practice, also after a resume; null if none ever did
+     */
     record PracticeFacts(
             long workspaceId,
             long id,
@@ -54,9 +59,19 @@ public interface ReviewPracticeQueries {
             ItemKind kind,
             int position,
             @Nullable PracticeGroupFacts group,
-            PracticeVersionFacts current) {}
+            PracticeVersionFacts current,
+            boolean stopped,
+            @Nullable Instant stoppedAt) {
+        /**
+         * Whether the practice is stopped now, or an admin stopped it at {@code since} or later. A review that was
+         * asked for before a stop stays undone after the resume.
+         */
+        public boolean stoppedSince(Instant since) {
+            return stopped || (stoppedAt != null && !stoppedAt.isBefore(since));
+        }
+    }
 
-    /** Scans and standings consider every practice in use, including those with feedback off. */
+    /** Scans and standings consider every practice in use, including stopped ones and those with feedback off. */
     List<PracticeFacts> inUse(long workspaceId);
 
     /** An item review can select only practices for its kind. */

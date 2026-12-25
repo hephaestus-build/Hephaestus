@@ -171,6 +171,7 @@ public class WorkspaceScopedTables {
             "commit_file_change",
             "commit_identity_resolution",
             "commit_pull_request",
+            "deleted_item",
             "git_commit",
             "issue",
             "issue_assignee",
