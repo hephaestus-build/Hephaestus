@@ -74,13 +74,13 @@ describe("a person's own Mentoring Plans", () => {
 		const held = serve(ownPlanWith({ daysLater: 3, date: "2027-01-25" }));
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Mark as done: First demo"));
+		await user.click(await button("Mark as done (First demo)"));
 
 		await screen.findByText("“First demo” is done");
 		// The button of the milestone keeps the focus under its new name.
-		expect(document.activeElement).toBe(await button("Mark as not done: First demo"));
+		expect(document.activeElement).toBe(await button("Mark as not done (First demo)"));
 		await user.click(screen.getByRole("button", { name: "Undo" }));
-		await button("Mark as done: First demo");
+		await button("Mark as done (First demo)");
 		expect(held.changes).toStrictEqual([
 			["first-demo", { status: "DONE", daysLater: 3 }],
 			["first-demo", { status: "OPEN", daysLater: 3 }],
@@ -91,12 +91,12 @@ describe("a person's own Mentoring Plans", () => {
 		const held = serve(OWN_PLAN);
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Leave out: First demo"));
+		await user.click(await button("Leave out (First demo)"));
 
-		const bringBack = await button("Bring back: First demo");
+		const bringBack = await button("Bring back (First demo)");
 		await waitFor(() => expect(document.activeElement).toBe(bringBack.closest("li")));
 		await user.click(bringBack);
-		await button("Leave out: First demo");
+		await button("Leave out (First demo)");
 		expect(held.changes.map(([, { status }]) => status)).toStrictEqual(["LEFT_OUT", "OPEN"]);
 	});
 
@@ -104,14 +104,14 @@ describe("a person's own Mentoring Plans", () => {
 		const held = serve(OWN_PLAN);
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Move: First demo"));
+		await user.click(await button("Move (First demo)"));
 		const dialog = within(await screen.findByRole("dialog", { name: "Move “First demo”" }));
 		await user.type(dialog.getByRole("textbox", { name: "Days later than the plan" }), "3");
 		await user.click(dialog.getByRole("button", { name: "Move milestone" }));
 
 		await screen.findByText(/3 days later than the plan’s 22 January 2027/u);
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		await user.click(await button("Use the plan’s date: First demo"));
+		await user.click(await button("Use the plan’s date (First demo)"));
 		await waitFor(() => expect(screen.queryByText(/later than the plan’s/u)).toBeNull());
 		expect(held.changes).toStrictEqual([
 			["first-demo", { status: "OPEN", daysLater: 3 }],
@@ -123,7 +123,7 @@ describe("a person's own Mentoring Plans", () => {
 		const held = serve(OWN_PLAN);
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		const done = await button("Mark as done: First demo");
+		const done = await button("Mark as done (First demo)");
 		held.plans = [];
 		await user.click(done);
 
@@ -135,7 +135,7 @@ describe("a person's own Mentoring Plans", () => {
 		const held = serve(OWN_PLAN);
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Move: First demo"));
+		await user.click(await button("Move (First demo)"));
 		const dialog = within(await screen.findByRole("dialog"));
 		await user.type(dialog.getByRole("textbox", { name: "Days later than the plan" }), "3");
 		held.plans = [];
@@ -156,13 +156,13 @@ describe("a person's own Mentoring Plans", () => {
 		);
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Mark as done: First demo"));
-		await user.click(await button("Mark as done: Final talk"));
+		await user.click(await button("Mark as done (First demo)"));
+		await user.click(await button("Mark as done (Final talk)"));
 
-		const waiting = await button("Leave out: First demo");
+		const waiting = await button("Leave out (First demo)");
 		expect(waiting.getAttribute("aria-disabled")).toBe("true");
 		refusal.resolve();
-		await button("Mark as not done: Final talk");
+		await button("Mark as not done (Final talk)");
 		screen.getByText("We could not save your change");
 	});
 
@@ -170,7 +170,7 @@ describe("a person's own Mentoring Plans", () => {
 		serve(ownPlanWith({ status: "DONE", doneAt: new Date("2027-01-20T10:00:00Z") }));
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Mark as not done: First demo"));
+		await user.click(await button("Mark as not done (First demo)"));
 
 		await screen.findByText("“First demo” is planned for 22 January 2027");
 		expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();

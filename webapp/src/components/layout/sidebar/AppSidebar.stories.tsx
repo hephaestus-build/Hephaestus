@@ -90,7 +90,7 @@ export const Collapsed = meta.story({
 		await userEvent.tab();
 		await waitFor(async () =>
 			expect(
-				within(canvasElement.ownerDocument.body).getByText("Ask Hephaestus", {
+				within(canvasElement.ownerDocument.body).getByText("Your Mentoring Plans", {
 					selector: '[data-slot="tooltip-content"]',
 				}),
 			).toBeVisible(),

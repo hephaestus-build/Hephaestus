@@ -245,8 +245,7 @@ function MilestoneRow({
 				onClick={() => onChange({ planId, milestone, ...change })}
 				{...props}
 			>
-				{saving ? "Saving…" : label}
-				<span className="sr-only">: {name}</span>
+				{saving ? "Saving…" : label} <span className="sr-only">({name})</span>
 			</Button>
 		);
 	};
@@ -300,7 +299,7 @@ function MilestoneRow({
 							focusableWhenDisabled
 							onClick={() => onMove(planId, milestone)}
 						>
-							Move<span className="sr-only">: {name}</span>
+							Move <span className="sr-only">({name})</span>
 						</Button>
 						{daysLater > 0 &&
 							changeButton(
