@@ -459,7 +459,7 @@ It never holds the email, and it names no person, request or time.
 Hephaestus needs it to recognize the email on a commit that it reads later, when the provider names no account for it.
 Without it, the next sync could store the email, the name and the message of the erased person again.
 The row has no end, because a provider can give the same commit back at any time.
-Hephaestus keeps no row for an email that another person at the provider also has.
+Hephaestus adds no row for an email that a profile or a linked commit then shows as another person's.
 
 The hash is a pseudonym, not anonymous data.
 Someone who has the database and the system key can test whether a known email is among the hashes.
@@ -912,7 +912,7 @@ GitHub commit enrichment does the same for the emails that it asks about.
 The commit's line counts stay, without a person.
 Person export and erasure follow the new values from then on, and earlier exports are not recalled.
 
-Hephaestus keeps no copy or hash of the removed email.
+Hephaestus keeps no copy of the removed email, only a keyed hash, unless another person has the email too.
 A new commit can bring the same email, and holds it until the provider's next answer.
 [Person data requests](/admin/person-data-requests) lists the limits.
 

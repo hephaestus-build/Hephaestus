@@ -26,9 +26,6 @@ public class CommitErasure {
     /** Stands for "leave no commit out". A commit id is never 0. */
     private static final long NO_COMMIT = 0L;
 
-    /** Stands for "nobody may own the address". A user id is never 0. */
-    private static final List<Long> NO_USER = List.of(0L);
-
     private final CommitErasureRepository erasures;
     private final CommitRepository commits;
     private final ErasedScmPeople people;
@@ -67,11 +64,13 @@ public class CommitErasure {
 
     /**
      * Whether an address for which the provider names no account is an erased person's. Ask the provider first: an address
-     * can have a new owner, whose account it then names.
+     * can have a new owner, whose account it then names. A new owner whose commits are stored keeps them also after their
+     * own account is gone.
      */
     public boolean erasedAddress(long providerId, String email) {
         Long subject = CommitAuthorResolver.extractNativeIdFromNoreply(email);
-        return subject == null ? erasedAddresses.isErased(providerId, email) : erased(providerId, subject);
+        if (subject != null) return erased(providerId, subject);
+        return erasedAddresses.isErased(providerId, email) && addresses.isNobodyElses(providerId, email);
     }
 
     /**
@@ -90,7 +89,6 @@ public class CommitErasure {
      */
     public int removeEmailExcept(long providerId, String email, long commitId) {
         if (email.isBlank()) return 0;
-        if (addresses.isOnlyOf(NO_USER, providerId, email)) erasedAddresses.keep(providerId, email);
         int cleared = 0;
         long after = 0;
         List<Long> batch;
@@ -101,6 +99,8 @@ public class CommitErasure {
             cleared += Objects.requireNonNull(transactions.execute(status -> remove(commitIds, email)));
             after = batch.getLast();
         } while (batch.size() == BATCH_SIZE);
+        // After the removal, which also ends each wrong link beside the email.
+        if (addresses.isNobodyElses(providerId, email)) erasedAddresses.keep(providerId, email);
         return cleared;
     }
 

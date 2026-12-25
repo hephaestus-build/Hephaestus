@@ -746,6 +746,24 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             order.verify(erasure).removeIfErased(2L, null, EMAIL);
         }
 
+        /** One commit can stand for the emails of its author and of its committer. */
+        @Test
+        void shouldReadTheAnswerAboutBothActorsOfOneCommit() {
+            String committer = "committer@example.com";
+            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
+                    .thenReturn(List.of(EMAIL));
+            when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
+                    .thenReturn(List.of(committer));
+            when(commitRepository.findRepresentativeShasByUnresolvedEmail(1L))
+                    .thenReturn(List.of(new Object[] {EMAIL, SHA}, new Object[] {committer, SHA}));
+            gitHubAnswers(Map.of("author", nobody(EMAIL), "committer", nobody(committer)));
+
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+
+            verify(erasure).removeIfErased(2L, null, EMAIL);
+            verify(erasure).removeIfErased(2L, null, committer);
+        }
+
         /** A null user beside an error can be somebody whose account GitHub could not read. */
         @Test
         void shouldReadNoAnswerFromANullUserBesideAnError() {

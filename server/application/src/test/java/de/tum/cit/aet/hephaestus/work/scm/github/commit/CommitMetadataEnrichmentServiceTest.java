@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
@@ -260,8 +261,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         /** Beside an error, an author without a user can be somebody whose account GitHub could not read. */
         @ParameterizedTest
-        @ValueSource(booleans = {true, false})
-        void shouldKnowAnErasedPersonByTheirEmailOnlyFromAWholeAnswerWithoutAnAccount(boolean whole) {
+        @CsvSource({"none, 1", "commit1, 1", "commit0, 0", "rateLimit, 0"})
+        void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(String failed, int removed) {
             String sha = "9".repeat(40);
             commitNeedingEnrichment(sha, 70L);
             lenient().when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
@@ -273,11 +274,13 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             sha,
                             "authors",
                             Map.of("nodes", List.of(Map.of("name", "Erased", "email", "erased@example.com"))))));
-            when(response.getErrors()).thenReturn(whole ? List.of() : List.of(mock(ResponseError.class)));
+            var error = mock(ResponseError.class);
+            lenient().when(error.getParsedPath()).thenReturn(List.of("repository", failed));
+            when(response.getErrors()).thenReturn(failed.equals("none") ? List.of() : List.of(error));
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            verify(erasure, times(whole ? 1 : 0)).markActors(70L, true, false, false);
+            verify(erasure, times(removed)).markActors(70L, true, false, false);
         }
 
         @Test

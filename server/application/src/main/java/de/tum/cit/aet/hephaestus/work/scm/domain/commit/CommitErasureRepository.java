@@ -36,22 +36,23 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         """, nativeQuery = true)
     List<UserAddress> addressesOf(@Param("userIds") Collection<Long> userIds);
 
-    /** Whether another user of the provider has the address on their profile, or beside a link of a commit to them. */
-    @WorkspaceAgnostic("An erasure asks whether an address at a provider is one person's alone")
+    /** Whether a user who is not erased has the address on their profile, or beside a link of a commit to them. */
+    @WorkspaceAgnostic("An erasure asks who holds an address at a provider")
     @Query(value = """
         SELECT EXISTS (
             SELECT 1 FROM (
-                SELECT id AS user_id FROM "user" WHERE lower(email) = lower(:address)
-                UNION ALL SELECT author_id FROM git_commit WHERE lower(author_email) = lower(:address)
-                UNION ALL SELECT committer_id FROM git_commit WHERE lower(committer_email) = lower(:address)
-                UNION ALL SELECT user_id FROM commit_contributor WHERE lower(email) = lower(:address)
+                SELECT id AS user_id FROM "user" WHERE lower(btrim(email)) = lower(btrim(:address))
+                UNION ALL SELECT author_id FROM git_commit
+                    WHERE author_id IS NOT NULL AND lower(author_email) = lower(:address)
+                UNION ALL SELECT committer_id FROM git_commit
+                    WHERE committer_id IS NOT NULL AND lower(committer_email) = lower(:address)
+                UNION ALL SELECT user_id FROM commit_contributor
+                    WHERE user_id IS NOT NULL AND lower(email) = lower(:address)
             ) held JOIN "user" u ON u.id = held.user_id
-            WHERE u.provider_id = :providerId AND u.id NOT IN (:userIds))
+            WHERE u.provider_id = :providerId
+              AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), ''))
         """, nativeQuery = true)
-    boolean hasAnotherOwner(
-            @Param("providerId") long providerId,
-            @Param("address") String address,
-            @Param("userIds") Collection<Long> userIds);
+    boolean heldBySomeoneNotErased(@Param("providerId") long providerId, @Param("address") String address);
 
     /** Commits after {@code after} that hold the email as author, committer or contributor. */
     @WorkspaceAgnostic("An erasure removes one person's email from the shared commits of one provider")

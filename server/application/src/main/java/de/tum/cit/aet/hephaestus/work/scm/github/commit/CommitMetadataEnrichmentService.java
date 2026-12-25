@@ -500,7 +500,7 @@ public class CommitMetadataEnrichmentService {
                     continue;
                 }
 
-                var actors = new Actors(response.getErrors().isEmpty());
+                var actors = new Actors(CommitAuthorEnrichmentService.isWhole(response, i));
                 StoredCommit stored = sourceWrites.write(
                         grant, () -> storeCommit(commitData, sha, repositoryId, nameWithOwner, actors));
                 if (stored == null) {

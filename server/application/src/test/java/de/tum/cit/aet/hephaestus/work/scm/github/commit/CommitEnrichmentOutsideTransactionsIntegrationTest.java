@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -87,6 +88,9 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private ErasedAddresses erasedAddresses;
 
     // A plain mock, not a @MockitoBean: the service below is built over it, so the shared context stays unchanged.
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
@@ -229,13 +233,27 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         long account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Gone")
                 .requireAccountId();
         long user = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,'gone','USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
-                provider));
+                provider,
+                "gone-" + nativeId));
+        // The person wrote with a second address too, which a colleague has on their profile.
+        String shared = "shared-" + nativeId + "@example.com";
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", user, commit(sha()));
+        jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", user, shared, commit(sha()));
+        jdbc.update(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type,email) VALUES (?,?,?,'USER',?)",
+                nativeId - 1,
+                provider,
+                "colleague-" + nativeId,
+                shared);
 
         personData.eraseForAccount(account);
+        assertThat(erasedAddresses.isErased(provider, author)).isTrue();
+        assertThat(erasedAddresses.isErased(provider, shared))
+                .as("the address of the colleague")
+                .isFalse();
         jdbc.update("DELETE FROM git_commit WHERE repository_id = ?", repository.getId());
         String sha = sha();
         long again = commit(sha);

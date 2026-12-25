@@ -27,17 +27,19 @@ class ErasedAddressHashes implements ErasedAddresses {
 
     @Override
     public boolean isErased(long providerId, String address) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=? AND provider_user_key=?"
-                        + " AND kind='ERASED_ADDRESS')",
-                Boolean.class,
-                providerId,
-                hash(address)));
+        return KeyedHash.find(secrets, KEY_NAME, message(address))
+                .map(hash -> jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=? AND provider_user_key=?"
+                                + " AND kind='ERASED_ADDRESS')",
+                        Boolean.class,
+                        providerId,
+                        hash))
+                .orElse(false);
     }
 
     @Override
     public void keep(long providerId, String address) {
-        String hash = hash(address);
+        String hash = KeyedHash.of(secrets, KEY_NAME, message(address));
         var providers = new ArrayList<>(IdentityRestrictionService.equivalentProviders(jdbc, providerId));
         providers.add(providerId);
         providers.sort(null);
@@ -51,7 +53,7 @@ class ErasedAddressHashes implements ErasedAddresses {
                     hash);
     }
 
-    private String hash(String address) {
-        return KeyedHash.of(secrets, KEY_NAME, "email\0" + address.strip().toLowerCase(Locale.ROOT));
+    private static String message(String address) {
+        return "email\0" + address.strip().toLowerCase(Locale.ROOT);
     }
 }
