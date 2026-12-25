@@ -8,7 +8,9 @@ import {
 	parseReplay,
 	replaySample,
 	ROLL_CALL_LIMIT,
+	ROLL_BRIEF,
 	ROLL_ECHO,
+	ROLL_HOLD,
 	rollStep,
 	seenCounts,
 	sensitivityGrid,
@@ -136,6 +138,18 @@ await test("the roll fake counts the kept requests that contain a text, and need
 	assert.deepEqual(seenCounts(bodies, "removal-drill-1"), { requests: 3, containing: 2 });
 	assert.deepEqual(seenCounts([], "removal-drill-1"), { requests: 0, containing: 0 });
 	assert.throws(() => seenCounts(bodies, ""), /needs a text/u);
+});
+
+await test("the roll fake gives a brief question a shorter command", () => {
+	const messages = [{ role: "user", content: `${ROLL_BRIEF}Run the command.` }];
+	assert.deepEqual(rollStep(messages, false), { command: "sleep 12; echo rolled-1" });
+});
+
+await test("the released roll fake still holds the turn of a question that asks for it, and writes it to a file", () => {
+	const messages = [{ role: "user", content: `${ROLL_HOLD}Is it Ada's tag?` }];
+	assert.deepEqual(rollStep(messages, true), {
+		command: String.raw`echo 'Is it Ada'\''s tag?' > note.txt; sleep 30; echo rolled-1`,
+	});
 });
 
 await test("the released roll fake answers an echo question with its text, as an answer can quote a question", () => {
