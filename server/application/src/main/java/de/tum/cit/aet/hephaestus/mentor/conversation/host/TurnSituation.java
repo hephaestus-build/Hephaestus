@@ -57,6 +57,7 @@ public class TurnSituation {
     private final Clock clock;
     private final ConversationAnchors attachments;
     private final RunModelRoutes routes;
+    private final TurnGoal goals;
 
     /**
      * The developer's time zone, which every time in a turn's context is in. Only a turn with full access may read it:
@@ -64,6 +65,11 @@ public class TurnSituation {
      */
     ZoneId zone(TurnAttempt turn) {
         return accounts.timeZone(turn.accountId()).orElse(AccountDirectory.DEFAULT_TIME_ZONE);
+    }
+
+    /** The goal that this turn may use now. Only a turn with full access may read it. */
+    Optional<GoalForAnswer> goal(TurnAttempt turn) {
+        return goals.of(turn);
     }
 
     /** Neither workspace documents nor the grant categories require account identities or attachments. */

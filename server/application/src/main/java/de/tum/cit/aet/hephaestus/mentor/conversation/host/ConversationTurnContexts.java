@@ -51,7 +51,6 @@ public class ConversationTurnContexts {
 
     private final ConversationContextPathBuilder paths;
     private final TurnSituation situations;
-    private final TurnGoal goals;
     private final ConversationTurnContextStore turns;
     private final ConversationSearch searches;
     private final ConversationService conversations;
@@ -66,7 +65,6 @@ public class ConversationTurnContexts {
     public ConversationTurnContexts(
             ConversationContextPathBuilder paths,
             TurnSituation situations,
-            TurnGoal goals,
             ConversationTurnContextStore turns,
             ConversationSearch searches,
             ConversationService conversations,
@@ -79,7 +77,6 @@ public class ConversationTurnContexts {
             RunModelStarts models) {
         this.paths = paths;
         this.situations = situations;
-        this.goals = goals;
         this.turns = turns;
         this.searches = searches;
         this.conversations = conversations;
@@ -152,7 +149,7 @@ public class ConversationTurnContexts {
         ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
         var sources = new ArrayList<ConversationBasis.Source>();
         Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, access, sources);
-        Optional<GoalForAnswer> goal = full ? goals.of(turn) : Optional.empty();
+        Optional<GoalForAnswer> goal = full ? situations.goal(turn) : Optional.empty();
         String situation;
         // The turn gets the tool only where the situation names a repository to load.
         String loadable = full ? folder.situation(turn) : "";
@@ -200,7 +197,8 @@ public class ConversationTurnContexts {
         // A source erased after the build read it: the loop asks again and gets a context built on current data.
         if (!turns.bindSources(turn.workspaceId(), turn.turnId(), prepared.sources())) throw ConversationTurns.busy();
         // The person changed or forgot the goal during the build, or saved it for another workspace.
-        if (prepared.access() == Access.FULL && !goals.of(turn).equals(prepared.goal())) throw ConversationTurns.busy();
+        if (prepared.access() == Access.FULL && !situations.goal(turn).equals(prepared.goal()))
+            throw ConversationTurns.busy();
     }
 
     private Map<String, byte[]> prettyDocuments(Map<String, byte[]> documents) {

@@ -61,12 +61,15 @@ class TurnSituationTest extends BaseUnitTest {
     @Mock
     RunModelRoutes routes;
 
+    @Mock
+    TurnGoal goals;
+
     @Test
     void shouldNameTheDevelopersAccountsAndTheCalendarDaysInTheirZoneInsideTheSituation() {
         // Wednesday 23:30 UTC is already Thursday in Berlin.
         Clock clock = Clock.fixed(Instant.parse("2026-10-07T23:30:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\nWorkspace facts.\n</situation>");
         IdentityProviderLookup.Provider gitLab = provider(10L, IdentityProviderType.GITLAB);
@@ -97,8 +100,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldDescribeTheSlackFolderWithoutReadingTheDevelopersIdentityOrAttachments() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
 
@@ -113,8 +116,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldStillGiveTheCalendarWhenTheDeveloperIsUnknown() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -127,8 +130,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldPutTheAttachmentsCheckedAtThisBuildInsideTheSituation() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -145,8 +148,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldCheckTheAttachmentsAgainstTheModelTheAttemptWasAdmittedWith() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -182,8 +185,8 @@ class TurnSituationTest extends BaseUnitTest {
 
     private String renderWithGoal(Optional<GoalForAnswer> goal, List<ConversationBasis.Source> sources) {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, clock, attachments, routes, goals);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         return situation.render(turn, BERLIN, MODEL, goal, sources);

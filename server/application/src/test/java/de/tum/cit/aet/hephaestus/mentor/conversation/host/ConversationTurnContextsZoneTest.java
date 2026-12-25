@@ -58,7 +58,6 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
         contexts = new ConversationTurnContexts(
                 mock(ConversationContextPathBuilder.class),
                 situations,
-                mock(TurnGoal.class),
                 turns,
                 searches,
                 conversations,

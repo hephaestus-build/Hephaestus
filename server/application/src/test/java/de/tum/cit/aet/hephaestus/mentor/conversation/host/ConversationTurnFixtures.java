@@ -83,7 +83,6 @@ final class ConversationTurnFixtures {
                 beans.getBean(ConversationContextPathBuilder.class),
                 // Created through the factory, so its transaction proxy applies as on a worker.
                 beans.getAutowireCapableBeanFactory().createBean(TurnSituation.class),
-                beans.getAutowireCapableBeanFactory().createBean(TurnGoal.class),
                 beans.getBean(ConversationTurnContextStore.class),
                 beans.getBean(ConversationSearch.class),
                 beans.getBean(ConversationService.class),
