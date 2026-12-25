@@ -31,6 +31,19 @@ void test("only the change that closes a module lists the uses of it", () => {
 	const closed = map.replace("Practices\topen", "Practices\tclosed");
 	const uses = `${list}Practices Practice x7`;
 	assert.deepEqual(problems(uses, closed), []);
+	const writes = "Practices practice writes x1";
+	assert.match(
+		borderProblems(
+			{
+				map: closed,
+				lists: new Map([
+					["reviews.txt", `${writes}\nPractices practice reads x1\nPractices review writes x1`],
+				]),
+			},
+			{ map, lists: new Map([["reviews.txt", writes]]) },
+		).join(","),
+		/^reviews\.txt: the uses of Practices \(writes\) grew from 1 to 2[^,]*,[^,]*$/u,
+	);
 	assert.match(problems(uses, closed, closed).join(","), /Practices grew from 0 to 7/u);
 	assert.match(problems(`${uses}\nMentor New x1`, closed).join(","), /Mentor grew from 3 to 4/u);
 	assert.match(problems(list, map, closed).join(","), /Practices is closed and cannot open again/u);
@@ -50,4 +63,25 @@ void test("a changed line hides no growth between modules that received no code"
 	assert.equal(problems(uses, `${map}mentor.told\tPractices\n`).length, 1);
 	assert.equal(problems(uses, map, `${map}reviews.told\tMentor\n`).length, 1);
 	assert.equal(problems(uses, map, `${map}mentor.told\tReviews\n`).length, 1);
+});
+
+void test("only the change that first counts the uses of tables lists them", () => {
+	const withTables = (source: string, before: string) =>
+		borderProblems(
+			{ map, lists: new Map([["reviews.txt", source]]) },
+			{
+				map,
+				lists: new Map([
+					["reviews.txt", list],
+					["practices.txt", before],
+				]),
+			},
+		);
+	const uses = `${list}Mentor feedback writes x1`;
+	assert.deepEqual(withTables(uses, ""), []);
+	assert.match(withTables(`${uses}\nMentor New x1`, "").join(","), /Mentor grew from 3 to 4/u);
+	assert.match(
+		withTables(uses, "Reviews observation reads x1").join(","),
+		/Mentor \(writes\) grew from 0 to 1/u,
+	);
 });
