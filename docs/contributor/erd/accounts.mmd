@@ -291,13 +291,6 @@ erDiagram
         TEXT listed_copies_json
     }
 
-    PersonalGoal {
-        BIGINT account_id PK,FK
-        UUID goal_id UK
-        VARCHAR(500) words
-        BIGINT revision "NOT NULL"
-    }
-
     PrivacyJournal {
         BIGINT id PK
         TIMESTAMPTZ recorded_at "NOT NULL"
@@ -326,9 +319,6 @@ erDiagram
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
-    %% One-to-One relationships
-    Account ||--|| PersonalGoal : has
-
     %% One-to-Many relationships
     Account ||--o{ AccountExport : has
     Account ||--o{ AccountFeature : has

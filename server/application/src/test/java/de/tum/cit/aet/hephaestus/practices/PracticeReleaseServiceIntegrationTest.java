@@ -251,7 +251,6 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 mapper.valueToTree(definition),
                 null,
                 false,
-                null,
                 Objects.requireNonNull(before.getIdentityKey()),
                 digest.of(definition)));
         practice.setCurrentVersion(moved);

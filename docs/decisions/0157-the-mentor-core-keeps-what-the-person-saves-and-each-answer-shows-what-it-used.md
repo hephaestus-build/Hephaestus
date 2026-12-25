@@ -287,10 +287,10 @@ It checks owner access, exact journal replay, export withdrawal, and a separate 
 ## Update — 2026-11-28: One goal for each account, and a project only scopes its practice links
 
 The update of 2026-11-27 moved the personal goal to the account, but decisions 1 to 3 still describe workspace rows.
-This update states the rules that the merged code follows (`account/PersonalGoal.java`, `account/PersonalGoals.java`).
+This update states the rules that the merged code follows (`mentor/memory/PersonalGoal.java`, `mentor/memory/PersonalGoals.java`).
 For a personal goal, it replaces decision 1, decision 2's limit and decision 3's table.
 
-- **The goal is not an `owned_record`.** It is one `personal_goal` row in the `account` module. The row keeps the current words and a revision number. It keeps no older words, no author kind and no hash of the text shown. Decision 1 still applies to the record kinds that come later.
+- **The goal is not an `owned_record`.** It is one `personal_goal` row, which the Mentor module keeps. The row keeps the current words and a revision number. It keeps no older words, no author kind and no hash of the text shown. Decision 1 still applies to the record kinds that come later.
 - **The account owns the goal.** The `personal_goal` row has the owner account and no workspace or project. Its access boundary is the PostgreSQL owner policy.
 - **A person has one current goal.** The limit of three active goals in each workspace does not apply. Its text has 1 to 500 characters.
 - **A project only scopes practice links.** A goal has no practice link now. A link comes with its first caller. It is then a separate row that names the goal and a practice that one of the person's projects uses. The link row binds its workspace (ADR 0084). A project decides which practices a goal can link. It never owns, reads or deletes the goal.

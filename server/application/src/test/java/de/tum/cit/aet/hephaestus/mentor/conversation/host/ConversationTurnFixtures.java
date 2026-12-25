@@ -70,7 +70,15 @@ final class ConversationTurnFixtures {
 
     static ConversationTurnContexts contexts(
             ApplicationContext beans, AssessmentPort results, ConversationClaims feedback) {
-        TurnContextLoads folder = folder(beans);
+        return contexts(beans, results, feedback, folder(beans));
+    }
+
+    static ConversationTurnContexts contexts(ApplicationContext beans, TurnContextLoads folder) {
+        return contexts(beans, beans.getBean(AssessmentPort.class), beans.getBean(ConversationClaims.class), folder);
+    }
+
+    private static ConversationTurnContexts contexts(
+            ApplicationContext beans, AssessmentPort results, ConversationClaims feedback, TurnContextLoads folder) {
         return new ConversationTurnContexts(
                 beans.getBean(ConversationContextPathBuilder.class),
                 // Created through the factory, so its transaction proxy applies as on a worker.

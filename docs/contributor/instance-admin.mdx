@@ -90,12 +90,6 @@ It also applies to a workspace membership change that grants the owner role, or 
 An owner who lowers their own role is not asked.
 Changes between member and admin are not asked.
 
-It also applies to every change of where a workspace's practices are edited.
-Such a change sets or unsets the practice repository, or moves a practice to it or back.
-Otherwise a stale session could point the workspace at a repository that its holder can merge into.
-The criteria and scripts of reviews would then come from that repository.
-Sync now asks for no recent sign-in. It applies only the default branch of the repository that such a change chose.
-
 It also applies when a workspace admin creates or changes the workspace's own AI provider connection.
 That connection stores the provider key and decides where the workspace's code and questions go.
 A refusal records `WORKSPACE_LLM_CONNECTION_CHANGE`.

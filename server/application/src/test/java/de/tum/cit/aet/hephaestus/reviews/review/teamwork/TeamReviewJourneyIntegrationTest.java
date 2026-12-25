@@ -304,6 +304,81 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(second);
     }
 
+    /**
+     * A board holds notes of other people, and a capture names no author. So the private review treats such a note as
+     * the team review of the same board does: the person who wrote it is not in the team either, and their own AI choice
+     * stops neither review, because Hephaestus cannot know whose note it is.
+     */
+    @Test
+    void shouldReadANoteOfAPersonWhoRefusesAiAsTheTeamReviewDoesAndNeverNameThem() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+        String writer = refusing(board.workspace());
+        long practice = Objects.requireNonNull(course.practice().getId());
+        refusing(course.workspace());
+        var team = product.createTeamProject("Notes of others");
+        long member = product.twoMembers(team).getFirst();
+        product.offer(team, practice);
+        var capture = board.capture();
+        var submitted = product.submit(
+                member,
+                capture,
+                capture.version1(),
+                URI.create("https://www.figma.com/board/synthetic-others"),
+                UUID.randomUUID());
+        var teamReview = product.requestReview(member, submitted);
+
+        product.runReview(teamReview, capture.cited());
+        product.runReview(board.review(), capture.cited());
+
+        // Each review cites the note, so each read it.
+        assertThat(product.readInApp(member, teamReview).anchors()).hasSize(2);
+        var read = host.get(board.editor(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isOk()
+                .expectBody(HostPrivateReviewDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(read).observations())
+                .singleElement()
+                .satisfies(observation -> assertThat(observation.citations()).hasSize(2));
+        for (UUID review : List.of(teamReview, board.review()))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT person_account_id FROM result WHERE review_id = ? UNION ALL"
+                                            + " SELECT account_id FROM review_feedback WHERE review_id = ?",
+                                    Long.class,
+                                    review,
+                                    review))
+                    .as("neither a result nor a feedback record names a person")
+                    .isNotEmpty()
+                    .containsOnlyNulls();
+        host.get(host.pair(writer).accessToken(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    /** The one rule that protects a note of another person: the workspace lets no AI read shared work. */
+    @Test
+    void shouldSendNoNoteOfAnotherPersonOnceTheWorkspaceLetsNoAiReadSharedWork() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+        new TeamProjectRows(jdbc).teamMentoring(Objects.requireNonNull(board.workspace().getId()), false);
+
+        runtime.settle(board.review());
+
+        assertThat(statusOf(board.review())).isEqualTo("CANCELLED");
+        assertThat(runtime.extentOf(board.review())).as("no sandbox got the board").isNull();
+        assertThat(jdbc.queryForList("SELECT id FROM result WHERE review_id = ?", UUID.class, board.review()))
+                .isEmpty();
+    }
+
+    /** The app session of a new member who lets no AI read their work. */
+    private String refusing(Workspace workspace) {
+        String session = person(workspace, "note-writer", WorkspaceRole.MEMBER);
+        choose(session, "NO_AI");
+        return session;
+    }
+
     private @Nullable String statusOf(UUID review) {
         return jdbc.queryForObject("SELECT status FROM review WHERE id = ?", String.class, review);
     }

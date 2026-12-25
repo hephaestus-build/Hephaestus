@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.checkin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException.Reason;
+import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -39,7 +39,7 @@ public class CheckIns {
     private final MentorCheckInRepository checkIns;
     private final OwnerScope owners;
     private final PersonDataWriteFence fence;
-    private final KeptGoals goals;
+    private final PersonalGoals goals;
     private final Clock clock;
 
     /** Newest first; {@code []} when none. */
@@ -66,7 +66,7 @@ public class CheckIns {
         if (existing.isPresent()) return view(existing.get(), now);
         @Nullable UUID goal = null;
         if (request.aboutGoal()) {
-            goal = goals.lockCurrentGoal(account);
+            goal = goals.lockKeptGoalId(account);
             if (goal == null) throw new CheckInRejectedException(Reason.NO_GOAL);
         }
         var checkIn = new MentorCheckIn(

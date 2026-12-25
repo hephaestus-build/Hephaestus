@@ -63,7 +63,7 @@ class CheckPracticeFilesTool implements McpTool {
                 jsonMapper,
                 "check_practice_files",
                 "Check a practice folder",
-                "Checks the files of one practice folder, as committed under .hephaestus/practices/<slug>/, and"
+                "Checks the files of one practice folder, as export_practice gives them, and"
                         + " returns each problem with its file, line and column. Saves nothing and calls no model.",
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);

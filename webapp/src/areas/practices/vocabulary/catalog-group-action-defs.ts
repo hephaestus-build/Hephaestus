@@ -29,8 +29,8 @@ export const CATALOG_GROUP_ACTION_DEFS: StatusDefs<CatalogGroupAction> = {
 		label: "Blocked",
 		icon: CircleAlert,
 		badgeVariant: "warning",
-		// Blocked for several reasons: another practice uses the name, the copy sits in another group,
-		// or its folder in the practice repository sets its group. The words hold for each of them.
+		// Blocked for either of two reasons: another practice uses the name, or the copy sits in another
+		// group. The words hold for both.
 		description: "This practice stays as it is.",
 	},
 };

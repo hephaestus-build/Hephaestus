@@ -79,7 +79,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         new ReviewScopeRepository(1L, 8L, List.of("main")),
                         new ReviewScopeRepository(1L, 9L, List.of())));
-        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo", "main")));
+        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
 
         assertThat(service.summary(WorkspacePortFixtures.reviewWorkspace(workspace), 0)
                         .selectedRepositories())
@@ -175,7 +175,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
         var monitor = new RepositoryToMonitor();
         monitor.setId(8L);
         monitor.setNameWithOwner("owner/repo");
-        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo", "main")));
+        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
         monitor.setGeneratedPaths(List.of("dist/**"));
         when(monitors.findByWorkspaceId(1L)).thenReturn(List.of(monitor));
         when(monitors.lockForGeneratedPaths(1L, Set.of(8L))).thenReturn(List.of(monitor));
@@ -189,7 +189,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
         monitor.setNativeId(1L);
         monitor.setId(8L);
         monitor.setNameWithOwner("owner/repo");
-        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo", "main")));
+        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
         when(monitors.findByWorkspaceId(1L)).thenReturn(List.of(monitor));
         when(monitors.lockForGeneratedPaths(1L, Set.of(8L))).thenReturn(List.of(monitor));
         service.patchGeneratedPaths(
@@ -202,9 +202,9 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
         when(indexed.repositories(1))
                 .thenReturn(Map.of(
                         2L,
-                        new MonitoredRepositoryRef(2, 8, "owner/repo", "main"),
+                        new MonitoredRepositoryRef(2, 8, "owner/repo"),
                         3L,
-                        new MonitoredRepositoryRef(3, 9, "owner/repo", "main")));
+                        new MonitoredRepositoryRef(3, 9, "owner/repo")));
         var selection = service.fromWire(
                 1,
                 new WorkspaceReviewScopeDTO(

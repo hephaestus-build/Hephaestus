@@ -12,6 +12,9 @@ public interface PersonIdentityResolver {
 
     List<Provider> providers();
 
+    /** The providers of the identities of {@code person}. */
+    List<Provider> providersOf(PersonScope person);
+
     /** Exact linked ownership, including retained disabled links; conflicting owners are refused. */
     Optional<Long> accountFor(PersonIdentity identity);
 

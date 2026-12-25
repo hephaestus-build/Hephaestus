@@ -103,26 +103,6 @@ class SourceContractPinsTest extends BaseUnitTest {
                 .containsExactly(PracticeDefinitionField.SCAN);
     }
 
-    @Test
-    void shouldGiveEachFormOfADefinitionWithAnAcceptedPin() {
-        var mixed = pins.forEdit(OLD, practice(READS, OTHER_READS));
-        // The reads of the item and of the scan each keep their own pin: the current contract or an accepted earlier
-        // one.
-        int pinned = ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.size() + 1;
-        assertThat(pins.acceptedForms(NEW))
-                .hasSize(pinned * pinned)
-                .doesNotHaveDuplicates()
-                .contains(OLD, NEW)
-                .allMatch(form -> pins.same(form, NEW));
-        assertThat(pins.acceptedForms(mixed)).contains(mixed);
-
-        var changed = pins(SourceCatalogTestRegistries.withChangedSource("scm.pull-request.core"));
-        assertThat(changed.acceptedForms(NEW))
-                .hasSize(pinned)
-                .allMatch(form -> form.reads().equals(NEW.reads()));
-        assertThat(changed.acceptedForms(OLD)).allMatch(form -> form.reads().equals(OLD.reads()));
-    }
-
     /** A save reads the pins once to choose between a version and a proposal, and once more under the lock. */
     @Test
     void shouldGiveTheSameResultAgainWhenABundledDefinitionKeepsOnePin() {

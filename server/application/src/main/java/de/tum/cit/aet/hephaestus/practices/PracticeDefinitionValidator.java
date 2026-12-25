@@ -20,15 +20,15 @@ public class PracticeDefinitionValidator {
     private final ClasspathSourceCatalogRegistry sources;
     private final PracticeItemOptions items;
 
-    /** Validates a definition that a person or a repository authored: it must pin the current source contract. */
+    /** Validates a definition that a person authored: it must pin the current source contract. */
     public void validate(ItemKind kind, PracticeDefinition definition) {
         validate(kind, definition, false);
     }
 
     /**
-     * Validates a definition that the catalog holds, that a folder of the practice repository reads, or that a new
-     * version keeps from the version before it. It may keep an earlier pin while every source it reads is identical
-     * in the current contract (item-source-contract.mdx, Compatible earlier versions).
+     * Validates a definition that the catalog holds, or that a new version keeps from the version before it. It may
+     * keep an earlier pin while every source it reads is identical in the current contract
+     * (item-source-contract.mdx, Compatible earlier versions).
      */
     public void validateBundled(ItemKind kind, PracticeDefinition definition) {
         validate(kind, definition, true);

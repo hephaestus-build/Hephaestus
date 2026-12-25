@@ -302,12 +302,12 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
 
     /** The issues of {@link #findStoredIssues} with what their tool is asked for a proof of the deletion. */
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE TYPE(i) = Issue AND i.retired = false AND i.repository.id = :repositoryId")
+            "SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name, i.lastSyncAt) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE TYPE(i) = Issue AND i.retired = false AND i.repository.id = :repositoryId")
     List<StoredIssue> findIssuesToProve(@Param("repositoryId") long repositoryId);
 
     /** Counterpart to {@link #findIssuesToProve} for pull requests and merge requests. */
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE TYPE(i) = PullRequest AND i.retired = false AND i.repository.id = :repositoryId")
+            "SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name, i.lastSyncAt) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE TYPE(i) = PullRequest AND i.retired = false AND i.repository.id = :repositoryId")
     List<StoredIssue> findPullRequestsToProve(@Param("repositoryId") long repositoryId);
 
     /** Removes the issue from the pull requests that close it. */

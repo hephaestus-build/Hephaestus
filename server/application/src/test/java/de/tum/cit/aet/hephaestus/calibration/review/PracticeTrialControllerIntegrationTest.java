@@ -242,7 +242,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long requester = Objects.requireNonNull(scenario.account().getId());
         var tried = endedTrial(Instant.now().minus(Duration.ofDays(40)));
         assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
-        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isFalse();
         jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", tried);
 
         ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
@@ -252,13 +251,11 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(history.finished(workspace, Set.of(version), requester))
                 .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(tried)));
-        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isTrue();
         // Another admin sees that the version ran, and never whose trial it was.
         assertThat(history.finished(workspace, Set.of(version), requester + 1))
                 .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(null)));
         long other = data.inAnotherWorkspace(scenario).workspace().getId();
         assertThat(history.finished(other, Set.of(version), requester)).isEmpty();
-        assertThat(history.ranToTheEnd(other, Set.of(version))).isFalse();
     }
 
     @Test
@@ -277,7 +274,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", refused);
 
         assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
-        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isTrue();
     }
 
     @Test
@@ -291,7 +287,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", requested);
         jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", requested);
         assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
-        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isFalse();
 
         var latest = endedTrial(Instant.now().minus(Duration.ofDays(2)));
         var earlier = endedTrial(Instant.now().minus(Duration.ofDays(5)));

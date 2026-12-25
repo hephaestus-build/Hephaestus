@@ -110,6 +110,12 @@ erDiagram
         VARCHAR(128) last_event_type
     }
 
+    DeletedItem {
+        BIGINT repository_id PK,FK
+        VARCHAR(16) kind PK
+        BIGINT native_id PK
+    }
+
     GitCommit {
         BIGINT id PK
         VARCHAR(40) sha UK "NOT NULL"
@@ -690,6 +696,7 @@ erDiagram
     Repository ||--o{ CommitIdentityResolution : has
     GitCommit ||--o{ CommitIdentityResolution : has
     CommitContributor ||--o{ CommitIdentityResolution : has
+    Repository ||--o{ DeletedItem : has
     User ||--o{ GitCommit : authored_by
     User ||--o{ GitCommit : references
     Repository ||--o{ GitCommit : has

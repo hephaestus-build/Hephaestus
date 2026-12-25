@@ -810,7 +810,6 @@ class HostPrivateReviewControllerIntegrationTest extends AbstractHostSessionInte
                         0,
                         scenario.account().getId(),
                         state,
-                        null,
                         null))
                 .getId()));
     }

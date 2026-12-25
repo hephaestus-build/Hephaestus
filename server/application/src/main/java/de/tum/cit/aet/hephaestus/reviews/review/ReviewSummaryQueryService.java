@@ -536,7 +536,6 @@ public class ReviewSummaryQueryService {
                     return new ReviewPracticeDTO(
                             p.slug(),
                             practiceName(v),
-                            p.editedIn(),
                             a.getPracticeVersionId() == null
                                     ? null
                                     : a.getPracticeVersionId().toString(),

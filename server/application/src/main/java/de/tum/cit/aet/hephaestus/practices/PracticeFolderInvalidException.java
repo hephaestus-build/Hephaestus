@@ -17,12 +17,6 @@ public final class PracticeFolderInvalidException extends ErrorResponseException
         this.problems = List.copyOf(problems);
     }
 
-    /** As {@link #PracticeFolderInvalidException(List)}, for a problem that a lower-level failure caused. */
-    public PracticeFolderInvalidException(List<PracticeFileProblemDTO> problems, Throwable cause) {
-        super(HttpStatus.UNPROCESSABLE_CONTENT, problem(problems), cause);
-        this.problems = List.copyOf(problems);
-    }
-
     public List<PracticeFileProblemDTO> problems() {
         return problems;
     }

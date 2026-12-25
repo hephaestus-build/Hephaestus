@@ -79,7 +79,6 @@ getPracticeDefinitionOptions	/workspaces/{workspaceSlug}/practices/definition-op
 getPracticeGroup	/workspaces/{workspaceSlug}/practice-groups/{groupSlug}
 getPracticeGuidance	/workspaces/{workspaceSlug}/practices/{practiceSlug}/guidance
 getPracticeRelease	/workspaces/{workspaceSlug}/practices/releases/{slug}
-getPracticeRepository	/workspaces/{workspaceSlug}/practice-repository
 getPracticeReviewSettings	/workspaces/{workspaceSlug}/practices/review-settings
 getPracticeTrial	/workspaces/{workspaceSlug}/practice-trials/{trialId}
 getPracticeWorkspaceOverview	/workspaces/{workspaceSlug}/practices/workspace-overview

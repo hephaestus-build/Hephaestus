@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -63,6 +65,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     private final ApplicationEventPublisher eventPublisher;
     private final GitHubMisfiledWork misfiledWork;
     private final DeletedIssues deletedIssues;
+    private final DeletedItems deletedItems;
 
     public GitHubIssueProcessor(
             IssueRepository issueRepository,
@@ -75,7 +78,8 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
             GitHubMisfiledWork misfiledWork,
-            DeletedIssues deletedIssues) {
+            DeletedIssues deletedIssues,
+            DeletedItems deletedItems) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
         this.issueRepository = issueRepository;
         this.issueWriter = issueWriter;
@@ -84,6 +88,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         this.eventPublisher = eventPublisher;
         this.misfiledWork = misfiledWork;
         this.deletedIssues = deletedIssues;
+        this.deletedItems = deletedItems;
     }
 
     /**
@@ -159,6 +164,11 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         Long providerId = Objects.requireNonNull(context.providerId(), "Issue processing requires a provider");
         if (namesPullRequest(dto, context)) {
             log.debug("Skipped issue processing: reason=pullRequest, issueNumber={}", dto.number());
+            return null;
+        }
+
+        if (deletedItems.contains(repository.getId(), DeletedItemKind.ISSUE, dbId)) {
+            log.debug("Skipped issue processing: reason=deletedOnGitHub, issueNumber={}", dto.number());
             return null;
         }
 
@@ -459,9 +469,18 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                 });
     }
 
+    /** Deletes the issue and remembers its ID, so no later delivery stores the issue again. */
     @Transactional
     public void processDeleted(GitHubIssueDTO issueDto, ProcessingContext context) {
         if (namesPullRequest(issueDto, context)) return;
+        Long nativeId = issueDto.getDatabaseId();
+        if (nativeId != null) {
+            deletedItems.add(
+                    Objects.requireNonNull(context.repository(), "Issue event requires a repository")
+                            .getId(),
+                    DeletedItemKind.ISSUE,
+                    List.of(nativeId));
+        }
         // With synthetic PKs, we cannot use deleteById(nativeId) because the PK is
         // auto-generated and differs from the native provider ID. Look up by natural key instead.
         issueRepository
