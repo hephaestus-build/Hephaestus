@@ -36,8 +36,6 @@ de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmSettingsControllerIntegra
 de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentControllerIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiControllerIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiSettingsControllerIntegrationTest
-de.tum.cit.aet.hephaestus.aimodels.config.PersonalModelAdmissionIntegrationTest
-de.tum.cit.aet.hephaestus.aimodels.proxy.AttemptCredentialWorkspaceIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerAnswerReplayIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProductFeedbackAdmissionIntegrationTest
@@ -47,7 +45,6 @@ de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageAdminControllerIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageCallsIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageControllerIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageFxDisplayIntegrationTest
-de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageLedgerIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsagePracticeScriptHistoryIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.NewWorkspaceBudgetIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.PersonalPurseLedgerIntegrationTest
@@ -75,11 +72,9 @@ de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.RetainedReviewContextRegressionIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAccessIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasisIntegrationTest
-de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextLocksIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletionTeamQuestionIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamChoicePointsIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoadCopyFenceIntegrationTest
-de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeperIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarterIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.feedback.AnsweredProblemsIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.feedback.DeliveredGuidanceIntegrationTest
@@ -111,14 +106,12 @@ de.tum.cit.aet.hephaestus.mentor.slack.conversation.MentorSlackEffectSettlementI
 de.tum.cit.aet.hephaestus.mentor.slack.events.SlackThreadProjectorIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInactiveWorkspaceIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackReplyDeletionIntegrationTest
-de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsControllerIntegrationTest
 de.tum.cit.aet.hephaestus.operations.configuration.ConfigurationReadinessControllerIntegrationTest
 de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagControllerIntegrationTest
 de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminControllerIntegrationTest
 de.tum.cit.aet.hephaestus.operations.release.ReleaseHistoryIntegrationTest
 de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetSourcesIntegrationTest
 de.tum.cit.aet.hephaestus.operations.usage.TeamReviewUsageCountIntegrationTest
-de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsControllerIntegrationTest
 de.tum.cit.aet.hephaestus.platform.errors.ExceptionResolverRegistrationIntegrationTest
 de.tum.cit.aet.hephaestus.platform.locks.ClusterLockIntegrationTest
 de.tum.cit.aet.hephaestus.platform.logging.HttpRequestMetricsIntegrationTest
@@ -127,7 +120,6 @@ de.tum.cit.aet.hephaestus.platform.persistence.HttpRequestsInTransactionsIntegra
 de.tum.cit.aet.hephaestus.platform.persistence.IdleInTransactionTimeoutIntegrationTest
 de.tum.cit.aet.hephaestus.platform.persistence.TableScopeIntegrationTest
 de.tum.cit.aet.hephaestus.platform.persistence.TransactionDurationsIntegrationTest
-de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitorIntegrationTest
 de.tum.cit.aet.hephaestus.platform.persistence.WorkspaceOwnerScopeIntegrationTest
 de.tum.cit.aet.hephaestus.platform.runtime.SchedulerLockFixtureIntegrationTest
 de.tum.cit.aet.hephaestus.platform.schema.EnumColumnConstraintIntegrationTest
@@ -163,7 +155,6 @@ de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ProblemLinksIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ResultControllerIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQueryIntegrationTest
-de.tum.cit.aet.hephaestus.reviews.result.ResultMarkServiceIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ResultRepositoryIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionPurgeLockOrderIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.review.ContentAudienceGuardIntegrationTest
