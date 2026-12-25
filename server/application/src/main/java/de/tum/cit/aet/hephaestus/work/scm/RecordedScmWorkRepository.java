@@ -13,9 +13,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-@WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers pass the ids that one workspace recorded")
+/** Each default method carries the bypass too: it opens only for an annotated method that a caller reaches. */
+@WorkspaceAgnostic(RecordedScmWorkRepository.SHARED)
 interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, Long> {
+    String SHARED = "SCM mirror rows are shared across workspaces; callers pass the ids that one workspace recorded";
+
     @Override
+    @WorkspaceAgnostic(SHARED)
     default Map<Long, Set<Long>> peopleOn(Collection<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
         return findRoles(itemIds.toArray(Long[]::new)).stream()
@@ -24,16 +28,19 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
     }
 
     @Override
+    @WorkspaceAgnostic(SHARED)
     default Set<Long> withUnlinkedAuthors(Collection<Long> itemIds) {
         return itemIds.isEmpty() ? Set.of() : findUnlinked(itemIds.toArray(Long[]::new));
     }
 
     @Override
+    @WorkspaceAgnostic(SHARED)
     default Set<Long> missingRepositories(Collection<Long> repositoryIds) {
         return repositoryIds.isEmpty() ? Set.of() : findMissing(repositoryIds.toArray(Long[]::new));
     }
 
     @Override
+    @WorkspaceAgnostic(SHARED)
     default Set<Long> repositoriesOf(PersonScope person) {
         return findRepositories(
                 person.userIds().toArray(Long[]::new), person.scmArtifactIds().toArray(Long[]::new));
