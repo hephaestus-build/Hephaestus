@@ -4815,6 +4815,8 @@ export type LoginProviderView = {
 	updatedAt: string;
 };
 
+export type MarkedCommentState = "ON_WORK" | "TAKEN_BACK";
+
 /**
  * One active MCP client grant of a workspace, as its admins see it (ADR 0110).
  */
@@ -6356,10 +6358,15 @@ export type PracticePageCleanWork = {
 /**
  * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
  * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
- * no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+ * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
+ * never new and records no answer of its own: a disagreement answers the feedback on the work.
  */
 export type PracticePageCopyOnly = {
 	copy: FeedbackCopySummary;
+	/**
+	 * The feedback on the work that a disagreement with this card answers, to remove its comments. Null when Hephaestus can remove none of them now
+	 */
+	disagreeWith?: string;
 	id: string;
 	item: ItemRef;
 	kind: "COPY_ONLY";
@@ -8328,6 +8335,10 @@ export type ReviewFeedbackDetail = {
 	id: string;
 	item: ItemRef | null;
 	location: FeedbackLocation;
+	/**
+	 * Where the comments stand that rest on a result marked as incorrect. Null without one, and for withdrawn feedback
+	 */
+	markedComment: MarkedCommentState | null;
 	/**
 	 * The developer of feedback on the work, which names them as the work does. Null for feedback on a practice page or in a conversation (ADR 0125)
 	 */

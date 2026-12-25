@@ -2908,6 +2908,8 @@ export const zLoginProviderView = z.object({
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zMarkedCommentState = z.enum(["ON_WORK", "TAKEN_BACK"]);
+
 /**
  * What the account allows on the consent page.
  */
@@ -3628,10 +3630,12 @@ export const zPracticePageCleanWork = z.object({
 /**
  * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
  * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
- * no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+ * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
+ * never new and records no answer of its own: a disagreement answers the feedback on the work.
  */
 export const zPracticePageCopyOnly = z.object({
 	copy: zFeedbackCopySummary,
+	disagreeWith: z.uuid().optional(),
 	id: z.uuid(),
 	item: zItemRef,
 	kind: z.enum(["COPY_ONLY"]),
@@ -7910,6 +7914,7 @@ export const zReviewFeedbackDetail = z.object({
 	id: z.uuid(),
 	item: zItemRef.nullable(),
 	location: zFeedbackLocation,
+	markedComment: zMarkedCommentState.nullable(),
 	person: zReviewPerson.nullable(),
 	replacesId: z.uuid().nullable(),
 	resultCount: z

@@ -9123,6 +9123,11 @@ export const LoginProviderViewSchema = {
 	],
 } as const;
 
+export const MarkedCommentStateSchema = {
+	type: "string",
+	enum: ["ON_WORK", "TAKEN_BACK"],
+} as const;
+
 export const McpClientGrantSchema = {
 	type: "object",
 	description: "One active MCP client grant of a workspace, as its admins see it (ADR 0110).",
@@ -12274,10 +12279,16 @@ export const PracticePageCleanWorkSchema = {
 export const PracticePageCopyOnlySchema = {
 	type: "object",
 	description:
-		"A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:\n only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice\n no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.",
+		"A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:\n only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice\n no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is\n never new and records no answer of its own: a disagreement answers the feedback on the work.",
 	properties: {
 		copy: {
 			$ref: "#/components/schemas/FeedbackCopySummary",
+		},
+		disagreeWith: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The feedback on the work that a disagreement with this card answers, to remove its comments. Null when Hephaestus can remove none of them now",
 		},
 		id: {
 			type: "string",
@@ -17440,6 +17451,20 @@ export const ReviewFeedbackDetailSchema = {
 		location: {
 			$ref: "#/components/schemas/FeedbackLocation",
 		},
+		markedComment: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/MarkedCommentState",
+					description:
+						"Where the comments stand that rest on a result marked as incorrect. Null without one, and for withdrawn feedback",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Where the comments stand that rest on a result marked as incorrect. Null without one, and for withdrawn feedback",
+		},
 		person: {
 			anyOf: [
 				{
@@ -17510,6 +17535,7 @@ export const ReviewFeedbackDetailSchema = {
 		"id",
 		"item",
 		"location",
+		"markedComment",
 		"person",
 		"replacesId",
 		"resultCount",
