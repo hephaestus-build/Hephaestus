@@ -71,7 +71,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
                         "id,subject_account_id,workspace_id,kind,state,wanted,seen,payload,native_recipient,readback_ref,stop_reason,created_at,ended_at",
                         "id",
                         "",
-                        // Before the stores whose rows an action's end locks, such as a product-feedback filing.
+                        // The place decides no lock order, because each store erases in a transaction of its own.
                         398) {
                     @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {

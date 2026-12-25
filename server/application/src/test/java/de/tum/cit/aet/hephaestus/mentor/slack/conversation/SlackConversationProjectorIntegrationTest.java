@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,9 +20,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.MarkdownBlock;
+import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -142,6 +146,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private MeetingTransactions meetings;
+
+    @Autowired
+    private PeopleRegistryService people;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private ConversationService conversations;
@@ -1446,6 +1456,38 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(replies.delivery(workspace.getId(), key(one))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
         assertThat(replies.delivery(workspace.getId(), key(other)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    /** The claim merges the conversation into the one of the claiming account, and holds both before the action. */
+    @ParameterizedTest(name = "the claim is first: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldEndAReplyThatMeetsTheClaimOfItsAccount(boolean claimFirst) {
+        var identity = identities.findActiveByAccountId(account).getFirst();
+        var verified = PersonIdentity.of(
+                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
+        long claiming =
+                Objects.requireNonNull(persistAccount("Claiming developer").getId());
+        conversations.findOrCreateMain(workspace.getId(), claiming);
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        answer(asked);
+        Tx<Boolean> end = endOfThePost(asked, "200.1");
+        Tx<Boolean> claim = Tx.stopping(
+                () -> {
+                    people.absorbUnclaimed(verifiedClaim(claiming, account, verified));
+                    return true;
+                },
+                "UPDATE agent_action AS moved");
+
+        if (claimFirst) meetings.meet(claim, end);
+        else meetings.meet(end, claim);
+
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT subject_account_id FROM agent_action WHERE idempotency_key = ?",
+                        Long.class,
+                        key(asked)))
+                .isEqualTo(claiming);
     }
 
     private Tx<Boolean> endOfThePost(ConversationTurnService.Submission asked, String ts) {

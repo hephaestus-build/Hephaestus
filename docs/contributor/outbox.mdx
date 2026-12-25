@@ -150,7 +150,7 @@ Slack has no such purpose, so a started Slack post or notice of a suspended work
 An erasure or a purge that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
 A purge refuses such a write before it ends a connection (`UnresolvedCopyPurgeGuard`), because the readback needs it.
 
-A purge deletes the actions last, after the rows that they serve.
+A purge deletes the actions after the rows that they serve.
 Until then, this stops an attempt that would start a write:
 
 | Actions | What stops the write |

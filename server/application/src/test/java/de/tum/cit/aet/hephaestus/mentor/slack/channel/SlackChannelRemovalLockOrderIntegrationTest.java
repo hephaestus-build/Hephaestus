@@ -142,7 +142,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
     enum Erasure {
         PURGE,
-        DISCONNECT,
+        SLACK_ROWS,
         REMOVAL
     }
 
@@ -165,7 +165,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
                 Tx.stopping(
                         () -> switch (erasure) {
                             case PURGE -> purge();
-                            case DISCONNECT -> {
+                            case SLACK_ROWS -> {
                                 context.getBean(SlackDataEraser.class).eraseWorkspace(workspaceId);
                                 yield true;
                             }
