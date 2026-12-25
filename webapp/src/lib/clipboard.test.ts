@@ -1,15 +1,13 @@
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import { deferred } from "@/test/async";
-
 import { copyRichText } from "./clipboard";
 
 /** Holds the formats it is given, as the browser's `ClipboardItem` does. */
 class ClipboardItemStub {
-	readonly items: Record<string, Promise<Blob>>;
+	readonly items: Record<string, Blob>;
 
-	constructor(items: Record<string, Promise<Blob>>) {
+	constructor(items: Record<string, Blob>) {
 		this.items = items;
 	}
 }
@@ -27,13 +25,11 @@ describe("copyRichText", () => {
 	const writeText = vi.fn<(text: string) => Promise<void>>();
 
 	beforeEach(() => {
-		// The browser reads every format it was handed, and fails the write if one fails.
 		write.mockImplementation(async (items) => {
 			for (const item of items) {
 				const formats: Record<string, string> = {};
 				for (const [type, blob] of Object.entries(item.items)) {
-					const resolved = await blob;
-					formats[type] = await resolved.text();
+					formats[type] = await blob.text();
 				}
 				pasted.push(formats);
 			}
@@ -53,38 +49,35 @@ describe("copyRichText", () => {
 		pasted.length = 0;
 	});
 
-	it("writes Markdown and HTML as one item, starting before the content has arrived", async () => {
+	it("writes the text and the HTML as one item", async () => {
 		vi.stubGlobal("ClipboardItem", ClipboardItemStub);
 		const success = vi.spyOn(toast, "success");
-		const gathered = deferred<typeof content>();
 
-		const copied = copyRichText(gathered.promise, () => "Copied 1 item as Markdown");
-		// The write is already under way in the press's own task, as Safari requires.
-		expect(write).toHaveBeenCalledOnce();
-		gathered.resolve(content);
-		await copied;
+		await expect(copyRichText(content, "Copied 1 item")).resolves.toBe(true);
 
 		const [formats] = pasted;
 		assert(formats);
 		expect(formats).toStrictEqual({ "text/plain": content.text, "text/html": content.html });
 		expect(writeText).not.toHaveBeenCalled();
-		expect(success).toHaveBeenCalledWith("Copied 1 item as Markdown");
+		expect(success).toHaveBeenCalledWith("Copied 1 item");
 	});
 
-	it("falls back to the Markdown as plain text where the rich write is refused", async () => {
+	it("falls back to the plain text where the rich write is refused", async () => {
 		vi.stubGlobal("ClipboardItem", ClipboardItemStub);
 		write.mockRejectedValue(new Error("NotAllowedError"));
 
-		await copyRichText(Promise.resolve(content), () => "Copied");
+		await expect(copyRichText(content, "Copied")).resolves.toBe(true);
 
 		expect(writeText).toHaveBeenCalledWith(content.text);
 	});
 
-	it("tells the reader when the content could not be gathered", async () => {
+	it("tells the reader when nothing could be copied", async () => {
 		vi.stubGlobal("ClipboardItem", ClipboardItemStub);
+		write.mockRejectedValue(new Error("NotAllowedError"));
+		writeText.mockRejectedValue(new Error("NotAllowedError"));
 		const failure = vi.spyOn(toast, "error");
 
-		await copyRichText(Promise.reject(new Error("offline")), () => "Copied");
+		await expect(copyRichText(content, "Copied")).resolves.toBe(false);
 
 		expect(failure).toHaveBeenCalledWith("We could not copy that to the clipboard. Try again.");
 	});

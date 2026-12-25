@@ -27,25 +27,24 @@ afterEach(() => {
 });
 
 describe("discoverInstance", () => {
-	// A public workspace host answers every read with a redirect to the instance (ADR 0155).
-	// Its calls omit credentials, which `api.test.ts` asserts; Node's fetch has no cookie store to prove it here.
+	// The calls omit credentials, which `api.test.ts` asserts; Node's fetch has no cookie store to prove it here.
 	it("refuses an address that redirects and follows nothing", async () => {
 		const atInstance: string[] = [];
 		const instance = await listen((request, response) => {
 			atInstance.push(String(request.url));
 			response.end("[]");
 		});
-		let atWorkspaceHost = 0;
-		const workspaceHost = await listen((request, response) => {
-			atWorkspaceHost += 1;
+		let atRedirect = 0;
+		const redirecting = await listen((request, response) => {
+			atRedirect += 1;
 			response.writeHead(308, { location: `${instance}/w/acme${String(request.url)}` }).end();
 		});
 
-		await expect(discoverInstance({ origin: workspaceHost }, true)).rejects.toThrow(
+		await expect(discoverInstance({ origin: redirecting }, true)).rejects.toThrow(
 			"No Hephaestus instance answered at that address",
 		);
 
 		expect(atInstance).toStrictEqual([]);
-		expect(atWorkspaceHost).toBe(1);
+		expect(atRedirect).toBe(1);
 	});
 });

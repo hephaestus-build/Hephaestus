@@ -28,8 +28,9 @@ public record ModelAssignmentDTO(
                 description =
                         "The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and "
                                 + "CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. "
-                                + "Practice reviews of a team workspace run on one assignment for all three. Conversations "
-                                + "serve no member who has not chosen. Empty when the model assignment serves no member.")
+                                + "Practice reviews of a team workspace run on one assignment. It serves IN_HOUSE only when "
+                                + "it is an IN_HOUSE assignment. Conversations serve no member who has not chosen. Empty "
+                                + "when the model assignment serves no member.")
         List<DataHandlingTier> servedTiers) {
     public static ModelAssignmentDTO from(
             WorkspaceModelAssignment binding, boolean ready, List<DataHandlingTier> servedTiers) {

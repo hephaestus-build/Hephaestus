@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
@@ -26,7 +26,6 @@ import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-se
 import { PracticeListSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { WorkspaceAvailablePracticeList } from "@/areas/practices/admin/practices/WorkspaceAvailablePracticeList";
 import { FeedbackModeBadge } from "@/areas/practices/vocabulary/FeedbackModeBadge";
-import { PRACTICE_EDITED_IN_DEFS } from "@/areas/practices/vocabulary/practice-edited-in-defs";
 import { PROFILE_VISIBILITY_DEFS } from "@/areas/practices/vocabulary/profile-visibility-defs";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { FilterToggle } from "@/components/common/FilterToggle";
@@ -34,6 +33,7 @@ import { MetaRow } from "@/components/common/MetaRow";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { Section } from "@/components/layout/Section";
 import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
@@ -74,7 +74,6 @@ interface PracticeRow {
 	position: number;
 	name: string;
 	practice: Practice;
-	groupLocked: boolean;
 }
 
 export interface PracticeCatalogPendingState {
@@ -105,6 +104,11 @@ export interface WorkspacePracticeCatalogProps {
 	onUpdateGroup: (slug: string, details: GroupDetails) => Promise<boolean>;
 	onSetGroupShownToDevelopers: (slug: string, shownToPeople: boolean) => void;
 	onDeleteGroup: (slug: string) => void;
+	/**
+	 * The id of the heading that takes focus when a group leaves while its actions button has focus, as
+	 * after a confirmation dismissed while the delete ran.
+	 */
+	removedFocusId: string;
 	onResetGroup: (slug: string) => void;
 	onReorderGroups: (orderedSlugs: string[]) => void;
 	onSetGroupVisual: (slug: string, patch: { icon?: string; color?: string }) => void;
@@ -126,6 +130,7 @@ export function WorkspacePracticeCatalog({
 	onUpdateGroup,
 	onSetGroupShownToDevelopers,
 	onDeleteGroup,
+	removedFocusId,
 	onResetGroup,
 	onReorderGroups,
 	onSetGroupVisual,
@@ -141,8 +146,6 @@ export function WorkspacePracticeCatalog({
 		position: practice.position,
 		name: currentDefinition(practice).name,
 		practice,
-		// Its folder in the practice repository holds its group; its position stays the workspace's.
-		groupLocked: practice.editedIn === "REPOSITORY",
 	}));
 	const visiblePracticeSlugs = new Set(
 		practices
@@ -255,6 +258,7 @@ export function WorkspacePracticeCatalog({
 						onRename={() => setNamingGroup(group)}
 						onSetShownToDevelopers={onSetGroupShownToDevelopers}
 						onDelete={onDeleteGroup}
+						removedFocusId={removedFocusId}
 						onReset={onResetGroup}
 					/>
 				)}
@@ -413,6 +417,7 @@ function GroupActions({
 	onRename,
 	onSetShownToDevelopers,
 	onDelete,
+	removedFocusId,
 	onReset,
 }: {
 	group: PracticeGroup;
@@ -423,10 +428,12 @@ function GroupActions({
 	onRename: () => void;
 	onSetShownToDevelopers: (slug: string, shownToPeople: boolean) => void;
 	onDelete: (slug: string) => void;
+	removedFocusId: string;
 	onReset: (slug: string) => void;
 }) {
+	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 	return (
-		<>
+		<span ref={keepFocusOnPage} className="contents">
 			<Switch
 				className="hidden sm:inline-flex"
 				checked={group.shownToPeople}
@@ -441,13 +448,15 @@ function GroupActions({
 			/>
 			<DropdownMenu>
 				<DropdownMenuTrigger
+					disabled={pending}
+					focusableWhenDisabled
 					render={
 						<Button
 							ref={actionTriggerRef}
 							variant="ghost"
 							size="icon-sm"
+							className="aria-disabled:opacity-50"
 							aria-label={`More actions for ${group.name}`}
-							disabled={pending}
 						>
 							<MoreHorizontal className="size-4" />
 						</Button>
@@ -489,7 +498,7 @@ function GroupActions({
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>
-		</>
+		</span>
 	);
 }
 
@@ -512,13 +521,6 @@ function PracticeActions({
 	onDelete: (practice: Practice) => void;
 	onDownload: (practice: Practice) => void;
 }) {
-	// The server refuses to change the definition, group or existence of a practice edited in the
-	// practice repository. Edit, Move to another group and Delete stay in the menu, unavailable, and
-	// each names the label at the top of the menu as its description, so a screen reader announces
-	// the reason on the item itself. The tree locks the group, which is what disables Move to.
-	const editedInRepository = practice.editedIn === "REPOSITORY";
-	const reasonId = useId();
-	const unavailableReason = editedInRepository ? reasonId : undefined;
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -535,18 +537,9 @@ function PracticeActions({
 			/>
 			{/* Outside the row: `CatalogMoveActions` says why. */}
 			<DropdownMenuContent align="end" container={document.body}>
-				{editedInRepository ? (
-					<DropdownMenuGroup>
-						<DropdownMenuLabel id={reasonId}>Edited in the practice repository</DropdownMenuLabel>
-						<DropdownMenuItem disabled aria-describedby={unavailableReason}>
-							Edit practice
-						</DropdownMenuItem>
-					</DropdownMenuGroup>
-				) : (
-					<DropdownMenuItem render={<DetailStackLink entry={practiceFormLevel(practice.slug)} />}>
-						Edit practice
-					</DropdownMenuItem>
-				)}
+				<DropdownMenuItem render={<DetailStackLink entry={practiceFormLevel(practice.slug)} />}>
+					Edit practice
+				</DropdownMenuItem>
 				<DropdownMenuItem onSelect={() => onDownload(practice)}>Download as files</DropdownMenuItem>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
@@ -582,7 +575,6 @@ function PracticeActions({
 						<DropdownMenuRadioItem
 							value={UNASSIGNED_CATALOG_BUCKET}
 							disabled={move.currentGroupSlug !== null && !move.canMoveTo(null)}
-							aria-describedby={move.currentGroupSlug === null ? undefined : unavailableReason}
 							closeOnSelect
 						>
 							Unassigned
@@ -592,9 +584,6 @@ function PracticeActions({
 								key={group.slug}
 								value={group.slug}
 								disabled={move.currentGroupSlug !== group.slug && !move.canMoveTo(group.slug)}
-								aria-describedby={
-									move.currentGroupSlug === group.slug ? undefined : unavailableReason
-								}
 								closeOnSelect
 							>
 								{group.name}
@@ -605,8 +594,7 @@ function PracticeActions({
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
 					variant="destructive"
-					disabled={pending || editedInRepository}
-					aria-describedby={unavailableReason}
+					disabled={pending}
 					onSelect={() => onDelete(practice)}
 				>
 					Delete practice
@@ -650,9 +638,6 @@ function PracticeRowDetails({
 						<>
 							<FeedbackModeBadge feedbackMode={practice.feedbackMode.effective} />
 							<WorkspaceCatalogOriginBadge origin={practice.catalogOrigin} kind="practice" />
-							{practice.editedIn === "REPOSITORY" && (
-								<StatusBadge def={PRACTICE_EDITED_IN_DEFS.REPOSITORY} />
-							)}
 						</>
 					}
 				/>

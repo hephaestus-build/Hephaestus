@@ -65,7 +65,7 @@ Select **Retry** to send it again, **Copy message** to keep the text, or **Delet
 
 In the app, you can use Hephaestus to get ready for something that you have to say or decide:
 
-- **Try a sentence.** Write what you want to say in a meeting, a call or a message. Hephaestus points out what works and the one thing to change, and you try again.
+- **Try a sentence.** Write what you want to say in a meeting, a call or a message, and who it is for. Hephaestus can name one thing to change, and you try again. If it answers your sentence as if you had asked it something, write that the sentence is for that person.
 - **Practise the talk.** Ask Hephaestus to be the other person, such as a customer who is in a hurry. It answers as that person until you write that you want to stop. Then it tells you what worked. If it starts to give you advice too early, ask it to be that person again.
 - **Think a decision through.** Ask what Hephaestus would do. It says which way it leans, what that costs, and what would change its view. The decision stays yours.
 
@@ -139,12 +139,14 @@ To delete one of your messages:
 Hephaestus forgets the message.
 If Hephaestus has not answered it, Hephaestus does not answer it.
 The conversation shows *This message was deleted.* in its place.
-If you wrote the message in Slack, the message and Hephaestus's answer stay in Slack.
+
+If you wrote the message in Slack, it stays there, because only you can delete it in Slack.
+If Hephaestus's answer to it is less than 24 hours old, Hephaestus also deletes that answer from Slack.
 You cannot undo this.
 
 Hephaestus also erases each of its later answers that used the message.
 This includes an answer that found the message through a search or through an earlier answer.
-Those answers leave the conversation.
+Those answers leave the conversation. The ones that are in Slack stay there.
 
 If the message had a thread, your replies stay.
 The thread shows *This message was deleted.* above them, and you can delete your own replies one at a time.
@@ -160,7 +162,9 @@ To delete every message of your conversation in this workspace:
 Hephaestus erases every message, in the conversation and in its threads, and the answers that used them.
 It stops any answer that it has not finished.
 The conversation then shows no messages.
+
 Messages that you wrote in Slack stay in Slack.
+Hephaestus deletes its answers from Slack if they are less than 24 hours old. Older answers stay there.
 You cannot undo this.
 
 If you link another account later, its messages with Hephaestus appear in the conversation.
@@ -208,6 +212,7 @@ After your first reviews, try questions like these:
 
 A conversation with Hephaestus alone does not record a disagreement.
 To disagree with feedback, [respond to it on your Practice profile](./practice-profile#respond-to-feedback).
+Hephaestus then does not raise that point again, but you can still ask about it.
 
 ## Check the answer
 
@@ -303,8 +308,10 @@ It does not read what you asked in the app, its answers there, or the feedback w
 
 If you edit a message in Slack, Hephaestus stores the new text and the app marks it *(edited)*.
 Hephaestus does not answer the edited message again.
+
 If you delete a message in Slack, Hephaestus erases it too, and stops any answer to it.
-An answer that is already in Slack stays there.
+If the answer is already in Slack and less than 24 hours old, Hephaestus deletes it there too. An older answer stays.
+Hephaestus tries for about a day if Slack cannot be reached.
 
 Workspace admins can separately enable monitored channels as context.
 Monitoring starts only after Hephaestus posts a visible announcement.

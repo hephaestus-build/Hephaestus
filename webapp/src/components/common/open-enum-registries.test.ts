@@ -32,10 +32,6 @@ import {
 	RELEASE_CHECK_STATUS_DEFS,
 } from "@/areas/operations/admin/instance/release-check-status-defs";
 import { REMOVAL_REASON_LABELS } from "@/areas/operations/admin/research/research-labels";
-import {
-	WITHDRAW_DESCRIPTIONS,
-	WITHDRAWN_NOW,
-} from "@/areas/reviews/admin/practice-reviews/FeedbackLevel";
 import { ASSESSED_NOTHING } from "@/areas/reviews/admin/practice-reviews/lineage-story";
 import { REVIEW_COUNT } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { READY_FOR } from "@/areas/reviews/admin/practice-reviews/trace-verdict";
@@ -97,8 +93,6 @@ const REGISTRIES: [
 	["own review status", Object.keys(OWN_REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["review stop reason", Object.keys(REVIEW_STOP_REASON_SENTENCES), ReviewStopReasonSchema],
 	["feedback copy kind noun", Object.keys(KIND_NOUNS), FeedbackCopyKindSchema],
-	["withdrawn feedback", Object.keys(WITHDRAWN_NOW), FeedbackDestinationSchema],
-	["withdraw description", Object.keys(WITHDRAW_DESCRIPTIONS), FeedbackDestinationSchema],
 	["ready feedback destination", Object.keys(READY_FOR), FeedbackDestinationSchema],
 	["integration name", Object.keys(PROVIDER_NAMES), IntegrationKindSchema],
 	["review step", Object.keys(ASSESSED_NOTHING), ReviewStatusSchema],

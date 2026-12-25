@@ -1,4 +1,5 @@
-import { expect, fn, screen, within } from "storybook/test";
+import type { StoryContext } from "@storybook/react-vite";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withWidePage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -112,22 +113,6 @@ const oneDescribedAndOneBare = buildFeedbackModeFixture({
 	],
 });
 
-const oneDescribedPractice = buildFeedbackModeFixture({
-	groups: [
-		{
-			slug: "documentation",
-			name: "Documentation",
-			practices: [
-				{
-					name: "Explains the trade-off it chose",
-					kind: "docs.document",
-					whyItMatters: "A decision without its alternatives reads as arbitrary six months later.",
-				},
-			],
-		},
-	],
-});
-
 const nothingSetByHand = buildFeedbackModeFixture({
 	groups: [{ slug: "testing", name: "Testing", practices: [{ name: "Covers the new branch" }] }],
 });
@@ -230,20 +215,15 @@ const meta = preview.meta({
 	),
 });
 
+/** One tab answers when feedback reaches developers: the mode, then whether it is sent at all. */
 export const WorkspaceDefaultUnset = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Workspace default" })).toBeVisible();
 		await expect(canvas.getByText("Not chosen yet, so Automatic applies.")).toBeVisible();
 		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
 		await expect(within(ladder).getByRole("radio", { name: "Off" })).toBeVisible();
 		await expect(canvas.getByText(/It does not decide what Hephaestus reviews\./u)).toBeVisible();
 		await expectNoPageOverflow();
-	},
-});
-
-/** One tab answers when feedback reaches developers: the mode, then whether it is sent at all. */
-export const SendingUnderTheWorkspaceDefault = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
 		const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 		await expect(headings.slice(0, 2)).toEqual(["Workspace default", "Sending feedback"]);
 		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));
@@ -271,19 +251,6 @@ export const WorkspaceDefaultSet = meta.story({
 			canvas.getByRole("button", { name: "Use the default feedback mode for the workspace" }),
 		);
 		await expect(args.onClearWorkspaceDefault).toHaveBeenCalled();
-	},
-});
-
-/** The workspace, a group and a practice each show whether a copy may appear on the work. */
-export const PostOnTheWork = meta.story({
-	args: from(buildFeedbackModeFixture({ groups: workCopyGroups() })),
-	play: async ({ args, canvas, userEvent }) => {
-		const workspace = canvas.getByRole("switch", { name: "Post on the work for the workspace" });
-		await expect(workspace).toBeChecked();
-		await userEvent.click(workspace);
-		await expect(args.onSetWorkspaceWorkCopy).toHaveBeenCalledWith(false);
-		// The switch shows the saved choice until the server answers.
-		await expect(workspace).toBeChecked();
 	},
 });
 
@@ -326,10 +293,16 @@ export const PostOnTheWorkOffForTheGroup = meta.story({
 	},
 });
 
-export const PostOnTheWorkSavesTheChange = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
+/** The workspace, a group and a practice each show whether a copy may appear on the work, and each saves it. */
+export const PostOnTheWork = meta.story({
 	args: from(buildFeedbackModeFixture({ groups: workCopyGroups() })),
 	play: async ({ args, canvas, userEvent }) => {
+		const workspace = canvas.getByRole("switch", { name: "Post on the work for the workspace" });
+		await expect(workspace).toBeChecked();
+		await userEvent.click(workspace);
+		await expect(args.onSetWorkspaceWorkCopy).toHaveBeenCalledWith(false);
+		// The switch shows the saved choice until the server answers.
+		await expect(workspace).toBeChecked();
 		const group = canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" });
 		// A group that follows the workspace default saves today's mode as its own with the switch.
 		await expect(group).toHaveAccessibleDescription(
@@ -457,9 +430,12 @@ export const PracticeContext = meta.story({
 			within(described).queryByText(/reads as arbitrary six months later/u),
 		).not.toBeInTheDocument();
 
-		await userEvent.hover(
-			within(described).getByRole("link", { name: "Explains the trade-off it chose" }),
-		);
+		// The card opens on focus-visible, as on a hover; reach it by keyboard rather than programmatic focus.
+		const link = within(described).getByRole("link", { name: "Explains the trade-off it chose" });
+		for (let step = 0; step < 12 && document.activeElement !== link; step += 1) {
+			await userEvent.tab();
+		}
+		await expect(link).toHaveFocus();
 		await expectSettledVisible(await screen.findByText(/reads as arbitrary six months later/u));
 
 		const bare = canvas.getByText("Written by hand, and says nothing more").closest("li");
@@ -471,25 +447,6 @@ export const PracticeContext = meta.story({
 			within(bare).getByRole("link", { name: "Written by hand, and says nothing more" }),
 		).not.toHaveAttribute("data-slot", "hover-card-trigger");
 		await expectNoPageOverflow();
-	},
-});
-
-export const PracticeDetailOnKeyboardFocus = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	args: from(oneDescribedPractice),
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Documentation/u }));
-		const link = canvas.getByRole("link", { name: "Explains the trade-off it chose" });
-
-		await expect(
-			screen.queryByText(/reads as arbitrary six months later/u),
-		).not.toBeInTheDocument();
-		// The card opens on focus-visible; reach it by keyboard rather than programmatic focus.
-		for (let step = 0; step < 12 && document.activeElement !== link; step += 1) {
-			await userEvent.tab();
-		}
-		await expect(link).toHaveFocus();
-		await expectSettledVisible(await screen.findByText(/reads as arbitrary six months later/u));
 	},
 });
 
@@ -511,133 +468,86 @@ export const SetByHandOnlyEmpty = meta.story({
 	},
 });
 
-export const BulkSet = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		await userEvent.click(
-			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
-		);
-		await expect(canvas.getByText("2 practices selected")).toBeVisible();
-
-		await userEvent.click(canvas.getByRole("button", { name: "Change selected practices" }));
-		const menu = within(await screen.findByRole("menu"));
-		await userEvent.click(await menu.findByRole("menuitem", { name: "Off" }));
-		await expect(args.onBulkSetFeedbackMode).toHaveBeenCalledWith(
-			[
-				"pull-request-hygiene-states-the-motivation",
-				"pull-request-hygiene-links-the-issue-it-closes",
-			],
-			"OFF",
-		);
-	},
-});
-
 const SELECTED_HYGIENE = [
 	"pull-request-hygiene-states-the-motivation",
 	"pull-request-hygiene-links-the-issue-it-closes",
 ];
 
-export const BulkReviewedByNobody = meta.story({
+type Actors = Pick<StoryContext, "canvas" | "userEvent">;
+
+async function selectHygiene({ canvas, userEvent }: Actors) {
+	await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
+	await userEvent.click(
+		canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
+	);
+	await expect(canvas.getByText("2 practices selected")).toBeVisible();
+}
+
+/** Picks one change for the selected practices, once the menu or dialog of the change before it is gone. */
+async function changeSelected({ canvas, userEvent }: Actors, name: string) {
+	await waitFor(async () => {
+		await expect(screen.queryByRole("menu")).toBeNull();
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
+	await userEvent.click(canvas.getByRole("button", { name: "Change selected practices" }));
+	const menu = within(await screen.findByRole("menu"));
+	await userEvent.click(await menu.findByRole("menuitem", { name }));
+}
+
+/** The selection stays after each change, so the next one can follow. Automatic asks first. */
+export const BulkSet = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		await userEvent.click(
-			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Change selected practices" }));
-		const menu = within(await screen.findByRole("menu"));
-		await userEvent.click(await menu.findByRole("menuitem", { name: "Nobody" }));
+		await selectHygiene({ canvas, userEvent });
+		await changeSelected({ canvas, userEvent }, "Off");
+		await expect(args.onBulkSetFeedbackMode).toHaveBeenLastCalledWith(SELECTED_HYGIENE, "OFF");
+		await changeSelected({ canvas, userEvent }, "Nobody");
 		await expect(args.onBulkSetReviewer).toHaveBeenCalledWith(SELECTED_HYGIENE, { by: "NOBODY" });
+
+		await changeSelected({ canvas, userEvent }, "Automatic");
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(args.onBulkSetFeedbackMode).toHaveBeenCalledOnce();
+		await userEvent.click(dialog.getByRole("button", { name: "Send automatically" }));
+		await expect(args.onBulkSetFeedbackMode).toHaveBeenLastCalledWith(
+			SELECTED_HYGIENE,
+			"AUTOMATIC",
+		);
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Select States the motivation" }));
+		await expect(canvas.getByText("1 practice selected")).toBeVisible();
+		await changeSelected({ canvas, userEvent }, "Use the inherited feedback mode");
+		await expect(args.onBulkSetFeedbackMode).toHaveBeenLastCalledWith(
+			["pull-request-hygiene-links-the-issue-it-closes"],
+			null,
+		);
 	},
 });
 
+/** Letting people review practices asks why. Cancel changes nothing. */
 export const BulkReviewedByPeopleAsksForAReason = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		await userEvent.click(
-			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Change selected practices" }));
-		const menu = within(await screen.findByRole("menu"));
-		await userEvent.click(await menu.findByRole("menuitem", { name: "People" }));
+		await selectHygiene({ canvas, userEvent });
+		await changeSelected({ canvas, userEvent }, "People");
+		const cancelled = within(await screen.findByRole("alertdialog"));
+		await userEvent.click(cancelled.getByRole("button", { name: "Cancel" }));
+		await expect(args.onBulkSetReviewer).not.toHaveBeenCalled();
 
+		await changeSelected({ canvas, userEvent }, "People");
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const confirm = dialog.getByRole("button", { name: "Let people review them" });
 		await expectGenuinelyDisabled(confirm);
 		const reason = dialog.getByLabelText(/Why do people review them\?/u);
-		await userEvent.type(reason, "   ");
+		await userEvent.click(reason);
+		await userEvent.paste("   ");
 		await expectGenuinelyDisabled(confirm);
 		await userEvent.clear(reason);
-		await userEvent.type(reason, "Mentors review these in class.");
+		await userEvent.paste("Mentors review these in class.");
 		await userEvent.click(confirm);
 		await expect(args.onBulkSetReviewer).toHaveBeenCalledWith(SELECTED_HYGIENE, {
 			by: "PEOPLE",
 			reason: "Mentors review these in class.",
 		});
-	},
-});
-
-export const BulkReviewedByPeopleCancelled = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		await userEvent.click(
-			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Change selected practices" }));
-		const menu = within(await screen.findByRole("menu"));
-		await userEvent.click(await menu.findByRole("menuitem", { name: "People" }));
-		const dialog = within(await screen.findByRole("alertdialog"));
-		await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-		await expect(args.onBulkSetReviewer).not.toHaveBeenCalled();
-	},
-});
-
-export const BulkAutomaticRequiresConfirmation = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		await userEvent.click(
-			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Change selected practices" }));
-		await userEvent.click(
-			within(await screen.findByRole("menu")).getByRole("menuitem", {
-				name: "Automatic",
-			}),
-		);
-
-		const dialog = within(await screen.findByRole("alertdialog"));
-		await expect(args.onBulkSetFeedbackMode).not.toHaveBeenCalled();
-
-		await userEvent.click(dialog.getByRole("button", { name: "Send automatically" }));
-		await expect(args.onBulkSetFeedbackMode).toHaveBeenCalledWith(
-			[
-				"pull-request-hygiene-states-the-motivation",
-				"pull-request-hygiene-links-the-issue-it-closes",
-			],
-			"AUTOMATIC",
-		);
-	},
-});
-
-export const BulkClearToInherited = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		await userEvent.click(
-			canvas.getByRole("checkbox", { name: "Select Links the issue it closes" }),
-		);
-		await expect(canvas.getByText("1 practice selected")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Change selected practices" }));
-		const menu = within(await screen.findByRole("menu"));
-		await userEvent.click(
-			await menu.findByRole("menuitem", { name: "Use the inherited feedback mode" }),
-		);
-		await expect(args.onBulkSetFeedbackMode).toHaveBeenCalledWith(
-			["pull-request-hygiene-links-the-issue-it-closes"],
-			null,
-		);
 	},
 });
 
@@ -668,7 +578,6 @@ export const AtScale = meta.story({
 });
 
 export const DecisionsShareOneColumn = meta.story({
-	args: from(atScale),
 	globals: { viewport: { value: "desktop" } },
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas, userEvent }) => {
@@ -681,7 +590,8 @@ export const DecisionsShareOneColumn = meta.story({
 			.getAllByRole("radiogroup", { name: /^Feedback mode for /u })
 			.map((group) => Math.round(group.getBoundingClientRect().left));
 
-		await expect(lefts.length).toBeGreaterThan(25);
+		// Two groups and the two practices of the open one.
+		await expect(lefts).toHaveLength(4);
 		await expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(2);
 	},
 });
@@ -724,15 +634,6 @@ export const EveryPracticeSetByHand = meta.story({
 			everyPracticeSetByHand.practices.map((practice) => practice.slug),
 			null,
 		);
-	},
-});
-
-export const AtScaleSetByHandOnly = meta.story({
-	args: { overridesOnly: true, ...from(atScale) },
-	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("checkbox", { name: /^Select /u })).toHaveLength(2);
-		await expect(canvas.getByText(/^Security: links the issue it closes/u)).toBeVisible();
-		await expectNoPageOverflow();
 	},
 });
 

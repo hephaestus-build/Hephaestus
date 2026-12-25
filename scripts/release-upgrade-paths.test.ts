@@ -101,6 +101,7 @@ const imagesOf = (version: string) =>
 	version.startsWith("1.0.0-") || version.startsWith("0.")
 		? { server: "application-server", agent: "agent-pi" }
 		: { server: "server", agent: "agent" };
+const built = { server: `sha256:${"c".repeat(64)}`, postgres: `sha256:${"d".repeat(64)}` };
 for (const { source, version, tags, previous, latest } of resolutions) {
 	await test(`${source}: ${version} resolves its immutable image, and ${latest || "no"} latest release`, () => {
 		const inventories = Object.fromEntries(
@@ -125,7 +126,8 @@ stubChildProcesses(
   (executable, args) => {
     if (executable !== "docker") throw new Error("Unexpected command: " + executable);
     appendFileSync(${JSON.stringify(invocations)}, args.join(" ") + "\\n");
-    return { status: 0, stdout: JSON.stringify({ digest: "sha256:" + "a".repeat(64) }), stderr: "" };
+    const pinned = args.find((arg) => arg.includes("@sha256:"))?.split("@")[1];
+    return { status: 0, stdout: JSON.stringify({ digest: pinned ?? "sha256:" + "a".repeat(64) }), stderr: "" };
   },
   (executable, args) => {
     if (executable === "git" && args[0] === "show") {
@@ -153,6 +155,11 @@ stubChildProcesses(
 						REQUESTED_PREVIOUS: `v${version}`,
 						GITHUB_REPOSITORY: "hephaestus-build/Hephaestus",
 						GITHUB_SHA: "b".repeat(40),
+						// Without a latest release, this run built only the Server image. PostgreSQL then has its commit tag.
+						BUILT_IMAGES:
+							source === "dispatch"
+								? JSON.stringify(latest === "" ? { server: built.server } : built)
+								: "",
 						GITHUB_OUTPUT: output,
 					},
 				},
@@ -175,6 +182,24 @@ stubChildProcesses(
 				new RegExp(`^previous-agent=.*/${released.agent}@sha256:[a-f0-9]{64}$`, "mu"),
 			);
 			assert.match(readFileSync(output, "utf8"), /^candidate-app=.*@sha256:[a-f0-9]{64}$/mu);
+			if (source === "dispatch") {
+				const calls = readFileSync(invocations, "utf8");
+				assert.ok(
+					readFileSync(output, "utf8").includes(
+						`\ncandidate-app=${namespace}/server@${built.server}\n`,
+					),
+				);
+				assert.ok(!calls.includes(`${namespace}/server:${"b".repeat(40)} `), calls);
+				const tagged = `${namespace}/postgres:${"b".repeat(40)} `;
+				assert.equal(calls.includes(tagged), latest === "", calls);
+				if (latest !== "") {
+					assert.ok(
+						readFileSync(output, "utf8").includes(
+							`\npostgres=${namespace}/postgres@${built.postgres}\n`,
+						),
+					);
+				}
+			}
 			assert.match(readFileSync(output, "utf8"), new RegExp(`^latest-version=${latest}$`, "mu"));
 			assert.match(
 				readFileSync(output, "utf8"),

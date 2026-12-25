@@ -35,7 +35,6 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         VARCHAR(8) state "NOT NULL"
-        VARCHAR(16) edited_in "NOT NULL"
         BOOLEAN work_copy_enabled "NOT NULL"
     }
 
@@ -74,24 +73,12 @@ erDiagram
         TIMESTAMPTZ dismissed_at
     }
 
-    WorkspacePracticeRepository {
-        BIGINT workspace_id PK,FK
-        VARCHAR(255) directory "NOT NULL"
-        BIGINT repository_item_id "NOT NULL"
-        BIGINT revision "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-        VARCHAR(64) sync_commit
-        JSONB sync_report
-        TIMESTAMPTZ synced_at
-    }
-
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     PracticeVersion ||--|| Practice : references
-    Workspace ||--|| WorkspacePracticeRepository : has
 
     %% One-to-Many relationships
     Workspace ||--o{ Practice : has

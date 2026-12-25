@@ -1210,7 +1210,7 @@ export const zFeedbackCheckFacts = z.object({
 
 export const zFeedbackCheckStage = z.enum(["COMPOSITION", "AUTOMATIC", "APPROVED", "EGRESS"]);
 
-export const zFeedbackClosedBy = z.enum(["WORK", "DEVELOPER", "PRACTICE_CHANGED"]);
+export const zFeedbackClosedBy = z.enum(["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"]);
 
 export const zFeedbackCopyCounts = z.object({
 	failed: z
@@ -3326,15 +3326,6 @@ export const zDeliveryEvidence = z.object({
 	deliveryStatus: zPracticeDeliveryStatus,
 });
 
-export const zPracticeEditedIn = z.enum(["HEPHAESTUS", "REPOSITORY"]);
-
-/**
- * Where the practice is edited from now on: Move to repository, or Edit in Hephaestus.
- */
-export const zChangePracticeEditedInRequest = z.object({
-	editedIn: zPracticeEditedIn,
-});
-
 /**
  * The files of one practice folder, by path relative to the folder
  */
@@ -3574,42 +3565,6 @@ export const zPracticeDraft = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	warnings: z.array(zPracticeFileProblem),
-});
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zPracticeSyncStatus = z.string();
-
-/**
- * What a sync of the practice repository did with one folder, or with a practice whose folder is gone.
- */
-export const zPracticeSyncResult = z.object({
-	problems: z.array(zPracticeFileProblem),
-	slug: z.string(),
-	status: zPracticeSyncStatus,
-	untried: z.boolean(),
-});
-
-/**
- * The report of a sync of the practice repository from its default branch (ADR 0118).
- */
-export const zPracticeRepositorySync = z.object({
-	commit: z.string(),
-	practices: z.array(zPracticeSyncResult),
-	problems: z.array(zPracticeFileProblem),
-	syncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-/**
- * The workspace's practice repository (ADR 0118).
- */
-export const zPracticeRepository = z.object({
-	defaultBranch: z.string().optional(),
-	directory: z.string(),
-	lastSync: zPracticeRepositorySync.optional(),
-	nameWithOwner: z.string().optional(),
-	repositoryItemId: z.string(),
 });
 
 /**
@@ -5440,6 +5395,7 @@ export const zReviewReadinessBlocker = z.enum([
 	"NO_AI",
 	"OUTSIDE_REVIEW_SCOPE",
 	"NOT_ELIGIBLE",
+	"NO_IN_HOUSE_MODEL",
 	"NO_MODEL",
 	"NO_PRACTICE",
 	"ON_REQUEST_ONLY",
@@ -6148,7 +6104,6 @@ export const zPractice = z.object({
 	catalogOrigin: zCatalogOrigin,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	currentVersion: zPracticeVersion,
-	editedIn: zPracticeEditedIn,
 	feedbackMode: zFeedbackModeAssignment,
 	groupSlug: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
@@ -6284,7 +6239,6 @@ export const zPracticeScriptRun = z.object({
 });
 
 export const zReviewPractice = z.object({
-	editedIn: zPracticeEditedIn,
 	itemCounts: zReviewItemCounts,
 	level: zPracticeLevel,
 	number: z
@@ -6372,19 +6326,6 @@ export const zSetFeedbackModeRequest = z.object({
 
 export const zSetMemberHiddenRequest = z.object({
 	hidden: z.boolean(),
-});
-
-/**
- * The monitored repository that holds the workspace's practices, and the directory of their folders in it.
- */
-export const zSetPracticeRepositoryRequest = z.object({
-	directory: z
-		.string()
-		.min(0)
-		.max(255)
-		.regex(/^(?!\/)(?!.*(^|\/)(\.\.?|\.git)(\/|$))[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/)
-		.optional(),
-	repositoryItemId: z.string().regex(/^[1-9][0-9]*$/),
 });
 
 export const zSetReviewScheduleEnabledRequest = z.object({
@@ -9410,6 +9351,17 @@ export const zActivityWork = z.object({
 	lastOccurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	people: z.array(zUserInfo),
 	work: z.lazy((): any => zWorkItem).optional(),
+});
+
+/**
+ * All activity in a time range, or none of it when the range holds too much to list at once
+ */
+export const zActivityWorkList = z.object({
+	content: z.array(zActivityWork),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tooLong: z.boolean(),
 });
 
 /**

@@ -3,6 +3,8 @@ import { HttpResponse, http } from "msw";
 import type {
 	AccountAiChoice,
 	ActivityCounts,
+	ActivityWork,
+	ActivityWorkList,
 	ConsentStatus,
 	IdentityView,
 	HostPairingRequest,
@@ -780,6 +782,12 @@ const publicActivity = {
 } satisfies PublicActivityWorkspaceSettings;
 
 const people = peopleOf(PEOPLE);
+
+/** The answer that the text to copy is made from: opening the dialog reads it. */
+function wholeRange(content: ActivityWork[]): ActivityWorkList {
+	return { content, coverage: people.coverage, from: people.from, to: people.to, tooLong: false };
+}
+
 const quiet = {
 	activeWeeks: 4,
 	comments: 6,
@@ -938,10 +946,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
-		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practice-repository",
-			() => new HttpResponse(null, { status: 204 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/releases", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
@@ -1110,6 +1114,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
 			HttpResponse.json({ content: WORK_LOG }),
 		),
+		http.get("*/workspaces/:workspaceSlug/activity/me/work/list", () =>
+			HttpResponse.json(wholeRange(WORK_LOG)),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(ownActivity)),
 		http.get("*/workspaces/:workspaceSlug/activity/members/:login/open-work", () =>
 			HttpResponse.json(OPEN_WORK),
@@ -1117,6 +1124,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
 			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/work/list", () =>
+			HttpResponse.json(wholeRange(WORKSPACE_WORK_LOG)),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
 			HttpResponse.json({ repositories: REPOSITORIES, teams: TEAMS }),

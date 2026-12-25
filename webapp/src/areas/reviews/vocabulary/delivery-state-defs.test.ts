@@ -9,6 +9,7 @@ import {
 	withdrawalMark,
 } from "./delivery-state-defs";
 import { FEEDBACK_DECISION_DEFS } from "./feedback-decision-defs";
+import { withholdingReasonSentence } from "./withholding-defs";
 
 describe("deliveryOutcome for unconfirmed feedback", () => {
 	it.each([
@@ -186,4 +187,10 @@ describe("DELIVERY_STATE_DEFS", () => {
 			[...FeedbackStateSchema.examples].sort(),
 		);
 	});
+});
+
+it("says why feedback stopped once an admin marked an observation behind it incorrect", () => {
+	expect(withholdingReasonSentence("RESULT_MARKED_INCORRECT")).toBe(
+		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
+	);
 });

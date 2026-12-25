@@ -844,7 +844,6 @@
 		"core.PeopleCount": "platform.counts",
 		"core.PrivacyJobMetrics": "accounts.privacy",
 		"core.PrivateContent": "accounts.privacy.spi",
-		"core.PublicWorkspaceHostProperties": "workspaces.addresses",
 		"core.RecentSignInExempt": "accounts.access",
 		"core.RequireInstanceAdmin": "accounts.access",
 		"core.RequiresRecentSignIn": "accounts.access",

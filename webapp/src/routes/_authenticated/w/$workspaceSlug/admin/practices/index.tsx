@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { ListChecks } from "lucide-react";
-import { lazy, Suspense, type ReactNode, useId, useState } from "react";
+import { lazy, Suspense, type ReactNode, useId, useRef, useState } from "react";
 import { downloadPracticeFiles } from "@/api/sdk.gen";
 import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { saveBlobFile } from "@/lib/download";
@@ -36,7 +36,6 @@ import type {
 	UpdatePracticeGroupRequest,
 	UpdatePracticeRequest,
 } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { generateSlug } from "@/areas/practices/admin/practice-editor/constants";
 import {
 	type GroupAdoptionPreview,
@@ -72,7 +71,6 @@ import {
 	type LibraryState,
 	WorkspacePracticeCatalog,
 } from "@/areas/practices/admin/practices/WorkspacePracticeCatalog";
-import { WorkspacePracticeEditedInNote } from "@/areas/practices/admin/practices/WorkspacePracticeEditedInNote";
 import { WorkspacePracticeForm } from "@/areas/practices/admin/practices/WorkspacePracticeForm";
 import { WorkspacePracticeFormLevel } from "@/areas/practices/admin/practices/WorkspacePracticeFormLevel";
 import {
@@ -82,11 +80,9 @@ import {
 import { WorkspaceResetToCatalogDialog } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
 import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
-import { useEditInHephaestus } from "@/areas/practices/hooks/use-edit-in-hephaestus";
 import { usePracticeCatalogMutations } from "@/areas/practices/hooks/use-practice-catalog-mutations";
 import { usePracticeCatalogReset } from "@/areas/practices/hooks/use-practice-catalog-reset";
 import { usePracticeEditor } from "@/areas/practices/hooks/use-practice-editor";
-import { useMoveToRepository } from "@/areas/practices/hooks/use-practice-repository";
 import { combineReadFailures, panelState } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import {
@@ -115,7 +111,14 @@ import { queryOperationId } from "@/lib/query-operation-id";
 import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { LazyPracticeRepositorySetting } from "./-lazy-practice-repository-setting";
+const HEADING_ID = "practice-setup-heading";
+
+/** The page's heading, in view: a deleted group can be far below it, and UI SDK focuses without a scroll. */
+function headingInView() {
+	const heading = document.getElementById(HEADING_ID);
+	heading?.scrollIntoView({ block: "nearest" });
+	return heading;
+}
 
 const PracticeProposals = lazy(async () => import("./-PracticeProposals"));
 
@@ -229,6 +232,7 @@ function PracticeCatalogRoute() {
 	const setSearch = useSearchState();
 
 	const [deletingGroup, setDeletingGroup] = useState<PracticeGroup | null>(null);
+	const groupDeleted = useRef(false);
 	const [deletingPractice, setDeletingPractice] = useState<Practice | null>(null);
 	const downloadPractice = useMutation({
 		mutationFn: async (practiceSlug: string) => {
@@ -285,28 +289,6 @@ function PracticeCatalogRoute() {
 	const levelQueries = useQueries({
 		queries: detailStack.map((entry) => levelQueryOptions(workspaceSlug, entry)),
 	});
-	// The open editor levels that opened on a practice edited here. One that reads as edited in the
-	// practice repository later moved there while open: it keeps its draft to copy, and does not turn
-	// into the read-only note. Adjusted during render, so a closed level forgets it at once.
-	const [openedEditable, setOpenedEditable] = useState<ReadonlySet<string>>(() => new Set());
-	const openEditors = new Map<string, boolean>();
-	for (const [index, entry] of detailStack.entries()) {
-		if (entry.kind === "practice-edit") {
-			const editable = workspacePracticeAt(levelQueries[index])?.editedIn === "HEPHAESTUS";
-			openEditors.set(detailStackKey(entry), editable);
-		}
-	}
-	const nextOpenedEditable = new Set(
-		[...openEditors]
-			.filter(([key, editable]) => editable || openedEditable.has(key))
-			.map(([key]) => key),
-	);
-	if (
-		nextOpenedEditable.size !== openedEditable.size ||
-		[...nextOpenedEditable].some((key) => !openedEditable.has(key))
-	) {
-		setOpenedEditable(nextOpenedEditable);
-	}
 	// A refused save belongs to its editor level: closing the level ends it.
 	if (
 		conflict !== null &&
@@ -344,12 +326,6 @@ function PracticeCatalogRoute() {
 	const groups = groupsQuery.data;
 	const practices = practicesQuery.data;
 	const definitionOptions = definitionOptionsQuery.data;
-	const practiceRepository = useEditInHephaestus(workspaceSlug);
-	// Move to repository in each level of a practice edited here.
-	const moveToRepository = useMoveToRepository(
-		workspaceSlug,
-		detailStack.map((entry) => detailStackKey(entry)),
-	);
 	/** The groups the editor offers. A hidden group still holds practices but is not a destination. */
 	const editableGroups = groupsQuery.data?.filter((group) => group.shownToPeople);
 
@@ -531,9 +507,11 @@ function PracticeCatalogRoute() {
 					onSetGroupShownToDevelopers={(groupSlug, shownToPeople) => {
 						void updateGroup(groupSlug, { shownToPeople }).catch(() => undefined);
 					}}
-					onDeleteGroup={(groupSlug) =>
-						setDeletingGroup(groups.find((group) => group.slug === groupSlug) ?? null)
-					}
+					removedFocusId={HEADING_ID}
+					onDeleteGroup={(groupSlug) => {
+						groupDeleted.current = false;
+						setDeletingGroup(groups.find((group) => group.slug === groupSlug) ?? null);
+					}}
 					onResetGroup={(groupSlug) => catalogReset.open({ kind: "group", slug: groupSlug })}
 					onReorderGroups={(slugs) =>
 						catalog.reorderGroups.mutate({ path: { workspaceSlug }, body: { slugs } })
@@ -569,7 +547,7 @@ function PracticeCatalogRoute() {
 		);
 	}
 
-	/** The editor level: it creates or edits a practice, or says why a practice edited in the practice repository is read-only. */
+	/** The editor level: it creates or edits a practice. */
 	const renderEditorLevel = (
 		entry: LevelEntry,
 		level: DetailDrawerLevel,
@@ -583,38 +561,9 @@ function PracticeCatalogRoute() {
 			await work;
 			stackControls.close(level.depth);
 		};
-		const editInHephaestus = creating
-			? undefined
-			: practiceRepository.control(detailStackKey(entry), entry.id);
 		const refused = !creating && conflict?.slug === entry.id ? conflict : undefined;
-		// Moved to the practice repository meanwhile: the draft stays to copy from, and the server
-		// refuses every save until the practice is edited in Hephaestus again.
-		const movedToRepository =
-			!creating && openedEditable.has(detailStackKey(entry)) && editing?.editedIn === "REPOSITORY";
 		let conflictNotice: ReactNode;
-		if (movedToRepository && editInHephaestus !== undefined) {
-			const repository = editInHephaestus.repositoryName ?? "the practice repository";
-			conflictNotice = (
-				<Alert variant="warning" role="alert">
-					<AlertTitle>This practice is now edited in {repository}</AlertTitle>
-					<AlertDescription>
-						<p>
-							{refused === undefined ? "" : "Nothing was saved. "}Your changes are still here, so
-							copy what you want to keep. Its folder in {repository} now holds its definition and
-							group, so they cannot be saved here.
-						</p>
-						<Button
-							size="sm"
-							variant="outline"
-							className="mt-2"
-							onClick={() => editInHephaestus.onConfirmingChange(true)}
-						>
-							Edit in Hephaestus
-						</Button>
-					</AlertDescription>
-				</Alert>
-			);
-		} else if (
+		if (
 			refused !== undefined &&
 			editing !== undefined &&
 			editing.currentVersion.id !== refused.expectedVersionId
@@ -664,24 +613,6 @@ function PracticeCatalogRoute() {
 		let body: ReactNode;
 		if (
 			failure?.refused !== true &&
-			editing?.editedIn === "REPOSITORY" &&
-			editInHephaestus !== undefined &&
-			!movedToRepository
-		) {
-			// A link or an old address can open the editor for a practice that its folder in the
-			// practice repository holds. The server refuses every save, so the level says why instead.
-			body = (
-				<DrawerBody>
-					<WorkspacePracticeEditedInNote
-						workspaceSlug={workspaceSlug}
-						repositoryName={editInHephaestus.repositoryName}
-						sourceCommit={editing.currentVersion.sourceCommit}
-						onEditInHephaestus={() => editInHephaestus.onConfirmingChange(true)}
-					/>
-				</DrawerBody>
-			);
-		} else if (
-			failure?.refused !== true &&
 			editableGroups !== undefined &&
 			definitionOptions !== undefined &&
 			(creating || editing !== undefined)
@@ -701,7 +632,6 @@ function PracticeCatalogRoute() {
 								mode: "edit" as const,
 								initialData: editing,
 								notice: conflictNotice,
-								isSubmitDisabled: movedToRepository,
 								onSubmit: async (request, groupSlug) => saved(update(editing, request, groupSlug)),
 							})}
 					workspaceSlug={workspaceSlug}
@@ -723,16 +653,6 @@ function PracticeCatalogRoute() {
 				nested={level.nested}
 				path={pathAt(level.depth)}
 				creating={creating}
-				editedInRepositoryName={
-					failure?.refused !== true && editing?.editedIn === "REPOSITORY"
-						? currentDefinition(editing).name
-						: undefined
-				}
-				editInHephaestus={
-					editInHephaestus && editing
-						? { practiceName: currentDefinition(editing).name, control: editInHephaestus }
-						: undefined
-				}
 			>
 				{failure !== undefined && (
 					<div className="shrink-0 px-6 pb-4">
@@ -842,8 +762,6 @@ function PracticeCatalogRoute() {
 					path={pathAt(level.depth)}
 					state={state}
 					onResetToCatalog={() => catalogReset.open({ kind: "practice", slug: entry.id })}
-					editInHephaestus={practiceRepository.control(detailStackKey(entry), entry.id)}
-					moveToRepository={moveToRepository.move(detailStackKey(entry), entry.id)}
 				/>
 			);
 		}
@@ -885,6 +803,7 @@ function PracticeCatalogRoute() {
 			<PageHeader
 				icon={<ListChecks />}
 				title="Practice setup"
+				headingId={HEADING_ID}
 				actions={
 					<WorkspaceCatalogUpdatesLink
 						workspaceSlug={workspaceSlug}
@@ -917,7 +836,6 @@ function PracticeCatalogRoute() {
 					</Suspense>
 				</CollapsibleContent>
 			</Collapsible>
-			<LazyPracticeRepositorySetting workspaceSlug={workspaceSlug} />
 			{catalogTree}
 
 			<DetailDrawerStack
@@ -937,6 +855,7 @@ function PracticeCatalogRoute() {
 
 			<WorkspaceDeletePracticeGroupDialog
 				group={deletingGroup}
+				finalFocus={() => (groupDeleted.current ? headingInView() : null)}
 				pending={catalog.deleteGroup.isPending}
 				onOpenChange={(open) => {
 					if (!open) {
@@ -946,7 +865,12 @@ function PracticeCatalogRoute() {
 				onConfirm={(group) => {
 					catalog.deleteGroup.mutate(
 						{ path: { workspaceSlug, groupSlug: group.slug } },
-						{ onSuccess: () => setDeletingGroup(null) },
+						{
+							onSuccess: () => {
+								groupDeleted.current = true;
+								setDeletingGroup(null);
+							},
+						},
 					);
 				}}
 			/>
@@ -980,8 +904,6 @@ function PracticeCatalogRoute() {
 				stale={catalogReset.stale}
 				onConfirm={catalogReset.confirm}
 			/>
-			<ConfirmAccessDialog {...practiceRepository.confirmation} />
-			<ConfirmAccessDialog {...moveToRepository.confirmation} />
 		</PageLayout>
 	);
 }

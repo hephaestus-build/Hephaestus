@@ -141,7 +141,7 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
     /** The exact provider identities under which a capture copied this person's words. */
     static List<PersonCopyIdentity> copiedIdentities(PersonScope person, PersonIdentityResolver identities) {
         if (person.identities().isEmpty()) return List.of();
-        var providers = identities.providers();
+        var providers = identities.providersOf(person);
         return person.identities().stream()
                 .flatMap(identity -> providers.stream()
                         .filter(provider -> provider.id() == identity.providerId()
@@ -178,6 +178,7 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
                 person.outlineDocumentIds(),
                 person.scmArtifactIds(),
                 List.copyOf(jobs),
-                person.names()));
+                person.names(),
+                person.derivedResultIds()));
     }
 }

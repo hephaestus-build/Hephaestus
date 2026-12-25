@@ -90,7 +90,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 
 Workspace admins choose the connected sources:
 
-- **GitHub and GitLab:** contributor profiles, repository and team membership, and commit metadata. Also issues, pull requests, merge requests, reviews, comments, and discussions. Practice reviews can also read code changes, repository snapshots, and Git history.
+- **GitHub and GitLab:** contributor profiles, repository and team membership, and commit metadata. Also issues, pull requests, merge requests, reviews, comments, and discussions. Practice reviews can also read code changes, repository snapshots, and Git history. Git history holds the names and email addresses that its commits record.
 - **Slack:** identities, privacy choices, your direct conversations with Hephaestus, and messages in monitored channels. A workspace admin chooses the monitored channels, and monitoring starts only after Hephaestus posts a visible announcement. It then also reads earlier messages within the [message retention period](../admin/data-retention.mdx). Each person in a monitored thread gets a separate review of their own messages. The other messages of the thread are context for it.
 - **Outline:** selected collections and documents, their content, and author information. Any member can get content from these collections in an answer, even if they cannot open them in Outline.
 - **Chrome extension:** the address of each supported work page that you open on an allowed site. [Chrome extension privacy](./browser-extension-privacy.mdx) lists everything it reads and sends.
@@ -168,7 +168,14 @@ For data in a published dataset, contact your instance’s privacy contact.
 ## Your AI choice
 
 Your AI choice decides which AI models may receive your data when you ask Hephaestus a question.
-Practice reviews in a team workspace use the model that the workspace chose.
+If you choose **Cloud** or have not chosen, practice reviews in a team workspace use the model that the workspace chose.
+
+If you choose **In-house**, only a model that your organization declares it runs reviews your work.
+If the workspace has no such model, your work gets no review there.
+A review of a teammate's work can still read what you wrote there, for example a commit or a comment, with the workspace's model.
+A provider can run that model.
+The reviews of a [team project](./practice-reviews.mdx#join-a-team-project) use the workspace's model, whatever you chose.
+
 **No AI** stops new reviews and feedback about you.
 [Your AI choice in User settings](./user-settings.mdx#your-ai-choice) explains the three answers and how to change them.
 
@@ -187,7 +194,7 @@ To stop this, ask your instance's privacy contact to erase your data.
 
 These controls change what Hephaestus does with your data:
 
-- [Your AI choice](./user-settings.mdx#your-ai-choice) limits which models answer your questions. **No AI** also stops new reviews and feedback about you.
+- [Your AI choice](./user-settings.mdx#your-ai-choice) limits which models answer your questions. **In-house** also limits which models review your work. **No AI** also stops new reviews and feedback about you.
 - [Comments on your work](./user-settings.mdx#practice-feedback) stops new feedback comments on your work.
 - [Slack](./user-settings.mdx#slack) stops the use of your channel messages and deletes the ones already collected.
 - [Show me on public activity pages](./public-activity.mdx#show-or-hide-yourself) adds or removes you from public pages.

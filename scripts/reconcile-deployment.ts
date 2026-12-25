@@ -373,6 +373,7 @@ const POSTGRES_IMAGE = "HEPHAESTUS_IMAGE_POSTGRES";
  */
 export const POSTGRES_IMAGE_INPUTS = [
 	"docker/postgres/**",
+	".github/workflows/ci-images.yml",
 	".github/workflows/reusable-docker-build.yml",
 	"docker/docker-bake.hcl",
 ] as const;
@@ -1339,21 +1340,7 @@ async function checkStoppedUpgrade(
 	) {
 		throw new Error("installed chart has no valid sandbox namespace");
 	}
-	// A replica count of zero does not mean that a terminating server finished its drain.
-	await output(
-		"kubectl",
-		[
-			"wait",
-			"--for=delete",
-			"pods",
-			"--namespace",
-			settings.namespace,
-			"--selector",
-			`app.kubernetes.io/instance=${settings.release},app.kubernetes.io/component=server`,
-			"--timeout=100s",
-		],
-		{ signal: AbortSignal.timeout(120_000) },
-	);
+	await waitForServersGone(settings, 100);
 	if (sandboxNamespace !== "") {
 		// A source release from before agent-sandbox can have Jobs but no SandboxClaim API yet.
 		const resources = await output(
@@ -1513,13 +1500,103 @@ async function recoverPendingRelease(
 	);
 }
 
+/** A replica count of zero does not mean that a terminating server finished its drain. */
+async function waitForServersGone(settings: ChartSettings, seconds: number): Promise<void> {
+	await output(
+		"kubectl",
+		[
+			"wait",
+			"--for=delete",
+			"pods",
+			"--namespace",
+			settings.namespace,
+			"--selector",
+			`app.kubernetes.io/instance=${settings.release},app.kubernetes.io/component=server`,
+			`--timeout=${seconds}s`,
+		],
+		{ signal: AbortSignal.timeout((seconds + 20) * 1000) },
+	);
+}
+
+/**
+ * Stops the servers of the revision that runs before a commit with a new stop-every-role entry. Helm takes the values
+ * of `--reuse-values` from the newest revision that succeeded, so only that revision's own chart fits them.
+ */
+async function stopServers(
+	config: HostConfig,
+	settings: ChartSettings,
+	installed: InstalledRevision,
+): Promise<void> {
+	const values = await installedValues(settings);
+	const stopped = writersStopped(asRecord(values.server, "server values"));
+	if (installed.status !== "deployed" && !stopped) {
+		// Its chart does not fit the values that Helm would reuse, and the target can be its repair.
+		console.log(`The upgrade to ${installed.source} failed, so its servers are not stopped first`);
+		return;
+	}
+	// A stop that failed states stopped servers that can still run.
+	if (installed.status !== "deployed" || !stopped) {
+		if (
+			!(await succeeds("git", ["cat-file", "-e", `${installed.source}^{commit}`], {
+				cwd: config.checkout,
+			}))
+		) {
+			throw new OperatorActionRequiredError(
+				`This upgrade must stop the servers first, but ${config.checkout} does not have the installed ${installed.source}. Apply the installed chart with \`server.stopped=true\` and \`migration.enabled=false\`. The next tick then continues.`,
+			);
+		}
+		const commit = await revision(config.checkout, installed.source);
+		const { tree } = await ensureReleaseTree(
+			config.checkout,
+			releasesDirectory(config),
+			commit,
+			commit,
+		);
+		console.log(`Stopping the servers of ${installed.source}`);
+		// No `--wait`: another workload that is not ready must not keep the target from repairing it.
+		await run(
+			settings.helm,
+			[
+				"upgrade",
+				settings.release,
+				path.join(tree, "deploy/chart/hephaestus"),
+				"--namespace",
+				settings.namespace,
+				"--reuse-values",
+				"--set",
+				"server.stopped=true,migration.enabled=false",
+			],
+			{ stdin: "ignore", signal: AbortSignal.timeout(10 * 60 * 1000) },
+		);
+	}
+	await waitForServersGone(settings, config.waitTimeoutSeconds);
+}
+
+async function pruneChartFiles(
+	directory: string,
+	release: string,
+	previous: string | undefined,
+): Promise<void> {
+	// The previous release's file stays for a manual rollback, as its tree does.
+	const kept = new Set(
+		[release, previous ?? release].flatMap((name) => [
+			`${name}.images.yaml`,
+			...(RELEASE_TAG.test(name) ? [chartPackageName(name)] : []),
+		]),
+	);
+	for (const entry of await readdir(directory)) {
+		if ((entry.endsWith(".images.yaml") || entry.endsWith(".tgz")) && !kept.has(entry)) {
+			await rm(path.join(directory, entry), { force: true });
+		}
+	}
+}
+
 /**
  * Apply the verified release package or a commit chart. A stopped upgrade, which a new major or a new
  * stop-every-role entry needs, waits for stopped writers and starts the server alone. It has no automatic
  * rollback onto a schema, or onto indexes of another glibc, that the previous release cannot use.
  *
- * A host that follows commits takes each such entry as it merges, so it does not wait for a stop. It only loses the
- * automatic rollback.
+ * A host that follows commits takes each such entry as it merges, so it stops its own servers first.
  */
 async function applyChart(
 	config: HostConfig,
@@ -1577,6 +1654,9 @@ async function applyChart(
 		console.log(`Helm already deployed ${release}; completing its record and tooling adoption`);
 		return;
 	}
+	if (packaged === undefined && !rollback && installed !== undefined) {
+		await stopServers(config, settings, installed);
+	}
 	await run(
 		settings.helm,
 		[
@@ -1599,18 +1679,7 @@ async function applyChart(
 			signal: AbortSignal.timeout((config.waitTimeoutSeconds * 2 + 60) * 1000),
 		},
 	);
-	// The previous release's file stays for a manual rollback, as its tree does.
-	const kept = new Set(
-		[release, previous ?? release].flatMap((name) => [
-			`${name}.images.yaml`,
-			...(RELEASE_TAG.test(name) ? [chartPackageName(name)] : []),
-		]),
-	);
-	for (const entry of await readdir(directory)) {
-		if ((entry.endsWith(".images.yaml") || entry.endsWith(".tgz")) && !kept.has(entry)) {
-			await rm(path.join(directory, entry), { force: true });
-		}
-	}
+	await pruneChartFiles(directory, release, previous);
 }
 
 const DAY_SECONDS = 24 * 60 * 60;

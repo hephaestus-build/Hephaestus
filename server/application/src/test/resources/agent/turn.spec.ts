@@ -784,7 +784,11 @@ void test("a Slack turn offers only read, bash and conversation search and gets 
 		"inputs/context/practice_catalog.json": '{"practices":["small changes"]}',
 		"inputs/context/workspace.json": '{"workspace":{"slug":"test","displayName":"Test"}}',
 	};
-	const context = { ...contextOf([], "Which practices apply?"), loadContext: false };
+	const context = {
+		...contextOf([], "Which practices apply?"),
+		loadContext: false,
+		linkFeedback: false,
+	};
 	const worker = fakeWorker(context, files);
 	const end = await runTurn(
 		worker,
@@ -830,6 +834,28 @@ void test("an app turn offers folder tools, feedback links and conversation sear
 				]) {
 					assert.ok(offers(request, tool), tool);
 				}
+				return faux.fauxAssistantMessage("answer");
+			},
+		]),
+	);
+	assert.equal(end.outcome, "DONE");
+});
+
+void test("a developer without a repository gets no tool that loads one and keeps the feedback links", async () => {
+	const worker = fakeWorker({ ...contextOf([], "question"), loadContext: false });
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			(request) => {
+				assert.deepEqual(offered(request), [
+					"bash",
+					"link_problem",
+					"link_result",
+					"read",
+					"search_conversation",
+					"show_feedback",
+				]);
+				assert.doesNotMatch(JSON.stringify(request), /load_context|loaded repositories/u);
 				return faux.fauxAssistantMessage("answer");
 			},
 		]),
@@ -2949,4 +2975,74 @@ void test("an answer that the output limit cut after a read stays in the convers
 		).length,
 		0,
 	);
+});
+
+/**
+ * What the server stores of an attempt that Pi's overflow recovery shortened (`ContextToolNotes.stored`), linked as its
+ * path is: no summary after the question, and a zero usage for each answer after one.
+ */
+function asTheServerStores(earlier: readonly unknown[], appended: readonly unknown[]): unknown[] {
+	const stored: unknown[] = [];
+	let asked = false;
+	let shortened = false;
+	for (const entry of appended) {
+		assert.ok(isRecord(entry));
+		const message = isRecord(entry.message) ? entry.message : {};
+		asked ||= message.role === "user";
+		if (asked && entry.type === "compaction") {
+			shortened = true;
+			continue;
+		}
+		const parentId = idOf(stored.at(-1) ?? earlier.at(-1)) || null;
+		const { usage } = message;
+		stored.push(
+			shortened && message.role === "assistant" && isRecord(usage)
+				? { ...entry, parentId, message: { ...message, usage: zeroed(usage) } }
+				: { ...entry, parentId },
+		);
+	}
+	assert.ok(shortened, "Pi summarised the conversation after the question");
+	return [...earlier, ...stored];
+}
+
+void test("a turn whose request overflowed is answered, and the next turn compacts before its prompt although that summary is not stored", async () => {
+	const limits = { contextWindow: 32_768, maxTokens: 8192 };
+	const earlier: unknown[] = [];
+	// About 20,000 tokens: below the trigger of 24,576 without the question, past it with the question.
+	for (let index = 0; index < 9; index += 1) {
+		const parent = idOf(earlier.at(-1));
+		earlier.push(...storedExchange(index, parent === "" ? null : parent));
+	}
+	let overflows = true;
+	const step: FauxStep = (request) => {
+		if (asksForSummary(request)) {
+			return faux.fauxAssistantMessage("## Goal\nthe summary");
+		}
+		if (overflows) {
+			overflows = false;
+			return faux.fauxAssistantMessage("", {
+				stopReason: "error",
+				errorMessage: "Your input exceeds the context window of this model",
+			});
+		}
+		return faux.fauxAssistantMessage("the answer");
+	};
+	const models = () => fauxModels([step, step, step, step, step], 1_000_000, false, limits);
+	const first = fakeWorker(contextOf(earlier, `the question ${"w".repeat(32_000)}`));
+
+	const firstEnd = await runTurn(first, models());
+
+	assert.equal(firstEnd.outcome, "DONE", firstEnd.detail ?? "");
+	assert.equal(overflows, false);
+
+	const next = fakeWorker(contextOf(asTheServerStores(earlier, first.appended), "and the tests?"));
+	const end = await runTurn(next, models());
+
+	assert.equal(end.outcome, "DONE", end.detail ?? "");
+	const summary = next.appended.findIndex((entry) => entry.type === "compaction");
+	const question = next.appended.findIndex(
+		(entry) => entry.type === "message" && entry.message.role === "user",
+	);
+	assert.notEqual(summary, -1, "the next turn compacts the conversation again");
+	assert.ok(summary < question, "it compacts before its prompt, so the summary is stored");
 });

@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -146,10 +145,9 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
             @Param("claimedAccountId") long claimedAccountId, @Param("unclaimedAccountId") long unclaimedAccountId);
 
     @Query(value = """
-        SELECT w.status AS workspaceStatus,w.practices_enabled AS enabled,
-          w.practice_delivery_status AS deliveryStatus,w.practice_rollout_revision AS rolloutRevision,
+        SELECT w.practice_delivery_status AS deliveryStatus,w.practice_rollout_revision AS rolloutRevision,
           w.review_scope_repositories AS repositoryScope,w.review_scope_people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
-          a.status AS accountStatus,a.ai_choice AS aiChoice,a.feedback_delivery_enabled AS deliveryEnabled,
+          a.ai_choice AS aiChoice,a.feedback_delivery_enabled AS deliveryEnabled,
           w.practice_deliver_to_merged AS deliverToMerged
         FROM workspace w JOIN membership m ON m.workspace_id=w.id JOIN account a ON a.id=m.account_id
         WHERE w.id=:workspaceId AND a.id=:developerId
@@ -157,10 +155,6 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     Optional<PolicyRow> policy(@Param("workspaceId") long workspaceId, @Param("developerId") long developerId);
 
     interface PolicyRow {
-        WorkspaceStatus getWorkspaceStatus();
-
-        boolean getEnabled();
-
         PracticeDeliveryStatus getDeliveryStatus();
 
         long getRolloutRevision();
@@ -174,8 +168,6 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         @Nullable
         Instant getLeftAt();
 
-        Account.Status getAccountStatus();
-
         @Nullable
         AiChoice getAiChoice();
 
@@ -187,29 +179,41 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     }
 
     /**
-     * The problems whose matching feedback on another review has a Disagree or Not applicable answer as of the cutoff.
+     * The problems whose matching feedback has a Disagree or Not applicable answer as of the cutoff, each with the newest
+     * such answer. With a review, its own feedback does not count, and a problem matches by its key alone. Without a
+     * review, an answer to feedback about the problem itself also counts, and such a problem needs no key.
      */
     @Query(value = """
-        SELECT DISTINCT fresh.id FROM problem fresh JOIN result current_result ON current_result.id=fresh.result_id AND current_result.workspace_id=fresh.workspace_id
+        SELECT DISTINCT ON (fresh.id) fresh.id AS problemId, answer.resolution AS resolution
+         FROM problem fresh JOIN result current_result ON current_result.id=fresh.result_id AND current_result.workspace_id=fresh.workspace_id
          JOIN result prior ON prior.workspace_id=current_result.workspace_id AND prior.practice_id=current_result.practice_id
            AND prior.item_id=current_result.item_id AND prior.person_account_id=current_result.person_account_id
-         JOIN problem old ON old.result_id=prior.id AND old.workspace_id=prior.workspace_id AND old.key=fresh.key
+         JOIN problem old ON old.result_id=prior.id AND old.workspace_id=prior.workspace_id
+           AND (old.key=fresh.key OR (CAST(:reviewId AS uuid) IS NULL AND old.id=fresh.id))
          JOIN feedback_basis b ON b.result_id=prior.id AND b.workspace_id=prior.workspace_id AND (b.problem_id IS NULL OR b.problem_id=old.id)
          JOIN feedback f ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id AND f.person_account_id=current_result.person_account_id AND f.delivered_at IS NOT NULL
-           AND f.review_id<>:reviewId
-         JOIN LATERAL (SELECT r.resolution FROM feedback_response r WHERE r.feedback_id=f.id AND r.workspace_id=f.workspace_id
+           AND (CAST(:reviewId AS uuid) IS NULL OR f.review_id<>CAST(:reviewId AS uuid))
+         JOIN LATERAL (SELECT r.resolution, r.created_at FROM feedback_response r WHERE r.feedback_id=f.id AND r.workspace_id=f.workspace_id
            AND r.created_at<:asOf
            ORDER BY r.created_at DESC,r.id::text DESC LIMIT 1) answer ON true
-        WHERE fresh.workspace_id=:workspaceId AND fresh.id IN (:problemIds) AND fresh.key IS NOT NULL
+        WHERE fresh.workspace_id=:workspaceId AND fresh.id IN (:problemIds)
           AND current_result.person_account_id=:developerId
           AND answer.resolution IN ('DISAGREE','NOT_APPLICABLE')
-          AND\s""" + FeedbackDisplayEvidence.COMMUNICATED, nativeQuery = true)
-    List<UUID> findAnsweredProblems(
+          AND\s""" + FeedbackDisplayEvidence.COMMUNICATED + """
+        ORDER BY fresh.id, answer.created_at DESC, answer.resolution
+        """, nativeQuery = true)
+    List<AnsweredProblem> findAnsweredProblems(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
             @Param("problemIds") Collection<UUID> problemIds,
             @Param("asOf") Instant asOf,
-            @Param("reviewId") UUID reviewId);
+            @Param("reviewId") @Nullable UUID reviewId);
+
+    interface AnsweredProblem {
+        UUID getProblemId();
+
+        FeedbackResolution getResolution();
+    }
 
     @WorkspaceAgnostic("Verified account absorption defers both owner-specific person-equality constraints")
     @Modifying

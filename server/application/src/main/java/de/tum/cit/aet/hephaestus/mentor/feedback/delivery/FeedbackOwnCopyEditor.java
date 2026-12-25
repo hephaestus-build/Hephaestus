@@ -47,8 +47,9 @@ public class FeedbackOwnCopyEditor {
     private final Clock clock;
 
     /**
-     * Returns the limit that stopped the edit, or null if the edit did all that it can. The copies that it did not start
-     * stay planned, and the next attempt goes on with them.
+     * Returns the limit that stopped the edit, or null if the edit did all that it can or the writes are
+     * {@linkplain FirstWrite#busy() busy}. The copies that it did not start stay planned, and the next attempt goes on
+     * with them.
      */
     public ProviderReply.@Nullable ThrottleException edit(
             FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
@@ -127,8 +128,10 @@ public class FeedbackOwnCopyEditor {
                 transactions.withholdCopies(workspace, feedbackId, owner, List.of(copy.getId()), reason);
                 continue;
             }
-            if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment)))
+            if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment))) {
+                if (writes.busy()) return null;
                 continue;
+            }
             CopyUpdateReceipt update;
             try {
                 update = update(attempt, target, copy, prior);

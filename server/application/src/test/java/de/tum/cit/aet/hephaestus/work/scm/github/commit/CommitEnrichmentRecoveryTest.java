@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
@@ -173,6 +174,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
                 mock(CommitContributorRepository.class),
                 identityResolutions,
                 authorResolver,
+                mock(CommitErasure.class),
                 provider,
                 coordinator,
                 exceptionClassifier,
@@ -279,7 +281,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
                 coordinator,
                 exceptionClassifier,
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
-                new ErasedCommitActors(commitRepository, mock(PersonDataWriteFence.class)));
+                new ErasedCommitActors(commitRepository, mock(PersonDataWriteFence.class), mock(CommitErasure.class)));
     }
 
     /** A semantic error the coordinator classifies as worth another attempt, retried without waiting. */

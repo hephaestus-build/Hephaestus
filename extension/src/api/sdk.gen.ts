@@ -272,9 +272,6 @@ import type {
 	CancelReviewData,
 	CancelReviewErrors,
 	CancelReviewResponses,
-	ChangePracticeEditedInData,
-	ChangePracticeEditedInErrors,
-	ChangePracticeEditedInResponses,
 	CheckPracticeFilesData,
 	CheckPracticeFilesErrors,
 	CheckPracticeFilesResponses,
@@ -454,9 +451,15 @@ import type {
 	GetActivityPersonResponses,
 	GetActivityPersonWorkData,
 	GetActivityPersonWorkErrors,
+	GetActivityPersonWorkListData,
+	GetActivityPersonWorkListErrors,
+	GetActivityPersonWorkListResponses,
 	GetActivityPersonWorkResponses,
 	GetActivityWorkData,
 	GetActivityWorkErrors,
+	GetActivityWorkListData,
+	GetActivityWorkListErrors,
+	GetActivityWorkListResponses,
 	GetActivityWorkResponses,
 	GetAllTeamsData,
 	GetAllTeamsErrors,
@@ -577,6 +580,9 @@ import type {
 	GetOwnActivityResponses,
 	GetOwnActivityWorkData,
 	GetOwnActivityWorkErrors,
+	GetOwnActivityWorkListData,
+	GetOwnActivityWorkListErrors,
+	GetOwnActivityWorkListResponses,
 	GetOwnActivityWorkResponses,
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
@@ -637,9 +643,6 @@ import type {
 	GetPracticeReleaseData,
 	GetPracticeReleaseErrors,
 	GetPracticeReleaseResponses,
-	GetPracticeRepositoryData,
-	GetPracticeRepositoryErrors,
-	GetPracticeRepositoryResponses,
 	GetPracticeResponses,
 	GetPracticeReviewSettingsData,
 	GetPracticeReviewSettingsErrors,
@@ -1232,9 +1235,6 @@ import type {
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
-	SetPracticeRepositoryData,
-	SetPracticeRepositoryErrors,
-	SetPracticeRepositoryResponses,
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledErrors,
 	SetReviewScheduleEnabledResponses,
@@ -1259,18 +1259,12 @@ import type {
 	SubmitWorkspaceProductFeedbackData,
 	SubmitWorkspaceProductFeedbackErrors,
 	SubmitWorkspaceProductFeedbackResponses,
-	SyncPracticeRepositoryData,
-	SyncPracticeRepositoryErrors,
-	SyncPracticeRepositoryResponses,
 	TriggerSyncJobData,
 	TriggerSyncJobErrors,
 	TriggerSyncJobResponses,
 	UnlinkIdentityData,
 	UnlinkIdentityErrors,
 	UnlinkIdentityResponses,
-	UnsetPracticeRepositoryData,
-	UnsetPracticeRepositoryErrors,
-	UnsetPracticeRepositoryResponses,
 	UnsubscribeEmailData,
 	UnsubscribeEmailErrors,
 	UnsubscribeEmailResponses,
@@ -6559,6 +6553,28 @@ export const getOwnActivityWork = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List all of your work in the range at once
+ */
+export const getOwnActivityWorkList = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnActivityWorkListData, ThrowOnError>,
+): RequestResult<GetOwnActivityWorkListResponses, GetOwnActivityWorkListErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnActivityWorkListResponses,
+		GetOwnActivityWorkListErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/me/work/list",
+		...options,
+	});
+
+/**
  * List what is open for a member
  *
  * Review requests, open pull requests and assigned issues, most recently updated first. Pull requests carry their reviewers.
@@ -6689,6 +6705,32 @@ export const getActivityPersonWork = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List all of a contributor's work in the range at once
+ */
+export const getActivityPersonWorkList = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivityPersonWorkListData, ThrowOnError>,
+): RequestResult<
+	GetActivityPersonWorkListResponses,
+	GetActivityPersonWorkListErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetActivityPersonWorkListResponses,
+		GetActivityPersonWorkListErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/people/{userId}/work/list",
+		...options,
+	});
+
+/**
  * List activity by the pull request or issue it happened on, one page at a time
  *
  * One member's activity when login is given, otherwise everyone's in the workspace or the team. With both, the member's activity within the team's scope. Each pull request or issue is listed once, by its latest activity in the range, newest first.
@@ -6705,6 +6747,28 @@ export const getActivityWork = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/activity/work",
+		...options,
+	});
+
+/**
+ * List all activity of the workspace or a team in the range at once
+ */
+export const getActivityWorkList = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivityWorkListData, ThrowOnError>,
+): RequestResult<GetActivityWorkListResponses, GetActivityWorkListErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetActivityWorkListResponses,
+		GetActivityWorkListErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/work/list",
 		...options,
 	});
 
@@ -7480,7 +7544,7 @@ export const read = <ThrowOnError extends boolean = false>(
 /**
  * Delete the developer's whole conversation in this workspace
  *
- * Erases every message of the conversation and its threads, every summary that read them, and every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. Messages in Slack stay in Slack. A team discussion is not part of the conversation. Deleting an empty conversation changes nothing.
+ * Erases every message of the conversation and its threads, every summary that read them, and every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. The developer's messages stay in Slack. An answer that Hephaestus posted there less than 24 hours ago is deleted. A team discussion is not part of the conversation. Deleting an empty conversation changes nothing.
  */
 export const deleteConversation = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteConversationData, ThrowOnError>,
@@ -7544,7 +7608,7 @@ export const listConversationEntries = <ThrowOnError extends boolean = false>(
 /**
  * Delete a message the developer wrote
  *
- * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered.
+ * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered. A question asked in Slack stays there. Its answer is deleted from Slack when Hephaestus posted it less than 24 hours ago.
  */
 export const deleteConversationEntry = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteConversationEntryData, ThrowOnError>,
@@ -9444,132 +9508,6 @@ export const getOwnReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}",
-		...options,
-	});
-
-/**
- * Unset the practice repository
- *
- * Every practice edited there is edited in Hephaestus again. Nothing is deleted.
- */
-export const unsetPracticeRepository = <ThrowOnError extends boolean = false>(
-	options: Options<UnsetPracticeRepositoryData, ThrowOnError>,
-): RequestResult<UnsetPracticeRepositoryResponses, UnsetPracticeRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		UnsetPracticeRepositoryResponses,
-		UnsetPracticeRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository",
-		...options,
-	});
-
-/**
- * Read the practice repository
- */
-export const getPracticeRepository = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeRepositoryData, ThrowOnError>,
-): RequestResult<GetPracticeRepositoryResponses, GetPracticeRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPracticeRepositoryResponses,
-		GetPracticeRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository",
-		...options,
-	});
-
-/**
- * Set the practice repository
- *
- * Choosing another repository or directory moves every practice edited in the old one back to Hephaestus.
- */
-export const setPracticeRepository = <ThrowOnError extends boolean = false>(
-	options: Options<SetPracticeRepositoryData, ThrowOnError>,
-): RequestResult<SetPracticeRepositoryResponses, SetPracticeRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		SetPracticeRepositoryResponses,
-		SetPracticeRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Move a practice to the practice repository, or edit it in Hephaestus
- *
- * Moving to the repository reads the practice's folder at the head of the default branch, and refuses when the folder is missing or invalid. Editing in Hephaestus keeps the current version.
- */
-export const changePracticeEditedIn = <ThrowOnError extends boolean = false>(
-	options: Options<ChangePracticeEditedInData, ThrowOnError>,
-): RequestResult<ChangePracticeEditedInResponses, ChangePracticeEditedInErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		ChangePracticeEditedInResponses,
-		ChangePracticeEditedInErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository/practices/{practiceSlug}/edited-in",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Sync practices from the practice repository
- *
- * Reads every practice folder at the head of the default branch and applies it. A new practice starts with feedback mode Off. A practice edited in Hephaestus does not change. An invalid folder changes nothing. A practice edited in the repository whose folder is gone is reviewed by nobody. A second sync of the same commit changes nothing.
- */
-export const syncPracticeRepository = <ThrowOnError extends boolean = false>(
-	options: Options<SyncPracticeRepositoryData, ThrowOnError>,
-): RequestResult<SyncPracticeRepositoryResponses, SyncPracticeRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		SyncPracticeRepositoryResponses,
-		SyncPracticeRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-repository/sync",
 		...options,
 	});
 

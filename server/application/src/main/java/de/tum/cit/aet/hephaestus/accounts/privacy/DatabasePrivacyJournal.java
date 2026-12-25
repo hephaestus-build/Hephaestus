@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,8 @@ class DatabasePrivacyJournal implements PrivacyJournal {
 
     private void record(UUID entryId, PrivacyJournalKind kind, Map<String, Object> refs, boolean replyWaits) {
         var recoveryRefs = recoveryReferences(kind, refs);
+        if (PrivacyJournalReferences.namesPerson(kind, recoveryRefs)) nameIdentities(recoveryRefs);
+        if (kind == PrivacyJournalKind.PERSON_ERASED) recoveryRefs.computeIfPresent("identities", this::dateLinks);
         PrivacyJournalReferences.validate(kind, recoveryRefs);
         var targetIds = PrivacyJournalReferences.logTargetIds(recoveryRefs);
         String recoveryReferences = mapper.writeValueAsString(recoveryRefs);
@@ -139,6 +142,56 @@ class DatabasePrivacyJournal implements PrivacyJournal {
     }
 
     private record ConfirmedFact(UUID id, boolean pending) {}
+
+    /** Every link of the account, a disconnected one too. An account without a link stays named by its ID alone. */
+    private void nameIdentities(Map<String, Object> recovery) {
+        var identities = jdbc.query(
+                """
+                SELECT p.type, p.server_url, i.provider_user_key, NULLIF(i.provider_team_id, ''), i.linked_at
+                FROM identity i JOIN identity_provider p ON p.id = i.provider_id
+                WHERE i.account_id = ? ORDER BY i.id
+                """,
+                (row, index) -> new PersonDataRecovery.NativeIdentity(
+                        Objects.requireNonNull(row.getString(1)),
+                        Objects.requireNonNull(row.getString(2)),
+                        Objects.requireNonNull(row.getString(3)),
+                        row.getString(4),
+                        Objects.requireNonNull(row.getTimestamp(5)).toInstant()),
+                recovery.get("accountId"));
+        if (!identities.isEmpty()) recovery.put("identities", identities);
+    }
+
+    /** The erasure deletes the links next, so its fact keeps their times. */
+    private Object dateLinks(String name, Object identities) {
+        if (!(identities instanceof List<?> listed) || listed.isEmpty() || resolver.isEmpty()) return identities;
+        var providers = resolver.get().providers();
+        return listed.stream()
+                .map(entry -> entry instanceof PersonDataRecovery.NativeIdentity identity && identity.linkedAt() == null
+                        ? identity.linkedAt(linkedAt(identity, providers))
+                        : entry)
+                .toList();
+    }
+
+    private @Nullable Instant linkedAt(
+            PersonDataRecovery.NativeIdentity identity, List<PersonIdentityResolver.Provider> providers) {
+        return providers.stream()
+                .filter(provider -> provider.type().equals(identity.providerType())
+                        && provider.serverUrl().equals(identity.serverUrl()))
+                .flatMap(provider -> jdbc
+                        .query(
+                                """
+                                SELECT linked_at FROM identity
+                                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = COALESCE(?, '')
+                                """,
+                                (row, index) -> Objects.requireNonNull(row.getTimestamp(1))
+                                        .toInstant(),
+                                provider.id(),
+                                identity.subject(),
+                                identity.teamId())
+                        .stream())
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+    }
 
     private Map<String, Object> recoveryReferences(PrivacyJournalKind kind, Map<String, Object> refs) {
         Map<String, Object> recovery = new HashMap<>(refs);

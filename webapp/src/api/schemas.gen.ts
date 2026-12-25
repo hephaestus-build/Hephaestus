@@ -114,6 +114,7 @@ export const ActionKindSchema = {
 		"CLEANUP_ISSUE",
 		"TRANSFER_ISSUE",
 		"SLACK_REPLY_DELETE",
+		"SLACK_ANSWER_DELETE",
 	],
 } as const;
 
@@ -548,6 +549,42 @@ export const ActivityWorkSchema = {
 		},
 	},
 	required: ["actions", "id", "lastOccurredAt", "people"],
+} as const;
+
+export const ActivityWorkListSchema = {
+	type: "object",
+	description:
+		"All activity in a time range, or none of it when the range holds too much to list at once",
+	properties: {
+		content: {
+			type: "array",
+			description:
+				"Each pull request or issue once, by its latest activity in the range, newest first",
+			items: {
+				$ref: "#/components/schemas/ActivityWork",
+			},
+		},
+		coverage: {
+			$ref: "#/components/schemas/ActivityCoverage",
+			description: "How complete the history of the listed repositories is",
+		},
+		from: {
+			type: "string",
+			format: "date-time",
+			description: "First instant of the range",
+		},
+		to: {
+			type: "string",
+			format: "date-time",
+			description: "End of the range, not included",
+		},
+		tooLong: {
+			type: "boolean",
+			description:
+				"True when the range holds more than 1000 pull requests and issues; the content is then empty",
+		},
+	},
+	required: ["content", "coverage", "from", "to", "tooLong"],
 } as const;
 
 export const AdminAccountViewSchema = {
@@ -1839,18 +1876,6 @@ export const CatalogPracticeUpdateSchema = {
 		},
 	},
 	required: ["definition", "groupSlug", "kind", "position"],
-} as const;
-
-export const ChangePracticeEditedInRequestSchema = {
-	type: "object",
-	description:
-		"Where the practice is edited from now on: Move to repository, or Edit in Hephaestus.",
-	properties: {
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-		},
-	},
-	required: ["editedIn"],
 } as const;
 
 export const ChangePracticeStateRequestSchema = {
@@ -5234,7 +5259,7 @@ export const FeedbackCheckStageSchema = {
 
 export const FeedbackClosedBySchema = {
 	type: "string",
-	enum: ["WORK", "DEVELOPER", "PRACTICE_CHANGED"],
+	enum: ["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"],
 } as const;
 
 export const FeedbackCopySchema = {
@@ -9050,7 +9075,7 @@ export const ModelAssignmentSchema = {
 		servedTiers: {
 			type: "array",
 			description:
-				"The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment for all three. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.",
+				"The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment. It serves IN_HOUSE only when it is an IN_HOUSE assignment. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.",
 			items: {
 				$ref: "#/components/schemas/DataHandlingTier",
 			},
@@ -10776,11 +10801,6 @@ export const PracticeSchema = {
 		currentVersion: {
 			$ref: "#/components/schemas/PracticeVersion",
 		},
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-			description:
-				"Where the practice is edited. A practice edited in the practice repository is read-only here, except for its feedback mode and position",
-		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -10829,7 +10849,6 @@ export const PracticeSchema = {
 		"catalogOrigin",
 		"createdAt",
 		"currentVersion",
-		"editedIn",
 		"feedbackMode",
 		"groupSlug",
 		"id",
@@ -11086,11 +11105,6 @@ export const PracticeDraftSchema = {
 	required: ["current", "kind", "name", "slug", "state", "versionId", "versionNumber", "warnings"],
 } as const;
 
-export const PracticeEditedInSchema = {
-	type: "string",
-	enum: ["HEPHAESTUS", "REPOSITORY"],
-} as const;
-
 export const PracticeFileCheckSchema = {
 	type: "object",
 	description:
@@ -11165,9 +11179,6 @@ export const PracticeFileProblemSchema = {
 				"FIGURE_UNUSED",
 				"DEFINITION_INVALID",
 				"UNKNOWN_GROUP",
-				"KIND_CHANGED",
-				"DIRECTORY_MISSING",
-				"TOO_MANY_FOLDERS",
 			],
 		},
 		column: {
@@ -12029,67 +12040,6 @@ export const PracticeReleaseProposalSchema = {
 	],
 } as const;
 
-export const PracticeRepositorySchema = {
-	type: "object",
-	description: "The workspace's practice repository (ADR 0118).",
-	properties: {
-		defaultBranch: {
-			type: "string",
-			description:
-				"the branch whose head holds the practices; null until the provider has named it",
-		},
-		directory: {
-			type: "string",
-		},
-		lastSync: {
-			$ref: "#/components/schemas/PracticeRepositorySync",
-			description:
-				"the report of the last sync; null until a sync of this repository and directory ran",
-		},
-		nameWithOwner: {
-			type: "string",
-			description: "the repository's provider path; null when it is no longer monitored",
-		},
-		repositoryItemId: {
-			type: "string",
-		},
-	},
-	required: ["directory", "repositoryItemId"],
-} as const;
-
-export const PracticeRepositorySyncSchema = {
-	type: "object",
-	description:
-		"The report of a sync of the practice repository from its default branch (ADR 0118).",
-	properties: {
-		commit: {
-			type: "string",
-			description: "the commit at the head of the default branch that the sync read",
-		},
-		practices: {
-			type: "array",
-			description:
-				"each folder, and each practice edited in the repository whose folder is gone, by slug",
-			items: {
-				$ref: "#/components/schemas/PracticeSyncResult",
-			},
-		},
-		problems: {
-			type: "array",
-			description:
-				"why the directory of the practice folders could not be read. The sync then changed nothing.",
-			items: {
-				$ref: "#/components/schemas/PracticeFileProblem",
-			},
-		},
-		syncedAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["commit", "practices", "problems", "syncedAt"],
-} as const;
-
 export const PracticeReviewFieldSchema = {
 	type: "string",
 	enum: ["DELIVER_TO_MERGED", "COOLDOWN_MINUTES", "REVIEW_SCOPE", "DEFAULT_FEEDBACK_MODE"],
@@ -12460,51 +12410,6 @@ export const PracticeStateSchema = {
 	enum: ["ACTIVE", "DRAFT"],
 } as const;
 
-export const PracticeSyncResultSchema = {
-	type: "object",
-	description:
-		"What a sync of the practice repository did with one folder, or with a practice whose folder is gone.",
-	properties: {
-		problems: {
-			type: "array",
-			description:
-				"why the folder is not valid, or why its practice cannot be retired; empty for every other status",
-			items: {
-				$ref: "#/components/schemas/PracticeFileProblem",
-			},
-		},
-		slug: {
-			type: "string",
-			description: "the folder's name, which is the practice's slug",
-		},
-		status: {
-			$ref: "#/components/schemas/PracticeSyncStatus",
-		},
-		untried: {
-			type: "boolean",
-			description:
-				"whether the sync made a new current version whose review digest no trial of the practice ran to the\n     end. Only a created, taken-over or updated practice can be untried.",
-		},
-	},
-	required: ["problems", "slug", "status", "untried"],
-} as const;
-
-export const PracticeSyncStatusSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: [
-		"CREATED",
-		"UPDATED",
-		"UNCHANGED",
-		"TAKEN_OVER",
-		"EDITED_IN_HEPHAESTUS",
-		"INVALID",
-		"RETIRED",
-		"RETIRE_REFUSED",
-		"CHANGED_DURING_SYNC",
-	],
-} as const;
-
 export const PracticeTraceEntrySchema = {
 	type: "object",
 	properties: {
@@ -12622,7 +12527,7 @@ export const PracticeVersionSchema = {
 		sourceCommit: {
 			type: ["string", "null"],
 			description:
-				"The commit of the practice repository that this version was read at; null for a version edited in Hephaestus",
+				"The commit that this version was read at when it came from a repository; null for every other version and for every new one",
 		},
 	},
 	required: [
@@ -17554,11 +17459,6 @@ export const ReviewPersonSchema = {
 export const ReviewPracticeSchema = {
 	type: "object",
 	properties: {
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-			description:
-				"Where the practice is edited now, which decides whether Practice setup can edit it",
-		},
 		itemCounts: {
 			$ref: "#/components/schemas/ReviewItemCounts",
 		},
@@ -17611,7 +17511,6 @@ export const ReviewPracticeSchema = {
 		},
 	},
 	required: [
-		"editedIn",
 		"itemCounts",
 		"level",
 		"number",
@@ -18108,6 +18007,7 @@ export const ReviewReadinessBlockerSchema = {
 		"NO_AI",
 		"OUTSIDE_REVIEW_SCOPE",
 		"NOT_ELIGIBLE",
+		"NO_IN_HOUSE_MODEL",
 		"NO_MODEL",
 		"NO_PRACTICE",
 		"ON_REQUEST_ONLY",
@@ -18814,6 +18714,7 @@ export const ReviewStopReasonSchema = {
 		"SOURCES_MOVED",
 		"NOT_RUN",
 		"AUTHORITY_CHANGED",
+		"PRACTICES_DISABLED",
 		"TEAM_AI_NOT_PERMITTED",
 		"PERSON_ATTRIBUTION_UNKNOWN",
 	],
@@ -20433,26 +20334,6 @@ export const SetMemberHiddenRequestSchema = {
 		},
 	},
 	required: ["hidden"],
-} as const;
-
-export const SetPracticeRepositoryRequestSchema = {
-	type: "object",
-	description:
-		"The monitored repository that holds the workspace's practices, and the directory of their folders in it.",
-	properties: {
-		directory: {
-			type: "string",
-			description: "A path relative to the repository root; .hephaestus/practices when absent",
-			maxLength: 255,
-			minLength: 0,
-			pattern: "^(?!/)(?!.*(^|/)(\\.\\.?|\\.git)(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
-		},
-		repositoryItemId: {
-			type: "string",
-			pattern: "^[1-9][0-9]*$",
-		},
-	},
-	required: ["repositoryItemId"],
 } as const;
 
 export const SetReviewScheduleEnabledRequestSchema = {

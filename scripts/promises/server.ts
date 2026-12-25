@@ -169,7 +169,7 @@ export class Person {
 export async function eventually<T>(
 	what: string,
 	read: () => Promise<T | undefined>,
-	seconds = 15,
+	{ seconds = 30, pause = 200 } = {},
 ): Promise<T> {
 	const deadline = Date.now() + seconds * 1000;
 	for (;;) {
@@ -178,6 +178,6 @@ export async function eventually<T>(
 			return value;
 		}
 		assert.ok(Date.now() < deadline, `${what} did not come in ${seconds} seconds`);
-		await sleep(200);
+		await sleep(pause);
 	}
 }

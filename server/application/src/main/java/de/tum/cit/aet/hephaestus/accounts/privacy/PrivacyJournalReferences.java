@@ -201,6 +201,11 @@ final class PrivacyJournalReferences {
     /** An erasure date, a use deadline and the exclusive end of today's UTC period are not times when an event happened. */
     static boolean hasFutureEvent(PrivacyJournalKind kind, Map<String, Object> refs, Instant now) {
         for (var entry : refs.entrySet()) {
+            if (entry.getValue() instanceof List<?> listed
+                    && listed.stream()
+                            .anyMatch(element -> element instanceof PersonDataRecovery.NativeIdentity identity
+                                    && identity.linkedAt() != null
+                                    && identity.linkedAt().isAfter(now))) return true;
             if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
             if (kind == PrivacyJournalKind.CONNECTION_REMOVED && entry.getKey().equals("eraseAfter")) continue;
             if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
@@ -224,6 +229,20 @@ final class PrivacyJournalReferences {
         return Map.copyOf(ids);
     }
 
+    /**
+     * Whether a fact about an account also names the person's identities. A backup can be older than the day on which
+     * the person linked one, and it then holds that identity under another account or under none. The provider's next
+     * member list ends a membership again by itself, so an end that it caused names none. A place in a team project
+     * names none either: only an account that signed in can have one.
+     */
+    static boolean namesPerson(PrivacyJournalKind kind, Map<String, Object> refs) {
+        return switch (kind) {
+            case ACCOUNT_SUSPENDED, AI_CHOICE_NARROWED -> true;
+            case MEMBERSHIP_ENDED -> !"PROVIDER".equals(refs.get("endedBy"));
+            default -> false;
+        };
+    }
+
     private static Set<String> optional(PrivacyJournalKind kind) {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
@@ -239,9 +258,10 @@ final class PrivacyJournalReferences {
             // project that the restore names, on the server of its active connection.
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
-            case MEMBERSHIP_ENDED -> Set.of("endedBy");
+            case MEMBERSHIP_ENDED -> Set.of("endedBy", "identities");
+            case ACCOUNT_SUSPENDED -> Set.of("identities");
             // A person who chose before Hephaestus recorded the wording has none.
-            case AI_CHOICE_NARROWED -> Set.of("wording");
+            case AI_CHOICE_NARROWED -> Set.of("wording", "identities");
             // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
             case SLACK_PARTICIPANT_WITHDRAWN -> Set.of("slackUserIds", "slackUserId");
             case RESEARCH_DATASET_RELEASED -> Set.of("windowFrom", "windowTo");

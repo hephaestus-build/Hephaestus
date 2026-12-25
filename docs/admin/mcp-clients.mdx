@@ -10,7 +10,7 @@ The client signs in with OAuth through Hephaestus, and the admin approves it onc
 
 The client reads practice settings, review settings, the members' provider logins, and review status and timing.
 With the scope to change, it also adds, changes and removes practices, sets feedback modes, chooses the repositories and people that Hephaestus reviews, and pauses feedback.
-It can also export a practice as [practice files](/user/practice-files), check a practice folder, read the practice repository with its last sync report, and sync practices from it.
+It can also export a practice as [practice files](/user/practice-files) and check a practice folder.
 A new practice starts as a draft.
 Try the draft with `try_practice` before the client puts it in use.
 Without a finished trial of the current version, `put_practice_in_use` still puts it in use, and its answer has a warning.
@@ -71,7 +71,6 @@ MCP clients find the sign-in endpoints there.
 If a proxy sits in front of the Gateway, it must pass both paths through unchanged.
 
 The endpoint uses the instance host that `hephaestus.auth.issuer` names.
-A [public workspace host](./workspace-subdomains.mdx) does not serve it.
 
 ## Connect a client to a workspace
 
@@ -164,6 +163,7 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   `nextStepText` and `outcomeText` give the meaning of `nextStep` and `outcome` in one sentence each.
 - **Who reads the details.** Only the admin who started a trial can read it.
   You get the full result, also on another person's work: the outcome, the problems, the reasons and the cited lines.
+  Hephaestus does not check whether you can open the repository on GitHub or GitLab, so the cited lines can come from a private repository that you cannot open there.
   For a team's board, you must belong to the team, and the team mentor must be on.
 - **Withheld detail.** When `detailWithheld` is true, the reasons, problems, citations and answers stay out of the result.
   For a pull request, merge request or issue, this occurs only while Hephaestus erases the work or a person's data. The outcome still goes out.
@@ -213,6 +213,10 @@ The authorization page and its approval have a budget of their own: 20 requests 
 The token endpoint shares the budget of installed clients.
 All replicas share each budget, so more replicas do not raise a limit.
 These budgets are fixed and have no chart value. They stop a runaway client. An MCP client that configures practices stays far below them.
+
+A request to a workspace MCP endpoint can have a body of up to 2 MiB.
+Hephaestus answers a larger one with 413 and a problem that names the limit in bytes.
+The largest practice folder fits in this limit, which is also fixed.
 
 ## Check that it worked
 

@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 /** Labels, scan scopes and filters for recorded review assignments, including trials of draft practices. */
 public interface ReviewPracticeAssignments {
-    record AssignedPractice(String slug, PracticeEditedIn editedIn) {}
+    record AssignedPractice(String slug) {}
 
     /** The kind of item that a pinned version scans. A null kind means the version declares no scan. */
     record ScanScope(@Nullable String itemKind) {}

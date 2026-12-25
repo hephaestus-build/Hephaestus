@@ -103,3 +103,22 @@ Not enforced. The implementing issues add the checks below, and review of each i
 ## Sources
 
 - Pang et al., [Zanzibar: Google's Consistent, Global Authorization System](https://www.usenix.org/system/files/atc19-pang.pdf), USENIX ATC 2019. To prevent the "new enemy" problem, Zanzibar stores "a zookie for each content version". A check then never uses permissions older than the content. The authorization stamp applies that idea to runs and actions.
+
+## Update — 2026-12-24: a run in a workspace asks the rule for its own person
+
+Decision 2 lets one membership change end every run of the workspace.
+The consequences name that cost: a narrowing cancels runs that the change did not concern.
+One rule now says if work for a person may go on (`ServingRequest`), so the recheck can ask about that person.
+
+- A run in a workspace asks the rule at each of its boundaries. The run's owner names the person, the time of the request and the use.
+  A leave, a block or a new AI choice ends only the runs for that person.
+- The membership keeps the time of the last leave. A person who left and joined again does not get the work that they asked for before.
+- A send of feedback asks the same rule. A send that creates or edits copies holds the rows behind the answer until the write is recorded as started.
+  The check before a notification only asks and holds nothing.
+- A review records when it ended because an admin turned practices off. Its work does not count as reviewed.
+  Every other cause stays unnamed, because it can be private.
+- A check during a pause of the workspace ends the run. A run that meets no check during the pause goes on after it.
+- A run without a workspace keeps the account generation. The first claim of a run that the server holds still compares its stamp.
+- A lost workspace role ends no run, because no read of a running question or review depends on the role. Each route that needs a role asks for it at the request.
+
+The three boundaries, the order at a boundary and the rule for a write that may have started stay.

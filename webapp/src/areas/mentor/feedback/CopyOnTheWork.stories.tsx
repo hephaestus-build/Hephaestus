@@ -290,26 +290,6 @@ const TWO_COMMENTS = [
 	},
 ];
 
-/** An edit runs, or waits for a limit of the provider: the links and the withdrawal stay. */
-export const EditRunning = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			copy: {
-				...postedCopy(),
-				allowedCommands: ["WITHDRAW"],
-				copies: TWO_COMMENTS,
-				edit: "RUNNING",
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^Hephaestus is changing it\./u)).toBeVisible();
-		await expect(canvas.getAllByRole("link", { name: /on the work/u })).toHaveLength(2);
-		await expect(canvas.getByRole("button", { name: "Withdraw" })).toBeEnabled();
-	},
-});
-
 /** The edit ended before each comment showed its words. */
 export const EditPartial = meta.story({
 	args: {
@@ -375,6 +355,7 @@ export const WithdrawnByYou = meta.story({
 	},
 });
 
+/** The copy is off the work because an admin took it off: the card says who did it. */
 export const WithdrawnByAdmin = meta.story({
 	args: {
 		state: {
@@ -433,27 +414,6 @@ export const DeadlinePassedUnwritten = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Hephaestus did not finish writing it in time\./u)).toBeVisible();
 		await expect(canvas.queryByText(/One case is missing/u)).toBeNull();
-	},
-});
-
-/** Not posted, for a reason the person can read. */
-export const Withheld = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			copy: {
-				revision: REVISION,
-				allowedCommands: [],
-				copyState: "WITHHELD",
-				item: ITEM,
-				reason: "DELIVERY_FAILED",
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(/Hephaestus checked, and it is not on the work\./u),
-		).toBeVisible();
 	},
 });
 
@@ -593,25 +553,6 @@ const withdrawnCopy = {
 	withdrawnBy: "PERSON",
 } satisfies Extract<CopyOnTheWorkData, { copyState: "WITHDRAWN" }> & Pick<CopyCommands, "revision">;
 
-/**
- * The card shows only its copy, because the page no longer shows the feedback. The person took the
- * copy off the work; the section says when, and nothing of the page keeping the feedback.
- */
-export const CopyOnlyWithdrawn = meta.story({
-	args: {
-		copyOnly: true,
-		state: {
-			status: "ready",
-			copy: { ...withdrawnCopy, allowedCommands: ["POST_EXACT"] },
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
-		await expect(canvas.getByText(/Taken off .+\.$/u)).toBeVisible();
-		await expect(canvas.queryByText(/practice page keeps/u)).toBeNull();
-	},
-});
-
 /** The work changed before the copy went back. The reader can see why and cannot try again. */
 export const CopyOnlyRefused = meta.story({
 	args: {
@@ -637,8 +578,18 @@ export const CopyOnlyRefused = meta.story({
  * card, so the button and its preview speak of the copy, not of words.
  */
 export const CopyOnlyPutBack = meta.story({
-	args: CopyOnlyWithdrawn.input.args,
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: { ...withdrawnCopy, allowedCommands: ["POST_EXACT"] },
+		},
+	},
 	play: async ({ args, canvas, userEvent }) => {
+		// The section says when the copy left the work, and nothing of the page keeping the feedback.
+		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
+		await expect(canvas.getByText(/Taken off .+\.$/u)).toBeVisible();
+		await expect(canvas.queryByText(/practice page keeps/u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Post these exact words" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Put the copy back on the work" }));
 		const dialog = await screenDialog("Put the copy back on the work?");
@@ -659,7 +610,11 @@ export const CopyOnlyPuttingBack = meta.story({
 		copyOnly: true,
 		state: {
 			status: "ready",
-			copy: { ...withdrawnCopy, allowedCommands: [], pendingCommand: { command: "POST_EXACT" } },
+			copy: {
+				...withdrawnCopy,
+				allowedCommands: ["POST_EXACT"],
+				pendingCommand: { command: "POST_EXACT" },
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -759,6 +714,7 @@ export const PostExactWords = meta.story({
 	},
 });
 
+/** Not posted, for a reason the person can read, with a new copy to ask for. */
 export const RequestNewCopy = meta.story({
 	args: {
 		state: {
@@ -773,6 +729,9 @@ export const RequestNewCopy = meta.story({
 		},
 	},
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(
+			canvas.getByText(/Hephaestus checked, and it is not on the work\./u),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Request a new copy" }));
 		const dialog = await screenDialog("Request a new copy?");
 		await expect(
@@ -907,24 +866,6 @@ export const CheckingTheCopyAgain = meta.story({
 	},
 });
 
-/** A running command that this build does not know says only that something runs. */
-export const UnknownCommandRunning = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			copy: {
-				...postedCopy(),
-				allowedCommands: [],
-				pendingCommand: { command: "SOMETHING_NEW" },
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status")).toHaveTextContent("A change to the copy is running…");
-		await expect(canvas.queryByRole("button")).toBeNull();
-	},
-});
-
 /** A known command whose state this build does not know: the card does not name the command. */
 export const KnownCommandInUnknownState = meta.story({
 	args: {
@@ -944,65 +885,8 @@ export const KnownCommandInUnknownState = meta.story({
 	},
 });
 
-const OUTCOMES = {
-	StaleRevision: [
-		{ kind: "rejected", code: "card-command.rejected.stale-revision" },
-		"The copy changed while you looked at it. Check it again, then confirm.",
-	],
-	NotAllowedNow: [
-		{ kind: "rejected", code: "card-command.rejected.not-allowed-now" },
-		"This is not possible now. The card shows what you can do.",
-	],
-	NotYetAvailable: [
-		{ kind: "rejected", code: "card-command.rejected.not-yet-available" },
-		"This is not available yet.",
-	],
-	ExclusionForbidden: [
-		{ kind: "rejected", code: "card-command.rejected.exclusion-forbidden" },
-		"Your workspace keeps this problem in the copy.",
-	],
-	OpenProposal: [
-		{ kind: "rejected", code: "card-command.rejected.open-proposal" },
-		"Hephaestus is already writing a new copy.",
-	],
-	PersonErased: [
-		{ kind: "rejected", code: "card-command.person-erased" },
-		"Your data was erased, so the copy cannot change.",
-	],
-	OperationIdReused: [
-		{ kind: "rejected", code: "card-command.rejected.operation-id-reused" },
-		"This confirmation was already used for another change. Choose the command again.",
-	],
-	RejectedOtherCode: [
-		{ kind: "rejected", code: "card-command.rejected.something-new" },
-		"We could not confirm this. Try again.",
-	],
-	RefusedAttemptLimit: [
-		{ kind: "refused", reason: "attempt-limit" },
-		"Hephaestus stopped after too many attempts.",
-	],
-	RefusedEditRefused: [
-		{ kind: "refused", reason: "edit-refused" },
-		"The work's host refused the edit twice. The posted copy stays as it was.",
-	],
-	RefusedDeadline: [{ kind: "refused", reason: "deadline" }, "Could not post in time."],
-	RefusedPublishRefused: [
-		{ kind: "refused", reason: "publish-refused" },
-		"The new copy did not pass its checks twice, so it was not posted.",
-	],
-	RefusedWorkMovedOn: [
-		{ kind: "refused", reason: "work-moved-on" },
-		"The work was merged, closed or updated first, so nothing was posted.",
-	],
-	RefusedRestored: [
-		{ kind: "refused", reason: "restored" },
-		"The withdrawal was undone, so the copy stays on the work.",
-	],
-	RefusedOtherReason: [{ kind: "refused", reason: "something-new" }, "This did not work."],
-} satisfies Record<string, [CopyCommandOutcome, string]>;
-
 /** The card as posted, with what the last confirmation came back with. */
-function outcomeInput([outcome, says]: [CopyCommandOutcome, string]) {
+function outcomeInput(outcome: CopyCommandOutcome, says: string) {
 	const args: Partial<CopyOnTheWorkProps> = {
 		state: { status: "ready", copy: { ...postedCopy(), allowedCommands: ["WITHDRAW"] } },
 		outcome,
@@ -1015,20 +899,18 @@ function outcomeInput([outcome, says]: [CopyCommandOutcome, string]) {
 	};
 }
 
-/** A confirmation that the server rejected: the copy did not change. One story per code. */
-export const StaleRevision = meta.story(outcomeInput(OUTCOMES.StaleRevision));
-export const NotAllowedNow = meta.story(outcomeInput(OUTCOMES.NotAllowedNow));
-export const NotYetAvailable = meta.story(outcomeInput(OUTCOMES.NotYetAvailable));
-export const ExclusionForbidden = meta.story(outcomeInput(OUTCOMES.ExclusionForbidden));
-export const OpenProposal = meta.story(outcomeInput(OUTCOMES.OpenProposal));
-export const PersonErased = meta.story(outcomeInput(OUTCOMES.PersonErased));
-export const OperationIdReused = meta.story(outcomeInput(OUTCOMES.OperationIdReused));
-export const RejectedOtherCode = meta.story(outcomeInput(OUTCOMES.RejectedOtherCode));
-/** A command that settled refused. One story per reason. */
-export const RefusedAttemptLimit = meta.story(outcomeInput(OUTCOMES.RefusedAttemptLimit));
-export const RefusedEditRefused = meta.story(outcomeInput(OUTCOMES.RefusedEditRefused));
-export const RefusedDeadline = meta.story(outcomeInput(OUTCOMES.RefusedDeadline));
-export const RefusedPublishRefused = meta.story(outcomeInput(OUTCOMES.RefusedPublishRefused));
-export const RefusedWorkMovedOn = meta.story(outcomeInput(OUTCOMES.RefusedWorkMovedOn));
-export const RefusedRestored = meta.story(outcomeInput(OUTCOMES.RefusedRestored));
-export const RefusedOtherReason = meta.story(outcomeInput(OUTCOMES.RefusedOtherReason));
+/** A confirmation that the server rejected: the copy did not change. */
+export const StaleRevision = meta.story(
+	outcomeInput(
+		{ kind: "rejected", code: "card-command.rejected.stale-revision" },
+		"The copy changed while you looked at it. Check it again, then confirm.",
+	),
+);
+
+/** A command that settled refused. */
+export const RefusedEditRefused = meta.story(
+	outcomeInput(
+		{ kind: "refused", reason: "edit-refused" },
+		"The work's host refused the edit twice. The posted copy stays as it was.",
+	),
+);

@@ -114,15 +114,20 @@ class ConnectionErasuresTest extends BaseUnitTest {
     void shouldLeaveAStepAtTheProviderOnlyForAConnectionThatStillRuns() {
         var erasures = erasures(List.of(IntegrationKind.OUTLINE), results, documents, messages);
 
-        assertThat(erasures.effects(IntegrationKind.OUTLINE, false, false)
+        assertThat(erasures.effects(IntegrationKind.OUTLINE, false, false, false)
                         .orElseThrow()
                         .atProvider())
                 .containsExactly(ProviderStep.REVOKE_ACCESS_TOKEN);
-        assertThat(erasures.effects(IntegrationKind.OUTLINE, true, false)
+        assertThat(erasures.effects(IntegrationKind.OUTLINE, false, false, true)
+                        .orElseThrow()
+                        .atProvider())
+                .as("the disconnect revokes the token")
+                .isEmpty();
+        assertThat(erasures.effects(IntegrationKind.OUTLINE, true, false, false)
                         .orElseThrow()
                         .atProvider())
                 .isEmpty();
-        assertThat(erasures.effects(IntegrationKind.SLACK, false, false))
+        assertThat(erasures.effects(IntegrationKind.SLACK, false, false, false))
                 .as("an integration that is turned off")
                 .isEmpty();
     }

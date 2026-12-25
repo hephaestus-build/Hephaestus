@@ -52,6 +52,10 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     private static final String PRINT = SlackHeldResources.tokenFingerprint(TOKEN);
     private static final String OTHER_PRINT = SlackHeldResources.tokenFingerprint("xoxb-other");
 
+    /** Written out, because stored rows hold this value. */
+    private static final String GITLAB_PRINT =
+            ProviderResource.fingerprint("hephaestus/gitlab-access-token/v1" + TOKEN);
+
     private static final Map<String, ProviderResource> RESOURCES = resources();
 
     /** By owned resource, each other resource that is the same thing. A resource is always the same as itself. */
@@ -167,6 +171,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                         new BearerToken(TOKEN, null),
                         List.of()),
                 Arguments.of(IntegrationKind.GITLAB, gitlab(9L), null, List.of()),
+                Arguments.of(IntegrationKind.GITLAB, gitlab(9L), new BearerToken(TOKEN, null), named("gitlab token a")),
                 Arguments.of(
                         IntegrationKind.OUTLINE,
                         new OutlineConfig("https://outline.example.test", null),
@@ -234,6 +239,9 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 Arguments.of("gitlab group * 5", gitlab(9L), TOKEN, false),
                 Arguments.of("gitlab group - 5", gitlab(9L), TOKEN, false),
                 Arguments.of("gitlab elsewhere 9 5", gitlab(9L), TOKEN, false),
+                Arguments.of("gitlab token a", gitlab(9L), TOKEN, true),
+                Arguments.of("gitlab token b", gitlab(9L), TOKEN, false),
+                Arguments.of("gitlab elsewhere token a", gitlab(9L), TOKEN, false),
                 Arguments.of("outline s1", outline, TOKEN, true),
                 Arguments.of("outline elsewhere s1", outline, TOKEN, false),
                 Arguments.of("slack token T/U1 a", slack, TOKEN, true),
@@ -278,6 +286,11 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         all.put("gitlab project 9/* 5", gitlab(gitlab, ResourceType.PROJECT_HOOK, "9/*", "5"));
         all.put("gitlab project 99/7 5", gitlab(gitlab, ResourceType.PROJECT_HOOK, "99/7", "5"));
         all.put("gitlab elsewhere 9 5", gitlab("https://other.example.test", ResourceType.GROUP_HOOK, "9", "5"));
+        all.put("gitlab token a", gitlab(gitlab, ResourceType.BOT_TOKEN, "", GITLAB_PRINT));
+        all.put("gitlab token b", gitlab(gitlab, ResourceType.BOT_TOKEN, "", OTHER_PRINT));
+        all.put(
+                "gitlab elsewhere token a",
+                gitlab("https://other.example.test", ResourceType.BOT_TOKEN, "", GITLAB_PRINT));
         all.put("slack user T U1", slack(ResourceType.BOT_USER, "T", "U1"));
         all.put("slack user T U2", slack(ResourceType.BOT_USER, "T", "U2"));
         all.put("slack user T *", slack(ResourceType.BOT_USER, "T", "*"));

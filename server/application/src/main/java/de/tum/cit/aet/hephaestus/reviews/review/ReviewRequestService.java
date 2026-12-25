@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
@@ -38,6 +40,7 @@ public class ReviewRequestService {
     private final WorkspaceMemberships memberships;
     private final WorkspaceAdminAssurance adminAssurance;
     private final ItemDescriptorRegistry descriptors;
+    private final ReviewRequestAdmission admission;
 
     public boolean mayRequest(long workspaceId, ItemSnapshot snapshot, long accountId) {
         return mayRequest(workspaceId, snapshot, accountId, access::isAdmin);
@@ -109,9 +112,15 @@ public class ReviewRequestService {
         // its pin would fetch the repository for nothing. The refusal precedes the access check: 422, not 403.
         if (descriptors.descriptorFor(item.kind()).map(d -> d.roles().isEmpty()).orElse(true))
             throw new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE);
-        var pinned = items.pin(item, null);
-        if (!mayRequest(workspaceId, pinned, accountId, admin))
-            throw new AccessForbiddenException(MentoringCopy.text("review-context.request-not-allowed"));
+        // What stops everybody comes first, then who may ask, then the choice of the person who asks, and then the
+        // rest.
+        // In any other order the answer tells the choices of the people apart (ADR 0125 decision 1).
+        var refusal = admission.refusalOfTheWorkspace(workspaceId);
+        if (refusal.isPresent())
+            return new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, refusal.orElseThrow());
+        var pinned = pin(item, admin);
+        requireAllowed(mayRequest(workspaceId, pinned, accountId, admin));
+        if (items.refusingWriters(pinned).contains(accountId)) throw ReviewPlanner.ownAiChoiceRefusal();
         try {
             var id = reviews.request(ReviewRequest.builder()
                     .workspaceId(workspaceId)
@@ -129,5 +138,22 @@ public class ReviewRequestService {
         } catch (ReviewRequestRefused refused) {
             return new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, refused.reason());
         }
+    }
+
+    /**
+     * The pin names the people of the work, so a pin that fails leaves open whose work it is. Where it can fail for a
+     * writer's AI choice, only an admin reads why it failed.
+     */
+    private ItemSnapshot pin(ItemRef item, BooleanSupplier admin) {
+        try {
+            return items.pin(item, null);
+        } catch (ItemCaptureException unavailable) {
+            if (items.pinReadsAiChoices(item)) requireAllowed(admin.getAsBoolean());
+            throw unavailable;
+        }
+    }
+
+    private static void requireAllowed(boolean allowed) {
+        if (!allowed) throw new AccessForbiddenException(MentoringCopy.text("review-context.request-not-allowed"));
     }
 }

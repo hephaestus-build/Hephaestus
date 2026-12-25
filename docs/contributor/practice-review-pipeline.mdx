@@ -357,8 +357,9 @@ The counts and the cursor change in the same row update.
 A pause or a deferral leaves the cursor at the last target that the batch processed.
 The batch starts from that cursor after a restart.
 
-A person's AI choice is private, so a skip for `MEMBER_AI_DECLINED` counts as `NO_ACTIVE_PRACTICE`.
-The batch row keeps only that count.
+A person's AI choice is private, so it skips no target.
+The batch offers the work, and the review [withholds the practices](#a-model-for-the-people-of-a-review).
+A row from an earlier release counted such a skip as `NO_ACTIVE_PRACTICE`.
 See [What staff read of a private reason](#what-staff-read-of-a-private-reason).
 
 Batches from earlier releases keep their totals.
@@ -453,8 +454,9 @@ The workspace kind decides what limits that model ([ADR 0178](https://github.com
 
 - In a team workspace, a review is the institution's work.
   It uses the workspace's review binding: the first ready one of In-house, Cloud, then Not declared.
-  A person's ceiling and a missing choice do not filter it.
-  Only No AI and erasure stop a review about a person.
+  Cloud and a missing choice do not filter it.
+  In-house filters it: a review about that person runs only on a binding that is In-house.
+  No AI and erasure stop every review about a person.
 - In a personal workspace, a review is the person's own mentoring.
   A person without a choice gets no review.
   A person who chose In-house or Cloud is served only by a model within that tier.
@@ -470,33 +472,55 @@ Admission tells two stops apart.
 
 The workspace has no ready review model:
 
-- Admission refuses with `MODEL_UNAVAILABLE`.
+- Admission refuses with `MODEL_UNAVAILABLE` before the pin of the item, for each origin.
+  The pin of a document or a thread already reads the AI choice of the people who wrote it.
+  Thus, the refusal also comes before the limits and the budget.
 - A request answers 503, a batch pauses, and an event waits.
+  The answer is thus the same for each AI choice.
 - A retry can pass when an admin fixes the binding.
 
-The workspace has a ready review model, and the AI choice of a reviewed person keeps every one from the work.
-In a team workspace, that choice is No AI.
-In a personal workspace, it can also be a missing choice or a tier that no ready model is within:
+The AI choice of a person keeps every ready review model from the work.
+In a team workspace, that choice is No AI, or In-house when no In-house binding is ready.
+In a personal workspace, it can also be a missing choice or a tier that no ready model is within.
+If no ready review model is left when a queued job starts, the choice is still the cause when no binding is within it.
+An In-house binding that is off is an outage for a person who chose In-house, not a refusal.
 
-- Admission refuses with `MEMBER_AI_DECLINED`.
-- A request answers 422, and a trial carries `withheldReason`.
-  Only a requester who is the one person of the review reads the AI choice as the cause.
-  Any other requester reads what they read when no practice can review the work.
-- A batch skips the item.
-- An event is withheld for good, with that reason, and no retry follows.
-  A person who changes their AI choice after the event is reviewed on the next event of that item.
-- A comment request gets a public reply on the work.
-  A person's AI choice is private, so both stops get the same reply.
+Such a choice has these results:
+
+- The choice of the person who wrote the work withholds each practice.
+  The choice of another person withholds only the practices about them.
+- The choice of one writer of a Slack thread withholds the thread only if nobody else wrote in it.
+  A thread or a document that is withheld gives the same capture code as for No AI.
+- A withheld practice has the reason `ROLE_UNAVAILABLE`, for each of these choices.
+  An event, a batch and a request by another person record the review.
+  Thus, the answer does not tell which choice it is.
+- A person who asks for a review of their own work gets a 422 if their choice withholds it.
+  The label is `review.refused.own-ai-choice`. For a document or a thread, it is the label of the capture code.
+  The answer comes before the limits, the budget and the practices in use.
+  Only two answers come first: what the workspace refuses, and that the person may not ask.
+- A person who chose No AI cannot ask for a review of a teammate's work.
+  The answer is the status `REFUSED` with the reason `MEMBER_AI_DECLINED`.
+- The pin of a document or a thread can fail for the choice of a person who wrote it.
+  Thus, only an admin reads the cause of a failed pin. Any other person gets the 403, also the person who wrote the work.
+- A trial of another person's work answers with `withheldReason` `ROLE_UNAVAILABLE`.
+- A person who changes their AI choice after the event is reviewed on the next event of that item.
+- A comment request that is refused gets a public reply on the work.
+  A person's AI choice is private.
+  Thus, each choice gives the same reply and the same log line as a missing model.
   The reply is "an AI review is not available for this pull request now".
   Staff do not read the real reason on any screen.
   [What staff read of a private reason](#what-staff-read-of-a-private-reason) gives the mapping.
-- A retry cannot pass until the person changes their choice.
+- A retry can pass when the person changes their choice.
+  For In-house, it can also pass when an admin assigns an In-house model.
 
 The check for the choice is false for a person under erasure.
 Capture usually stops such work first, with `CONSENT_WITHHELD`.
 A person under erasure who still reaches the planner gives `MODEL_UNAVAILABLE`.
 The claim then cancels the job with the erasure reason.
 
+Each attempt checks the choice of the person who wrote the work again, before it captures the work.
+It asks about the model of the attempt.
+If the choice refuses that model, each open practice is withheld with `CONSENT_WITHHELD`.
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
 A composition withholds with `NO_AI`.
@@ -514,7 +538,7 @@ A staff read replaces it with a reason that also has other causes:
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
 | A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage and item traces |
 | The script error of a personal review | No error | Reviews and review detail |
-| `MEMBER_AI_DECLINED` of an event or a batch skip | `NO_ACTIVE_PRACTICE` | Item traces, review events and review batch skip counts |
+| `MEMBER_AI_DECLINED` of an event from an earlier release | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
 
@@ -1273,6 +1297,7 @@ It refuses each read while the developer's account is blocked, is being deleted 
 
 **No AI** of another person whose words the capture copied does not refuse the result.
 A blocked account of that person does not refuse it.
+Both refuse it when that person made the change, as the rules for an SCM item below say.
 
 An erasure of a copied person refuses the result: the account is being deleted or was deleted, or a processing suppression covers the person.
 The result can be read again after the erasure if the capture only names that person and its own text does not.
@@ -1286,6 +1311,38 @@ It refuses AI processing when one of them chose **No AI** or has a blocked accou
 The people of a pull request's commits refuse only a result that could read the change.
 Such a result cites a commit record, or its practice declares the diff or the tree.
 A result whose sources or practice version are not recorded counts as one that could.
+
+`ResultWorkRefusals` asks two sources who these people are:
+
+- The commits that are stored now.
+- The copy record of the result.
+  In `review_item_copied_identity`, `made_change` tells who made the change of the pull request.
+  It is true for each author, committer and co-author of a commit of that change.
+  The commits in the captured range belong to that change.
+  The commits that were stored for the pull request at the time of the capture belong to it too.
+  It is false for each other person whom the capture copied.
+  If the capture was not allowed to read the change, it is false for all of them.
+  If the change could not be fetched, it can still be true.
+
+`made_change` is empty in a record from before this column, and in a later record that was copied from one. No upgrade fills it.
+A result that a later review used again has a copy record for each of these reviews.
+
+A read takes the copy records of a result together.
+For the same person, true comes before empty, and empty comes before false.
+The makers of a result are not fully known when it has no such row.
+They are also not fully known when the value of one person is still empty after that.
+If such a result could read the change, an erased commit also refuses it.
+That is a stored commit of its pull request that has the mark `authored_text_erased`.
+
+An erasure sets this mark when it removes the text of a commit.
+For a commit whose text an erasure removed before the mark existed, the upgrade sets it if it recognizes the commit.
+A later sync can also set it.
+
+An erasure looks at each copy record alone (`UnattributedResults`).
+It takes a result that has no such row, or that has an empty row in one of its records.
+The result must be one that could read the change.
+The erased person must be an author or a co-author of a stored commit of the pull request.
+A linked committer counts as the author when the author has the same email but no link.
 
 For an Outline document, it refuses AI processing when a person who worked on it chose **No AI** or has a blocked account.
 For a Slack thread, it refuses AI processing when every author chose **No AI**.
@@ -2366,16 +2423,25 @@ A practice-page card can also state the number of pieces of work that it is abou
 A number that the composer worked out has no source, so it stays refused.
 The rule reads each number by itself. It proves neither that two numbers belong together nor that the observation is right.
 
+A zero that stands alone needs no source: "0 tests" says the same as "no tests", and "a zero amount" is a value.
+The zero in "0 of 5", "0 to 5", "0 %" or "0.5" needs one.
+
 Preparation also removes each sentence that uses an internal review term, such as a severity.
 If nothing of a line note in a new package would stay, the review composer gets a refusal and writes the note again.
 An edit of an accepted package does not have this check.
 On the work-place path of the mentor, preparation leaves out that note and keeps the others.
 
 If one text breaks the policy, preparation refuses the package and stores nothing.
-The refusal names the rule, the field and the kind of a key, token or password, never the text.
-The composer gives the model this reason in the same session.
+The log names the rule and the field, never the text.
+The composer tells the model what to correct in the same session, such as the kind of a key, token or password.
 The model rewrites that text and sends the review or the piece again.
 A destination whose text the model does not correct within the session's calls is withheld as Not composed.
+
+The model also gets every number without a source, in all texts of the package at once.
+A text that repeats a key, token or password gives no number, because the number can be a part of the value.
+In a package of several pieces, it also gets the title of each refused card.
+These words can come from a person's private feedback, so no log, metric or stored refusal holds them.
+The private trace of the composition keeps them beside the refused draft, and both expire together.
 
 The check of a conversation piece also reads the wording of its notes.
 A note is written for Hephaestus, which decides how to raise the point in a later answer.

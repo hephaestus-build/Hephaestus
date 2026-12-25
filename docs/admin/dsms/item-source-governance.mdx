@@ -75,14 +75,16 @@ approval. The existing visibility, consent, withdrawal, tenancy, processor, rete
 The folder is not permission to disclose a refused record or to retain a source after its deletion boundary.
 
 A **No AI** choice stops reviews about the developer and access to their person-scoped history.
-Team reviews use the workspace's model. In a person's own conversation, the choice also limits the model.
+Team reviews use the workspace's model. **In-house** limits that model to one that the organization runs.
+In a person's own conversation, each choice limits the model.
 
 A review of a teammate's work leaves out the words of a person who chose No AI.
 This applies to discussions on GitHub and GitLab, and to Slack threads.
 [ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-22-a-refusal-leaves-out-only-the-persons-words) owns the rule and its limits.
 
 An AI choice does not filter shared repository context ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
-A teammate's review can read the repository's files and Git history, including commits with a person's name.
+A teammate's review can read the repository's files and Git history. The history includes commits that record a person's name and email address as author, committer or co-author.
+An answer in a conversation can also read the files and Git history of a repository that it loads.
 
 It can read records that only name the person, such as the merger of a pull request.
 It can read the person's words where a teammate quotes them.

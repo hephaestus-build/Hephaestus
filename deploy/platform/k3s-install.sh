@@ -50,8 +50,6 @@ usage: sh k3s-install.sh --version X.Y.Z --host NAME --email ADDRESS [options]
   --version X.Y.Z            the release of these files, without the leading "v"
   --host NAME                the public host name, which resolves to this host
   --email ADDRESS            the address that gets the expiry notices of Let's Encrypt
-  --public-workspace-hosts   give each workspace a host name; needs --dns01-issuer
-  --dns01-issuer NAME         existing ClusterIssuer for a DNS-01 wildcard certificate
   --node-ip ADDRESS          the node address of k3s, in /etc/rancher/k3s/config.yaml.d/50-node.yaml
   --node-name NAME           the node name of k3s, in the same file
   --extra-host NAME          one more host name on the Gateway, with its own certificate. Repeat it for each.
@@ -89,8 +87,6 @@ VERSION=
 HOST=
 EMAIL=
 STAGING=false
-PUBLIC_WORKSPACE_HOSTS=false
-DNS01_ISSUER=
 NODE_IP=
 NODE_NAME=
 EXTRA_HOSTS=
@@ -108,11 +104,10 @@ CHECK=false
 ALLOW_UNQUALIFIED_HOST=false
 while [ $# -gt 0 ]; do
 	case $1 in
-	--version | --host | --email | --dns01-issuer | --node-ip | --node-name | --extra-host | --github-client-id | --bootstrap-admins | --certificates | --lock | --skip-check)
+	--version | --host | --email | --node-ip | --node-name | --extra-host | --github-client-id | --bootstrap-admins | --certificates | --lock | --skip-check)
 		[ $# -ge 2 ] || usage
 		case $1 in
 		--version) VERSION=$2 ;;
-		--dns01-issuer) DNS01_ISSUER=$2 ;;
 		--node-ip) NODE_IP=$2 ;;
 		--node-name) NODE_NAME=$2 ;;
 		--extra-host)
@@ -132,10 +127,6 @@ while [ $# -gt 0 ]; do
 			;;
 		esac
 		shift 2
-		;;
-	--public-workspace-hosts)
-		PUBLIC_WORKSPACE_HOSTS=true
-		shift
 		;;
 	--standard-certificates)
 		STANDARD_CERTIFICATES=true
@@ -247,13 +238,7 @@ if [ "$VERIFY" = false ]; then
 		die "--github-client-id takes letters, digits, '.', '_' and '-'"
 	[ -z "$BOOTSTRAP_ADMINS" ] || matches "$BOOTSTRAP_ADMINS" '[a-z]+:@?[A-Za-z0-9._-]+(,[a-z]+:@?[A-Za-z0-9._-]+)*' ||
 		die "--bootstrap-admins takes a list such as github:1234567,gitlab:@name"
-	[ "$PUBLIC_WORKSPACE_HOSTS" = false ] || {
-		[ "${#HOST}" -le 189 ] || die "public workspace hosts need a host of at most 189 characters"
-		[ -z "$CERTIFICATES" ] || die "--public-workspace-hosts uses the standard certificates asset; configure a custom certificate in --certificates yourself"
-		matches "$DNS01_ISSUER" "$LABEL" || die "public workspace hosts need --dns01-issuer with a ClusterIssuer name"
-	}
 	[ "$STANDARD_CERTIFICATES" = false ] || [ -z "$CERTIFICATES" ] || die "--standard-certificates cannot be combined with --certificates"
-	[ -z "$DNS01_ISSUER" ] || [ "$PUBLIC_WORKSPACE_HOSTS" = true ] || die "--dns01-issuer needs --public-workspace-hosts"
 	[ -z "$LOCK" ] || [ -f "$LOCK" ] || die "--lock names no file: $LOCK"
 	# One address, or an IPv4 and an IPv6 address for a dual-stack node, as k3s takes them.
 	[ -z "$NODE_IP" ] || matches "$NODE_IP" '[0-9a-f.:]+(,[0-9a-f.:]+)?' ||
@@ -266,8 +251,6 @@ if [ "$VERIFY" = false ]; then
 		{ [ "${#extra}" -le 249 ] && matches "$extra" "($LABEL\\.)+[a-z]$LABEL"; } ||
 			die "--extra-host takes a lowercase DNS name of at most 249 characters, such as old.example.com"
 		case $extra_seen in *" $extra "*) die "--extra-host $extra is given twice or is the --host" ;; esac
-		# A listener for a workspace host would take it from the wildcard route of the chart.
-		case $PUBLIC_WORKSPACE_HOSTS:$extra in true:*".$HOST") die "--extra-host $extra is a workspace host of $HOST" ;; esac
 		extra_seen="$extra_seen$extra "
 	done
 	[ -z "$EXTRA_HOSTS" ] || [ -z "$CERTIFICATES" ] ||
@@ -278,13 +261,13 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 for file in hephaestus-keys.sh k3s-wait-condition.sh k3s-platform.yaml k3s-agent-sandbox.yaml k3s-containerd.toml.tmpl k3s-runtimeclass.yaml k3s-certificates.yaml k3s-config.yaml k3s-kubelet.yaml k3s-logind.conf k3s-journald.conf k3s-sysctl.conf k3s-values.yaml; do
 	[ -f "$HERE/$file" ] || die "$file is not beside this script: download, verify and unpack the k3s bundle of the release first"
 done
-# Existing values can enable wildcard routing. Require an explicit certificate choice on reruns
-# instead of parsing YAML in shell or replacing that certificate with an implicit apex-only one.
+# A host can run with certificates of its own. Require an explicit choice on reruns instead of replacing
+# them with the standard ones.
 # --platform-only replaces the installed certificates of a host that it did not set up, so it
 # always requires the choice.
-if [ "$VERIFY" = false ] && [ "$RENDER" = false ] && [ "$RENDER_SITE" = false ] && [ "$CHECK" = false ] && [ "$STANDARD_CERTIFICATES" = false ] && [ "$PUBLIC_WORKSPACE_HOSTS" = false ] && [ -z "$CERTIFICATES" ]; then
-	[ ! -f "$HERE/site.yaml" ] || die "site.yaml exists: choose --standard-certificates, --public-workspace-hosts --dns01-issuer NAME, or --certificates FILE"
-	[ "$PLATFORM_ONLY" = false ] || die "--platform-only replaces the installed certificates: choose --standard-certificates, --public-workspace-hosts --dns01-issuer NAME, or --certificates FILE"
+if [ "$VERIFY" = false ] && [ "$RENDER" = false ] && [ "$RENDER_SITE" = false ] && [ "$CHECK" = false ] && [ "$STANDARD_CERTIFICATES" = false ] && [ -z "$CERTIFICATES" ]; then
+	[ ! -f "$HERE/site.yaml" ] || die "site.yaml exists: choose --standard-certificates or --certificates FILE"
+	[ "$PLATFORM_ONLY" = false ] || die "--platform-only replaces the installed certificates: choose --standard-certificates or --certificates FILE"
 fi
 # shellcheck disable=SC2046 # The pin line splits into its words on purpose.
 set -- $(grep '^# pin: k3s ' "$HERE/k3s-platform.yaml")
@@ -338,15 +321,8 @@ render_certificates() {
 	server=acme-v02
 	[ "$STAGING" = false ] || server=acme-staging-v02
 	sed -e "s|hephaestus\\.example\\.com|$HOST|g" -e "s|acme@example\\.com|$EMAIL|g" \
-		-e "s|acme-v02|$server|g" "$HERE/k3s-certificates.yaml" | {
-		if [ "$PUBLIC_WORKSPACE_HOSTS" = true ]; then
-			sed -e "s|^    - $HOST\$|    - $HOST\\n    - \"*.$HOST\"|" \
-				-e "s|^    name: gateway\$|    name: $DNS01_ISSUER|"
-		else
-			cat
-		fi
-	}
-	# Each extra host gets its own certificate from the HTTP-01 issuer, also beside a DNS-01 issuer.
+		-e "s|acme-v02|$server|g" "$HERE/k3s-certificates.yaml"
+	# Each extra host gets its own certificate from the HTTP-01 issuer.
 	for extra in $EXTRA_HOSTS; do
 		cat <<EOF
 ---
@@ -401,7 +377,6 @@ esac
 # cluster knows. --render-site prints the file without them.
 render_site() {
 	printf 'host: %s\n' "$HOST"
-	printf 'publicWorkspaceHosts:\n  enabled: %s\n' "$PUBLIC_WORKSPACE_HOSTS"
 	printf 'deploymentEnvironment: production\n'
 	if [ -n "$1" ]; then
 		printf 'networkPolicy:\n  kubernetesApi:\n    cidr: %s\n    port: %s\n' "$1" "$2"
@@ -935,18 +910,12 @@ kubectl -n agent-sandbox-system rollout status deployment/agent-sandbox-controll
 say "Waiting for cert-manager to issue the certificates"
 kubectl wait --for=create crd/certificates.cert-manager.io --timeout=10m >/dev/null
 sh "$HERE/k3s-wait-condition.sh" - crd/certificates.cert-manager.io Established 120
-if [ "$PUBLIC_WORKSPACE_HOSTS" = true ]; then
-	kubectl wait --for=create "clusterissuer/$DNS01_ISSUER" --timeout=5m >/dev/null ||
-		die "the DNS-01 ClusterIssuer $DNS01_ISSUER does not exist: install the issuer and its private credential first"
-	sh "$HERE/k3s-wait-condition.sh" - "clusterissuer/$DNS01_ISSUER" Ready 300 ||
-		die "the DNS-01 ClusterIssuer $DNS01_ISSUER is not ready: check its account and credential"
-fi
 kubectl -n "$NAMESPACE" wait --for=create certificate/hephaestus-postgresql-tls --timeout=10m >/dev/null
 sh "$HERE/k3s-wait-condition.sh" "$NAMESPACE" certificate/hephaestus-postgresql-tls Ready 600 ||
 	die "cert-manager issued no PostgreSQL certificate in 10 minutes: kubectl -n $NAMESPACE describe certificate hephaestus-postgresql-tls shows why"
 ready=$(kubectl -n "$GATEWAY_NAMESPACE" get certificate hephaestus-tls --ignore-not-found \
 	-o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
-if [ -z "$CERTIFICATES" ] && [ "$PUBLIC_WORKSPACE_HOSTS" = false ] && [ "$ready" != True ]; then
+if [ -z "$CERTIFICATES" ] && [ "$ready" != True ]; then
 	say "Waiting up to 10 minutes for Let's Encrypt, which must reach this host on port 80 from the internet"
 	echo "    Without that path, stop now, and run this again with --certificates and your own certificate."
 fi
@@ -966,8 +935,8 @@ fi
 
 if [ -f "$HERE/site.yaml" ]; then
 	say "Keeping site.yaml"
-	if [ -n "$GITHUB_CLIENT_ID$BOOTSTRAP_ADMINS$DNS01_ISSUER" ]; then
-		warn "site.yaml exists, so --github-client-id, --bootstrap-admins and --public-workspace-hosts change nothing: edit site.yaml and run this again"
+	if [ -n "$GITHUB_CLIENT_ID$BOOTSTRAP_ADMINS" ]; then
+		warn "site.yaml exists, so --github-client-id and --bootstrap-admins change nothing: edit site.yaml and run this again"
 	fi
 else
 	say "Writing site.yaml"

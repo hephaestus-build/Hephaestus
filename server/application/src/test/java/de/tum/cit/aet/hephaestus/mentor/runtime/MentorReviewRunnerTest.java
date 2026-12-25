@@ -875,6 +875,33 @@ class MentorReviewRunnerTest {
                 .isOne();
     }
 
+    /** The words of a refusal can hold a number of the person's feedback: only the model reads them. */
+    @Test
+    void shouldGiveTheWordsOfARefusalOnlyToTheModel() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED, List.of("The summary: 7919791979197.")));
+        var logger = (Logger) LoggerFactory.getLogger("de.tum.cit.aet.hephaestus.mentor");
+        var lines = new ListAppender<ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            runner.run(ACCOUNT);
+        } finally {
+            logger.detachAppender(lines);
+        }
+
+        assertThat(asked(3).getLast().prompt().input()).contains("7919791979197");
+        assertThat(kept().decision().toString()).contains("TEXT_REFUSED").doesNotContain("7919791979197");
+        assertThat(lines.list)
+                .isNotEmpty()
+                .extracting(line -> line.getFormattedMessage() + line.getKeyValuePairs())
+                .noneMatch(line -> line.contains("7919791979197"));
+        assertThat(meters.getMeters())
+                .noneMatch(meter -> meter.getId().toString().contains("7919791979197"));
+    }
+
     /** The answer to the second correction is submitted like a first one. */
     @Test
     void shouldSubmitTheAnswerToTheSecondCorrection() {

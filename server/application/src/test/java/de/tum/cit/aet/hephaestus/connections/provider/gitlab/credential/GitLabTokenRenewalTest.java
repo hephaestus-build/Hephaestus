@@ -2,8 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Look;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.NoAnswer;
@@ -45,8 +48,28 @@ class GitLabTokenRenewalTest extends BaseUnitTest {
         when(client.probe(SENT)).thenReturn(new TokenInfo(1L, 2L, END));
         when(client.rotateToken(SENT, END)).thenReturn(new RotatedToken("glpat-new", END));
 
-        assertThat(renewal.look(TOKEN)).isEqualTo(new Look.Accepted(END));
+        when(client.belongsToProjectBot(SENT)).thenReturn(true);
+
+        assertThat(renewal.look(TOKEN)).isEqualTo(new Look.Accepted(END, true));
         assertThat(renewal.renew(TOKEN, END)).isEqualTo(new Renewal.Renewed("glpat-new", END));
+    }
+
+    @Test
+    void shouldAskOnlyOnceWhoseTokenItIs() {
+        var known = new GitLabConfig("https://gitlab.example.com", 42L, new TokenMetadata(END, Instant.EPOCH, false));
+        when(client.probe(SENT)).thenReturn(new TokenInfo(1L, 2L, END));
+
+        assertThat(renewal.look(new Token(1L, known, "glpat-stored"))).isEqualTo(new Look.Accepted(END, false));
+
+        verify(client, never()).belongsToProjectBot(any());
+    }
+
+    @Test
+    void shouldAcceptTheTokenAlsoWhenGitLabDoesNotSayWhoseItIs() {
+        when(client.probe(SENT)).thenReturn(new TokenInfo(1L, 2L, END));
+        when(client.belongsToProjectBot(SENT)).thenThrow(new IllegalStateException("no type"));
+
+        assertThat(renewal.look(TOKEN)).isEqualTo(new Look.Accepted(END, null));
     }
 
     /** A 403 refuses one call and says nothing about the token. */

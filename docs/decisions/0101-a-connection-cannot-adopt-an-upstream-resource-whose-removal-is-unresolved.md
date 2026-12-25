@@ -91,3 +91,19 @@ The existing `OutlineFrameworkRegistrationIntegrationTest` admission and `Provid
 - [Slack `auth.revoke`](https://docs.slack.dev/reference/methods/auth.revoke/): the request targets a token and reports whether it was revoked. Revocation does not uninstall the app, but deactivates the bot user and removes channel memberships. Replacement-token isolation is not documented; the bot-user fence stays until a contract test proves it.
 - [GitLab group hooks](https://docs.gitlab.com/api/group_webhooks/#delete-a-group-hook), [integration disable](https://docs.gitlab.com/api/project_integrations/#disable-github) and [PAT revocation](https://docs.gitlab.com/api/personal_access_tokens/#revoke-a-personal-access-token): explicit hook deletion is idempotent; integration settings reset and token revocation are separate operations. No documented cleanup cascade replaces the fence.
 - [Outline API reference](https://www.getoutline.com/developers): `POST /webhookSubscriptions.delete` is separate from `users.suspend`. This supports exact-subscription cleanup, not an assumed provider subscription-suspension lifecycle. The assumptions above define the remaining proof.
+
+## Update — 2026-12-24: A disconnect revokes a GitLab token that belongs only to its connection
+
+GitLab lets [any token revoke itself](https://docs.gitlab.com/api/personal_access_tokens/#self-revoke), so the assumption that a disconnect preserves each GitLab token no longer holds.
+The fence also covers a group or project access token that no other connection needs. An ended connection needs its token while the removal of one of its webhooks is open.
+Its identity is the provider origin and `SHA-256("hephaestus/gitlab-access-token/v1" || token)`.
+A connection cannot adopt the token while its removal is unresolved.
+
+GitLab names the kind of a token through its user: the GraphQL [`UserType`](https://docs.gitlab.com/api/graphql/reference/enums/#usertype) of a [group](https://docs.gitlab.com/user/group/settings/group_access_tokens/) or [project](https://docs.gitlab.com/user/project/settings/project_access_tokens/) access token is `PROJECT_BOT`, in the field [`CurrentUser.type`](https://docs.gitlab.com/api/graphql/reference/objects/#currentuser). Both exist since GitLab 17.7. An earlier version leaves the kind unknown.
+Hephaestus preserves each other token, a shared token, and a token whose kind or holders are unknown.
+
+The request is sent again only if GitLab refused it for the rate limit. It is never sent in silent mode, and not while Hephaestus still tries to remove a webhook with the token.
+The holders are compared at the disconnect and again before the request.
+The comparison covers the GitLab token of each connection that still needs its token, because two connections can name one server differently.
+A `401` is terminal proof, also after an uncertain attempt: a revoked token stays revoked, and GitLab does not issue its value again.
+That is an automatic release under rule 3. Each other uncertain result keeps the fence for rule 9.

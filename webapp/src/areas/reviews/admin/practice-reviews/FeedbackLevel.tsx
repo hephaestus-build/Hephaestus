@@ -21,14 +21,12 @@ import {
 } from "@/areas/reviews/vocabulary/feedback-decision-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import {
-	copiesStillOnWork,
-	type DeliveryCheck,
-	deliveryCheck,
-	FEEDBACK_SEND_ACTION_LABELS,
+	anotherAccountLine,
 	FEEDBACK_SEND_STATE_DEFS,
-	type WithdrawalCorrection,
-	restoreUnconfirmed,
-	withdrawalCorrection,
+	feedbackActions,
+	feedbackNow,
+	sendWords,
+	withdrawDescription,
 	writtenByAnotherAccount,
 } from "@/areas/reviews/vocabulary/feedback-send-defs";
 import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
@@ -49,10 +47,6 @@ import {
 	FEEDBACK_COPY_STATE_DEFS,
 	isPartialPackage,
 } from "@/components/practice-vocabulary/feedback-copy-defs";
-import {
-	isPartialDelivery,
-	partialDeliveryDescription,
-} from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,
@@ -202,6 +196,7 @@ export function FeedbackLevel({
 	}
 
 	const { feedback: record } = state;
+	const actions = feedbackActions(record);
 	// Both recoveries queue the feedback's one send, so while either is asked for, or the withdrawal
 	// changes, the other would only be refused.
 	const recovering = isCheckingDelivery || isRetryingWithdrawal || isChangingWithdrawal;
@@ -260,15 +255,15 @@ export function FeedbackLevel({
 					/>
 				</SectionStack>
 			</DrawerBody>
-			{canChangeWithdrawal(record) && (
+			{actions && (
 				<DrawerFooter>
-					{deliveryCheck(record) === "available" && (
+					{actions.checkDelivery && (
 						<Button variant="outline" disabled={recovering} onClick={onCheckDelivery}>
 							<SearchCheckIcon aria-hidden />
 							Check delivery
 						</Button>
 					)}
-					{withdrawalCorrection(record) === "retryable" && (
+					{actions.retryWithdrawal && (
 						<Button variant="outline" disabled={recovering} onClick={onRetryWithdrawal}>
 							<RotateCcwIcon aria-hidden />
 							Retry withdrawal
@@ -457,12 +452,7 @@ function feedbackHistory(feedback: FeedbackRecord): SheetEvent[] {
 	if (feedback.deliveredAt !== null && receipts.length === 0) {
 		events.push({ key: "delivered", at: feedback.deliveredAt, title: "Delivered" });
 	}
-	const failed = feedback.copies.some((copy) => copy.state === "FAILED");
-	const correction = withdrawalCorrection(feedback);
-	const check = deliveryCheck(feedback);
-	events.push(
-		...feedback.sends.flatMap((send) => sendEvent(send, failed, correction, check) ?? []),
-	);
+	events.push(...feedback.sends.flatMap((send) => sendEvent(feedback, send) ?? []));
 	return events;
 }
 
@@ -483,18 +473,6 @@ function decisionEvent(decision: FeedbackDecision): SheetEvent {
 				</>
 			) : undefined,
 	};
-}
-
-/** What another account's authorship stopped, as far as the copy records it. */
-function anotherAccountLine(copy: FeedbackCopy): string {
-	const cause =
-		"Another account than the one Hephaestus uses now wrote it, so Hephaestus could not";
-	if (copy.state === "POSTED") {
-		return `${cause} remove it.`;
-	}
-	return restoreUnconfirmed(copy)
-		? `An earlier restore may have put its words back. ${cause} change it.`
-		: `${cause} restore its words.`;
 }
 
 function copyEvent(
@@ -572,72 +550,32 @@ function copyEvent(
 	}
 }
 
-function sendEvent(
-	send: FeedbackSend,
-	copiesFailed: boolean,
-	correction: WithdrawalCorrection | undefined,
-	check: DeliveryCheck | undefined,
-): SheetEvent | undefined {
-	const done = send.state === "DONE";
-	// A post claimed while a write is unknown only reads it back. One already being sent may
-	// instead be making its first write, and the record does not say which.
-	const checking = send.action === "POST" && check === "checking";
-	const writing = checking && send.state === "SENDING";
-	const waitingForCheck =
-		send.action === "RETRACT" && send.state === "PENDING" && check === "available";
-	let title: string;
-	let action = FEEDBACK_SEND_ACTION_LABELS[send.action];
-	if (writing) {
-		title = "Writing or checking";
-		action = "Write the comment, or read back the one already started";
-	} else if (checking) {
-		title =
-			send.state === "PENDING"
-				? "Waiting to check"
-				: definitionFor(FEEDBACK_SEND_STATE_DEFS, send.state).label;
-		action = "Read the work for the unconfirmed comment";
-	} else if (waitingForCheck) {
-		title = "Waiting for delivery check";
-	} else if (!done) {
-		title = definitionFor(FEEDBACK_SEND_STATE_DEFS, send.state).label;
-	} else if (
-		send.action === "RETRACT" &&
-		(correction === "retryable" || correction === "needsAttention")
-	) {
-		title = "Retraction incomplete";
-	} else if (send.action === "RETRACT") {
-		title = FEEDBACK_COPY_STATE_DEFS.RETRACTED.label;
-	} else if (copiesFailed) {
-		title = "Stopped trying";
-	} else {
-		return undefined;
-	}
-	return {
-		key: `send-${send.action}`,
-		at: send.updatedAt,
-		title,
-		detail: (
-			<>
-				<span className="block">
-					{action} · {attemptsLabel(send.attemptCount)}
-				</span>
-				{checking && (
+function sendEvent(feedback: FeedbackRecord, send: FeedbackSend): SheetEvent | undefined {
+	const words = sendWords(feedback, send);
+	return (
+		words && {
+			key: `send-${send.action}`,
+			at: send.updatedAt,
+			title: words.title,
+			detail: (
+				<>
 					<span className="block">
-						{writing ? "The record does not say which." : "This check posts nothing."}
+						{words.action} · {attemptsLabel(send.attemptCount)}
 					</span>
-				)}
-				{send.state === "UNCERTAIN" && (
-					<span className="block">{FEEDBACK_SEND_STATE_DEFS.UNCERTAIN.description}</span>
-				)}
-				{!done && !waitingForCheck && (
-					<span className="block">
-						Next attempt <ReviewDayTime at={send.nextAttemptAt} className="tabular-nums" />
-					</span>
-				)}
-				{hasText(send.lastError) && <LastError error={send.lastError} />}
-			</>
-		),
-	};
+					{words.note !== undefined && <span className="block">{words.note}</span>}
+					{send.state === "UNCERTAIN" && (
+						<span className="block">{FEEDBACK_SEND_STATE_DEFS.UNCERTAIN.description}</span>
+					)}
+					{words.nextAttempt && (
+						<span className="block">
+							Next attempt <ReviewDayTime at={send.nextAttemptAt} className="tabular-nums" />
+						</span>
+					)}
+					{hasText(send.lastError) && <LastError error={send.lastError} />}
+				</>
+			),
+		}
+	);
 }
 
 function attemptsLabel(count: number): string {
@@ -645,140 +583,6 @@ function attemptsLabel(count: number): string {
 		return "not tried yet";
 	}
 	return count === 1 ? "1 attempt" : `${count} attempts`;
-}
-
-export const WITHDRAWN_NOW = {
-	ON_WORK:
-		"It is withdrawn. Copies it posted on the work are retracted there, and their receipts stay in this history. The observations behind it are unchanged.",
-	PRACTICE_PAGE:
-		"It is off the developer’s practice pages and out of the feedback given to later reviews and conversations. The observations behind it are unchanged.",
-	CONVERSATION:
-		"It is withdrawn, so Hephaestus does not raise it in a conversation. The observations behind it are unchanged.",
-} satisfies Record<string, string>;
-
-/** Where removing withdrawn feedback from the work stands; the copy counts come from their receipts. */
-function withdrawnOnWorkNow(feedback: FeedbackRecord): string {
-	const remaining = copiesStillOnWork(feedback.copies).length;
-	const one = remaining === 1;
-	const copies = one ? "one copy" : `${String(remaining)} copies`;
-	// An unknown write is settled by reading the work again, not by a removal.
-	const check = deliveryCheck(feedback);
-	if (check === "available") {
-		return `It is withdrawn, but ${copies} may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.`;
-	}
-	if (check === "checking") {
-		return "It is withdrawn. Hephaestus is confirming whether a comment it began writing appeared on the work. A comment found there is then retracted. The observations behind it are unchanged.";
-	}
-	switch (withdrawalCorrection(feedback)) {
-		case "pending": {
-			return "It is withdrawn. Hephaestus is still removing the copies it posted on the work. The observations behind it are unchanged.";
-		}
-		case "retryable": {
-			const kept = copiesStillOnWork(feedback.copies).filter(writtenByAnotherAccount).length;
-			if (kept > 0) {
-				const them = kept === 1 ? "it" : "them";
-				const which = kept === remaining ? them : `${String(kept)} of them`;
-				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry withdrawal. The observations behind it are unchanged.`;
-			}
-			return `It is withdrawn, but ${copies} may still be on the work. At least one removal is unconfirmed. Check each copy above for details. The observations behind it are unchanged.`;
-		}
-		case "needsAttention": {
-			return `It is withdrawn, but ${copies} may still be on the work, and Hephaestus cannot remove ${one ? "it" : "them"}. The observations behind it are unchanged.`;
-		}
-		case "complete":
-		case undefined: {
-			return WITHDRAWN_NOW.ON_WORK;
-		}
-	}
-}
-
-/** What the current state means, in one sentence, in place of an alert. */
-function feedbackNow(feedback: FeedbackRecord): ReactNode {
-	if (feedback.withdrawn) {
-		return feedback.destination === "ON_WORK"
-			? withdrawnOnWorkNow(feedback)
-			: definitionFor(
-					WITHDRAWN_NOW,
-					feedback.destination,
-					"It is withdrawn. The observations behind it are unchanged.",
-				);
-	}
-	switch (feedback.state) {
-		case "AWAITING_APPROVAL": {
-			return "It waited for a workspace admin to approve it. Approve first has ended, so nothing decides it now.";
-		}
-		case "READY": {
-			return readyLine(feedback);
-		}
-		case "UNCONFIRMED": {
-			return unconfirmedLine(feedback);
-		}
-		case "FAILED": {
-			return isPartialDelivery(feedback) ? partialDeliveryDescription(feedback) : undefined;
-		}
-		case "DELIVERED":
-		case "WITHHELD":
-		case "REJECTED":
-		case "REPLACED": {
-			return undefined;
-		}
-		// Its state badge already says that this build does not know the state.
-		default: {
-			return undefined;
-		}
-	}
-}
-
-function unconfirmedLine(feedback: FeedbackRecord): string {
-	if (feedback.destination !== "ON_WORK") {
-		return "A conversation linked it, but its appearance was not recorded, so it does not count as delivered.";
-	}
-	const check = deliveryCheck(feedback);
-	if (isPartialDelivery(feedback)) {
-		const description = partialDeliveryDescription(feedback);
-		switch (check) {
-			case "available": {
-				return `${description} Check delivery to find out whether the remaining copies appeared. Until then, later reviews post no new feedback for this developer on this work.`;
-			}
-			case "checking": {
-				return `${description} Hephaestus is checking whether the remaining copies appeared on the work.`;
-			}
-			case undefined: {
-				return description;
-			}
-		}
-	}
-	// Only the approval stage holds later feedback; preparation and the write stop it instead.
-	switch (check) {
-		case "available": {
-			return "A comment was being written to the work, but the provider has not confirmed whether it appeared. It does not count as delivered until that is known. Until then, later reviews post no new feedback for this developer on this work.";
-		}
-		case "checking": {
-			return "Hephaestus is confirming whether a comment it began writing appeared on the work. Until the provider confirms it, it does not count as delivered.";
-		}
-		case undefined: {
-			return "A write to the work was not confirmed, so it does not count as delivered.";
-		}
-	}
-}
-
-function readyLine(feedback: FeedbackRecord): string {
-	switch (feedback.destination) {
-		case "PRACTICE_PAGE": {
-			return "It is ready on the developer’s practice pages. It counts as delivered when they open it.";
-		}
-		case "CONVERSATION": {
-			return "It is ready for the developer’s next conversation with Hephaestus, which is what delivers it.";
-		}
-		case "ON_WORK": {
-			return feedback.sends.some((send) => send.state === "UNCERTAIN")
-				? "A write was not confirmed. The provider is checked before anything is posted again."
-				: "Delivery is still in progress. This updates as the copies not yet posted are tried again.";
-		}
-		default: {
-			return "It is ready. This version of Hephaestus does not recognize where it goes.";
-		}
-	}
 }
 
 function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
@@ -834,29 +638,6 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 	return facts;
 }
 
-function canChangeWithdrawal(feedback: FeedbackRecord): boolean {
-	return (
-		feedback.withdrawn ||
-		feedback.state === "READY" ||
-		feedback.state === "DELIVERED" ||
-		feedback.state === "UNCONFIRMED" ||
-		isPartialDelivery(feedback)
-	);
-}
-
-export const WITHDRAW_DESCRIPTIONS = {
-	ON_WORK:
-		"Copies already posted on the work are retracted there, and nothing more is posted. Their receipts stay on this sheet, and the observations behind it are unchanged.",
-	PRACTICE_PAGE:
-		"It comes off the developer’s practice pages and out of the feedback given to later reviews and conversations. The observations behind it are unchanged. A developer who already saw it sees that it was withdrawn, not your reason.",
-	CONVERSATION:
-		"Hephaestus does not raise it in a conversation, and it leaves the feedback given to later reviews. The observations behind it are unchanged.",
-} satisfies Record<string, string>;
-
-// No removal can reach a comment whose write is unknown: it has no provider reference until found.
-const UNKNOWN_WRITE_WITHDRAW_DESCRIPTION =
-	"An unconfirmed comment may still be on the work. Hephaestus can retract that comment only if a check finds it. Receipts and observations are kept.";
-
 function withdrawalCopy(feedback: FeedbackRecord): CorrectionReasonCopy {
 	if (feedback.withdrawn) {
 		return {
@@ -869,21 +650,10 @@ function withdrawalCopy(feedback: FeedbackRecord): CorrectionReasonCopy {
 			placeholder: "Why the feedback was right after all…",
 		};
 	}
-	let description = definitionFor(
-		WITHDRAW_DESCRIPTIONS,
-		feedback.destination,
-		"It is withdrawn wherever it went. The observations behind it are unchanged.",
-	);
-	if (deliveryCheck(feedback) !== undefined) {
-		// Posted copies beside the unknown one are still retracted the usual way.
-		description = feedback.copies.some((copy) => copy.state === "POSTED")
-			? `Copies already posted on the work are retracted there. ${UNKNOWN_WRITE_WITHDRAW_DESCRIPTION}`
-			: UNKNOWN_WRITE_WITHDRAW_DESCRIPTION;
-	}
 	return {
 		trigger: "Withdraw feedback",
 		title: "Withdraw this feedback",
-		description,
+		description: withdrawDescription(feedback),
 		placeholder: "What the feedback got wrong…",
 	};
 }

@@ -144,6 +144,37 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
     }
 
+    /** No record names the person, so the request names the result itself. */
+    @Test
+    void shouldDeleteAResultThatTheRequestNamesWithItsFeedbackAndKeepTheOthers() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        copied("another-person");
+        UUID feedback = feedback();
+        var other = anotherDevelopersResult();
+        var named = person();
+        var person = new PersonScope(
+                named.accountId(),
+                named.identities(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(result.getId()));
+        var frozen = select(person);
+
+        eraseInOrder(frozen, person);
+        eraseInOrder(frozen, person);
+
+        assertThat(resultIsKept()).isFalse();
+        assertThat(count("SELECT count(*) FROM review_item WHERE result_id=?", result.getId()))
+                .isZero();
+        assertThat(feedbackIsKept(feedback)).isFalse();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
+                .isOne();
+    }
+
     @Test
     void shouldKeepAnotherResultOfTheJobWhoseResultCopiedThePerson() {
         recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");

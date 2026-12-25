@@ -33,7 +33,7 @@ import { DayMarker, ConversationTimelineRow } from "./ConversationTimelineRow";
 import { ConversationTimelineSkeleton } from "./ConversationTimelineSkeleton";
 import { LEAVE_NOTE, useTurnStatusLabel, useWaitedSeconds } from "./ConversationTurnStatus";
 import type { MessageVote } from "./MessageActions";
-import { type TimelineRow, timelineRows } from "./timeline-rows";
+import { linkedMessageSearch, type TimelineRow, timelineRows } from "./timeline-rows";
 
 export type { MessageVote } from "./MessageActions";
 
@@ -131,9 +131,6 @@ export interface ConversationTimelineProps {
 	jumpTo?: string;
 }
 
-/** The most messages a link reads back through before it says its message is not there. */
-const JUMP_READ_LIMIT = 250;
-
 /**
  * Above the oldest loaded message. The scroller loads the older page once the view reaches the start;
  * the button serves a keyboard and a failed load. Show earlier messages stands alone on the separator's
@@ -179,9 +176,8 @@ function EarlierMessagesControl({ earlier }: { earlier: EarlierMessages }) {
 }
 
 /**
- * Brings a linked message into view, reading older pages until it arrives, up to
- * {@link JUMP_READ_LIMIT} messages. Asked before the first page arrives, the scroller holds the
- * jump and makes it as the message mounts.
+ * Brings a linked message into view, reading older pages until it arrives. Asked before the first
+ * page arrives, the scroller holds the jump and makes it as the message mounts.
  */
 function JumpTo({
 	messageId,
@@ -210,27 +206,16 @@ function JumpTo({
 		return () => cancelAnimationFrame(frame);
 	}, [messageId, loaded, firstPageRead, scrollToMessage]);
 
-	const loadEarlier =
-		earlier?.status === "available" && readCount < JUMP_READ_LIMIT ? earlier.onLoad : undefined;
+	const { loadEarlier, notice } = linkedMessageSearch({ loaded, readCount, earlier });
 	useEffect(() => {
-		if (!loaded) {
-			loadEarlier?.();
-		}
-	}, [loaded, loadEarlier]);
+		loadEarlier?.();
+	}, [loadEarlier]);
 
-	// A read that stopped at its limit has not seen the older messages, so it says neither where the message is nor
-	// that it is gone.
-	const pastLimit = !loaded && earlier?.status === "available" && loadEarlier === undefined;
-	const notFound = !loaded && earlier?.status === "none";
-	return notFound || pastLimit ? (
+	return notice === undefined ? null : (
 		<Marker>
-			<MarkerContent>
-				{notFound
-					? "We could not find that message. It may have been deleted."
-					: `That message is not among the latest ${String(JUMP_READ_LIMIT)} messages. Scroll up to look further back.`}
-			</MarkerContent>
+			<MarkerContent>{notice}</MarkerContent>
 		</Marker>
-	) : null;
+	);
 }
 
 /**
@@ -353,14 +338,16 @@ function useAnchorKeys(rows: TimelineRow[], ready: boolean): AnchorKeys {
 
 /**
  * What deleting a message does (Hephaestus's later answers that used it go too), what it leaves
- * (the person's own replies in its thread, each with its own Delete, and the copy in Slack of a
- * message asked there), and that it is final.
+ * (the person's own replies in its thread, each with its own Delete, and in Slack the message itself
+ * with an answer older than a day), and that it is final.
  */
 function deleteDescription(entry: ConversationEntry): string {
 	return [
 		"Hephaestus forgets it and erases its own later answers that used it. If it has not answered yet, it does not answer.",
 		(entry.thread?.replyCount ?? 0) > 0 ? "Your replies in its thread stay." : undefined,
-		entry.surface === "SLACK" ? "It and Hephaestus's answer stay in Slack." : undefined,
+		entry.surface === "SLACK"
+			? "It stays in Slack. Hephaestus's answer leaves Slack if it is less than 24 hours old."
+			: undefined,
 		"You cannot undo this.",
 	]
 		.filter(hasText)

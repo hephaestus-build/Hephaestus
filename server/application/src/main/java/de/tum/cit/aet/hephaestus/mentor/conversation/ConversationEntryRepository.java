@@ -365,6 +365,29 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                     Collection<ConversationEntry.Kind> kinds,
                     Collection<ConversationEntry.Surface> surfaces);
 
+    /**
+     * The newest message of these kinds on these surfaces before a sequence number, also a redacted one: an older message
+     * must not stand in for one that was erased. A message without a text of its own counts only in a turn that is done:
+     * its answer can be the words of a link. In a turn that failed or was stopped, it counts as no answer.
+     */
+    @Query("""
+            SELECT e FROM ConversationEntry e
+            WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq < :seq
+              AND e.kind IN :kinds AND e.surface IN :surfaces
+              AND (e.text <> '' OR e.redactedAt IS NOT NULL OR EXISTS (
+                SELECT t.id FROM ConversationTurn t
+                WHERE t.id = e.turnId AND t.workspaceId = :workspaceId
+                  AND t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.DONE))
+            ORDER BY e.seq DESC
+            LIMIT 1
+            """)
+    Optional<ConversationEntry> findLastAnsweredOrRedacted(
+            @Param("workspaceId") Long workspaceId,
+            @Param("conversationId") UUID conversationId,
+            @Param("seq") long seq,
+            @Param("kinds") Collection<ConversationEntry.Kind> kinds,
+            @Param("surfaces") Collection<ConversationEntry.Surface> surfaces);
+
     @Query("""
             SELECT COUNT(e) AS count, MAX(e.createdAt) AS newest FROM ConversationEntry e
             WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq > :afterSeq
@@ -942,7 +965,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      * update writes. The tool results that can copy data, and the search results that can quote a message, are selected
      * in materialized CTEs before the joins that compare them with other entries. Under missing statistics, or
      * statistics that say almost no entry holds words (#5784), the planner would otherwise scan every target once per
-     * answer, or every entry of the conversation once per message; an inlined CTE plans as that join again.
+     * answer, or every entry of the conversation once per message; an inlined CTE plans as that join again. The walk to
+     * derived entries starts from one set of IDs: with {@code OR} between two sets, no index can find its first entries.
      */
     String REDACTION_TARGETS = """
             WITH RECURSIVE target AS (
@@ -955,9 +979,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             ), derived AS (
                 SELECT a.id, a.conversation_id, a.seq, a.kind
                 FROM copying e
-                JOIN conversation_entry a ON a.conversation_id = e.conversation_id
-                    OR a.conversation_id IN (
-                        SELECT c.id FROM conversation c WHERE c.parent_conversation_id = e.conversation_id)
+                JOIN conversation c ON c.id = e.conversation_id OR c.parent_conversation_id = e.conversation_id
+                JOIN conversation_entry a ON a.conversation_id = c.id
                 WHERE a.kind IN ('ANSWER', 'DIGEST') AND a.redacted_at IS NULL
                   AND ((a.conversation_id = e.conversation_id AND a.seq > e.seq)
                        OR (a.conversation_id <> e.conversation_id AND a.created_at > e.created_at)
@@ -1004,8 +1027,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             ), dependent (id, workspace_id) AS (
                 SELECT e.id, e.workspace_id FROM conversation_entry e
                 WHERE :withDerivedAnswers
-                  AND (e.id IN (SELECT id FROM changed UNION SELECT id FROM covering)
-                       OR e.id = ANY(CAST(:ids AS uuid[])))
+                  AND e.id IN (SELECT id FROM changed UNION SELECT id FROM covering
+                               UNION SELECT unnest(CAST(:ids AS uuid[])))
                 UNION
                 SELECT d.id, d.workspace_id
                 FROM dependent x
@@ -1183,13 +1206,56 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> findQuestionsWithEveryAnswerRedacted(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** Whether a confirmed Slack answer preceded this question in the conversation. */
+    /**
+     * An erased question whose Slack reply goes too.
+     *
+     * @param deletedAt when the question was erased
+     * @param answerTs the Slack timestamp of its answer, which outlives the outbox row; null when only that row knows it
+     */
+    record DeletedQuestion(
+            UUID id,
+            long accountId,
+            String teamId,
+            String channelId,
+            Instant deletedAt,
+            @Nullable String answerTs) {}
+
+    /**
+     * The erased questions among these whose Slack reply goes too: no answer of the turn is left, and the conversation
+     * still knows its Slack DM, which a disconnect clears. The DM is the one that the send of the reply recorded.
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DeletedQuestion(
+                q.id, q.accountId, q.slackPostTeamId, q.slackPostChannelId, q.redactedAt,
+                (SELECT MAX(p.slackTs) FROM ConversationEntry p
+                 WHERE p.workspaceId = q.workspaceId AND p.turnId = q.turnId
+                   AND p.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER))
+            FROM ConversationEntry q, Conversation c, Conversation m
+            WHERE q.workspaceId = :workspaceId AND q.id IN :ids
+              AND q.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER
+              AND q.redactedAt IS NOT NULL
+              AND q.slackPostTeamId IS NOT NULL AND q.slackPostChannelId IS NOT NULL
+              AND c.id = q.conversationId AND c.workspaceId = q.workspaceId
+              AND m.id = COALESCE(c.parentConversationId, c.id) AND m.workspaceId = c.workspaceId
+              AND m.slackChannelId IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM ConversationEntry a
+                  WHERE a.workspaceId = q.workspaceId AND a.turnId = q.turnId AND a.redactedAt IS NULL
+                    AND a.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)
+            """)
+    List<DeletedQuestion> findDeletedSlackQuestions(
+            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    /**
+     * Whether a confirmed Slack answer preceded this question in the conversation. A turn whose question or answer was
+     * erased does not count: its timestamp can be of a note without the AI line, or of a message that left Slack.
+     */
     @Query("""
         SELECT COUNT(e) > 0 FROM ConversationEntry e
         WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId
           AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER AND e.slackTs IS NOT NULL
+          AND e.redactedAt IS NULL
           AND EXISTS (SELECT q.id FROM ConversationEntry q WHERE q.workspaceId = e.workspaceId
-              AND q.turnId = e.turnId AND q.seq < :seq
+              AND q.turnId = e.turnId AND q.seq < :seq AND q.redactedAt IS NULL
               AND q.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER
               AND q.surface = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Surface.SLACK)
         """)

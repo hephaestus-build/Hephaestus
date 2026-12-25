@@ -115,9 +115,10 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var inserted = new AtomicBoolean();
         var orderedJdbc = new JdbcTemplate(Objects.requireNonNull(jdbc.getDataSource())) {
             @Override
-            public <T extends @Nullable Object> List<T> query(String sql, RowMapper<T> rowMapper) {
-                List<T> rows = super.query(sql, rowMapper);
-                if (sql.contains("FROM identity_provider ORDER BY") && inserted.compareAndSet(false, true))
+            public <T extends @Nullable Object> List<T> query(
+                    String sql, RowMapper<T> rowMapper, @Nullable Object @Nullable ... args) {
+                List<T> rows = super.query(sql, rowMapper, args);
+                if (sql.contains("FROM identity_provider WHERE type IN") && inserted.compareAndSet(false, true))
                     writer.executeWithoutResult(status -> jdbc.update(
                             "INSERT INTO identity_provider(id,type,server_url) VALUES (?, 'GITHUB', ?)",
                             late,
@@ -148,9 +149,10 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
         var orderedJdbc = new JdbcTemplate(Objects.requireNonNull(jdbc.getDataSource())) {
             @Override
-            public <T extends @Nullable Object> List<T> query(String sql, RowMapper<T> rowMapper) {
-                List<T> rows = super.query(sql, rowMapper);
-                if (sql.contains("FROM identity_provider ORDER BY") && alias.getId() == null) {
+            public <T extends @Nullable Object> List<T> query(
+                    String sql, RowMapper<T> rowMapper, @Nullable Object @Nullable ... args) {
+                List<T> rows = super.query(sql, rowMapper, args);
+                if (sql.contains("FROM identity_provider WHERE type IN") && alias.getId() == null) {
                     writer.executeWithoutResult(status -> providers.saveAndFlush(alias));
                 }
                 return rows;
@@ -296,6 +298,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> resolver.resolve(first.getId(), List.of()))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
+        // A caller that takes the conflict as an answer still commits its own transaction.
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> assertThatThrownBy(() -> resolver.accountFor(identity(canonical, "42", null)))
+                                .isInstanceOf(ResponseStatusException.class));
     }
 
     @Test
@@ -599,10 +606,9 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
 
         assertThat(read.value()).contains(Objects.requireNonNull(account.getId()));
-        // The provider rows themselves are one unprepared statement, which the measurement does not record.
         assertThat(read.sql())
-                .filteredOn(sql -> sql.contains("FROM identity_provider WHERE id"))
-                .isEmpty();
+                .filteredOn(sql -> sql.contains("FROM identity_provider"))
+                .hasSize(1);
         assertThat(read.sql())
                 .filteredOn(sql -> sql.contains("FROM identity WHERE provider_id"))
                 .hasSize(1);

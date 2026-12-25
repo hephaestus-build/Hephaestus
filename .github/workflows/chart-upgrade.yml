@@ -7,9 +7,13 @@ on:
   workflow_call:
     inputs:
       commit:
-        description: The candidate commit whose images the Docker jobs published under its tag
+        description: The candidate commit, whose tag names each image that `built-images` does not
         type: string
         required: true
+      built-images:
+        description: Digests that this run's build pushed, a JSON object keyed by image name
+        type: string
+        default: ""
   # CI/CD calls it for a change to the chart or the drill (ci-cd.mdx § Release checks on the change).
   workflow_dispatch:
     inputs:
@@ -32,7 +36,7 @@ jobs:
       contents: read
       packages: read
     env:
-      # The candidate's images, which the caller's Docker job published under its commit.
+      # Names the candidate's images that the caller did not build.
       COMMIT: ${{ inputs.commit || github.sha }}
       # The candidate's chart, scripts and CI files: the tree that the images were built from. A pull request
       # builds them from its merge commit `github.sha`, and its head commit only tags them. Every other
@@ -52,6 +56,8 @@ jobs:
       - uses: ./.github/actions/setup-helm
       - uses: ./.github/actions/setup-kubernetes-tools
       - name: Resolve the candidate's images
+        env:
+          BUILT_IMAGES: ${{ inputs.built-images }}
         run: node scripts/resolve-release-images.ts "$COMMIT" release-images.tsv
       - name: Free disk space for the cluster
         run: node scripts/prepare-kubernetes-runner.ts

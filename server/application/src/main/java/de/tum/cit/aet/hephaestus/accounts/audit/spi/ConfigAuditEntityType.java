@@ -51,7 +51,7 @@ public enum ConfigAuditEntityType {
     /** A practice's review definition, excluding its active state and catalog placement. */
     PRACTICE_DEFINITION,
     PRACTICE_GROUP,
-    /** The workspace's practice repository: the repository and the directory that hold its practice folders. */
+    /** Historical only: the repository that held a workspace's practice folders. No write records it now (ADR 0199). */
     PRACTICE_REPOSITORY,
     CATALOG_PRACTICE,
     CATALOG_GROUP,

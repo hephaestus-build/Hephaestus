@@ -11,11 +11,19 @@ import { Stateful } from "@/stories/stateful";
 
 import { personLevel } from "./activity-search";
 import { ActivityTiles } from "./ActivityTiles";
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { HidePersonAction } from "./HidePersonAction";
 import { PersonActivityLevel } from "./PersonActivityLevel";
 import { memberRepositoryState } from "./PersonActivitySections";
 
 // The level has no page of its own, so every story mounts a real drawer over a real page.
+const copy: CopyWorkActionProps = {
+	open: false,
+	onOpenChange: fn(),
+	state: { status: "loading" },
+	onCopy: fn(),
+};
+
 const meta = preview.meta({
 	component: PersonActivityLevel,
 	parameters: { layout: "fullscreen" },
@@ -39,9 +47,7 @@ const meta = preview.meta({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore: fn(),
-			onCopy: fn(async () => {
-				/* the copy is the route's */
-			}),
+			copy,
 		},
 	},
 	argTypes: { path: { control: false } },
@@ -87,15 +93,6 @@ export const Default = meta.story({
 	},
 });
 
-export const BeforeThePeopleArrive = meta.story({
-	args: { user: undefined },
-	play: async () => {
-		// The login stands in for the name until the people list names them.
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: "ada" })).toBeVisible();
-	},
-});
-
 export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -106,12 +103,15 @@ export const Reflow = meta.story({
 
 export const Loading = meta.story({
 	args: {
+		user: undefined,
 		summary: <ActivityTiles state={{ status: "loading" }} providerType="GITHUB" />,
 		repositories: undefined,
 		workLog: { status: "loading" },
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
+		// The login stands in for the name until the people list names them.
+		await expect(panel.getByRole("heading", { name: "ada" })).toBeVisible();
 		await expect(panel.queryByRole("link", { name: /^Reviews/u })).not.toBeInTheDocument();
 		await expect(panel.queryByRole("table", { name: "Repositories" })).not.toBeInTheDocument();
 	},
@@ -174,36 +174,12 @@ export const Failed = meta.story({
 	},
 });
 
-/** A workspace admin sees how the account counts, in the level's footer. */
-export const WithAutomationAction = meta.story({
-	args: {
-		automationAction: (
-			<Button variant="outline" size="sm">
-				Treat as automation
-			</Button>
-		),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("button", { name: "Treat as automation" })).toBeVisible();
-	},
-});
-
 export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
 		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
 	},
-});
-
-export const GitLabDark = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: {
-		providerType: "GITLAB",
-		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
-	},
-	globals: { theme: "dark" },
 });
 
 export const Dark = meta.story({ globals: { theme: "dark" } });

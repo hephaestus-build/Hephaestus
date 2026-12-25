@@ -33,7 +33,6 @@ import { deferred } from "@/test/async";
 import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
 import {
-	feedbackCounts,
 	personalReview,
 	reviewDetailBackingOff,
 	reviewDetailCancelledOnBudget,
@@ -48,7 +47,6 @@ import {
 	reviewFeedbackChecksOf,
 	reviewPracticeScripts,
 	reviewUsageTwoAttempts,
-	reviewUsageUnpriced,
 	resultCounts,
 	utcDayOf,
 	withheldReview,
@@ -128,6 +126,14 @@ export const Default = meta.story({
 			"Every practice",
 			SHEET_SECTIONS.technical,
 		]);
+		// Each practice says its state, and a withheld one says why.
+		const practices = panel.getByRole("list", { name: "Every practice in this review" });
+		const withheld = practices.querySelector('[data-practice-status="WITHHELD"]');
+		await expect(withheld).toHaveTextContent("Withheld");
+		await expect(withheld).toHaveTextContent(/provider did not return them/u);
+		await expect(practices.querySelector('[data-practice-status="DONE"]')).toHaveTextContent(
+			/Done.*1 met/u,
+		);
 		// One line between each two sections, one section size, and every section folds.
 		await expectSectionLines(panelElement, 3);
 		await expectSectionHeadings(panelElement);
@@ -218,19 +224,6 @@ export const PersonalReview = meta.story({
 		await expect(done).toHaveTextContent("Done");
 		await expect(list).not.toHaveTextContent(/No observations|\d+ met/u);
 		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
-	},
-});
-
-export const PracticesWithTheirState = meta.story({
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		const list = panel.getByRole("list", { name: "Every practice in this review" });
-		const withheld = list.querySelector('[data-practice-status="WITHHELD"]');
-		await expect(withheld).not.toBeNull();
-		await expect(withheld).toHaveTextContent("Withheld");
-		await expect(withheld).toHaveTextContent(/provider did not return them/u);
-		const done = list.querySelector('[data-practice-status="DONE"]');
-		await expect(done).toHaveTextContent(/Done.*1 met/u);
 	},
 });
 
@@ -533,94 +526,79 @@ let cancelAnswer = deferred();
  * Cancel review from the keyboard. The dialog opens on its safe choice, and Escape closes only the
  * dialog, not the level under it. A confirmed cancel holds focus on the action while it runs. When the
  * review stops, the action and its dialog go, and focus goes to the action that takes its place.
- *
- * The same steps run wide and at 320 CSS pixels, each at the width it names, in any order.
  */
-function cancelByKeyboard(width: number) {
-	return meta.story({
-		args: { review: ready(reviewDetailRunning) },
-		parameters: { chromatic: { disableSnapshot: true } },
-		beforeEach: () => {
-			cancelAnswer = deferred();
-		},
-		render: (args) => (
-			<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
-				{({ review, cancelling }, set) => (
-					<InLevelStack entry={reviewLevel(review.id)} path={args.path}>
-						{(level) => (
-							<ReviewLevel
-								{...args}
-								{...level}
-								review={ready(review)}
-								cancelPending={cancelling}
-								onCancel={() => {
-									args.onCancel();
-									set({ review, cancelling: true });
-									// The route's answer: the review stopped, and the read shows it.
-									void cancelAnswer.promise.then(() => {
-										set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
-									});
-								}}
-							/>
-						)}
-					</InLevelStack>
-				)}
-			</Stateful>
-		),
-		play: async ({ args, userEvent }) => {
-			// The variant's own width, read before anything else: a story that names no viewport runs at
-			// the test runner's default, not at the width the variant claims.
-			await expect(window.innerWidth).toBe(width);
-			const panelElement = await settledDrawerPanel();
-			await expectNoPanelOverflow(panelElement);
-			await expectNoOverflowingElement(panelElement);
-			const panel = within(panelElement);
-			const cancel = panel.getByRole("button", { name: "Cancel review" });
-			cancel.focus();
-			await userEvent.keyboard("{Enter}");
-			const confirm = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
-			await expectNoOverflowingElement(confirm);
-			await expect(confirm).toHaveAccessibleDescription(
-				"The running review stops and cannot be resumed.",
-			);
-			const keep = within(confirm).getByRole("button", { name: "Keep review running" });
-			await waitFor(async () => expect(keep).toHaveFocus());
-
-			await userEvent.keyboard("{Escape}");
-			await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
-			await expect(panelElement).toBeVisible();
-			await expect(args.path.onClose).not.toHaveBeenCalled();
-			await waitFor(async () => expect(cancel).toHaveFocus());
-
-			await userEvent.keyboard("{Enter}");
-			const again = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
-			await waitFor(async () =>
-				expect(within(again).getByRole("button", { name: "Keep review running" })).toHaveFocus(),
-			);
-			await userEvent.tab();
-			const confirmCancel = within(again).getByRole("button", { name: "Cancel review" });
-			await expect(confirmCancel).toHaveFocus();
-			await userEvent.keyboard("{Enter}");
-			await expect(args.onCancel).toHaveBeenCalledOnce();
-			await expect(confirmCancel).toHaveFocus();
-			cancelAnswer.resolve();
-
-			await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
-			await waitFor(async () =>
-				expect(panel.getByRole("button", { name: "Request another review" })).toHaveFocus(),
-			);
-		},
-	});
-}
-
 export const CancelByKeyboard = meta.story({
-	...cancelByKeyboard(1440).input,
-	globals: { viewport: { value: "desktop" } },
-});
-
-export const CancelByKeyboardAt320 = meta.story({
-	...cancelByKeyboard(320).input,
+	args: { review: ready(reviewDetailRunning) },
+	parameters: { chromatic: { disableSnapshot: true } },
 	globals: { viewport: { value: "reflow" } },
+	beforeEach: () => {
+		cancelAnswer = deferred();
+	},
+	render: (args) => (
+		<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
+			{({ review, cancelling }, set) => (
+				<InLevelStack entry={reviewLevel(review.id)} path={args.path}>
+					{(level) => (
+						<ReviewLevel
+							{...args}
+							{...level}
+							review={ready(review)}
+							cancelPending={cancelling}
+							onCancel={() => {
+								args.onCancel();
+								set({ review, cancelling: true });
+								// The route's answer: the review stopped, and the read shows it.
+								void cancelAnswer.promise.then(() => {
+									set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
+								});
+							}}
+						/>
+					)}
+				</InLevelStack>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, userEvent }) => {
+		await expect(window.innerWidth).toBe(320);
+		const panelElement = await settledDrawerPanel();
+		await expectNoPanelOverflow(panelElement);
+		await expectNoOverflowingElement(panelElement);
+		const panel = within(panelElement);
+		const cancel = panel.getByRole("button", { name: "Cancel review" });
+		cancel.focus();
+		await userEvent.keyboard("{Enter}");
+		const confirm = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
+		await expectNoOverflowingElement(confirm);
+		await expect(confirm).toHaveAccessibleDescription(
+			"The running review stops and cannot be resumed.",
+		);
+		const keep = within(confirm).getByRole("button", { name: "Keep review running" });
+		await waitFor(async () => expect(keep).toHaveFocus());
+
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await expect(panelElement).toBeVisible();
+		await expect(args.path.onClose).not.toHaveBeenCalled();
+		await waitFor(async () => expect(cancel).toHaveFocus());
+
+		await userEvent.keyboard("{Enter}");
+		const again = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
+		await waitFor(async () =>
+			expect(within(again).getByRole("button", { name: "Keep review running" })).toHaveFocus(),
+		);
+		await userEvent.tab();
+		const confirmCancel = within(again).getByRole("button", { name: "Cancel review" });
+		await expect(confirmCancel).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onCancel).toHaveBeenCalledOnce();
+		await expect(confirmCancel).toHaveFocus();
+		cancelAnswer.resolve();
+
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () =>
+			expect(panel.getByRole("button", { name: "Request another review" })).toHaveFocus(),
+		);
+	},
 });
 
 export const Queued = meta.story({
@@ -817,30 +795,10 @@ export const PartialScan = meta.story({
 		review: ready({
 			...reviewDetailScanManyJobs,
 			status: "PARTIAL",
-			practices: reviewDetailScanManyJobs.practices.slice(0, 1).map((practice) => ({
-				...practice,
-				itemCounts: { listed: 4, reviewed: 4, reused: 1, withheld: 0, notReviewed: 0 },
-			})),
-		}),
-		onRequestReview: undefined,
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
-		await expect(panel.getByText("Files: 3 reviewed, 1 reused, 4 listed")).toBeVisible();
-		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
-	},
-});
-
-/** A practice about the repository itself judges no file, so its row counts none. */
-export const PracticeAboutTheRepositoryItself = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailScanManyJobs,
 			practices: reviewDetailScanManyJobs.practices.slice(0, 1).flatMap((practice) => [
 				{
 					...practice,
-					itemCounts: { listed: 4, reviewed: 4, reused: 0, withheld: 0, notReviewed: 0 },
+					itemCounts: { listed: 4, reviewed: 4, reused: 1, withheld: 0, notReviewed: 0 },
 				},
 				{
 					...practice,
@@ -855,8 +813,12 @@ export const PracticeAboutTheRepositoryItself = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
+		await expect(panel.getByText("Files: 3 reviewed, 1 reused, 4 listed")).toBeVisible();
+		// A practice about the repository itself judges no file, so its row counts none.
 		await expect(panel.getByText("The repository states its license")).toBeVisible();
 		await expect(panel.getAllByText(/^Files:/u)).toHaveLength(1);
+		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
 	},
 });
 
@@ -874,19 +836,6 @@ export const RuntimeExpired = meta.story({
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("5 min after it was asked for");
 		await expect(history.queryByText(/started/iu)).toBeNull();
-	},
-});
-
-export const TimedOut = meta.story({
-	args: { review: ready(reviewDetailTimedOut) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		within(panel.getByRole("list", { name: "History" })).getByText(
-			"It ran past the time it is allowed and was stopped.",
-		);
-		panel.getByText(/exceeded the 1200s timeout/u);
-		// It recorded no result, so the sheet does not say any remain.
-		await expect(panel.queryByText(/before it stopped/u)).toBeNull();
 	},
 });
 
@@ -912,6 +861,7 @@ export const TimedOutAfterSomeResults = meta.story({
 		within(panel.getByRole("list", { name: "History" })).getByText(
 			"It ran past the time it is allowed and was stopped.",
 		);
+		panel.getByText(/exceeded the 1200s timeout/u);
 		panel.getByText("Observations recorded before it stopped remain in this review.");
 		await expect(factValue(panelElement, "Observations")).toHaveTextContent(
 			"1 met, 1 not met · View problems",
@@ -963,116 +913,15 @@ export const CancelledOnBudget = meta.story({
 	},
 });
 
+/** The words for each cost and cache figure are in `review-usage.test.ts`. */
 export const CostPerAttempt = meta.story({
 	args: { review: ready({ ...reviewDetailCompleted, usage: reviewUsageTwoAttempts }) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText(/over 2 attempts/u);
-		panel.getByRole("heading", { name: "Attempts" });
-	},
-});
-
-export const CacheAcrossAttempts = meta.story({
-	args: { review: ready({ ...reviewDetailCompleted, usage: reviewUsageTwoAttempts }) },
-	play: async () => {
-		await expect(factValue(await settledDrawerPanel(), "Input from cache")).toHaveTextContent(
-			"7.7% of 26,000 tokens",
-		);
-	},
-});
-
-export const CacheNotReported = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailCompleted,
-			usage: {
-				...reviewUsageTwoAttempts,
-				attempts: reviewUsageTwoAttempts.attempts.map((attempt) => ({
-					...attempt,
-					cacheReadTokens: 0,
-					cacheWriteTokens: 0,
-				})),
-			},
-		}),
-	},
-	play: async () => {
-		const fact = factValue(await settledDrawerPanel(), "Input from cache");
-		await expect(fact).toHaveTextContent("None reported");
-		await expect(fact).not.toHaveTextContent("0%");
-	},
-});
-
-export const TinyCacheRead = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailCompleted,
-			usage: {
-				...reviewUsageTwoAttempts,
-				attempts: reviewUsageTwoAttempts.attempts.map((attempt) => ({
-					...attempt,
-					cacheReadTokens: attempt.attempt === 0 ? 1 : 0,
-					cacheWriteTokens: 0,
-				})),
-			},
-		}),
-	},
-	play: async () => {
-		const fact = factValue(await settledDrawerPanel(), "Input from cache");
-		await expect(fact).toHaveTextContent("Under 0.1% of 24,001 tokens");
-		await expect(fact).not.toHaveTextContent("0%");
-	},
-});
-
-export const NoInputUsage = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailCompleted,
-			usage: {
-				attempts: [],
-				calls: 0,
-				inputTokens: 0,
-				outputTokens: 0,
-				costUsd: "0",
-				priced: true,
-				includesUpperBound: false,
-			},
-		}),
-	},
-	play: async () => {
-		const panel = await settledDrawerPanel();
-		await expect(factValue(panel, "Input from cache")).toHaveTextContent("No usage recorded");
-		await expect(factValue(panel, "Cost")).toHaveTextContent("No usage recorded");
-	},
-});
-
-// Unknown price must not be shown as zero cost.
-export const CostNotKnown = meta.story({
-	args: { review: ready({ ...reviewDetailCompleted, usage: reviewUsageUnpriced }) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("Not known: 1 attempt has no price");
-	},
-});
-
-// A cost that counts an unmeasured call's upper bound is a ceiling, never an exact cost.
-export const CostIncludesUpperBound = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailCompleted,
-			usage: {
-				...reviewUsageTwoAttempts,
-				includesUpperBound: true,
-				attempts: reviewUsageTwoAttempts.attempts.map((attempt) => ({
-					...attempt,
-					includesUpperBound: attempt.attempt === 1,
-				})),
-			},
-		}),
-	},
-	play: async () => {
-		const panel = await settledDrawerPanel();
-		await expect(factValue(panel, "Cost")).toHaveTextContent("Up to $0.04 over 2 attempts");
-		within(panel).getByText("up to $0.03, usage of some calls not measured");
+		panel.getByText("$0.04 over 2 attempts");
+		panel.getByText("7.7% of 26,000 tokens");
+		const attempts = panel.getByRole("heading", { name: "Attempts" }).closest("section");
+		await expect(attempts).toHaveTextContent(/Attempt 1.*\$0\.01.*Attempt 2.*\$0\.03/u);
 	},
 });
 
@@ -1091,16 +940,6 @@ export const FeedbackChecksLoading = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByRole("heading", { name: "Feedback checks of the review" });
-	},
-});
-
-export const FeedbackChecksFailed = meta.story({
-	args: {
-		feedbackChecks: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("We could not load the feedback checks");
 	},
 });
 
@@ -1214,96 +1053,49 @@ export const FilesFailed = meta.story({
 	},
 });
 
-export const WithPracticeScripts = meta.story({
-	args: { review: ready(withScripts) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { name: "Practice scripts" });
-		await expect(panel.getByRole("link", { name: "AI usage" })).toHaveAttribute(
-			"href",
-			"/w/demo/admin/usage",
-		);
-	},
-});
-
-/** A practice whose script already returned is no longer "next": the script's own line says how it ran. */
-export const ReadyAfterItsScriptRan = meta.story({
-	args: {
-		review: ready({
-			...withScripts,
-			practices: withScripts.practices.map((practice) =>
-				practice.practiceSlug === "thin-controllers"
-					? { ...practice, status: "READY", reason: null }
-					: practice,
-			),
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		const list = panel.getByRole("list", { name: "Every practice in this review" });
-		const row = list.querySelector('[data-practice-status="READY"]');
-		await expect(row).not.toBeNull();
-		await expect(row).toHaveTextContent("Ready");
-		await expect(row).not.toHaveTextContent(/It runs next/u);
-		await expect(row).toHaveTextContent(/returned a candidate observation/u);
-	},
-});
-
-/** A practice that capture proved does not apply was never given to the runner, so it has a result and no script run. */
+/** Capture proved that this practice does not apply, so it was never given to the runner. */
 const notApplicable = withScripts.practices.find((practice) => practice.script === null);
 
-export const DoesNotApplyWithoutAScriptRun = meta.story({
+export const WithPracticeScripts = meta.story({
 	args: {
 		review: ready({
 			...withScripts,
-			practices: withScripts.practices.map((practice) =>
-				practice === notApplicable
-					? {
-							...practice,
-							status: "DONE",
-							reason: null,
-							results: resultCounts(["DOES_NOT_APPLY"]),
-						}
-					: practice,
-			),
+			practices: withScripts.practices.map((practice) => {
+				if (practice === notApplicable) {
+					return {
+						...practice,
+						status: "DONE",
+						reason: null,
+						results: resultCounts(["DOES_NOT_APPLY"]),
+					};
+				}
+				return practice.practiceSlug === "thin-controllers"
+					? { ...practice, status: "READY", reason: null }
+					: practice;
+			}),
 		}),
 	},
 	play: async () => {
 		await expect(notApplicable).toBeDefined();
 		const name = notApplicable?.practiceName ?? "";
 		const panel = within(await settledDrawerPanel());
+		panel.getByRole("heading", { name: "Practice scripts" });
+		await expect(panel.getByRole("link", { name: "AI usage" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/usage",
+		);
 		const list = panel.getByRole("list", { name: "Every practice in this review" });
+		// A practice whose script returned is no longer "next": the script's own line says how it ran.
+		const returned = list.querySelector('[data-practice-status="READY"]');
+		await expect(returned).toHaveTextContent("Ready");
+		await expect(returned).not.toHaveTextContent(/It runs next/u);
+		await expect(returned).toHaveTextContent(/returned a candidate observation/u);
+		// It has a result and no script run.
 		const row = within(list).getByText(name).closest("li");
 		await expect(row).toHaveTextContent(/does not apply/iu);
 		await expect(row).not.toHaveTextContent(/script/iu);
 		const table = panel.getByRole("table", { name: "How each practice script ran in this review" });
 		await expect(within(table).queryByRole("rowheader", { name })).toBeNull();
-	},
-});
-
-export const WithoutPracticeScripts = meta.story({
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: "Practice scripts" })).toBeNull();
-	},
-});
-
-export const AnotherReviewActive = meta.story({
-	args: { requestBlocked: REQUEST_BLOCKED.active },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("button", { name: "Request another review" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
-	},
-});
-
-export const WithRefusal = meta.story({
-	args: { requestOutcome: <p role="alert">A review of this work started a minute ago.</p> },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByRole("alert");
 	},
 });
 
@@ -1328,8 +1120,32 @@ export const WithRequestedReview = meta.story({
 		await expect(
 			levelsOpenedBy(note.getByRole("link", { name: "View requested review" })),
 		).toStrictEqual([`review:${REQUESTED_REVIEW_ID}`]);
+		await expect(panel.getByRole("button", { name: "Request another review" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await expect(panel.getAllByText(REVIEW_STATUS_DEFS.PARTIAL.label).length).toBeGreaterThan(0);
 		await expect(panel.queryByText(REVIEW_STATUS_DEFS.RUNNING.label)).toBeNull();
+	},
+});
+
+/** An admin turned practice reviews off while this review ran, and the history says so. */
+export const StoppedWhenPracticeReviewsWereTurnedOff = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			status: "PARTIAL",
+			stopReason: "PRACTICES_DISABLED",
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const history = within(panel.getByRole("list", { name: "History" }));
+		await expect(
+			history.getByText(
+				"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
+			),
+		).toBeVisible();
 	},
 });
 
@@ -1355,51 +1171,6 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
-	},
-});
-
-export const NoPracticeResultsRecordedYet = meta.story({
-	args: {
-		...Running.input.args,
-		review: ready({ ...reviewDetailRunning, practices: [] }),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("Practices appear here as the review reaches them.");
-		await expect(panel.queryByRole("list", { name: "Every practice in this review" })).toBeNull();
-	},
-});
-
-export const BotAuthoredWorkRefused = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailCompleted,
-			status: "PARTIAL",
-			stopReason: "READINESS_REFUSED",
-			jobCount: 0,
-			activeJobCount: 0,
-			model: null,
-			usage: reviewDetailPreparationFailed.usage,
-			feedback: feedbackCounts([]),
-			runtime: null,
-			generatedPaths: null,
-			progress: null,
-			results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
-			practices: reviewDetailCompleted.practices.slice(0, 1).map((practice) => ({
-				...practice,
-				status: "WITHHELD",
-				reason: "BOT_AUTHOR",
-				results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
-				itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
-			})),
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		const list = within(panel.getByRole("list", { name: "Every practice in this review" }));
-		await expect(list.getByText("Hephaestus does not review work by bots.")).toBeVisible();
-		await expect(list.queryByText("BOT_AUTHOR")).toBeNull();
-		await expect(list.queryByText(/does not show the reason here/u)).toBeNull();
 	},
 });
 

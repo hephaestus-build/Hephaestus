@@ -49,7 +49,10 @@ export interface Limb {
 	colorHeight: (y: number) => number;
 }
 
-/** The numbers of the sculpture that `light.webp` was rendered from: height, half width, half depth, center x, center z. */
+/**
+ * The body: height, half width, half depth, center x, center z.
+ * `webapp/brand/flame-light.py` renders `light.webp` from these numbers. Render it again after a change.
+ */
 type Ring = [y: number, width: number, depth: number, x: number, z: number];
 const BODY: Ring[] = [
 	[-0.008, 0, 0, -0.078, 0],

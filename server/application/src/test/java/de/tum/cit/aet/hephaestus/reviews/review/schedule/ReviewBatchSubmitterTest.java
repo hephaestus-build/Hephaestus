@@ -129,14 +129,6 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSkipOnePersonsWorkWhoseAiChoiceKeepsEveryModelWithoutPausingTheBatch() {
-        // The AI choice is private: the batch counts the work as work that no practice could review.
-        assertThat(refusal(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED))
-                .isEqualTo(
-                        new ReviewBatchSubmitter.SubmissionOutcome.Skipped(ReviewBatchSkipReason.NO_ACTIVE_PRACTICE));
-    }
-
-    @Test
     void shouldPauseTheBatchWhenTheWorkspaceHasNoReadyModel() {
         assertThat(refusal(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE))
                 .isEqualTo(
@@ -147,7 +139,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         return offerRefusedWith(
                 switch (reason) {
                     // A refusal of the request (422) names its ReviewRefusal.
-                    case ITEM_INELIGIBLE, REF_UNSUPPORTED, MEMBER_AI_DECLINED ->
+                    case ITEM_INELIGIBLE, REF_UNSUPPORTED ->
                         new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
                     default -> new ReviewRequestRejected(reason, "Unavailable");
                 });

@@ -8,7 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContri
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -20,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,23 +52,49 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     @Override
     @Transactional(readOnly = true)
     public List<Provider> providers() {
-        return providerRows();
-    }
-
-    private List<Provider> providerRows() {
         return jdbc.query(
                 "SELECT id,type,server_url FROM identity_provider ORDER BY type,server_url,id",
-                (rs, row) -> new Provider(
-                        rs.getLong(1),
-                        Objects.requireNonNull(rs.getString(2)),
-                        Objects.requireNonNull(rs.getString(3))));
+                ExactPersonIdentityResolver::provider);
     }
 
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(readOnly = true)
+    public List<Provider> providersOf(PersonScope person) {
+        return jdbc.query(
+                "SELECT id,type,server_url FROM identity_provider WHERE id = ANY(?)",
+                ExactPersonIdentityResolver::provider,
+                providerIds(person.identities()));
+    }
+
+    /** Every provider of a type that {@code identities} have: only these can be another row of the same provider. */
+    private List<Provider> providersLike(Collection<PersonIdentity> identities) {
+        return jdbc.query(
+                "SELECT id,type,server_url FROM identity_provider"
+                        + " WHERE type IN (SELECT type FROM identity_provider WHERE id = ANY(?))",
+                ExactPersonIdentityResolver::provider,
+                providerIds(identities));
+    }
+
+    private static SqlArrayValue providerIds(Collection<PersonIdentity> identities) {
+        return new SqlArrayValue(
+                "bigint",
+                identities.stream().map(PersonIdentity::providerId).distinct().toArray());
+    }
+
+    private static Provider provider(ResultSet rs, int row) throws SQLException {
+        return new Provider(
+                rs.getLong(1), Objects.requireNonNull(rs.getString(2)), Objects.requireNonNull(rs.getString(3)));
+    }
+
+    // A caller takes the conflict as an answer and goes on in its own transaction. Nothing is written here to undo.
+    @Override
+    @Transactional(
+            readOnly = true,
+            isolation = Isolation.REPEATABLE_READ,
+            noRollbackFor = ResponseStatusException.class)
     public Optional<Long> accountFor(PersonIdentity identity) {
-        var providers = providerRows();
         Set<PersonIdentity> identities = new LinkedHashSet<>(List.of(identity));
+        var providers = providersLike(identities);
         includeEquivalentProviders(identities, providers);
         Set<Long> owners = new LinkedHashSet<>();
         for (var exact : identities) owners.addAll(linkedOwners(exact, providers));
@@ -84,8 +114,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         if (accountId != null && (accountId <= 0 || !accountExists(accountId))) {
             throw invalid("The account id does not exist");
         }
-        var providers = providerRows();
         Set<PersonIdentity> identities = new LinkedHashSet<>(supplied);
+        var providers = providersLike(identities);
         includeEquivalentProviders(identities, providers);
         Set<Long> owners = new LinkedHashSet<>();
         if (accountId != null) {
@@ -109,7 +139,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         }
         // A provider alias committed since the first read joins the scope. Provider rows are only ever added, and their
         // type and origin never change, so every later check against these rows answers as a lookup of its row would.
-        providers = providerRows();
+        providers = providersLike(identities);
         includeEquivalentProviders(identities, providers);
         // An account-only request also covers Outline mirrors without a team key.
         // A supplied scope, including one used to revalidate a preview, keeps its team keys.
@@ -164,7 +194,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 union(person.outlineDocumentIds(), sources.outlineDocumentIds()),
                 union(person.scmArtifactIds(), sources.scmArtifactIds()),
                 person.derivedJobIds(),
-                person.names());
+                person.names(),
+                person.derivedResultIds());
     }
 
     private static <T> List<T> union(List<T> first, List<T> second) {
@@ -200,7 +231,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 documents.stream().sorted().toList(),
                 scmSources.stream().sorted().toList(),
                 List.of(),
-                primary.names());
+                primary.names(),
+                List.of());
     }
 
     /** Provider rows may retain different spellings of the same exact network origin. */
@@ -279,10 +311,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     private Provider providerRow(long providerId) {
         List<Provider> rows = jdbc.query(
                 "SELECT id,type,server_url FROM identity_provider WHERE id = ?",
-                (rs, row) -> new Provider(
-                        rs.getLong(1),
-                        Objects.requireNonNull(rs.getString(2)),
-                        Objects.requireNonNull(rs.getString(3))),
+                ExactPersonIdentityResolver::provider,
                 providerId);
         if (rows.size() != 1) throw invalid("The provider instance id does not exist");
         return rows.getFirst();

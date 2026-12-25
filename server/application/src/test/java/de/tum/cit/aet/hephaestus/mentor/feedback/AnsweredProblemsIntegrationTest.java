@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +29,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
     AnsweredProblems answers;
+
+    @Autowired
+    ProblemAnswers problemAnswers;
 
     private Problem problem;
 
@@ -85,6 +90,45 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
         assertThat(answered(AT.plusSeconds(1))).isEmpty();
     }
 
+    @Test
+    void shouldGiveAConversationTheStandingAnswerToFeedbackOfAnyReview() {
+        var earlier = copyEarlier(jdbc, reviewId, supportingResult.getId(), problem.getId());
+        answer(
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackResolution.NOT_APPLICABLE,
+                earlier.review(),
+                earlier.result(),
+                earlier.problem());
+        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.NOT_APPLICABLE));
+        assertThat(problemAnswers.answeredNow(workspace.getId(), developerId + 1, List.of(problem.getId())))
+                .isEmpty();
+
+        // The feedback of this review counts too, and its later answer is the newest. Without a key, only the problem
+        // itself matches.
+        var own = answer(
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackResolution.DISAGREE,
+                reviewId,
+                supportingResult.getId(),
+                problem.getId(),
+                AT.plusSeconds(1));
+        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.DISAGREE));
+        jdbc.update("UPDATE problem SET key=NULL WHERE id=?", problem.getId());
+        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.DISAGREE));
+
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(own)
+                .createdAt(AT.plusSeconds(2))
+                .build());
+        assertThat(answeredNow()).as("the developer took the answer back").isEmpty();
+    }
+
+    private Map<UUID, FeedbackResolution> answeredNow() {
+        return problemAnswers.answeredNow(workspace.getId(), developerId, List.of(problem.getId()));
+    }
+
     private Set<UUID> answered(Instant asOf) {
         return answers.answered(workspace.getId(), developerId, List.of(problem.getId()), asOf, reviewId);
     }
@@ -129,6 +173,16 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
             UUID review,
             UUID resultId,
             UUID problemId) {
+        answer(destination, resolution, review, resultId, problemId, AT);
+    }
+
+    private UUID answer(
+            FeedbackDestination destination,
+            FeedbackResolution resolution,
+            UUID review,
+            UUID resultId,
+            UUID problemId,
+            Instant answeredAt) {
         var prior = feedback.saveAndFlush(Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
@@ -159,7 +213,8 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                         resolution == FeedbackResolution.DISAGREE
                                 ? "The failure case is covered by the contract test."
                                 : null)
-                .createdAt(AT)
+                .createdAt(answeredAt)
                 .build());
+        return prior.getId();
     }
 }
