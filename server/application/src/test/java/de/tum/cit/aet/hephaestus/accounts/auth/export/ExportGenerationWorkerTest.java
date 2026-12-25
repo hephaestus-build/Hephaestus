@@ -62,6 +62,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
                         ignored -> null,
                         ignored -> List.of(),
                         ignored -> List.of(),
+                        ignored -> List.of(),
                         ignored -> List.of()),
                 objectMapper,
                 new AccountExportWriter(repository, accounts, clock),
@@ -106,6 +107,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 null,
+                List.of(),
                 List.of(),
                 List.of(),
                 List.of());
@@ -182,7 +184,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
                 .thenReturn(Optional.of(rolledBack));
         when(assembler.assemble(ACCOUNT_ID)).thenReturn(bundle);
         when(bundle.withErasableSources(new ExportBundle.ErasableSources(
-                        List.of(), List.of(), List.of(), List.of(), null, List.of(), List.of(), List.of())))
+                        List.of(), List.of(), List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of())))
                 .thenReturn(bundle);
         when(objectMapper.writeValueAsBytes(bundle)).thenReturn(new byte[] {1});
         when(repository.save(export)).thenThrow(new IllegalStateException("save failed"));

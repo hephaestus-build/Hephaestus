@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
@@ -16,7 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SaveMentoring
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SetMentoringPlanAudienceRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SetMentoringPlanContactRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SetMentoringPlanStatusRequestDTO;
-import de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlanDTO.OwnDateDTO;
+import de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlanDTO.OwnMilestoneDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.PlanDocument.Milestone;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -36,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +77,12 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private MentoringPlans plans;
+
+    @Autowired
+    private OwnMentoringPlans ownPlans;
+
+    @Autowired
+    private AccountMentoringPlanExport ownExport;
 
     @Autowired
     private MentoringPlanPersonDataCatalog personStore;
@@ -366,10 +375,336 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(own(ada))
                 .singleElement()
-                .satisfies(seen -> assertThat(seen.dates())
+                .satisfies(seen -> assertThat(seen.ownMilestones())
                         .containsExactly(
-                                new OwnDateDTO("merged", Objects.requireNonNull(Plans.MERGED.date())),
-                                new OwnDateDTO("settled", LocalDate.of(2027, 1, 15))));
+                                unchanged("merged", Objects.requireNonNull(Plans.MERGED.date())),
+                                unchanged("settled", LocalDate.of(2027, 1, 15))));
+    }
+
+    @Test
+    void shouldLetAPersonChangeAMilestoneAndTakeEachChangeBack() {
+        var plan = published();
+        var before = own(ada);
+
+        var done = milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0);
+        assertThat(done.status()).isEqualTo(OwnMilestoneStatus.DONE);
+        assertThat(done.doneAt()).isNotNull();
+        assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0))
+                .as("a repeat keeps the time")
+                .isEqualTo(done);
+        var moved = milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 3);
+        assertThat(moved.doneAt()).as("later days keep the time too").isEqualTo(done.doneAt());
+        assertThat(moved.date()).isEqualTo(LocalDate.of(2027, 1, 18));
+        assertThat(ownRows(ada)).as("one row for one milestone").hasSize(1);
+
+        assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.OPEN, 3))
+                .isEqualTo(new OwnMilestoneDTO(
+                        "merged",
+                        LocalDate.of(2027, 1, 15),
+                        LocalDate.of(2027, 1, 18),
+                        3,
+                        OwnMilestoneStatus.OPEN,
+                        null));
+        var leftOut = milestone(ada, plan, "merged", OwnMilestoneStatus.LEFT_OUT, 0);
+        assertThat(leftOut.status()).isEqualTo(OwnMilestoneStatus.LEFT_OUT);
+        assertThat(leftOut.date()).isEqualTo(leftOut.planDate());
+
+        for (int time = 0; time < 2; time++) milestone(ada, plan, "merged", OwnMilestoneStatus.OPEN, 0);
+        assertThat(own(ada)).isEqualTo(before);
+        assertThat(ownRows(ada)).as("a milestone as in the plan keeps no row").isEmpty();
+    }
+
+    @Test
+    void shouldShowTheChangesOfAPersonToNobodyElse() {
+        var plan = ok(publish(ok(contact(create(PLAN), cy))));
+        List<String> staffReads = List.of(
+                "/admin/mentoring-plans",
+                at(plan, ""),
+                at(plan, "/preview"),
+                at(plan, "/versions"),
+                at(plan, "/versions/1"));
+        var staffBefore = staffReads.stream()
+                .map(path -> text(ask(HttpMethod.GET, admin, path, null)))
+                .toList();
+        var boBefore = own(bo);
+        var cyBefore = own(cy);
+        var auditBefore = owner.queryForList("SELECT id FROM config_audit_event", Long.class);
+        var waysOutBefore = waysOut();
+
+        milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 3);
+        milestone(ada, plan, "release", OwnMilestoneStatus.LEFT_OUT, 0);
+
+        assertThat(staffReads.stream()
+                        .map(path -> text(ask(HttpMethod.GET, admin, path, null)))
+                        .toList())
+                .as("no change and no count of changes")
+                .isEqualTo(staffBefore);
+        assertThat(own(admin)).as("the admin's own view").isEqualTo(boBefore);
+        assertThat(own(bo)).isEqualTo(boBefore);
+        assertThat(own(cy)).as("the person to ask").isEqualTo(cyBefore);
+        assertThat(owner.queryForList("SELECT id FROM config_audit_event", Long.class))
+                .isEqualTo(auditBefore);
+        assertThat(waysOut()).isSubsetOf(waysOutBefore);
+    }
+
+    /** The database itself refuses, whatever a query says. */
+    @Test
+    void shouldLetTheDatabaseShowAChangeOnlyToItsPerson() {
+        var plan = published();
+        milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0);
+        String all = "SELECT account_id FROM mentoring_plan_person_milestone";
+
+        assertThat(asOwner(ada, () -> jdbc.queryForList(all, Long.class))).containsExactly(ada);
+        assertThat(asOwner(bo, () -> jdbc.queryForList(all, Long.class))).isEmpty();
+        assertThat(jdbc.queryForList(all, Long.class)).as("nobody is bound").isEmpty();
+        assertThat(asOwner(bo, () -> jdbc.update("UPDATE mentoring_plan_person_milestone SET days_later = 1")))
+                .isZero();
+        assertThatThrownBy(() -> asOwner(
+                        bo,
+                        () -> jdbc.update(
+                                "INSERT INTO mentoring_plan_person_milestone"
+                                        + " (account_id, plan_id, milestone, workspace_id, days_later, left_out)"
+                                        + " VALUES (?, ?, 'release', ?, 3, false)",
+                                ada,
+                                plan.id(),
+                                workspace)))
+                .rootCause()
+                .hasMessageContaining("row-level security");
+        String seen = "SELECT plan_id FROM own_mentoring_plans(?, NULL)";
+        assertThat(jdbc.queryForList(seen, UUID.class, workspace))
+                .as("nobody is bound")
+                .isEmpty();
+        long outsider = id(persistAccount("Oz Outsider"));
+        assertThat(asOwner(outsider, () -> jdbc.queryForList(seen, UUID.class, workspace)))
+                .as("no member")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldMoveThePersonsDateAlongWhenTheDateOfThePlanMoves() {
+        var plan = published();
+        assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.OPEN, 3).date())
+                .isEqualTo(LocalDate.of(2027, 1, 18));
+        var moved = new Milestone("merged", "First change merged", LocalDate.of(2027, 1, 20), null);
+
+        ok(publish(ok(save(plan, Plans.plan(List.of(moved, Plans.RELEASE), List.of())))));
+
+        assertThat(own(ada).getFirst().ownMilestones().getFirst())
+                .isEqualTo(new OwnMilestoneDTO(
+                        "merged",
+                        LocalDate.of(2027, 1, 20),
+                        LocalDate.of(2027, 1, 23),
+                        3,
+                        OwnMilestoneStatus.OPEN,
+                        null));
+        assertThat(milestone(ada, plan, "release", OwnMilestoneStatus.OPEN, 365).date())
+                .as("a person can need longer than the plan")
+                .isAfter(PLAN.endsOn());
+    }
+
+    @Test
+    void shouldKeepAChangeWithoutEffectWhileTheNewVersionLeavesItsMilestoneOut() {
+        var plan = published();
+        milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0);
+        milestone(ada, plan, "release", OwnMilestoneStatus.OPEN, 5);
+        var before = own(ada).getFirst().ownMilestones();
+
+        var without = ok(publish(ok(save(plan, Plans.plan(List.of(Plans.RELEASE), List.of())))));
+
+        assertThat(own(ada).getFirst().ownMilestones()).containsExactly(before.getLast());
+        assertThat(problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.OPEN, 0), 404)
+                        .get("detail"))
+                .isEqualTo("This plan has no such milestone.");
+
+        ok(publish(ok(save(without, PLAN))));
+
+        assertThat(own(ada).getFirst().ownMilestones()).isEqualTo(before);
+    }
+
+    /** What the member may not see answers like a plan that nobody ever made. The person to ask may change it too. */
+    @Test
+    void shouldTakeAChangeOnlyForAPublishedPlanThatThePersonSees() {
+        var plan = ok(contact(ok(audience(create(PLAN), PlanAudience.NAMED_PEOPLE, ada)), bo));
+        var absent = problem(change(ada, UUID.randomUUID(), "merged", OwnMilestoneStatus.DONE, 0), 404);
+        assertThat(problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0), 404))
+                .as("a draft")
+                .isEqualTo(absent);
+
+        plan = ok(publish(plan));
+        assertThat(problem(change(cy, plan.id(), "merged", OwnMilestoneStatus.DONE, 0), 404))
+                .as("a plan for others")
+                .isEqualTo(absent);
+        var other = workspace("other");
+        workspaceMembershipService.createMembership(other, ada, WorkspaceRole.MEMBER);
+        assertThat(problem(
+                        ask(
+                                HttpMethod.PUT,
+                                ada,
+                                other,
+                                "/mentoring-plans/" + plan.id() + "/milestones/merged",
+                                new SetOwnMilestoneRequestDTO(OwnMilestoneStatus.DONE, BigDecimal.ZERO)),
+                        404))
+                .as("a plan of another workspace")
+                .isEqualTo(absent);
+        assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
+                .isEqualTo(OwnMilestoneStatus.DONE);
+        assertThat(milestone(bo, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
+                .isEqualTo(OwnMilestoneStatus.DONE);
+
+        ok(status(plan, MentoringPlanStatus.WITHDRAWN));
+        assertThat(problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.OPEN, 0), 404))
+                .as("a withdrawn plan")
+                .isEqualTo(absent);
+        assertThat(ownRows(ada)).as("the change waits for the plan").hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"status\":\"DONE\"}",
+                "{\"daysLater\":3}",
+                "{\"status\":\"FINISHED\",\"daysLater\":0}",
+                "{\"status\":\"OPEN\",\"daysLater\":-1}",
+                "{\"status\":\"OPEN\",\"daysLater\":366}",
+                "{\"status\":\"OPEN\",\"daysLater\":0.5}",
+                "{\"status\":\"OPEN\",\"daysLater\":99999999999}"
+            })
+    void shouldRefuseAChangeThatSaysTooLittleOrTooMuch(String body) {
+        var plan = published();
+
+        ask(HttpMethod.PUT, ada, "/mentoring-plans/" + plan.id() + "/milestones/merged", body)
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+
+        assertThat(ownRows(ada)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheChangesOfAPersonWhoLeavesAndCountThemAgainWhenTheyComeBack() {
+        var plan = published();
+        milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0);
+        var before = own(ada);
+
+        workspaceMembershipService.leave(workspace, ada);
+
+        change(ada, plan.id(), "merged", OwnMilestoneStatus.OPEN, 0)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        workspaceMembershipService.createMembership(course, ada, WorkspaceRole.MEMBER);
+        assertThat(own(ada)).isEqualTo(before);
+    }
+
+    @Test
+    void shouldExportThePersonsOwnChangesAndEraseThemInEveryWorkspace() {
+        var here = published();
+        var other = workspace("other");
+        long otherAdmin = member(other, "Otto Other", WorkspaceRole.ADMIN);
+        workspaceMembershipService.createMembership(other, ada, WorkspaceRole.MEMBER);
+        UUID there = plans.create(id(other), PLAN).id();
+        plans.publish(id(other), there, get(other, otherAdmin, there).revision(), otherAdmin);
+        var done = milestone(ada, here, "merged", OwnMilestoneStatus.DONE, 3);
+        ownPlans.setMilestone(id(other), there, "release", ada, OwnMilestoneStatus.LEFT_OUT, 0);
+        milestone(bo, here, "merged", OwnMilestoneStatus.LEFT_OUT, 0);
+        workspaceMembershipService.leave(id(other), ada);
+
+        assertThat(asOwner(ada, () -> ownExport.milestones(ada)))
+                .containsExactlyInAnyOrder(
+                        new AccountMentoringPlanExport.Milestone(
+                                course.getWorkspaceSlug(), here.id(), "merged", 3, false, done.doneAt()),
+                        new AccountMentoringPlanExport.Milestone(
+                                other.getWorkspaceSlug(), there, "release", 0, true, null));
+        var store = personStore.contributors().getLast();
+        var scope = new PersonScope(ada, List.of(), List.of());
+        assertThat(asOwner(ada, () -> store.export(store.select(scope), scope)))
+                .extracting(row -> row.path("milestone").asString())
+                .containsExactlyInAnyOrder("merged", "release");
+
+        personData.eraseForAccount(ada);
+
+        assertThat(ownRows(ada)).isEmpty();
+        assertThat(ownRows(bo)).hasSize(1);
+    }
+
+    @Test
+    void shouldKeepNoChangeOfAPersonWhomAnErasureTakesInTheMeantime() throws Exception {
+        var plan = published();
+        var changing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> ownPlans.setMilestone(workspace, plan.id(), "merged", ada, OwnMilestoneStatus.DONE, 0));
+
+        var erasing = CompletableFuture.runAsync(() -> personData.eraseForAccount(ada));
+        changing.commitAfter(erasing);
+        erasing.join();
+
+        assertThat(ownRows(ada)).isEmpty();
+    }
+
+    /** Whoever comes second sees what the first one did. */
+    @Test
+    void shouldTakeNoChangeForAPlanOrAMemberThatIsGoneInTheMeantime() throws Exception {
+        var plan = published();
+        var withdrawing =
+                HeldTransaction.holdIn(transactions, jdbc, () -> plans.withdraw(workspace, plan.id(), plan.revision()));
+        var whileWithdrawn = CompletableFuture.supplyAsync(
+                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0)));
+        withdrawing.commitAfter(whileWithdrawn);
+        assertThat(whileWithdrawn.join()).isEqualTo(404);
+
+        var again = ok(publish(get(plan)));
+        var without = Plans.plan(List.of(Plans.RELEASE), List.of());
+        var draft = ok(save(again, without));
+        var publishing = HeldTransaction.holdIn(
+                transactions, jdbc, () -> plans.publish(workspace, plan.id(), draft.revision(), admin));
+        var whilePublished = CompletableFuture.supplyAsync(
+                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0)));
+        publishing.commitAfter(whilePublished);
+        assertThat(whilePublished.join()).isEqualTo(404);
+
+        var leaving =
+                HeldTransaction.holdIn(transactions, jdbc, () -> workspaceMembershipService.leave(workspace, ada));
+        var whileLeaving = CompletableFuture.supplyAsync(
+                () -> statusOf(change(ada, plan.id(), "release", OwnMilestoneStatus.DONE, 0)));
+        leaving.commitAfter(whileLeaving);
+        assertThat(whileLeaving.join()).isEqualTo(404);
+
+        var last = get(plan);
+        var deleting =
+                HeldTransaction.holdIn(transactions, jdbc, () -> plans.delete(workspace, plan.id(), last.revision()));
+        var whileDeleted = CompletableFuture.supplyAsync(
+                () -> statusOf(change(bo, plan.id(), "release", OwnMilestoneStatus.DONE, 0)));
+        deleting.commitAfter(whileDeleted);
+        assertThat(whileDeleted.join()).isEqualTo(404);
+        assertThat(owner.queryForList("SELECT account_id FROM mentoring_plan_person_milestone", Long.class))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldLetAnAdminActOnlyAfterAChangeThatCameFirstAndLeaveOneRowForTwoAtOnce() throws Exception {
+        var plan = published();
+        var first = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> ownPlans.setMilestone(workspace, plan.id(), "merged", ada, OwnMilestoneStatus.DONE, 0));
+        var second = CompletableFuture.supplyAsync(
+                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.LEFT_OUT, 0)));
+        first.commitAfter(second);
+        assertThat(second.join()).isEqualTo(200);
+        assertThat(ownRows(ada)).hasSize(1);
+        assertThat(own(ada).getFirst().ownMilestones().getFirst().status()).isEqualTo(OwnMilestoneStatus.LEFT_OUT);
+
+        var changing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> ownPlans.setMilestone(workspace, plan.id(), "release", ada, OwnMilestoneStatus.DONE, 0));
+        var deleting = CompletableFuture.supplyAsync(() -> statusOf(delete(plan, plan.revision())));
+        changing.commitAfter(deleting);
+
+        assertThat(deleting.join()).isEqualTo(204);
+        assertThat(ownRows(ada)).as("the changes go with the plan").isEmpty();
     }
 
     @Test
@@ -637,6 +972,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                         new SetMentoringPlanStatusRequestDTO(revision, MentoringPlanStatus.WITHDRAWN)),
                 new Request(HttpMethod.DELETE, at(plan, "/contact?revision=" + revision), null),
                 new Request(HttpMethod.DELETE, at(plan, "?revision=" + revision), null));
+        var ownChange = new Request(
+                HttpMethod.PUT,
+                "/mentoring-plans/" + plan.id() + "/milestones/merged",
+                new SetOwnMilestoneRequestDTO(OwnMilestoneStatus.DONE, BigDecimal.ZERO));
 
         for (var request : requests) {
             assertThat(statusOf(ask(request.method(), ada, request.path(), request.body())))
@@ -653,6 +992,14 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .isEqualTo(401);
         }
         assertThat(get(plan)).isEqualTo(plan);
+        assertThat(statusOf(ask(ownChange.method(), outsider, ownChange.path(), ownChange.body())))
+                .isEqualTo(404);
+        assertThat(statusOf(send(
+                        client.method(ownChange.method())
+                                .uri("/workspaces/" + course.getWorkspaceSlug() + ownChange.path())
+                                .headers(TestAuthUtils.withCsrf(csrf)),
+                        ownChange.body())))
+                .isEqualTo(401);
         ask(HttpMethod.GET, outsider, "/mentoring-plans", null)
                 .expectStatus()
                 .isNotFound()
@@ -851,6 +1198,47 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBodyList(OwnMentoringPlanDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private WebTestClient.ResponseSpec change(
+            long account, UUID plan, String milestone, OwnMilestoneStatus status, int daysLater) {
+        return ask(
+                HttpMethod.PUT,
+                account,
+                "/mentoring-plans/" + plan + "/milestones/" + milestone,
+                new SetOwnMilestoneRequestDTO(status, BigDecimal.valueOf(daysLater)));
+    }
+
+    /** Changes the milestone and gives it as the answer shows it, which is what the next read shows. */
+    private OwnMilestoneDTO milestone(
+            long account, MentoringPlanDTO plan, String milestone, OwnMilestoneStatus status, int daysLater) {
+        var answer = body(
+                change(account, plan.id(), milestone, status, daysLater)
+                        .expectStatus()
+                        .isOk(),
+                OwnMentoringPlanDTO.class);
+        assertThat(own(account)).contains(answer);
+        return answer.ownMilestones().stream()
+                .filter(own -> own.milestone().equals(milestone))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static OwnMilestoneDTO unchanged(String milestone, LocalDate date) {
+        return new OwnMilestoneDTO(milestone, date, date, 0, OwnMilestoneStatus.OPEN, null);
+    }
+
+    /** The milestones that the person changed, in every workspace. */
+    private List<@Nullable String> ownRows(long account) {
+        return owner.queryForList(
+                "SELECT milestone FROM mentoring_plan_person_milestone WHERE account_id = ?", String.class, account);
+    }
+
+    private <T> T asOwner(long account, Supplier<T> work) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            return work.get();
+        }));
     }
 
     private static String at(MentoringPlanDTO plan, String below) {

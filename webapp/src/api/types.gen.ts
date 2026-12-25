@@ -5828,11 +5828,11 @@ export type OwnMentoringPlan = {
 	 * The person whom you can ask about the plan
 	 */
 	contactName?: string;
-	/**
-	 * Your date for each milestone of the plan, in the order of the plan
-	 */
-	dates: Array<OwnMilestoneDate>;
 	id: string;
+	/**
+	 * Your dates and your changes for each milestone of the plan, in the order of the plan
+	 */
+	ownMilestones: Array<OwnMilestone>;
 	plan: MentoringPlanDocument;
 	/**
 	 * True when you are that person
@@ -5840,13 +5840,28 @@ export type OwnMentoringPlan = {
 	youAreContact: boolean;
 };
 
-export type OwnMilestoneDate = {
+export type OwnMilestone = {
+	/**
+	 * Your date: the date of the plan and your days later
+	 */
 	date: string;
+	daysLater: number;
+	/**
+	 * When you marked it as done
+	 */
+	doneAt?: Date;
 	/**
 	 * The key of the milestone
 	 */
 	milestone: string;
+	/**
+	 * The date of the plan
+	 */
+	planDate: string;
+	status: OwnMilestoneStatus;
 };
+
+export type OwnMilestoneStatus = "OPEN" | "DONE" | "LEFT_OUT";
 
 export type Owner = {
 	connectionId: number;
@@ -9526,6 +9541,17 @@ export type SetMentoringPlanStatusRequest = {
 	 * PUBLISHED or WITHDRAWN
 	 */
 	status: MentoringPlanStatus;
+};
+
+/**
+ * Everything that a person says about one milestone. It replaces what they said before.
+ */
+export type SetOwnMilestoneRequest = {
+	/**
+	 * How many days after the date of the plan you want to reach it. 0 keeps that date
+	 */
+	daysLater: number;
+	status: OwnMilestoneStatus;
 };
 
 /**
@@ -25079,6 +25105,49 @@ export type LeaveMentoringPlanContactResponses = {
 
 export type LeaveMentoringPlanContactResponse =
 	LeaveMentoringPlanContactResponses[keyof LeaveMentoringPlanContactResponses];
+
+export type SetOwnMilestoneData = {
+	body: SetOwnMilestoneRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		planId: string;
+		/**
+		 * The key of the milestone
+		 */
+		milestone: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}";
+};
+
+export type SetOwnMilestoneErrors = {
+	/**
+	 * No published plan that is for you or names you, or the plan has no such milestone
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetOwnMilestoneError = SetOwnMilestoneErrors[keyof SetOwnMilestoneErrors];
+
+export type SetOwnMilestoneResponses = {
+	/**
+	 * The plan with your change
+	 */
+	200: OwnMentoringPlan;
+};
+
+export type SetOwnMilestoneResponse = SetOwnMilestoneResponses[keyof SetOwnMilestoneResponses];
 
 export type ListModelAssignmentsData = {
 	body?: never;

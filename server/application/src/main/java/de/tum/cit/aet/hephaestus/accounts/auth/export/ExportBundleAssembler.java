@@ -146,6 +146,7 @@ public class ExportBundleAssembler {
                 null,
                 List.of(),
                 List.of(),
+                List.of(),
                 List.of());
     }
 

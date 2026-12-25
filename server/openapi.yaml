@@ -15339,6 +15339,69 @@ paths:
       summary: Take your name off a Mentoring Plan
       tags:
       - Mentoring plans
+  /workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}:
+    put:
+      description: "Marks the milestone as done, leaves it out or moves it some days\
+        \ later, for you alone. To take every change back, send OPEN with 0 days later.\
+        \ Nobody else sees your changes, and the plan stays as it is."
+      operationId: setOwnMilestone
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: The key of the milestone
+        in: path
+        name: milestone
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOwnMilestoneRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnMentoringPlan"
+          description: The plan with your change
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No published plan that is for you or names you, or the plan\
+            \ has no such milestone"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Say how far you are with a milestone
+      tags:
+      - Mentoring plans
   /workspaces/{workspaceSlug}/model-assignments:
     get:
       operationId: listModelAssignments
@@ -33538,37 +33601,60 @@ components:
         contactName:
           type: string
           description: The person whom you can ask about the plan
-        dates:
-          type: array
-          description: "Your date for each milestone of the plan, in the order of\
-            \ the plan"
-          items:
-            $ref: "#/components/schemas/OwnMilestoneDate"
         id:
           type: string
           format: uuid
+        ownMilestones:
+          type: array
+          description: "Your dates and your changes for each milestone of the plan,\
+            \ in the order of the plan"
+          items:
+            $ref: "#/components/schemas/OwnMilestone"
         plan:
           $ref: "#/components/schemas/MentoringPlanDocument"
         youAreContact:
           type: boolean
           description: True when you are that person
       required:
-      - dates
       - id
+      - ownMilestones
       - plan
       - youAreContact
-    OwnMilestoneDate:
+    OwnMilestone:
       type: object
       properties:
         date:
           type: string
-          example: 2027-01-15
+          description: "Your date: the date of the plan and your days later"
+          example: 2027-01-18
+        daysLater:
+          type: integer
+          format: int32
+        doneAt:
+          type: string
+          format: date-time
+          description: When you marked it as done
         milestone:
           type: string
           description: The key of the milestone
+        planDate:
+          type: string
+          description: The date of the plan
+          example: 2027-01-15
+        status:
+          $ref: "#/components/schemas/OwnMilestoneStatus"
       required:
       - date
+      - daysLater
       - milestone
+      - planDate
+      - status
+    OwnMilestoneStatus:
+      type: string
+      enum:
+      - OPEN
+      - DONE
+      - LEFT_OUT
     Owner:
       type: object
       properties:
@@ -41842,6 +41928,23 @@ components:
           description: PUBLISHED or WITHDRAWN
       required:
       - revision
+      - status
+    SetOwnMilestoneRequest:
+      type: object
+      description: Everything that a person says about one milestone. It replaces
+        what they said before.
+      properties:
+        daysLater:
+          type: number
+          format: decimal
+          description: How many days after the date of the plan you want to reach
+            it. 0 keeps that date
+          maximum: 365
+          minimum: 0
+        status:
+          $ref: "#/components/schemas/OwnMilestoneStatus"
+      required:
+      - daysLater
       - status
     SetPracticeStateRequest:
       type: object

@@ -266,6 +266,7 @@ class OwnerFunctionsDatabaseTest {
 
         keptPlaces(database);
         namedInPlans(database);
+        changedByAda(database);
 
         sweepAsApplication(database, RowSweepRule.WORKSPACE_PURGE, 1, null);
 
@@ -277,7 +278,11 @@ class OwnerFunctionsDatabaseTest {
                     .containsExactly(BO_ELSEWHERE_OLD, BO_TIE, BO_REDACTED);
             assertThat(owner.queryForList("SELECT locator FROM feedback_copy_location", String.class))
                     .containsExactly("https://places.example/2");
-            for (String table : List.of("mentoring_plan", "mentoring_plan_version", "mentoring_plan_person")) {
+            for (String table : List.of(
+                    "mentoring_plan",
+                    "mentoring_plan_version",
+                    "mentoring_plan_person",
+                    "mentoring_plan_person_milestone")) {
                 assertThat(owner.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
                         .as(table)
                         .containsExactly(2L);
@@ -313,6 +318,17 @@ class OwnerFunctionsDatabaseTest {
                     FROM mentoring_plan, (VALUES ('AUDIENCE'), ('CONTACT'), ('PUBLISHER')) roles(role);
                     INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
                     SELECT id, 'AUDIENCE', 11, workspace_id, now() FROM mentoring_plan WHERE workspace_id = 1;
+                    """);
+        }
+    }
+
+    /** A milestone of each plan that Ada moved. */
+    private static void changedByAda(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            jdbc(connection).execute("""
+                    INSERT INTO mentoring_plan_person_milestone
+                        (account_id, plan_id, milestone, workspace_id, days_later, left_out)
+                    SELECT 11, id, 'merged', workspace_id, 3, false FROM mentoring_plan;
                     """);
         }
     }

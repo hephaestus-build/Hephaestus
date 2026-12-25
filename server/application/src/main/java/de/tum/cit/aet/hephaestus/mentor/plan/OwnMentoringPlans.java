@@ -2,16 +2,20 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPerson.Role;
-import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonRepository.Named;
-import de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlanDTO.OwnDateDTO;
+import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.Seen;
+import de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlanDTO.OwnMilestoneDTO;
+import de.tum.cit.aet.hephaestus.mentor.plan.PersonPlan.OwnMilestone;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceJoinDate;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,9 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * What a member of a workspace sees of its Mentoring Plans: the published ones that are for them or that name them as the
- * contact. No answer says that a plan is for named people. A plan that is not for the member reads as one that does not
- * exist.
+ * What a member of a workspace sees of its Mentoring Plans, and what they change for themself. They see the published
+ * plans that are for them or that name them as the contact: the database function {@code own_mentoring_plans} decides it.
+ * No answer says that a plan is for named people. A plan that is not for the member reads as one that does not exist.
  */
 @Service
 @ConditionalOnServerRole
@@ -36,10 +40,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional
 class OwnMentoringPlans {
     private final MentoringPlanRepository plans;
-    private final MentoringPlanVersionRepository versions;
     private final MentoringPlanPersonRepository people;
+    private final MentoringPlanPersonMilestoneRepository changes;
     private final PlanDocuments documents;
     private final AccountSummaryQuery accounts;
+    private final PersonDataWriteFence personData;
     private final OwnerScope owners;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceJoinDate joinDate;
@@ -48,7 +53,7 @@ class OwnMentoringPlans {
     /** The plans by their start, their name and their ID. The order depends on nothing that a member does not see. */
     @Transactional(readOnly = true)
     public List<OwnMentoringPlanDTO> list(long workspaceId, long accountId) {
-        return visible(workspaceId, accountId);
+        return seen(workspaceId, accountId);
     }
 
     /**
@@ -57,42 +62,45 @@ class OwnMentoringPlans {
      */
     @Transactional(readOnly = true)
     public OwnMentoringPlanDTO get(long workspaceId, UUID planId, long accountId) {
-        return visible(workspaceId, accountId).stream()
+        return seen(workspaceId, accountId).stream()
                 .filter(own -> own.id().equals(planId))
                 .findFirst()
                 .orElseThrow(OwnMentoringPlans::notFound);
     }
 
-    private List<OwnMentoringPlanDTO> visible(long workspaceId, long accountId) {
-        Instant joinedAt = joinDate.joinedAt(workspaceId, accountId).orElseThrow(OwnMentoringPlans::notFound);
-        owners.ofWorkspaceJob(workspaceId);
-        var named = people.findForMember(workspaceId, accountId);
-        var contacts = named.stream().filter(row -> row.role() == Role.CONTACT).toList();
-        var accountsById =
-                accounts.findAllByIds(contacts.stream().map(Named::accountId).collect(Collectors.toSet()));
-        var visible = versions.findVisible(workspaceId).stream()
-                .filter(plan -> plan.audience() == PlanAudience.WORKSPACE
-                        || named.stream()
-                                .anyMatch(row -> row.accountId() == accountId
-                                        && row.planId().equals(plan.planId())))
+    /**
+     * Replaces what the member says about one milestone. An open milestone without later days is as in the plan, so it
+     * keeps no row: this is how a member takes a change back. A repeat changes nothing.
+     */
+    public OwnMentoringPlanDTO setMilestone(
+            long workspaceId, UUID planId, String milestone, long accountId, OwnMilestoneStatus status, int daysLater) {
+        owners.ofJob(accountId);
+        if (!workspaceLocks.holdActive(workspaceId)) throw notFound();
+        if (!personData.holdForAccountRecordWrite(accountId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot change a plan now.");
+        }
+        if (!workspaceLocks.holdMember(workspaceId, accountId)) throw notFound();
+        var seen = changes.findSeen(workspaceId, planId).stream()
+                .filter(plan -> plan.planId().equals(planId))
                 .toList();
-        return visible.stream()
-                .map(plan -> describe(
-                        plan.planId(),
-                        documents.read(plan.document()),
-                        joinedAt,
-                        accountId,
-                        contacts.stream()
-                                .filter(row -> row.planId().equals(plan.planId()))
-                                .map(row -> accountsById.get(row.accountId()))
-                                .filter(Objects::nonNull)
-                                .findFirst()
-                                .orElse(null)))
-                .sorted(Comparator.comparing(
-                                (OwnMentoringPlanDTO own) -> own.plan().startsOn())
-                        .thenComparing(own -> own.plan().name())
-                        .thenComparing(OwnMentoringPlanDTO::id))
-                .toList();
+        if (seen.isEmpty()) throw notFound();
+        if (documents.read(seen.getFirst().document()).milestones().stream()
+                .noneMatch(candidate -> candidate.key().equals(milestone))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This plan has no such milestone.");
+        }
+        if (status == OwnMilestoneStatus.OPEN && daysLater == 0) {
+            changes.delete(workspaceId, accountId, planId, milestone);
+        } else {
+            changes.save(
+                    workspaceId,
+                    accountId,
+                    planId,
+                    milestone,
+                    daysLater,
+                    status == OwnMilestoneStatus.LEFT_OUT,
+                    status == OwnMilestoneStatus.DONE ? now() : null);
+        }
+        return describe(workspaceId, accountId, seen).getFirst();
     }
 
     /**
@@ -104,28 +112,76 @@ class OwnMentoringPlans {
         owners.ofWorkspaceJob(workspaceId);
         plans.lock(workspaceId, planId)
                 .filter(plan -> people.deleteOne(workspaceId, planId, Role.CONTACT, accountId) > 0)
-                .ifPresent(plan -> plan.changed(clock.instant().truncatedTo(ChronoUnit.MICROS)));
+                .ifPresent(plan -> plan.changed(now()));
+    }
+
+    private List<OwnMentoringPlanDTO> seen(long workspaceId, long accountId) {
+        owners.ofJob(accountId);
+        return describe(workspaceId, accountId, changes.findSeen(workspaceId, null));
+    }
+
+    private List<OwnMentoringPlanDTO> describe(long workspaceId, long accountId, List<Seen> seen) {
+        Instant joinedAt = joinDate.joinedAt(workspaceId, accountId).orElseThrow(OwnMentoringPlans::notFound);
+        var own = new HashMap<UUID, Map<String, OwnMilestone>>();
+        for (var change : changes.findOwn(workspaceId, accountId)) {
+            own.computeIfAbsent(change.planId(), plan -> new HashMap<>())
+                    .put(change.milestone(), new OwnMilestone(change.daysLater(), change.leftOut(), change.doneAt()));
+        }
+        var contacts = accounts.findAllByIds(
+                seen.stream().map(Seen::contactId).filter(Objects::nonNull).collect(Collectors.toSet()));
+        return seen.stream()
+                .map(plan -> describe(
+                        plan.planId(),
+                        documents.read(plan.document()),
+                        joinedAt,
+                        own.getOrDefault(plan.planId(), Map.of()),
+                        accountId,
+                        plan.contactId() == null ? null : contacts.get(plan.contactId())))
+                .sorted(Comparator.comparing(
+                                (OwnMentoringPlanDTO plan) -> plan.plan().startsOn())
+                        .thenComparing(plan -> plan.plan().name())
+                        .thenComparing(OwnMentoringPlanDTO::id))
+                .toList();
     }
 
     private static OwnMentoringPlanDTO describe(
             UUID id,
             PlanDocument plan,
             Instant joinedAt,
+            Map<String, OwnMilestone> own,
             long accountId,
             AccountSummaryQuery.@Nullable AccountSummary contact) {
-        var person = new PersonPlan(joinedAt.atZone(plan.timeZone()).toLocalDate(), false, Map.of());
+        var person = new PersonPlan(joinedAt.atZone(plan.timeZone()).toLocalDate(), false, own);
         return new OwnMentoringPlanDTO(
                 id,
                 plan,
                 plan.milestones().stream()
-                        .map(milestone ->
-                                new OwnDateDTO(milestone.key(), PlanSchedule.dateOf(plan, person, milestone.key())))
+                        .map(milestone -> describe(
+                                milestone.key(),
+                                PlanSchedule.dateOf(plan, person, milestone.key()),
+                                person.milestone(milestone.key())))
                         .toList(),
                 contact == null ? null : contact.displayName(),
                 contact != null && contact.id() == accountId);
     }
 
+    private static OwnMilestoneDTO describe(String key, LocalDate date, OwnMilestone own) {
+        return new OwnMilestoneDTO(
+                key,
+                date.minusDays(own.daysLater()),
+                date,
+                own.daysLater(),
+                own.doneAt() != null
+                        ? OwnMilestoneStatus.DONE
+                        : own.leftOut() ? OwnMilestoneStatus.LEFT_OUT : OwnMilestoneStatus.OPEN,
+                own.doneAt());
+    }
+
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+
     private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "This plan does not exist.");
+        return MentoringPlanReads.notFound();
     }
 }

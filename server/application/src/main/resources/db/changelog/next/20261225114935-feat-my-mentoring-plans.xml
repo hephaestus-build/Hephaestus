@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798185600000-1" author="hephaestus">
+        <comment>What one person changed about a milestone of a Mentoring Plan, for themself (ADR 0196): done, left out, or some days later. Only this person reads a row. It goes with the plan, the workspace or the account.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE public.mentoring_plan_person_milestone (
+    account_id bigint NOT NULL,
+    plan_id uuid NOT NULL,
+    milestone varchar(64) NOT NULL,
+    workspace_id bigint NOT NULL,
+    days_later integer NOT NULL,
+    left_out boolean NOT NULL,
+    done_at timestamp(6) with time zone,
+    PRIMARY KEY (account_id, plan_id, milestone),
+    CONSTRAINT sfk_mentoring_plan_person_milestone_account FOREIGN KEY (account_id)
+        REFERENCES public.account(id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentoring_plan_person_milestone_plan FOREIGN KEY (plan_id, workspace_id)
+        REFERENCES public.mentoring_plan(id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT ck_mentoring_plan_person_milestone_days CHECK (days_later BETWEEN 0 AND 365),
+    CONSTRAINT ck_mentoring_plan_person_milestone_change CHECK (
+        NOT (left_out AND done_at IS NOT NULL) AND (left_out OR done_at IS NOT NULL OR days_later > 0))
+);
+CREATE INDEX idx_mentoring_plan_person_milestone_plan
+    ON public.mentoring_plan_person_milestone (plan_id, workspace_id);
+
+ALTER TABLE public.mentoring_plan_person_milestone ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentoring_plan_person_milestone_owner ON public.mentoring_plan_person_milestone TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+LOCK TABLE public.mentoring_plan_person_milestone IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentoring_plan_person_milestone) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse a table that holds the changes of people to their Mentoring Plans.';
+    END IF;
+END
+$$;
+DROP TABLE public.mentoring_plan_person_milestone;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798185600000-2" author="hephaestus">
+        <comment>A person's own changes answer to the bound account and the plans to a bound workspace, and a transaction binds one owner. This function gives the bound account the published plans that it sees in one workspace. It says nothing about who else a plan is for.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid)
+    RETURNS TABLE(plan_id uuid, document jsonb, contact_id bigint)
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    -- The lock is a statement of its own: a read joined to it could answer from a snapshot taken before the wait.
+    IF p_held IS NOT NULL THEN
+        PERFORM FROM public.mentoring_plan p WHERE p.id = p_held AND p.workspace_id = p_workspace FOR SHARE;
+    END IF;
+    RETURN QUERY
+        SELECT p.id, v.document, contact.account_id
+        FROM public.mentoring_plan p
+        JOIN public.mentoring_plan_version v
+            ON v.plan_id = p.id AND v.number = p.published_version AND v.workspace_id = p.workspace_id
+        LEFT JOIN public.mentoring_plan_person contact
+            ON contact.plan_id = p.id AND contact.workspace_id = p.workspace_id AND contact.role = 'CONTACT'
+        WHERE p.workspace_id = p_workspace
+          AND EXISTS (SELECT FROM public.membership m
+                      WHERE m.workspace_id = p.workspace_id AND m.account_id = public.current_owner_account()
+                        AND m.left_at IS NULL)
+          AND (p.audience = 'WORKSPACE'
+               OR EXISTS (SELECT FROM public.mentoring_plan_person named
+                          WHERE named.plan_id = p.id AND named.workspace_id = p.workspace_id
+                            AND named.account_id = public.current_owner_account()
+                            AND named.role IN ('AUDIENCE', 'CONTACT')));
+END
+$$;
+REVOKE ALL ON FUNCTION public.own_mentoring_plans(bigint, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.own_mentoring_plans(bigint, uuid) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>DROP FUNCTION public.own_mentoring_plans(bigint, uuid)</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
