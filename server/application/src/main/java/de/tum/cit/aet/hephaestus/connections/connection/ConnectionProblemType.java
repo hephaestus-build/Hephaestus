@@ -31,8 +31,8 @@ public enum ConnectionProblemType {
     WEBHOOK_HTTP_ERROR;
 
     /**
-     * Whether Hephaestus offers no sync until the problem ends. A refused app keeps its sync, because only the next token
-     * shows that the refusal ended. A scheduled Outline sync still runs, and ends a refusal when Outline accepts the key
+     * Whether Hephaestus offers no sync until the problem ends. A refused app keeps its sync, because only the next
+     * request for a token shows that the refusal ended. A scheduled Outline sync still runs, and ends a refusal when Outline accepts the key
      * again. The other problems only delay changes, or warn before they do.
      */
     public boolean stopsSync() {

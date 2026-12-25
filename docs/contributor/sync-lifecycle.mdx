@@ -126,7 +126,8 @@ GitHub also answers 403 when an App installation gets no token.
 If the answer names no limit, `GitHubAppTokenService` reads the installation to learn why.
 A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that suspends the workspace.
 Any other one gives `InstallationRefusedException`, and the connection reports `PROVIDER_REFUSED`.
-This problem does not stop the sync, because only the next token ends it.
+This problem does not stop the sync, because only the next request for a token can end it.
+It ends with a new token, or when that request finds that the installation is suspended.
 
 A replaced credential clears the problem.
 For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job, if the workspace is active.

@@ -725,7 +725,7 @@ For GitLab, Slack and Outline, it also goes down when the provider accepts the o
 `provider_refused` counts the connections of a GitHub App that get no token.
 GitHub answered the request for a token with status `403`, the answer names no rate limit, and the installation is not suspended.
 A suspended installation counts as `provider_suspended`.
-The count goes down when GitHub gives a server a new token for the installation.
+The count goes down when GitHub gives a server a new token for the installation, or tells it that the installation is suspended.
 
 `HephaestusConnectionCredentialRefused` reads `credential_refused`, and `HephaestusConnectionCredentialShared` reads `credential_shared`.
 `HephaestusConnectionProviderRefused` reads `provider_refused`.
