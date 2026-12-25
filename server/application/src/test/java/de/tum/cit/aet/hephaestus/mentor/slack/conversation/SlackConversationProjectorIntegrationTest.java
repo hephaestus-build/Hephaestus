@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
@@ -1465,8 +1466,14 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var identity = identities.findActiveByAccountId(account).getFirst();
         var verified = PersonIdentity.of(
                 identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
-        long claiming =
-                Objects.requireNonNull(persistAccount("Claiming developer").getId());
+        var claimer = persistAccount("Claiming developer");
+        long claiming = Objects.requireNonNull(claimer.getId());
+        // A write to a conversation needs the developer's linked sign-in.
+        var signIn = new Identity();
+        signIn.setAccount(claimer);
+        signIn.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        signIn.setProviderUserKey("claiming-developer");
+        identities.save(signIn);
         conversations.findOrCreateMain(workspace.getId(), claiming);
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         answer(asked);
