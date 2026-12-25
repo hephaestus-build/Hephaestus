@@ -2019,7 +2019,8 @@ Its `page_` values are the advice outcomes in the table above.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
 
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
-A call refused with `INPUTS_GONE`, or for a reason that is private to a person, has no record.
+In the record, an end reason that is private to a person reads `AUTHORIZATION_CHANGED`.
+A call refused with `INPUTS_GONE`, or with a gateway reason that is private to a person, has no record.
 `mentor_review_call_refused_total` counts it.
 
 A person's or a work place's request waits out an outage that costs nothing.

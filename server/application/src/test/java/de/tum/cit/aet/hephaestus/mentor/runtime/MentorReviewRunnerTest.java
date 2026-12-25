@@ -50,6 +50,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -1570,6 +1571,50 @@ class MentorReviewRunnerTest {
         } finally {
             logger.detachAppender(appender);
         }
+    }
+
+    /** The commit asks for authority again, so it can store a private end for a call refused for another reason. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ROUTE_CHANGED", "BUDGET"})
+    void shouldLogAPrivateEndOfARefusedCallAsAChangedAuthorization(String reason) {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));
+        var end = new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED);
+        when(attempts.commit(any(), any())).thenReturn(end);
+        when(attempts.keepWork(any(), any())).thenReturn(end);
+
+        assertThat(loggedEndReasons("mentor.review.call_refused")).containsExactly("AUTHORIZATION_CHANGED");
+    }
+
+    /** The same for an answer that the check refused. */
+    @Test
+    void shouldLogAPrivateEndOfARefusedAnswerAsAChangedAuthorization() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+        var end = new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED);
+        when(attempts.commit(any(), any())).thenReturn(end);
+        when(attempts.keepWork(any(), any())).thenReturn(end);
+
+        assertThat(loggedEndReasons("mentor.review.check_refused")).containsExactly("AUTHORIZATION_CHANGED");
+    }
+
+    /** Runs the review and gives the end reason of each log record of that event. */
+    private List<Object> loggedEndReasons(String event) {
+        var logger = (Logger) LoggerFactory.getLogger(ReviewCallRefusals.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            runner.run(ACCOUNT);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return logged(appender).stream()
+                .map(line -> line.getKeyValuePairs().stream()
+                        .collect(Collectors.toMap(pair -> pair.key, pair -> pair.value)))
+                .filter(fields -> event.equals(fields.get("event.name")))
+                .map(fields -> fields.get("mentor.attempt.end_reason"))
+                .toList();
     }
 
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */
