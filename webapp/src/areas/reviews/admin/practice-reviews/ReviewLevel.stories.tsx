@@ -904,6 +904,7 @@ export const CostPerAttempt = meta.story({
 		panel.getByText(/^\$0\.04 over 2 attempts/u);
 		panel.getByText("7.7% of 26,000 tokens");
 		await expect(panel.getByText("Attempt 2: $0.03")).toBeVisible();
+		await expect(panel.getByText("13,000 tokens read · 614 written · 4 calls")).toBeVisible();
 		await expect(panel.getByRole("link", { name: "AI usage" })).toHaveAttribute(
 			"href",
 			"/w/demo/admin/usage",
