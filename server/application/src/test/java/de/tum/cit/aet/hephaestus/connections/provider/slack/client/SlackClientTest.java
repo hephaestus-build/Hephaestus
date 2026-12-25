@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.slack.api.SlackConfig;
 import com.slack.api.methods.SlackApiException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
@@ -53,9 +54,7 @@ class SlackClientTest extends BaseUnitTest {
     void setUp() throws Exception {
         api = new MockWebServer();
         api.start();
-        var config = LocalSlack.configOf(api.url("/").toString());
-        config.setHttpClientCallTimeoutMillis(500);
-        calls = LocalSlack.client(SlackTransport.create(config), grants, answers, meters, clock);
+        calls = clientOf(LocalSlack.configOf(api.url("/").toString()));
     }
 
     @AfterEach
@@ -205,7 +204,12 @@ class SlackClientTest extends BaseUnitTest {
                 .onResponseStart(SocketEffect.Stall.INSTANCE)
                 .build());
 
-        assertThatThrownBy(() -> calls.read(GRANT, PAGE)).isInstanceOf(IOException.class);
+        var config = LocalSlack.configOf(api.url("/").toString());
+        config.setHttpClientCallTimeoutMillis(1000);
+
+        try (var impatient = clientOf(config)) {
+            assertThatThrownBy(() -> impatient.read(GRANT, PAGE)).isInstanceOf(IOException.class);
+        }
 
         assertThat(api.getRequestCount()).isOne();
     }
@@ -217,6 +221,10 @@ class SlackClientTest extends BaseUnitTest {
         assertThat(calls.readWith("T1", "xoxb-new", PAGE)).isFalse();
 
         verifyNoInteractions(answers, grants);
+    }
+
+    private SlackClient clientOf(SlackConfig config) {
+        return LocalSlack.client(SlackTransport.create(config), grants, answers, meters, clock);
     }
 
     private void assertLimited(ThrowingCallable call, long seconds) {
