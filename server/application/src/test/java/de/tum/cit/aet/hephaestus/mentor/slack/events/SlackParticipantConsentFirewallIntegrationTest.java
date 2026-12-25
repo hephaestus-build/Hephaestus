@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -111,6 +112,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private ConversationFeedbackErasure conversationFeedbackErasure;
+
+    @Autowired
+    private List<ItemErasure> modules;
 
     @Autowired
     private ConversationContextFence contextFence;
@@ -198,7 +202,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        conversationFeedbackErasure,
+                        modules,
                         messages,
                         mock(ConversationEntryService.class),
                         contextFence,

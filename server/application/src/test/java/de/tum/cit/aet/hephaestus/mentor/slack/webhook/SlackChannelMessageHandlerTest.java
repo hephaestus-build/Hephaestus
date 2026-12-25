@@ -28,11 +28,12 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,7 +80,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     private SlackRosterIdentityResolver identityResolver;
 
     @Mock
-    private ConversationFeedbackErasure conversationFeedbackErasure;
+    private ItemErasure erasure;
 
     private SlackChannelMessageHandler handler;
 
@@ -104,7 +105,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        conversationFeedbackErasure,
+                        List.of(erasure),
                         messageRepository,
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
@@ -133,7 +134,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        conversationFeedbackErasure,
+                        List.of(erasure),
                         messageRepository,
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
