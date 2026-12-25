@@ -230,9 +230,9 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     private void requireNoLiveConnection(Connection ended, long workspaceId) {
         var active = connections.findViewsByWorkspaceId(workspaceId).stream()
                 .filter(other -> other.state() == ConnectionState.ACTIVE)
-                .map(ConnectionQueries.ConnectionView::kind)
+                .map(other -> ConnectionLifecycle.tool(other.kind()))
                 .toList();
-        if (ConnectionLife.takesDataOfActive(ended.getKind(), active))
+        if (ConnectionLife.takesDataOfActive(ConnectionLifecycle.tool(ended.getKind()), active))
             throw new IllegalStateException(
                     "The erasure would also take the data of the live connection. Disconnect it: "
                             + "this erases the data of both");

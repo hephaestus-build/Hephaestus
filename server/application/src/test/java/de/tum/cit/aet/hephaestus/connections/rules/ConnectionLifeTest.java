@@ -7,7 +7,6 @@ import static de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Notice.
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.ChangedSinceRead;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Connect;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.End;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Ending;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Facts;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptData;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptDataAnswer;
+import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Tool;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -33,6 +33,10 @@ class ConnectionLifeTest {
     private static final Instant BEFORE = NOW.minusNanos(1);
     private static final Instant AFTER = NOW.plusNanos(1);
     private static final Instant DATE = Instant.parse("2026-11-10T12:00:00Z");
+
+    private static final Tool GITHUB = new Tool("GITHUB", "SCM");
+    private static final Tool GITLAB = new Tool("GITLAB", "SCM");
+    private static final Tool SLACK = new Tool("SLACK", "MESSAGING");
 
     private static final long SEEN = 4;
     private static final long OLDER = 3;
@@ -132,38 +136,35 @@ class ConnectionLifeTest {
     }
 
     static Stream<Arguments> keptData() {
-        var github = IntegrationKind.GITHUB;
-        var gitlab = IntegrationKind.GITLAB;
-        var slack = IntegrationKind.SLACK;
         return Stream.of(
                 arguments("nothing kept", List.of(), KeptDataAnswer.FREE),
-                arguments("same account, later", List.of(new KeptData(github, "1", AFTER)), KeptDataAnswer.FREE),
-                arguments("same account, now", List.of(new KeptData(github, "1", NOW)), KeptDataAnswer.ERASING),
-                arguments("same account, past", List.of(new KeptData(github, "1", BEFORE)), KeptDataAnswer.ERASING),
+                arguments("same account, later", List.of(new KeptData(GITHUB, "1", AFTER)), KeptDataAnswer.FREE),
+                arguments("same account, now", List.of(new KeptData(GITHUB, "1", NOW)), KeptDataAnswer.ERASING),
+                arguments("same account, past", List.of(new KeptData(GITHUB, "1", BEFORE)), KeptDataAnswer.ERASING),
                 arguments(
                         "other account, later",
-                        List.of(new KeptData(github, "2", AFTER)),
+                        List.of(new KeptData(GITHUB, "2", AFTER)),
                         KeptDataAnswer.OTHER_ACCOUNT),
-                arguments("other account, now", List.of(new KeptData(github, "2", NOW)), KeptDataAnswer.ERASING),
+                arguments("other account, now", List.of(new KeptData(GITHUB, "2", NOW)), KeptDataAnswer.ERASING),
                 arguments(
-                        "no account, later", List.of(new KeptData(github, null, AFTER)), KeptDataAnswer.OTHER_ACCOUNT),
+                        "no account, later", List.of(new KeptData(GITHUB, null, AFTER)), KeptDataAnswer.OTHER_ACCOUNT),
                 arguments(
                         "other kind of the family, later",
-                        List.of(new KeptData(gitlab, "1", AFTER)),
+                        List.of(new KeptData(GITLAB, "1", AFTER)),
                         KeptDataAnswer.OTHER_ACCOUNT),
                 arguments(
                         "other kind of the family, now",
-                        List.of(new KeptData(gitlab, "1", NOW)),
+                        List.of(new KeptData(GITLAB, "1", NOW)),
                         KeptDataAnswer.ERASING),
-                arguments("other family, later", List.of(new KeptData(slack, "1", AFTER)), KeptDataAnswer.FREE),
-                arguments("other family, past", List.of(new KeptData(slack, "1", BEFORE)), KeptDataAnswer.FREE),
+                arguments("other family, later", List.of(new KeptData(SLACK, "1", AFTER)), KeptDataAnswer.FREE),
+                arguments("other family, past", List.of(new KeptData(SLACK, "1", BEFORE)), KeptDataAnswer.FREE),
                 arguments(
                         "the first that stops it answers",
                         List.of(
-                                new KeptData(slack, "1", BEFORE),
-                                new KeptData(github, "1", AFTER),
-                                new KeptData(gitlab, "1", AFTER),
-                                new KeptData(github, "1", BEFORE)),
+                                new KeptData(SLACK, "1", BEFORE),
+                                new KeptData(GITHUB, "1", AFTER),
+                                new KeptData(GITLAB, "1", AFTER),
+                                new KeptData(GITHUB, "1", BEFORE)),
                         KeptDataAnswer.OTHER_ACCOUNT));
     }
 
@@ -171,17 +172,16 @@ class ConnectionLifeTest {
     @MethodSource("keptData")
     void shouldLetOnlyTheSameAccountStartBesideKeptDataOfItsFamily(
             String name, List<KeptData> kept, KeptDataAnswer expected) {
-        assertThat(ConnectionLife.besideKeptData(kept, IntegrationKind.GITHUB, "1", NOW))
+        assertThat(ConnectionLife.besideKeptData(kept, new Tool("GITHUB", "SCM"), "1", NOW))
                 .isEqualTo(expected);
     }
 
     /** A GitHub token names no account. */
     @Test
     void shouldTakeTwoConnectionsWithoutAnAccountForTheSame() {
-        var kept = List.of(new KeptData(IntegrationKind.GITHUB, null, AFTER));
+        var kept = List.of(new KeptData(GITHUB, null, AFTER));
 
-        assertThat(ConnectionLife.besideKeptData(kept, IntegrationKind.GITHUB, null, NOW))
-                .isEqualTo(KeptDataAnswer.FREE);
+        assertThat(ConnectionLife.besideKeptData(kept, GITHUB, null, NOW)).isEqualTo(KeptDataAnswer.FREE);
     }
 
     @Test
@@ -213,12 +213,10 @@ class ConnectionLifeTest {
 
     @Test
     void shouldSeeThatAnErasureTakesTheDataOfAnActiveConnectionOfTheFamily() {
-        var github = IntegrationKind.GITHUB;
-        assertThat(ConnectionLife.takesDataOfActive(github, List.of())).isFalse();
-        assertThat(ConnectionLife.takesDataOfActive(github, List.of(IntegrationKind.SLACK)))
-                .isFalse();
-        assertThat(ConnectionLife.takesDataOfActive(github, List.of(IntegrationKind.SLACK, IntegrationKind.GITLAB)))
+        assertThat(ConnectionLife.takesDataOfActive(GITHUB, List.of())).isFalse();
+        assertThat(ConnectionLife.takesDataOfActive(GITHUB, List.of(SLACK))).isFalse();
+        assertThat(ConnectionLife.takesDataOfActive(GITHUB, List.of(SLACK, GITLAB)))
                 .isTrue();
-        assertThat(ConnectionLife.takesDataOfActive(github, List.of(github))).isTrue();
+        assertThat(ConnectionLife.takesDataOfActive(GITHUB, List.of(GITHUB))).isTrue();
     }
 }

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.End;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Ending;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptData;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Notice;
+import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Tool;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -413,13 +414,17 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     public void requireNothingToErase(long workspaceId, IntegrationKind kind, @Nullable String providerAccountId) {
         Instant now = clock.instant();
         var kept = connectionRepository.findKeptData(workspaceId).stream()
-                .map(data -> new KeptData(data.kind(), data.providerAccountId(), data.eraseAfter()))
+                .map(data -> new KeptData(tool(data.kind()), data.providerAccountId(), data.eraseAfter()))
                 .toList();
-        switch (ConnectionLife.besideKeptData(kept, kind, providerAccountId, now)) {
+        switch (ConnectionLife.besideKeptData(kept, tool(kind), providerAccountId, now)) {
             case FREE -> {}
             case ERASING -> throw ConnectionDataKeptException.erasing();
             case OTHER_ACCOUNT -> throw ConnectionDataKeptException.otherInstance();
         }
+    }
+
+    static Tool tool(IntegrationKind kind) {
+        return new Tool(kind.name(), kind.family().name());
     }
 
     /** The row as it is now, under the lifecycle lock. The caller's instance can be stale, so it is never changed. */

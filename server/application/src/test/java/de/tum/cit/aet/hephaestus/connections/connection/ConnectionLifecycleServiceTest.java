@@ -466,6 +466,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "200"))
                 .isInstanceOf(ConnectionDataKeptException.class)
                 .hasMessageContaining("Erase now");
+        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITLAB, "100"))
+                .isInstanceOf(ConnectionDataKeptException.class)
+                .hasMessageContaining("Erase now");
         ConnectionFixtures.connect(connectionLifecycle, ended);
 
         assertThat(ended.getState()).isEqualTo(ConnectionState.ACTIVE);

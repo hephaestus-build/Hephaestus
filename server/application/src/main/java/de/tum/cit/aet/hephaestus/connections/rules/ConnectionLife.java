@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.rules;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -102,8 +101,11 @@ public final class ConnectionLife {
         ENDED
     }
 
+    /** A tool that a workspace connects, such as GitHub. The tools of one family share the rows that an erasure takes. */
+    public record Tool(String name, String family) {}
+
     /** Data of an ended connection that is still stored. */
-    public record KeptData(IntegrationKind kind, @Nullable String providerAccountId, Instant eraseAfter) {}
+    public record KeptData(Tool tool, @Nullable String providerAccountId, Instant eraseAfter) {}
 
     /** Whether kept data lets a connection start. */
     public enum KeptDataAnswer {
@@ -130,11 +132,11 @@ public final class ConnectionLife {
      * account keeps its data when it comes back before the date.
      */
     public static KeptDataAnswer besideKeptData(
-            List<KeptData> kept, IntegrationKind kind, @Nullable String providerAccountId, Instant now) {
+            List<KeptData> kept, Tool tool, @Nullable String providerAccountId, Instant now) {
         for (KeptData data : kept) {
-            if (data.kind().family() != kind.family()) continue;
+            if (!data.tool().family().equals(tool.family())) continue;
             if (isDue(data.eraseAfter(), now)) return KeptDataAnswer.ERASING;
-            if (data.kind() != kind || !Objects.equals(data.providerAccountId(), providerAccountId))
+            if (!data.tool().equals(tool) || !Objects.equals(data.providerAccountId(), providerAccountId))
                 return KeptDataAnswer.OTHER_ACCOUNT;
         }
         return KeptDataAnswer.FREE;
@@ -203,7 +205,7 @@ public final class ConnectionLife {
     }
 
     /** Whether the erasure of an ended connection would also take the data of one that is active. */
-    public static boolean takesDataOfActive(IntegrationKind ended, Collection<IntegrationKind> active) {
-        return active.stream().anyMatch(kind -> kind.family() == ended.family());
+    public static boolean takesDataOfActive(Tool ended, Collection<Tool> active) {
+        return active.stream().anyMatch(tool -> tool.family().equals(ended.family()));
     }
 }
