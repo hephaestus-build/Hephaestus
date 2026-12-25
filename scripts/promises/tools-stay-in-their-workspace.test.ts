@@ -1,7 +1,8 @@
 /**
  * Workspaces cannot see each other, also not through an AI client: a client that a person let into one workspace gets
  * nothing of another one, although the person works in both. The tools and their arguments come from the running server,
- * so a new tool is asked without a change here. A new text argument fails the test until `NAMES` or `NAMES_NOTHING` has it.
+ * so a new tool is asked too. If it needs more than names, `prepared` adds it. A new text argument fails the test until
+ * `NAMES` or `NAMES_NOTHING` has it.
  */
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
@@ -9,7 +10,7 @@ import { test } from "node:test";
 import { asArray, asRecord, asString } from "../lib/json.ts";
 import { AiClient } from "./ai-client.ts";
 import { inputsOf, type Input, type Operation } from "./api-description.ts";
-import { everyRecord, unknownLike } from "./every-record.ts";
+import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { found } from "./reviewed-workspace.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import type { Person } from "./server.ts";
@@ -51,7 +52,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"kind",
 		"check_practice_files slug",
 		"create_practice slug",
-		"save_practice_draft slug",
 	],
 	"The instance's catalog: every workspace has the same.": [
 		"adopt_catalog_group slug",
@@ -61,10 +61,16 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 };
 
+/** This is work that is left. */
+const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
+	"It saves a new version of a practice with this name, or a new practice if nothing has the name.":
+		["save_practice_draft slug"],
+};
+
 function kindOf(tool: Operation, input: Input): string | undefined {
 	const last = input.name.split(".").at(-1) ?? "";
 	const names = [`${tool.name} ${last}`, last];
-	const nothing = new Set(Object.values(NAMES_NOTHING).flat());
+	const nothing = new Set(Object.values({ ...NAMES_NOTHING, ...NOT_COVERED }).flat());
 	const known = names.find((name) => nothing.has(name) || name in NAMES);
 	if (known === undefined) {
 		throw new Error(`what does ${input.name} of the tool ${tool.name} name? Say it in this file`);
@@ -75,7 +81,7 @@ function kindOf(tool: Operation, input: Input): string | undefined {
 const isRemoval = ({ name }: Operation) => name.startsWith("remove_");
 
 type Caller = Pick<Person, "request">;
-type Place = Awaited<ReturnType<typeof everyRecord>>;
+type Place = Awaited<ReturnType<typeof everyRecordWithClient>>;
 
 /** A workspace runs one trial at a time, and only who started it may end it. */
 const endTrial = async (person: Person, place: string, id: unknown) =>
@@ -137,7 +143,7 @@ async function adopt(client: AiClient) {
 }
 
 void test("an AI client stays in its workspace", async (t) => {
-	const [other, own] = await Promise.all([everyRecord(), everyRecord()]);
+	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
 	/** Two people of the own workspace who also work in the other one, as an admin and as a member. */
 	const inBoth = { admin: own.people.owner, member: own.people.admin };
 	await join(other.workspace, inBoth.admin, "ADMIN");

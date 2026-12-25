@@ -71,8 +71,9 @@ export async function startSync(
 	);
 }
 
-export async function everyRecord() {
-	const base = await reviewedWorkspace({ gitlab: GITLAB });
+/** `gitlab` is the address of the workspace's GitLab. Only the stand-in answers. */
+export async function everyRecord({ gitlab = STAND_IN } = {}) {
+	const base = await reviewedWorkspace({ gitlab });
 	const { place, ids, workspace, review, mergeRequest } = base;
 	const { owner, developer } = base.people;
 	const made = async (path: string, body: unknown, who = owner, headers = {}) =>
@@ -186,8 +187,6 @@ export async function everyRecord() {
 		status: "PUBLISHED",
 	});
 
-	const client = await AiClient.of(owner, workspace);
-	const [grant] = asArray(await owner.json("GET", `${place}/mcp-grants`), "grants");
 	const reviewSettings = await owner.json("GET", `${place}/practices/review-settings`);
 	const onboarding = await owner.json("GET", `${place}/onboarding/settings`);
 	const draft = `draft-${workspace.id}`;
@@ -210,8 +209,7 @@ export async function everyRecord() {
 		entry: ids.entryId,
 		feedback: review.onWorkId,
 		feedbackOnPage: review.privateIds[0] ?? "",
-		address: `${GITLAB}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
-		grant: idOf(asRecord(grant, "grant")),
+		address: `${gitlab}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
 		group: idOf(group, "slug"),
 		item: ids.itemId,
 		job: idOf(job),
@@ -252,7 +250,17 @@ export async function everyRecord() {
 		version,
 		workspace: workspace.slug,
 	};
-	return { ...base, values, editor, client };
+	return { ...base, values, editor };
+}
+
+/** The same with an AI client of the owner, on a server that has the tools for one. An address finds the work here. */
+export async function everyRecordWithClient() {
+	const base = await everyRecord({ gitlab: GITLAB });
+	const { owner } = base.people;
+	const client = await AiClient.of(owner, base.workspace);
+	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
+	const values: Values = { ...base.values, grant: idOf(asRecord(grant, "grant")) };
+	return { ...base, values, client };
 }
 
 /** A value of the same shape that nothing has. */

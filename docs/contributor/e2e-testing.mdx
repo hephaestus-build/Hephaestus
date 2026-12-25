@@ -208,8 +208,10 @@ It prints the tools that have no argument which names a thing.
 
 The person of the client also works in the other workspace, as an admin or as a member.
 The test also shows that each of these calls finds the thing in its own workspace.
-A new tool needs no change. If the test does not know the name of a new text argument, it fails and names the argument.
-Add the argument to `NAMES` or `NAMES_NOTHING` in that test.
+
+The test asks a new tool without a change, unless the tool needs more than names. Add what it needs to `prepared`.
+If the test does not know the name of a new text argument, it fails and names the argument.
+Add the argument to `NAMES` or `NAMES_NOTHING` in that test. `NOT_COVERED` lists what is left to prove.
 
 `The sync stream of a workspace says nothing about another one` starts a sync in one workspace, and then in the watched one.
 The watching people hear only the second one.

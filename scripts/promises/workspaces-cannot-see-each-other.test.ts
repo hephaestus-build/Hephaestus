@@ -7,7 +7,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import { OPERATIONS, type Input, type Operation } from "./api-description.ts";
-import { everyRecord, unknownLike } from "./every-record.ts";
+import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { inAWorkspace, inputs, keyOf, NO_CONTROL, unnamedInputs } from "./workspace-inputs.ts";
 
@@ -47,7 +47,7 @@ const valueOf = (values: Values, operation: Operation, input: Input) => {
 
 /** Who of the workspace may use the operation at all. A refusal of the person would hide the answer. */
 const actorOf =
-	(one: Awaited<ReturnType<typeof everyRecord>>) =>
+	(one: Awaited<ReturnType<typeof everyRecordWithClient>>) =>
 	({ route }: Operation) => {
 		if (route.startsWith(`${HERE}/host/`)) {
 			return one.editor;
@@ -65,7 +65,7 @@ const actorOf =
 void test("workspaces cannot see each other", async (t) => {
 	// The test asks nothing about such an input. `vp run gate:promise-inputs` says so sooner.
 	assert.deepEqual(unnamedInputs(inAWorkspace), []);
-	const [other, own] = await Promise.all([everyRecord(), everyRecord()]);
+	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
 	const theirs = other.values;
 	const unknown = Object.fromEntries(
 		Object.entries(theirs).map(([kind, value]) => [kind, unknownLike(value)]),
