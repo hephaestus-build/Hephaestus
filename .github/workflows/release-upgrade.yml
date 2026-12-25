@@ -62,11 +62,18 @@ jobs:
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with: &full-history
           ref: ${{ inputs.candidate-source-sha || inputs.candidate-sha || github.sha }}
           # The release tags select the previous release on a scheduled or manual run.
           fetch-depth: 0
           persist-credentials: false
+      - &checkout-again
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history
 
       - &toolchain
         uses: ./.github/actions/setup-toolchain
@@ -133,6 +140,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - *checkout
+      - *checkout-again
       - *toolchain
       - *registry
       - *images

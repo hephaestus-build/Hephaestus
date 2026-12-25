@@ -170,7 +170,11 @@ A slow one ends as a cache miss or a failed pull.
 Git also ends a transfer that stays below 1000 bytes per second for 60 seconds.
 When the fetch of `actions/checkout` ends in this way, the action tries it up to three times.
 `cicd.yml` and each workflow that it calls set this limit in their own `env`, because a called workflow does not get the `env` of its caller.
-`scripts/ci-contract-supply-chain.test.ts` checks this limit.
+
+A fetch of the complete history can also hang in a way that this limit does not end.
+Thus, each checkout with the complete history in these workflows has a limit of two minutes, and a second step then starts it again.
+Do not fetch the complete history for a job that does not read it.
+`scripts/ci-contract-supply-chain.test.ts` checks both limits and the second step.
 
 Do not publish Chromatic debug logs or diagnostic files.
 These files can contain signed URLs with credentials.
@@ -2050,6 +2054,7 @@ A commit from before an image was renamed or added published nothing under that 
   Each shard writes a blob report without the coverage floors.
   `Webapp test report` merges them with `--merge-reports`, so the floors and the test report cover the whole suite.
   It runs after a failed shard too, to report the failures.
+  If a shard left no blob, the job fails and names that shard, and it merges nothing.
   The two native platform jobs run independently. No matrix cancels a sibling.
   A failed platform cancels a merge group through the isolated helper. Other events collect both builds.
 - All images of a run share one build job per platform, one scan job and one manifest job.
