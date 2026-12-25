@@ -156,6 +156,19 @@ jobs:
             --k3s-arg "--kubelet-arg=pod-max-pids=4096@all" --port "127.0.0.1:443:443@loadbalancer" "${runtime[@]}"
           # A sandbox node drops ICMP echo from the Pod network to outside the cluster (docs/admin/sandboxes.mdx).
           node scripts/kubernetes-cluster.ts sandbox-icmp
+      # A head start only: the kubelet pulls each image that is missing when a Pod needs it.
+      - name: Pull the release's images onto the nodes
+        background: true
+        if: ${{ env.DRILLS == 'restore' }}
+        run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r _ repository digest; do
+            for node in k3d-hephaestus-server-0 k3d-hephaestus-agent-0; do
+              docker exec "$node" crictl pull "$repository@$digest" ||
+                echo "$node did not pull $repository, so its kubelet does" &
+            done
+          done < release-images.tsv
+          wait
       - name: Prepare the release
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -1619,6 +1619,61 @@ async function recoveryEnds(): Promise<void> {
 }
 
 /**
+ * The first full backup of a database, during the upgrade that turns backups on. The upgrade replaces the PostgreSQL
+ * Pod, because it adds the pgBackRest container, so the new Pod starts with the bucket's keys. The migration Job makes
+ * the role that publishes the recovery point.
+ */
+async function firstFullBackup(upgrade: number): Promise<void> {
+	const jobs = [
+		`${RELEASE}-postgresql-backup-stanza-${upgrade}`,
+		`${RELEASE}-migration-${upgrade}`,
+	];
+	await Promise.all(
+		jobs.map(async (job) => {
+			await kubectl(["-n", NAMESPACE, "wait", "--for=create", `job/${job}`, "--timeout=5m"]);
+			await waitForJob(job);
+		}),
+	);
+	process.stdout.write("backup drill: the stanza exists and the WAL archive works\n");
+
+	await psql(
+		"DROP TABLE IF EXISTS drill_marker; CREATE TABLE drill_marker (note text); INSERT INTO drill_marker VALUES ('in the full backup')",
+	);
+	await kubectl([
+		"-n",
+		NAMESPACE,
+		"delete",
+		"job",
+		"drill-full",
+		"--ignore-not-found",
+		"--wait=true",
+	]);
+	const job = await kubectl([
+		"-n",
+		NAMESPACE,
+		"create",
+		"job",
+		"drill-full",
+		`--from=cronjob/${RELEASE}-postgresql-backup-full`,
+		"--dry-run=client",
+		"-o",
+		"json",
+	]);
+	// A scheduled backup starts with a checkpoint that PostgreSQL spreads over time, with a pause for each changed page.
+	// Those pauses protect a busy database and prove nothing here. A CHECKPOINT before the Job is not enough: more pages
+	// can change before the backup begins.
+	const fast = ["set", "env", "--local", "-f", "-", "-o", "json", "PGBACKREST_START_FAST=y"];
+	await kubectl(["-n", NAMESPACE, "create", "-f", "-"], await kubectl(fast, job));
+	await waitForJob("drill-full");
+	const horizon = await psql(
+		"SELECT oldest_backup_at IS NOT NULL AND oldest_backup_at <= observed_at " +
+			"FROM privacy_journal_backup_horizon WHERE id = 1",
+	);
+	assert.equal(horizon.trim(), "t", "the full backup Job published its recovery point");
+	process.stdout.write("backup drill: a full backup completed and published its recovery point\n");
+}
+
+/**
  * The backup and restore drill of docs/admin/backup-restore.mdx, on the bundled
  * PostgreSQL: a database without backups that turns them on, a full backup, a row that only the WAL
  * archive holds, a dropped table, and then a point-in-time restore on a replacement node and volume
@@ -1709,48 +1764,9 @@ export async function backupDrill(
 		.map((node) =>
 			asString(asRecord(asRecord(node, "node").metadata, "node metadata").name, "node name"),
 		);
-	// A node takes a while to pull what each node runs, and the roll of the servers takes longer.
-	await Promise.all([install(work, backupOn), replacementNode()]);
-	// PostgreSQL reads the bucket's keys at its start, and an install that changes no value of its Pod keeps it.
-	await kubectl(["-n", NAMESPACE, "rollout", "restart", `statefulset/${RELEASE}-postgresql`]);
-	await kubectl([
-		"-n",
-		NAMESPACE,
-		"rollout",
-		"status",
-		`statefulset/${RELEASE}-postgresql`,
-		"--timeout=10m",
-	]);
-	await waitForJob(`${RELEASE}-postgresql-backup-stanza-${await revision()}`);
-	process.stdout.write("backup drill: the stanza exists and the WAL archive works\n");
-
-	await psql(
-		"DROP TABLE IF EXISTS drill_marker; CREATE TABLE drill_marker (note text); INSERT INTO drill_marker VALUES ('in the full backup')",
-	);
-	await kubectl([
-		"-n",
-		NAMESPACE,
-		"delete",
-		"job",
-		"drill-full",
-		"--ignore-not-found",
-		"--wait=true",
-	]);
-	await kubectl([
-		"-n",
-		NAMESPACE,
-		"create",
-		"job",
-		"drill-full",
-		`--from=cronjob/${RELEASE}-postgresql-backup-full`,
-	]);
-	await waitForJob("drill-full");
-	const horizon = await psql(
-		"SELECT oldest_backup_at IS NOT NULL AND oldest_backup_at <= observed_at " +
-			"FROM privacy_journal_backup_horizon WHERE id = 1",
-	);
-	assert.equal(horizon.trim(), "t", "the full backup Job published its recovery point");
-	process.stdout.write("backup drill: a full backup completed and published its recovery point\n");
+	// None of the three needs the end of another: the backup waits only for the Jobs that the upgrade runs.
+	const upgrade = (await revision()) + 1;
+	await Promise.all([install(work, backupOn), replacementNode(), firstFullBackup(upgrade)]);
 	await psql("INSERT INTO drill_marker VALUES ('only in the WAL archive')");
 	const now = await psql(
 		"SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00'",
