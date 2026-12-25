@@ -314,15 +314,23 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     List<UUID> writeFencedFeedbackIds(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
 
     /**
-     * Starts the write of a planned copy. An edit names the comment that it changes; a new comment has no place until
-     * its receipt, so it clears the place of an earlier edit.
+     * The set clause that takes the write fence off a copy. Only a proof that the provider never took its write does
+     * this, and only a copy without a fence is written ({@link #beginWrite}). A read that did not find a copy keeps
+     * the fence: the copy can have been there, and a person can have removed it.
+     */
+    String WITHOUT_FENCE =
+            " write_started_at=NULL,write_sent_at=NULL,edited_ref=NULL,edited_url=NULL,readback='ABSENT' ";
+
+    /**
+     * Starts the write of a planned copy that has no write fence. An edit names the comment that it changes; a new
+     * comment has no place until its receipt.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET state = 'WRITE_STARTED', write_started_at = COALESCE(write_started_at,:startedAt), stop_reason='DELIVERY_UNCONFIRMED',last_error=NULL,readback='UNKNOWN',
+        UPDATE feedback_copy SET state = 'WRITE_STARTED', write_started_at = :startedAt, stop_reason='DELIVERY_UNCONFIRMED',last_error=NULL,readback='UNKNOWN',
                edited_ref = CAST(:editedRef AS text), edited_url = CAST(:editedUrl AS text)
          WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
-           AND state = 'PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
+           AND state = 'PLANNED' AND write_started_at IS NULL
            AND external_ref IS NULL AND posted_at IS NULL AND write_key IS NOT NULL AND removal_asked_at IS NULL
         """, nativeQuery = true)
     int beginWrite(
@@ -380,6 +388,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     int recoverPosted(
             long workspaceId, UUID feedbackId, UUID copyId, DeliveryMarkers.Marker marker, Instant observedAt);
 
+    /** Ends a started copy that a complete read did not find. It keeps its fence, so nothing writes it again. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback_copy SET state = 'FAILED', stop_reason = NULL, last_error = :error, readback='ABSENT'
@@ -387,6 +396,20 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
            AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
         """, nativeQuery = true)
     int recordAbsent(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyId") UUID copyId,
+            @Param("error") String error);
+
+    /** Ends a started copy that the provider never took, so a retry can write it. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            value = "UPDATE feedback_copy SET state='FAILED',stop_reason=NULL,last_error=:error," + WITHOUT_FENCE + """
+         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
+           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
+        """,
+            nativeQuery = true)
+    int recordNotWritten(
             @Param("workspaceId") long workspaceId,
             @Param("feedbackId") UUID feedbackId,
             @Param("copyId") UUID copyId,
@@ -423,21 +446,24 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     @Query(value = """
         UPDATE feedback_copy SET state = CASE WHEN removal_asked_at IS NULL THEN 'PLANNED' ELSE 'WITHHELD' END,
             stop_reason = CASE WHEN removal_asked_at IS NULL THEN NULL ELSE 'REACTED_DISAGREE' END,
-            last_error = NULL, readback = 'ABSENT'
+            last_error = NULL,\
+        """ + WITHOUT_FENCE + """
          WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
            AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
         """, nativeQuery = true)
     int planRefused(
             @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("copyId") UUID copyId);
 
-    /** Withholds a started copy that the provider proved was never created. */
+    /** Withholds a started copy that the provider never took. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state = 'WITHHELD', stop_reason = :reason, last_error = NULL, readback = 'ABSENT'
+    @Query(
+            value = "UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason,last_error=NULL," + WITHOUT_FENCE
+                    + """
          WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
            AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int withholdAbsent(
+        """,
+            nativeQuery = true)
+    int withholdNotWritten(
             @Param("workspaceId") long workspaceId,
             @Param("feedbackId") UUID feedbackId,
             @Param("copyId") UUID copyId,
@@ -466,7 +492,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     @Query(value = """
           UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
           WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
-            AND c.stop_reason='RESULT_MARKED_INCORRECT' AND (c.write_started_at IS NULL OR c.readback='ABSENT')
+            AND c.stop_reason='RESULT_MARKED_INCORRECT' AND c.write_started_at IS NULL
             AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.conversation_turn_id IS NULL
             AND c.removal_asked_at IS NULL AND NOT\
           """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
@@ -486,13 +512,14 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
           """, nativeQuery = true)
     int planMissed(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
+    /** Plans the failed copies again that the provider never took. A copy that keeps its write fence stays failed. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback_copy SET state='PLANNED',last_error=NULL WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
           AND state='FAILED' AND external_ref IS NULL AND posted_at IS NULL AND removal_asked_at IS NULL
-          AND (write_started_at IS NULL OR readback = 'ABSENT')
+          AND write_started_at IS NULL
         """, nativeQuery = true)
-    int retryAbsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+    int retryNotWritten(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /** A refusal says nothing about a previous provider write. Preserve its error and readback. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

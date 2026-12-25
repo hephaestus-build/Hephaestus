@@ -154,6 +154,11 @@ public sealed interface FeedbackCardDTO {
 
             @Schema(
                     requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Whether a workspace admin can check now if the copy is on the work.")
+            boolean checkable,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
                     description = "Digest of every row the card read. A command names it.")
             String revision,
 
@@ -165,11 +170,12 @@ public sealed interface FeedbackCardDTO {
         @Override
         public WriteStarted withCommands(
                 String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
-            return new WriteStarted(copyState, item, startedAt, revision, List.copyOf(allowedCommands), pendingCommand);
+            return new WriteStarted(
+                    copyState, item, startedAt, checkable, revision, List.copyOf(allowedCommands), pendingCommand);
         }
 
-        public WriteStarted(String copyState, ItemRefDTO item, Instant startedAt) {
-            this(copyState, item, startedAt, "", List.of(), null);
+        public WriteStarted(String copyState, ItemRefDTO item, Instant startedAt, boolean checkable) {
+            this(copyState, item, startedAt, checkable, "", List.of(), null);
         }
     }
 

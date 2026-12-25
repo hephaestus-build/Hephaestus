@@ -26059,6 +26059,10 @@ export const WriteStartedCardSchema = {
 				$ref: "#/components/schemas/CardCommandKind",
 			},
 		},
+		checkable: {
+			type: "boolean",
+			description: "Whether a workspace admin can check now if the copy is on the work.",
+		},
 		copyState: {
 			type: "string",
 			enum: ["POSTING", "READBACK_FAILED"],
@@ -26078,5 +26082,5 @@ export const WriteStartedCardSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["allowedCommands", "copyState", "item", "revision", "startedAt"],
+	required: ["allowedCommands", "checkable", "copyState", "item", "revision", "startedAt"],
 } as const;

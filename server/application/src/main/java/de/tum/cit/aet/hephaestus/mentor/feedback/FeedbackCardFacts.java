@@ -175,7 +175,7 @@ record FeedbackCardFacts(
                 .filter(Objects::nonNull)
                 .min(Comparator.naturalOrder())
                 .orElse(null);
-        if (row.getState() == FeedbackState.UNCONFIRMED) {
+        if (row.getState() == FeedbackState.UNCONFIRMED && started != null) {
             return Status.timed(
                     openSend(row).isPresent() ? FeedbackCardCopyState.POSTING : FeedbackCardCopyState.READBACK_FAILED,
                     started);
@@ -205,7 +205,8 @@ record FeedbackCardFacts(
         }
         FeedbackStopReason reason = row.getStopReason();
         return switch (row.getState()) {
-            case READY ->
+            // Unconfirmed without a started write: the provider refused the write, and the send tries it again.
+            case READY, UNCONFIRMED ->
                 started != null
                         ? Status.timed(FeedbackCardCopyState.POSTING, started)
                         // The send stores a deadline until its first write. A repair has none.
@@ -219,10 +220,9 @@ record FeedbackCardFacts(
                         ? Status.of(FeedbackCardCopyState.DEADLINE_PASSED)
                         : new Status(FeedbackCardCopyState.WITHHELD, null, reason.name());
             }
-            // An on-work send that fails sets no stop reason: readback proved the copy absent.
+            // An on-work send that fails sets no stop reason. A new comment that no read found is unconfirmed.
             case FAILED -> new Status(FeedbackCardCopyState.WITHHELD, null, "DELIVERY_FAILED");
             case AWAITING_APPROVAL, REJECTED, REPLACED, DELIVERED -> Status.of(FeedbackCardCopyState.NONE);
-            case UNCONFIRMED -> throw new IllegalStateException("Read above: " + row.getState());
         };
     }
 

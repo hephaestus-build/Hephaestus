@@ -12476,6 +12476,10 @@ export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
  */
 export type WriteStartedCard = {
 	allowedCommands: Array<CardCommandKind>;
+	/**
+	 * Whether a workspace admin can check now if the copy is on the work.
+	 */
+	checkable: boolean;
 	copyState: "POSTING" | "READBACK_FAILED";
 	item: ItemRef;
 	pendingCommand?: CardCommand;

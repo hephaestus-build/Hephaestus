@@ -134,13 +134,6 @@ class FeedbackSendTransactionsTest {
                         .state(FeedbackCopyState.WRITE_STARTED)
                         .writeSentAt(sent)
                         .build()));
-        when(store.check(row))
-                .thenReturn(new FeedbackCheck(
-                        FeedbackCheckStage.EGRESS,
-                        true,
-                        null,
-                        now,
-                        new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)));
 
         var early = sent.plus(FeedbackSendTransactions.WRITE_SETTLED).minusSeconds(1);
         assertThat(transactions.absent(1, id, owner, copyId, early)).isFalse();
@@ -149,6 +142,8 @@ class FeedbackSendTransactionsTest {
         var settled = sent.plus(FeedbackSendTransactions.WRITE_SETTLED);
         assertThat(transactions.absent(1, id, owner, copyId, settled)).isTrue();
         verify(copies).recordAbsent(anyLong(), any(), any(), anyString());
+        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
+        verify(store, never()).check(any());
     }
 
     @Test
@@ -193,7 +188,7 @@ class FeedbackSendTransactionsTest {
     }
 
     @Test
-    void shouldWithholdAnAbsentCopyWhenThePracticeWasStoppedAndResumed() {
+    void shouldWithholdACopyThatWasNeverWrittenWhenThePracticeWasStoppedAndResumed() {
         when(copies.findByIdAndWorkspaceId(copyId, 1))
                 .thenReturn(Optional.of(FeedbackCopy.builder()
                         .id(copyId)
@@ -205,8 +200,8 @@ class FeedbackSendTransactionsTest {
 
         transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, CopyNotSentReason.DRAFTS_DISCARDED)));
 
-        verify(copies).withholdAbsent(1, id, copyId, FeedbackStopReason.PRACTICE_STOPPED.name());
-        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+        verify(copies).withholdNotWritten(1, id, copyId, FeedbackStopReason.PRACTICE_STOPPED.name());
+        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
     }
 
     @Test
@@ -235,7 +230,7 @@ class FeedbackSendTransactionsTest {
 
         assertThat(reason.error()).contains(reason.name()).doesNotContain("Provider proved");
         verify(copies).recordPlannedError(1, id, List.of(copyId), reason.error());
-        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
     }
 
     @ParameterizedTest
@@ -258,8 +253,9 @@ class FeedbackSendTransactionsTest {
         transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, reason)));
 
         if (reason == CopyNotSentReason.DRAFTS_DISCARDED)
-            verify(copies).recordAbsent(1, id, copyId, "Provider proved the copy was not created.");
-        else verify(copies).recordAbsent(1, id, copyId, reason.error());
+            verify(copies).recordNotWritten(1, id, copyId, "Provider proved the copy was not created.");
+        else verify(copies).recordNotWritten(1, id, copyId, reason.error());
+        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
     }
 
     @Test
@@ -283,7 +279,7 @@ class FeedbackSendTransactionsTest {
                         .build()));
         transactions.receipt(
                 1, id, owner, List.of(new CopyReceipt(copyId, CopyDisposition.FAILED, null, null, null, null)));
-        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
         verify(copies)
                 .recordError(
                         1,

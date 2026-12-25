@@ -16,7 +16,9 @@ export type CopyOnTheWork =
 			words: CopyWords;
 			problems: CopyProblem[];
 	  }
-	| { copyState: "POSTING" | "READBACK_FAILED"; item: ItemRef; startedAt: Date }
+	| { copyState: "POSTING"; item: ItemRef; startedAt: Date }
+	/** `checkable` says whether an admin can still check the copy. The server decides it. */
+	| { copyState: "READBACK_FAILED"; item: ItemRef; startedAt: Date; checkable: boolean }
 	| {
 			copyState: "POSTED";
 			item: ItemRef;
@@ -86,8 +88,7 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">
 	STAGED: "The copy is ready. Hephaestus posts it on the work.",
 	POSTING: "Hephaestus is posting the copy on the work.",
 	POSTED: "The copy is on the work.",
-	READBACK_FAILED:
-		"Hephaestus could not confirm that the copy is on the work. An admin can check it again.",
+	READBACK_FAILED: "Hephaestus could not confirm that the copy is on the work.",
 	DEADLINE_PASSED: "The copy was not posted in time.",
 	WITHHELD: "The copy was not posted on the work.",
 	UPDATED_LATER:
@@ -96,6 +97,9 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">
 		"You asked Hephaestus to remove its comment. Until the removal is confirmed, the comment can still be on your work.",
 	REMOVED: "Hephaestus removed its comment from your work, as you asked.",
 };
+
+/** Follows the unconfirmed copy in the opened section, only when a check is still possible. */
+export const COPY_CHECKABLE_TEXT = "An admin can check it again.";
 
 /** How far an edit of a posted copy is; a state that this build does not know says nothing. */
 const COPY_EDIT_TEXT = new Map([

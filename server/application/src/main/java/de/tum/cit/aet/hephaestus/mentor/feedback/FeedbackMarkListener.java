@@ -237,7 +237,9 @@ public class FeedbackMarkListener {
             var reason = row.getStopReason();
             if (row.getState() == FeedbackState.WITHHELD)
                 copies.withholdPlanned(workspaceId, id, reason == null ? null : reason.name());
-            else if (row.getState() == FeedbackState.FAILED) copies.failUnstarted(workspaceId, id);
+            // No send comes for these copies, so they end as the others did. An open write returned before this.
+            else if (row.getState() == FeedbackState.FAILED || row.getState() == FeedbackState.UNCONFIRMED)
+                copies.failUnstarted(workspaceId, id);
             return;
         }
         // Without its work, the send cannot be queued again. It then posts the other copies, and its end decides. A
@@ -267,9 +269,7 @@ public class FeedbackMarkListener {
                 && children.stream()
                         .allMatch(copy -> copy.getPostedAt() == null
                                 && copy.getExternalRef() == null
-                                && copy.getState() != FeedbackCopyState.WRITE_STARTED
-                                && (copy.getWriteStartedAt() == null
-                                        || copy.getReadback() == FeedbackCopyReadback.ABSENT));
+                                && copy.getWriteStartedAt() == null);
     }
 
     private static boolean waitingForWork(Feedback row) {

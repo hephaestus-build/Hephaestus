@@ -92,9 +92,23 @@ public class FeedbackSendTransactions {
                     .toList();
         }
 
-        /** Whether a write of a copy started before this attempt, also one by an earlier action. */
-        boolean wroteBefore() {
-            return copies.stream().anyMatch(copy -> copy.getWriteStartedAt() != null);
+        /**
+         * Whether an earlier attempt, also one of an earlier action, tried to write a copy. A copy that the provider
+         * did not take has no write fence, and only its readback still tells of the try.
+         */
+        boolean triedBefore() {
+            return copies.stream()
+                    .anyMatch(copy ->
+                            copy.getWriteStartedAt() != null || copy.getReadback() == FeedbackCopyReadback.ABSENT);
+        }
+
+        /** Whether the send acts on what can be on the work already, whatever the version of the work is now. */
+        boolean actsOnTheWork() {
+            return switch (action) {
+                case RETRACT -> true;
+                case EDIT -> triedBefore();
+                case POST, READBACK -> copies.stream().anyMatch(copy -> copy.getWriteStartedAt() != null);
+            };
         }
     }
 
@@ -269,7 +283,7 @@ public class FeedbackSendTransactions {
     private void record(Feedback row, List<CopyReceipt> receipts) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
-        var absence = new Absence(row);
+        var unwritten = new Unwritten(row);
         for (CopyReceipt receipt : receipts) {
             var copy = copies.findByIdAndWorkspaceId(receipt.copyId(), workspaceId)
                     .filter(c -> c.getFeedbackId().equals(feedbackId))
@@ -308,7 +322,7 @@ public class FeedbackSendTransactions {
                 // Before the fence, failUnstarted settles the planned copy and keeps this detail.
                 if (copy.getState() == FeedbackCopyState.PLANNED)
                     copies.recordPlannedError(workspaceId, feedbackId, List.of(copy.getId()), error);
-                else if (copy.getState() == FeedbackCopyState.WRITE_STARTED) absence.settle(copy.getId(), error);
+                else if (copy.getState() == FeedbackCopyState.WRITE_STARTED) unwritten.settle(copy.getId(), error);
             } else
                 copies.recordError(
                         workspaceId,
@@ -373,7 +387,7 @@ public class FeedbackSendTransactions {
         if (!owns(owner)) return;
         var refusal = reason == null ? store.check(row).reason() : reason;
         var named = refusal == null ? FeedbackStopReason.DELIVERY_UNCONFIRMED : refusal;
-        copies.withholdAbsent(workspaceId, feedbackId, copyId, named.name());
+        copies.withholdNotWritten(workspaceId, feedbackId, copyId, named.name());
         if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, named));
     }
 
@@ -422,19 +436,21 @@ public class FeedbackSendTransactions {
     }
 
     /**
-     * Settles a copy that a provider read starting at {@code readAt} found absent. Returns false while a write of its
-     * package may still land after that read: the copy stays unresolved, and readback looks again later.
+     * Settles a copy that a provider read starting at {@code readAt} did not find. Returns false while a write of its
+     * package may still land after that read: the copy stays unresolved, and readback looks again later. The copy can
+     * have been on the work, and a person can have removed it. So it ends failed with its write fence, also when the
+     * gate refuses the feedback now: withheld would say that Hephaestus never sent it.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean absent(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, Instant readAt) {
-        var row = store.lock(workspaceId, feedbackId);
+        store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return true;
         var copy = copies.findByIdAndWorkspaceId(copyId, workspaceId)
                 .filter(c -> c.getFeedbackId().equals(feedbackId))
                 .orElseThrow();
         var sent = copy.getWriteSentAt();
         if (sent != null && readAt.isBefore(sent.plus(WRITE_SETTLED))) return false;
-        new Absence(row).settle(copy.getId(), "Provider readback proved the copy is absent.");
+        copies.recordAbsent(workspaceId, feedbackId, copy.getId(), "Provider readback proved the copy is absent.");
         return true;
     }
 
@@ -449,16 +465,16 @@ public class FeedbackSendTransactions {
     }
 
     /**
-     * Settles started copies that the writer or readback knows were not created. The gate decides when the absence is
-     * known: a piece it refuses now ends withheld for that reason, such as a check before the final write that refused
-     * after staging; any other copy failed and can be retried.
+     * Settles started copies that the writer knows the provider never took. The gate decides at that time: a piece it
+     * refuses now ends withheld for that reason, such as a check before the final write that refused after staging; any
+     * other copy failed and can be retried.
      */
-    private final class Absence {
+    private final class Unwritten {
         private final Feedback row;
         private boolean asked;
         private @Nullable FeedbackStopReason refusal;
 
-        Absence(Feedback row) {
+        Unwritten(Feedback row) {
             this.row = row;
         }
 
@@ -467,8 +483,8 @@ public class FeedbackSendTransactions {
                 refusal = refusalOfUnposted(row);
                 asked = true;
             }
-            if (refusal == null) copies.recordAbsent(row.getWorkspaceId(), row.getId(), copyId, error);
-            else copies.withholdAbsent(row.getWorkspaceId(), row.getId(), copyId, refusal.name());
+            if (refusal == null) copies.recordNotWritten(row.getWorkspaceId(), row.getId(), copyId, error);
+            else copies.withholdNotWritten(row.getWorkspaceId(), row.getId(), copyId, refusal.name());
         }
     }
 

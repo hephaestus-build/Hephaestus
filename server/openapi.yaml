@@ -46231,6 +46231,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CardCommandKind"
+        checkable:
+          type: boolean
+          description: Whether a workspace admin can check now if the copy is on the
+            work.
         copyState:
           type: string
           enum:
@@ -46248,6 +46252,7 @@ components:
           format: date-time
       required:
       - allowedCommands
+      - checkable
       - copyState
       - item
       - revision

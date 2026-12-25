@@ -2559,8 +2559,15 @@ If the action cannot start after the copies' fence, nothing of either commits.
 
 A write fence is not proof of visibility.
 Unknown visibility keeps feedback Unconfirmed and forbids automatic repeat writes.
-Readback records found copies and proved absence without guessing.
-An admin can retry a proved absent copy after all current gates pass.
+Readback records each copy that it finds and each copy that a complete read does not find.
+
+A copy that no read finds ends Failed and keeps its write fence.
+It can have been on the work before a person removed it, so nothing posts it again.
+Feedback with such a new comment stays Unconfirmed.
+An edit whose comment is gone ends Failed.
+
+An admin can retry only a copy without a write fence, after all current gates pass.
+A fence comes off only when the provider never took the write.
 Confirmed historical copies are never posted again.
 
 When a writer stops before it writes, each receipt carries the reason.
@@ -2571,7 +2578,7 @@ A stop before a write proves nothing about an earlier attempt.
 
 When the writer confirms that it discarded the staged drafts, the receipt says `DRAFTS_DISCARDED`.
 Only that receipt says the provider proved that it did not create the copy.
-When the provider proves a started copy absent, the gate decides at that moment.
+Such a copy loses its write fence, and the gate decides at that moment.
 If the gate refuses, the copy ends Withheld for that reason. Otherwise it ends Failed, and an admin can retry it.
 
 Readback asks one question: did this write land?
@@ -2699,6 +2706,9 @@ So the card compares the highest generation of the replaced copies.
    A copy that is still on the work while its retraction waits or failed is `POSTED`.
    After a withdrawal, a retracted copy counts as posted when the provider did not confirm its restore (`TRANSIENT`).
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
+   Its `checkable` field says whether an admin can check a copy again.
+   It is false when a complete read did not find the copy.
+   Without a started write, rule 5 decides, because the provider did not take the write.
    Rule 3 comes first for an edit that is not confirmed on each comment.
    The comments of such an edit are on the work.
 3. Any posted copy is `POSTED`. This includes a partial post.

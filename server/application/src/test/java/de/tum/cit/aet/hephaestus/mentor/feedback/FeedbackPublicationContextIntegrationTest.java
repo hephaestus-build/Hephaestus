@@ -212,7 +212,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
         assertThat(staging.drafts).isEmpty();
         assertThat(staging.published).isEmpty();
-        assertRefusedAfterStaging(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertNotFound();
         assertNextPackageDelivers(staging);
     }
 
@@ -265,9 +265,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         due();
         newSender(staging).send(workspace.getId(), feedbackId);
         assertThat(staging.drafts).isEmpty();
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThat(children())
-                .allSatisfy(copy -> assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT));
+        assertNotFound();
     }
 
     @Test
@@ -308,33 +306,17 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         due();
         newSender(staging).send(workspace.getId(), feedbackId);
 
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThat(children()).allSatisfy(copy -> {
-            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
-            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
-        });
+        assertNotFound();
     }
 
-    @Test
-    void shouldFailTheCopiesForARetryWhenTheRefusalNoLongerHoldsOnceReadbackProvesThemAbsent() {
-        prepare(true);
-        var staging = new StagingProvider();
-        staging.afterStaging = () -> refuse(feedbackId, FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
-        staging.discardFails = true;
-        newSender(staging).send(workspace.getId(), feedbackId);
-
-        // The pause is lifted before readback proves the copies absent: nothing withholds them any more.
-        refuse(UUID.randomUUID(), FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
-        staging.discardFails = false;
-        settledWrites();
-        due();
-        newSender(staging).send(workspace.getId(), feedbackId);
-
-        assertThat(staging.drafts).isEmpty();
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
+    /** The refusal decides nothing about copies that may have been on the work: withheld would say never sent. */
+    private void assertNotFound() {
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
         assertThat(children()).hasSize(2).allSatisfy(copy -> {
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
+            assertThat(copy.getStopReason()).isNull();
             assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+            assertThat(copy.getWriteStartedAt()).isNotNull();
         });
     }
 
@@ -345,6 +327,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
             assertThat(copy.getStopReason()).isEqualTo(reason);
             assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+            assertThat(copy.getWriteStartedAt()).isNull();
             assertThat(copy.getLastError()).isNull();
         });
     }
@@ -878,12 +861,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 assertThat(provider.noteCreates).isZero();
             }
             case ABSENT -> {
-                // Proved absent, the note is withheld while the gate refuses its basis; a withdrawal is no gate
-                // refusal, so that note failed.
-                if (correction == Correction.INCORRECT_MARK) {
-                    assertThat(after.get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-                    assertThat(after.get(1).getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
-                } else assertThat(after.get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
+                // The mark refuses the note now, but the note may have been on the work, so it is not withheld.
+                assertThat(after.get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
                 assertThat(after.get(1).getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
                 settleRetraction();
                 assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);

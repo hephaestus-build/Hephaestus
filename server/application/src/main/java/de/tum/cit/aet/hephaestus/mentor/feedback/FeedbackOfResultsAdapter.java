@@ -122,9 +122,11 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
             case WRITE_STARTED -> CopyState.UNKNOWN;
             // Withdrawing is decided first. The comment is on the work until its removal is confirmed.
             case POSTED -> CopyState.POSTED;
-            // A write that started can have reached the work, until a read proves that it did not.
+            // A write that started can have reached the work, also when a later read did not find its comment.
+            // An edit is different: a read that finds no comment proves that the edit changed nothing.
             case FAILED, WITHHELD ->
-                copy.getWriteStartedAt() != null && copy.getReadback() != FeedbackCopyReadback.ABSENT
+                copy.getWriteStartedAt() != null
+                                && (copy.getReadback() != FeedbackCopyReadback.ABSENT || copy.getEditedRef() == null)
                         ? CopyState.UNKNOWN
                         : CopyState.NOT_POSTED;
             case RETRACTED -> copy.restoreUnconfirmed() ? CopyState.UNKNOWN : CopyState.REMOVED;

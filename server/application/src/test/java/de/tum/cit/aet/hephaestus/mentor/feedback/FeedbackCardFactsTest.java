@@ -99,6 +99,15 @@ class FeedbackCardFactsTest {
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.timed(FeedbackCardCopyState.READBACK_FAILED, AT));
     }
 
+    /** The provider refused the write of an edit, and the send waits to try it again. */
+    @Test
+    void shouldReadStagedWhileAnUnconfirmedCopyHasNoStartedWrite() {
+        var row = row(FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
+
+        assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.STAGED));
+    }
+
     @Test
     void shouldReadPostedWhileAWithdrawnCopyIsStillOnTheWork() {
         var row = row(FeedbackState.DELIVERED, null);
@@ -380,7 +389,7 @@ class FeedbackCardFactsTest {
     }
 
     @Test
-    void shouldReadDeliveryFailedWhenReadbackProvedTheCopyAbsent() {
+    void shouldReadDeliveryFailedWhenTheCopyFailed() {
         var row = row(FeedbackState.FAILED, null);
         copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.FAILED);
 

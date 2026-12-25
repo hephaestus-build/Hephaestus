@@ -341,7 +341,7 @@ export const EditPartial = meta.story({
 	},
 });
 
-/** The send ended, and nothing confirmed the copy on the work: an admin's recheck settles it. */
+/** The send ended, and nothing confirmed the copy on the work. An admin can check it again. */
 export const NotConfirmed = meta.story({
 	args: {
 		state: {
@@ -352,6 +352,31 @@ export const NotConfirmed = meta.story({
 				copyState: "READBACK_FAILED",
 				item: ITEM,
 				startedAt: hoursBefore(1),
+				checkable: true,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				/^Hephaestus could not confirm that the copy is on the work\. An admin can check it again\./u,
+			),
+		).toBeVisible();
+	},
+});
+
+/** Hephaestus looked for the copy and did not find it. Nobody knows whether it was there, and no check is left. */
+export const NotFound = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: [],
+				copyState: "READBACK_FAILED",
+				item: ITEM,
+				startedAt: hoursBefore(1),
+				checkable: false,
 			},
 		},
 	},
@@ -359,6 +384,7 @@ export const NotConfirmed = meta.story({
 		await expect(
 			canvas.getByText(/^Hephaestus could not confirm that the copy is on the work\./u),
 		).toBeVisible();
+		await expect(canvas.queryByText(/check it again/u)).toBeNull();
 	},
 });
 

@@ -144,7 +144,8 @@ public class FeedbackStoreService implements FeedbackStore {
         var check = check(row);
         if (!check.allowed() || stoppedSinceReview(row))
             throw conflict("Current delivery policy does not permit this retry.");
-        if (copies.retryAbsent(workspaceId, feedbackId) == 0) throw conflict("No absent copy can be retried.");
+        if (copies.retryNotWritten(workspaceId, feedbackId) == 0)
+            throw conflict("No copy of this feedback can be sent again.");
         boolean exposed = row.getDeliveredAt() != null;
         outcomes.update(
                 row,

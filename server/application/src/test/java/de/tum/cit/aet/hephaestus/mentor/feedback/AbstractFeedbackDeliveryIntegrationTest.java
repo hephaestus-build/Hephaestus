@@ -420,6 +420,32 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     /**
+     * Sends the summary, and the provider creates its comment, but the answer is lost. A person deletes the comment
+     * before the readback, which then finds nothing.
+     */
+    protected void leaveSummaryThatNoReadFound() {
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        provider.summaryFailure = Failure.NONE;
+        provider.physical.clear();
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+    }
+
+    /** The previous release planned a copy again also when no read had found it, and left its write fence. */
+    protected void retryAsThePreviousReleaseDid() {
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'PLANNED' WHERE workspace_id = ? AND feedback_id = ? AND state = 'FAILED'",
+                workspace.getId(),
+                feedbackId);
+        jdbc.update(
+                "UPDATE feedback SET state = 'READY', stop_reason = NULL WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                feedbackId);
+    }
+
+    /**
      * Moves the feedback's package writes back past {@code WRITE_SETTLED}, as if no request of them could land any
      * more, so readback may prove its copies absent.
      */
@@ -524,6 +550,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected enum Failure {
         NONE,
         NOT_SENT,
+        /** The write started, and the provider proved that it did not take it. */
+        NOT_TAKEN,
         LIMITED,
         BEFORE_CREATE,
         AFTER_CREATE
@@ -637,6 +665,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             var summary = publication.summary();
             if (summary != null) {
                 if (!fence.beforeCreate(List.of(summary.copyId()), List.of())) return CopyWriteResult.of(List.of());
+                if (summaryFailure == Failure.NOT_TAKEN) return publication.notSent(CopyNotSentReason.DRAFTS_DISCARDED);
                 try {
                     var handle = postSummary(summary);
                     receipts.add(new CopyReceipt(

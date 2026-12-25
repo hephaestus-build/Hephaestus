@@ -9710,6 +9710,7 @@ export const zCursorPageDtoScanReportProblem = z.object({
  */
 export const zWriteStartedCard = z.object({
 	allowedCommands: z.array(zCardCommandKind),
+	checkable: z.boolean(),
 	copyState: z.enum(["POSTING", "READBACK_FAILED"]),
 	item: zItemRef,
 	pendingCommand: zCardCommand.optional(),
