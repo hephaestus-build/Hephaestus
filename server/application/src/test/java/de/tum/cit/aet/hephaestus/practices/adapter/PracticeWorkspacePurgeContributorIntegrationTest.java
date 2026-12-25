@@ -121,7 +121,6 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
                 1,
                 null,
                 PracticeState.DRAFT,
-                null,
                 null));
         jdbc.update(
                 "INSERT INTO workspace_practice_repository (workspace_id, repository_item_id, updated_at)"

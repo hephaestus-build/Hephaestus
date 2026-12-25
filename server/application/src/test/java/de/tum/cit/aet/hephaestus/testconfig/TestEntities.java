@@ -145,7 +145,7 @@ public final class TestEntities {
         Long practiceId = practice.getId();
         String key = "local/" + practice.getWorkspace().getId() + "/" + (practiceId == null ? 0 : practiceId);
         return new PracticeVersion(
-                practice, number, definition, createdByAccountId, false, null, key, "v6:" + "0".repeat(64));
+                practice, number, definition, createdByAccountId, false, key, "v6:" + "0".repeat(64));
     }
 
     /** Database-generated metadata is supplied explicitly for detached unit-test rows. */

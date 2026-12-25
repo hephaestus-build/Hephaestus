@@ -137,7 +137,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
                 CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
-            WHERE p.workspace_id = :workspaceId AND p.edited_in = 'HEPHAESTUS'
+            WHERE p.workspace_id = :workspaceId
               AND ((p.state = 'DRAFT' AND v.id = p.current_version_id)
                 OR (p.state = 'ACTIVE' AND v.tried AND v.dismissed_at IS NULL
                     AND v.definition <> live.definition))

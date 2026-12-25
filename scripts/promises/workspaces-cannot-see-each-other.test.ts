@@ -38,7 +38,6 @@ const REFUSED_BY_THE_THING = [
 	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds",
 	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact body accountId",
 	"PUT /workspaces/{workspaceSlug}/onboarding/settings body requiredConnectionIds",
-	"PUT /workspaces/{workspaceSlug}/practice-repository body repositoryItemId",
 ];
 
 /** Inputs that name no thing, but need the current value, or the server refuses the request before it reads the rest. */

@@ -926,45 +926,6 @@ export const AppointOwnerRequestSchema = {
 	required: ["accountId"],
 } as const;
 
-export const AroundMilestonePlanMomentSchema = {
-	allOf: [
-		{
-			$ref: "#/components/schemas/PlanMoment",
-		},
-		{
-			type: "object",
-			properties: {
-				days: {
-					type: "number",
-					format: "decimal",
-					description: "Days from the milestone. A negative number is before it",
-					maximum: 60,
-					minimum: -60,
-				},
-				help: {
-					type: "string",
-					maxLength: 500,
-					minLength: 0,
-				},
-				key: {
-					type: "string",
-					maxLength: 64,
-					minLength: 0,
-					pattern: "[a-z0-9]+(-[a-z0-9]+)*",
-				},
-				milestone: {
-					type: "string",
-					description: "The key of the milestone",
-				},
-				time: {
-					type: "string",
-					example: "09:00",
-				},
-			},
-		},
-	],
-} as const;
-
 export const AskTeamQuestionRequestSchema = {
 	type: "object",
 	description:
@@ -1917,18 +1878,6 @@ export const CatalogPracticeUpdateSchema = {
 	required: ["definition", "groupSlug", "kind", "position"],
 } as const;
 
-export const ChangePracticeEditedInRequestSchema = {
-	type: "object",
-	description:
-		"Where the practice is edited from now on: Move to repository, or Edit in Hephaestus.",
-	properties: {
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-		},
-	},
-	required: ["editedIn"],
-} as const;
-
 export const ChangePracticeStateRequestSchema = {
 	type: "object",
 	description:
@@ -2207,7 +2156,6 @@ export const ConfigAuditEntityTypeSchema = {
 		"WORKSPACE_ROLE",
 		"ACTIVITY_AUTOMATION",
 		"WORKSPACE_FEATURES",
-		"MENTORING_PLAN",
 		"TEAM_PROJECT",
 		"TEAM_WORK_RETENTION",
 		"TEAM_PROJECT_WORK_END",
@@ -3811,16 +3759,6 @@ export const CreateLoginProviderRequestSchema = {
 		},
 	},
 	required: ["clientId", "clientSecret", "registrationId", "type"],
-} as const;
-
-export const CreateMentoringPlanRequestSchema = {
-	type: "object",
-	properties: {
-		draft: {
-			$ref: "#/components/schemas/MentoringPlanDocument",
-		},
-	},
-	required: ["draft"],
 } as const;
 
 export const CreatePracticeGroupRequestSchema = {
@@ -9113,249 +9051,6 @@ export const MembershipWorkspaceRoleSchema = {
 	enum: ["OWNER", "ADMIN", "MEMBER"],
 } as const;
 
-export const MentoringPlanSchema = {
-	type: "object",
-	description: "A Mentoring Plan as the admins of its workspace see it.",
-	properties: {
-		audience: {
-			$ref: "#/components/schemas/PlanAudience",
-		},
-		contact: {
-			$ref: "#/components/schemas/MentoringPlanPerson",
-			description: "The person whom people can ask about the plan",
-		},
-		draft: {
-			$ref: "#/components/schemas/MentoringPlanDocument",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		people: {
-			type: "array",
-			description: "The people whom the plan is for. Empty when it is for the workspace",
-			items: {
-				$ref: "#/components/schemas/MentoringPlanPerson",
-			},
-		},
-		problems: {
-			type: "array",
-			description: "What must change in the draft before it can be published",
-			items: {
-				$ref: "#/components/schemas/MentoringPlanProblem",
-			},
-		},
-		publishedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When that version was published for the first time",
-		},
-		publishedBy: {
-			$ref: "#/components/schemas/MentoringPlanPerson",
-			description: "The admin who published the plan last. Absent after that person is erased",
-		},
-		publishedVersion: {
-			type: "integer",
-			format: "int32",
-			description: "The version that people see. Absent while the plan is not published",
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-			description: "Send it with each change of the plan",
-		},
-		status: {
-			$ref: "#/components/schemas/MentoringPlanStatus",
-		},
-		unpublishedChanges: {
-			type: "boolean",
-			description:
-				"True when the draft differs from the newest version, and when there is no version",
-		},
-	},
-	required: [
-		"audience",
-		"draft",
-		"id",
-		"people",
-		"problems",
-		"revision",
-		"status",
-		"unpublishedChanges",
-	],
-} as const;
-
-export const MentoringPlanDocumentSchema = {
-	type: "object",
-	description:
-		"What a Mentoring Plan says. A draft can leave out each field. A published version has no problems",
-	properties: {
-		endsOn: {
-			type: "string",
-			example: {},
-		},
-		goal: {
-			type: "string",
-			maxLength: 2000,
-			minLength: 0,
-		},
-		milestones: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PlanMilestone",
-			},
-			maxItems: 30,
-			minItems: 1,
-		},
-		moments: {
-			type: "array",
-			items: {
-				oneOf: [
-					{
-						$ref: "#/components/schemas/AroundMilestonePlanMoment",
-					},
-					{
-						$ref: "#/components/schemas/WeeklyPlanMoment",
-					},
-				],
-			},
-			maxItems: 20,
-			minItems: 0,
-		},
-		name: {
-			type: "string",
-			maxLength: 120,
-			minLength: 0,
-		},
-		startsOn: {
-			type: "string",
-			example: {},
-		},
-		timeZone: {
-			type: "string",
-			example: "Europe/Berlin",
-		},
-	},
-} as const;
-
-export const MentoringPlanPersonSchema = {
-	type: "object",
-	properties: {
-		accountId: {
-			type: "string",
-		},
-		name: {
-			type: "string",
-		},
-	},
-	required: ["accountId", "name"],
-} as const;
-
-export const MentoringPlanPreviewSchema = {
-	type: "object",
-	properties: {
-		problems: {
-			type: "array",
-			description: "What must change before the draft can be previewed",
-			items: {
-				$ref: "#/components/schemas/MentoringPlanProblem",
-			},
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-			description: "The revision of the draft that this shows",
-		},
-		timelines: {
-			type: "array",
-			description: "What the plan would do for invented people. Empty while the draft has problems",
-			items: {
-				$ref: "#/components/schemas/PlanPreviewTimeline",
-			},
-		},
-	},
-	required: ["problems", "revision", "timelines"],
-} as const;
-
-export const MentoringPlanProblemSchema = {
-	type: "object",
-	properties: {
-		field: {
-			type: "string",
-			description: "the place in the document, such as <code>milestones[1].date</code>",
-		},
-		message: {
-			type: "string",
-		},
-	},
-	required: ["field", "message"],
-} as const;
-
-export const MentoringPlanStatusSchema = {
-	type: "string",
-	enum: ["DRAFT", "PUBLISHED", "WITHDRAWN"],
-} as const;
-
-export const MentoringPlanSummarySchema = {
-	type: "object",
-	properties: {
-		audience: {
-			$ref: "#/components/schemas/PlanAudience",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		name: {
-			type: "string",
-			description: "The name in the draft. Absent while the draft has none",
-		},
-		status: {
-			$ref: "#/components/schemas/MentoringPlanStatus",
-		},
-		updatedAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["audience", "id", "status", "updatedAt"],
-} as const;
-
-export const MentoringPlanVersionSchema = {
-	type: "object",
-	properties: {
-		number: {
-			type: "integer",
-			format: "int32",
-		},
-		plan: {
-			$ref: "#/components/schemas/MentoringPlanDocument",
-		},
-		publishedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When this version was published for the first time",
-		},
-	},
-	required: ["number", "plan", "publishedAt"],
-} as const;
-
-export const MentoringPlanVersionSummarySchema = {
-	type: "object",
-	properties: {
-		number: {
-			type: "integer",
-			format: "int32",
-		},
-		publishedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When this version was published for the first time",
-		},
-	},
-	required: ["number", "publishedAt"],
-} as const;
-
 export const ModelAssignmentSchema = {
 	type: "object",
 	description: "A workspace's model assignment for one purpose",
@@ -10679,51 +10374,6 @@ export const OwnItemTraceSchema = {
 	required: ["events", "item", "results", "review"],
 } as const;
 
-export const OwnMentoringPlanSchema = {
-	type: "object",
-	description: "A published plan as a person sees it. It does not say who the plan is for.",
-	properties: {
-		contactName: {
-			type: "string",
-			description: "The person whom you can ask about the plan",
-		},
-		dates: {
-			type: "array",
-			description: "Your date for each milestone of the plan, in the order of the plan",
-			items: {
-				$ref: "#/components/schemas/OwnMilestoneDate",
-			},
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		plan: {
-			$ref: "#/components/schemas/MentoringPlanDocument",
-		},
-		youAreContact: {
-			type: "boolean",
-			description: "True when you are that person",
-		},
-	},
-	required: ["dates", "id", "plan", "youAreContact"],
-} as const;
-
-export const OwnMilestoneDateSchema = {
-	type: "object",
-	properties: {
-		date: {
-			type: "string",
-			example: {},
-		},
-		milestone: {
-			type: "string",
-			description: "The key of the milestone",
-		},
-	},
-	required: ["date", "milestone"],
-} as const;
-
 export const OwnerSchema = {
 	type: "object",
 	properties: {
@@ -11090,108 +10740,6 @@ export const PersonalModelProblemSchema = {
 	enum: ["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"],
 } as const;
 
-export const PlanAudienceSchema = {
-	type: "string",
-	enum: ["WORKSPACE", "NAMED_PEOPLE"],
-} as const;
-
-export const PlanInventedPersonSchema = {
-	type: "string",
-	enum: ["ON_TIME", "DONE_EARLY", "NEEDS_MORE_TIME", "ONLY_WHEN_ASKED"],
-} as const;
-
-export const PlanMilestoneSchema = {
-	type: "object",
-	description: "Something to reach, on a date or some days after a person joined.",
-	properties: {
-		date: {
-			type: "string",
-			example: {},
-		},
-		daysAfterJoining: {
-			type: "number",
-			format: "decimal",
-			maximum: 730,
-			minimum: 0,
-		},
-		key: {
-			type: "string",
-			maxLength: 64,
-			minLength: 0,
-			pattern: "[a-z0-9]+(-[a-z0-9]+)*",
-		},
-		name: {
-			type: "string",
-			maxLength: 120,
-			minLength: 0,
-		},
-	},
-} as const;
-
-export const PlanMomentSchema = {
-	discriminator: {
-		propertyName: "type",
-	},
-	properties: {
-		type: {
-			type: "string",
-		},
-	},
-	required: ["type"],
-} as const;
-
-export const PlanPreviewStepSchema = {
-	type: "object",
-	properties: {
-		at: {
-			type: "string",
-			format: "date-time",
-		},
-		milestone: {
-			type: "string",
-			description: "The key of the milestone that the moment belongs to",
-		},
-		moment: {
-			type: "string",
-			description: "The key of the moment",
-		},
-		silence: {
-			$ref: "#/components/schemas/PlanSilence",
-			description: "Why Hephaestus stays silent. Absent when it writes",
-		},
-	},
-	required: ["at", "moment"],
-} as const;
-
-export const PlanPreviewTimelineSchema = {
-	type: "object",
-	properties: {
-		person: {
-			$ref: "#/components/schemas/PlanInventedPerson",
-		},
-		steps: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PlanPreviewStep",
-			},
-		},
-	},
-	required: ["person", "steps"],
-} as const;
-
-export const PlanSilenceSchema = {
-	type: "string",
-	enum: [
-		"NO_YES",
-		"PAUSED",
-		"MILESTONE_LEFT_OUT",
-		"MILESTONE_DONE",
-		"MISSED",
-		"UNREAD_MESSAGE",
-		"WROTE_TODAY",
-	],
-} as const;
-
 export const PostedCardSchema = {
 	type: "object",
 	description: "The copy is on the work.",
@@ -11253,11 +10801,6 @@ export const PracticeSchema = {
 		currentVersion: {
 			$ref: "#/components/schemas/PracticeVersion",
 		},
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-			description:
-				"Where the practice is edited. A practice edited in the practice repository is read-only here, except for its feedback mode and position",
-		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -11306,7 +10849,6 @@ export const PracticeSchema = {
 		"catalogOrigin",
 		"createdAt",
 		"currentVersion",
-		"editedIn",
 		"feedbackMode",
 		"groupSlug",
 		"id",
@@ -11563,11 +11105,6 @@ export const PracticeDraftSchema = {
 	required: ["current", "kind", "name", "slug", "state", "versionId", "versionNumber", "warnings"],
 } as const;
 
-export const PracticeEditedInSchema = {
-	type: "string",
-	enum: ["HEPHAESTUS", "REPOSITORY"],
-} as const;
-
 export const PracticeFileCheckSchema = {
 	type: "object",
 	description:
@@ -11642,9 +11179,6 @@ export const PracticeFileProblemSchema = {
 				"FIGURE_UNUSED",
 				"DEFINITION_INVALID",
 				"UNKNOWN_GROUP",
-				"KIND_CHANGED",
-				"DIRECTORY_MISSING",
-				"TOO_MANY_FOLDERS",
 			],
 		},
 		column: {
@@ -12506,67 +12040,6 @@ export const PracticeReleaseProposalSchema = {
 	],
 } as const;
 
-export const PracticeRepositorySchema = {
-	type: "object",
-	description: "The workspace's practice repository (ADR 0118).",
-	properties: {
-		defaultBranch: {
-			type: "string",
-			description:
-				"the branch whose head holds the practices; null until the provider has named it",
-		},
-		directory: {
-			type: "string",
-		},
-		lastSync: {
-			$ref: "#/components/schemas/PracticeRepositorySync",
-			description:
-				"the report of the last sync; null until a sync of this repository and directory ran",
-		},
-		nameWithOwner: {
-			type: "string",
-			description: "the repository's provider path; null when it is no longer monitored",
-		},
-		repositoryItemId: {
-			type: "string",
-		},
-	},
-	required: ["directory", "repositoryItemId"],
-} as const;
-
-export const PracticeRepositorySyncSchema = {
-	type: "object",
-	description:
-		"The report of a sync of the practice repository from its default branch (ADR 0118).",
-	properties: {
-		commit: {
-			type: "string",
-			description: "the commit at the head of the default branch that the sync read",
-		},
-		practices: {
-			type: "array",
-			description:
-				"each folder, and each practice edited in the repository whose folder is gone, by slug",
-			items: {
-				$ref: "#/components/schemas/PracticeSyncResult",
-			},
-		},
-		problems: {
-			type: "array",
-			description:
-				"why the directory of the practice folders could not be read. The sync then changed nothing.",
-			items: {
-				$ref: "#/components/schemas/PracticeFileProblem",
-			},
-		},
-		syncedAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["commit", "practices", "problems", "syncedAt"],
-} as const;
-
 export const PracticeReviewFieldSchema = {
 	type: "string",
 	enum: ["DELIVER_TO_MERGED", "COOLDOWN_MINUTES", "REVIEW_SCOPE", "DEFAULT_FEEDBACK_MODE"],
@@ -12937,51 +12410,6 @@ export const PracticeStateSchema = {
 	enum: ["ACTIVE", "DRAFT"],
 } as const;
 
-export const PracticeSyncResultSchema = {
-	type: "object",
-	description:
-		"What a sync of the practice repository did with one folder, or with a practice whose folder is gone.",
-	properties: {
-		problems: {
-			type: "array",
-			description:
-				"why the folder is not valid, or why its practice cannot be retired; empty for every other status",
-			items: {
-				$ref: "#/components/schemas/PracticeFileProblem",
-			},
-		},
-		slug: {
-			type: "string",
-			description: "the folder's name, which is the practice's slug",
-		},
-		status: {
-			$ref: "#/components/schemas/PracticeSyncStatus",
-		},
-		untried: {
-			type: "boolean",
-			description:
-				"whether the sync made a new current version whose review digest no trial of the practice ran to the\n     end. Only a created, taken-over or updated practice can be untried.",
-		},
-	},
-	required: ["problems", "slug", "status", "untried"],
-} as const;
-
-export const PracticeSyncStatusSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: [
-		"CREATED",
-		"UPDATED",
-		"UNCHANGED",
-		"TAKEN_OVER",
-		"EDITED_IN_HEPHAESTUS",
-		"INVALID",
-		"RETIRED",
-		"RETIRE_REFUSED",
-		"CHANGED_DURING_SYNC",
-	],
-} as const;
-
 export const PracticeTraceEntrySchema = {
 	type: "object",
 	properties: {
@@ -13099,7 +12527,7 @@ export const PracticeVersionSchema = {
 		sourceCommit: {
 			type: ["string", "null"],
 			description:
-				"The commit of the practice repository that this version was read at; null for a version edited in Hephaestus",
+				"The commit that this version was read at when it came from a repository; null for every other version and for every new one",
 		},
 	},
 	required: [
@@ -18031,11 +17459,6 @@ export const ReviewPersonSchema = {
 export const ReviewPracticeSchema = {
 	type: "object",
 	properties: {
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-			description:
-				"Where the practice is edited now, which decides whether Practice setup can edit it",
-		},
 		itemCounts: {
 			$ref: "#/components/schemas/ReviewItemCounts",
 		},
@@ -18088,7 +17511,6 @@ export const ReviewPracticeSchema = {
 		},
 	},
 	required: [
-		"editedIn",
 		"itemCounts",
 		"level",
 		"number",
@@ -20323,20 +19745,6 @@ export const RuntimeRoleSchema = {
 	examples: ["SERVER"],
 } as const;
 
-export const SaveMentoringPlanDraftRequestSchema = {
-	type: "object",
-	properties: {
-		draft: {
-			$ref: "#/components/schemas/MentoringPlanDocument",
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["draft", "revision"],
-} as const;
-
 export const SavePersonalGoalSchema = {
 	type: "object",
 	properties: {
@@ -20926,80 +20334,6 @@ export const SetMemberHiddenRequestSchema = {
 		},
 	},
 	required: ["hidden"],
-} as const;
-
-export const SetMentoringPlanAudienceRequestSchema = {
-	type: "object",
-	properties: {
-		accountIds: {
-			type: "array",
-			description: "Everybody whom the plan is for. Leave it empty for the whole workspace",
-			items: {
-				type: "string",
-				pattern: "[1-9][0-9]{0,17}",
-			},
-			maxItems: 500,
-			minItems: 0,
-		},
-		audience: {
-			$ref: "#/components/schemas/PlanAudience",
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["accountIds", "audience", "revision"],
-} as const;
-
-export const SetMentoringPlanContactRequestSchema = {
-	type: "object",
-	properties: {
-		accountId: {
-			type: "string",
-			pattern: "[1-9][0-9]{0,17}",
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["accountId", "revision"],
-} as const;
-
-export const SetMentoringPlanStatusRequestSchema = {
-	type: "object",
-	properties: {
-		revision: {
-			type: "integer",
-			format: "int64",
-		},
-		status: {
-			$ref: "#/components/schemas/MentoringPlanStatus",
-			description: "PUBLISHED or WITHDRAWN",
-		},
-	},
-	required: ["revision", "status"],
-} as const;
-
-export const SetPracticeRepositoryRequestSchema = {
-	type: "object",
-	description:
-		"The monitored repository that holds the workspace's practices, and the directory of their folders in it.",
-	properties: {
-		directory: {
-			type: "string",
-			description: "A path relative to the repository root; .hephaestus/practices when absent",
-			maxLength: 255,
-			minLength: 0,
-			pattern: "^(?!/)(?!.*(^|/)(\\.\\.?|\\.git)(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
-		},
-		repositoryItemId: {
-			type: "string",
-			pattern: "^[1-9][0-9]*$",
-		},
-	},
-	required: ["repositoryItemId"],
 } as const;
 
 export const SetReviewScheduleEnabledRequestSchema = {
@@ -24237,38 +23571,6 @@ export const WeeklyDigestFeedbackSchema = {
 		"practiceSlug",
 		"replaced",
 		"withdrawn",
-	],
-} as const;
-
-export const WeeklyPlanMomentSchema = {
-	allOf: [
-		{
-			$ref: "#/components/schemas/PlanMoment",
-		},
-		{
-			type: "object",
-			properties: {
-				day: {
-					type: "string",
-					enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
-				},
-				help: {
-					type: "string",
-					maxLength: 500,
-					minLength: 0,
-				},
-				key: {
-					type: "string",
-					maxLength: 64,
-					minLength: 0,
-					pattern: "[a-z0-9]+(-[a-z0-9]+)*",
-				},
-				time: {
-					type: "string",
-					example: "09:00",
-				},
-			},
-		},
 	],
 } as const;
 
