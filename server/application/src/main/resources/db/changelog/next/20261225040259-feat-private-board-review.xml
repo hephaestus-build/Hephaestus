@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798132260000-1" author="hephaestus">
-        <comment>Submitted work of a team and captured work of one member take their ids from one sequence, so an id names one piece of work. The sequence belongs to no table, so it stays when a table goes.</comment>
+        <comment>Submitted work of a team and captured work of one member take their ids from one sequence, so an id names one piece of work. team_item owns the sequence, and captured_work uses it too.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE SEQUENCE public.submitted_work_id_seq AS bigint;
 LOCK TABLE public.team_item IN ACCESS EXCLUSIVE MODE;
 SELECT pg_catalog.setval('public.submitted_work_id_seq', s.last_value, s.is_called) FROM public.team_item_id_seq s;
 ALTER TABLE public.team_item ALTER COLUMN id DROP IDENTITY;
 ALTER TABLE public.team_item ALTER COLUMN id SET DEFAULT nextval('public.submitted_work_id_seq'::regclass);
+ALTER SEQUENCE public.submitted_work_id_seq OWNED BY public.team_item.id;
         ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[

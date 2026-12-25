@@ -218,6 +218,8 @@ class HostPrivateReviewControllerIntegrationTest extends AbstractHostSessionInte
         assertThat(rows.versions(workspace())).isEqualTo(1);
 
         submitted(asker, draft(source, "Another text"), UUID.randomUUID(), HttpStatus.CREATED);
+        var late = submitted(asker, draft(source, "Return the cup"), key, HttpStatus.OK);
+        assertThat(late.versionId()).as("a late repeat, after a newer version").isEqualTo(stored.versionId());
         assertThat(rows.versions(workspace())).isEqualTo(2);
         assertThat(rows.works(workspace()))
                 .as("the same node is one piece of work")
