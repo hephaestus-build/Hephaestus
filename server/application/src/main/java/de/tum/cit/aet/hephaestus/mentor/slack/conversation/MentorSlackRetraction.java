@@ -98,7 +98,8 @@ final class MentorSlackRetraction {
                 return attempt.writeStarted() ? MentorSlackWire.unconfirmed() : kept(DeleteRefusal.NO_CONNECTION);
             }
             var bound = binding.get();
-            if (attempt.writeStarted() || ts == null) {
+            // Deleting twice is harmless, so an erasure deletes at its receipt again and reads nothing back.
+            if (ts == null || (attempt.writeStarted() && retract.reason() == RetractReason.QUESTION_DELETED)) {
                 SlackMessageService.Matches found;
                 try {
                     found = bound.readPost(retract.originalKey(), MentorSlackWire.READBACK_PAGES);
@@ -164,8 +165,8 @@ final class MentorSlackRetraction {
 
     /**
      * An operator restores the key or resumes the workspace, and the same token reads again, so the wait spends no
-     * attempt. Only the readback of a deleted question spends one. This attempt deleted nothing. The write marker of an
-     * earlier delete stays, so a post that it may have removed is never reported as kept.
+     * attempt. Only the readback of a deleted question spends one. This attempt deleted nothing, so only the write
+     * marker of an earlier delete stays. With it, no end of the wait reports the post as kept.
      */
     private ActionResult await(
             ActionAttempt attempt, RetractReason reason, Instant deadline, ActionStopReason atDeadline) {
@@ -194,8 +195,8 @@ final class MentorSlackRetraction {
     }
 
     /**
-     * Deletes in an attempt that has no started delete behind it. Deleting twice is harmless, so a lost response is
-     * read back and tried again within the action's attempts. The age limit is asked again after the write fence.
+     * Deletes the post. After a lost response the action tries again within its attempts: an erasure deletes at its
+     * receipt again, and a deleted question reads back first. The age limit is asked again after the write fence.
      */
     private ActionResult delete(
             Route route,

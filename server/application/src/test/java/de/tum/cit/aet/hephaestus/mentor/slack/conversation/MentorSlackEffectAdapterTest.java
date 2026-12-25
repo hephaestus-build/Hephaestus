@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -442,6 +443,19 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).readPost(anyString(), anyInt());
     }
 
+    /** The reply is not among the pages that a readback gives, or it is so old that Slack may only hide it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDeleteForAnErasureAgainAtItsReceiptAfterAStartedDelete(boolean hidden) {
+        var adapter = connected();
+        String ts = hidden ? HIDDEN : RECENT;
+        retraction(RetractReason.ERASURE, ts);
+        lenient().when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), !hidden));
+        deletes(ts);
+
+        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Done(ts));
+    }
+
     @Test
     void shouldDeleteTheReplyThatReadbackFindsByItsDeliveryKey() {
         var adapter = connected();
@@ -625,7 +639,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     @Test
     void shouldClaimNoCodeWhenSlackRefusesTheReadAfterAStartedDelete() {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, RECENT);
+        retraction(RetractReason.QUESTION_DELETED, RECENT);
         when(bound.readPost(ORIGINAL_KEY, 3)).thenThrow(new SlackSendException(7L, "D1", "token_revoked"));
 
         assertThat(adapter.execute(attempt(true)))
@@ -664,7 +678,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     @Test
     void shouldDeleteAgainWhenTheReplyIsStillThereAfterAStartedDelete() {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, RECENT);
+        retraction(RetractReason.QUESTION_DELETED, RECENT);
         found(false, RECENT);
 
         assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Absent(Duration.ofSeconds(2), false));
@@ -680,7 +694,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldNotCallAReplyAbsentThatSlackMayOnlyHide(boolean afterStartedDelete) {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, HIDDEN);
+        retraction(afterStartedDelete ? RetractReason.QUESTION_DELETED : RetractReason.ERASURE, HIDDEN);
         if (afterStartedDelete) {
             found(false);
         } else {
