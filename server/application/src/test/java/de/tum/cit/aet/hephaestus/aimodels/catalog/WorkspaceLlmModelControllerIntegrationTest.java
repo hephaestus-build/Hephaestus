@@ -6,9 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,9 +67,6 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private WorkspaceLlmModelRepository workspaceLlmModelRepository;
-
-    /** The shared models that this test made. The instance also has those of the tests beside it. */
-    private final List<Long> sharedModels = new ArrayList<>();
 
     private Workspace setupWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
@@ -168,26 +164,8 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private LlmModel seedInstanceModel(String upstreamId, ModelVisibility visibility, boolean enabled) {
         LlmConnection connection =
                 llmConnectionRepository.save(LlmCatalogTestFixtures.connection("instance-conn-" + System.nanoTime()));
-        LlmModel model = llmModelRepository.save(LlmCatalogTestFixtures.model(
+        return llmModelRepository.save(LlmCatalogTestFixtures.model(
                 connection, "instance-model-" + System.nanoTime(), upstreamId, visibility, enabled));
-        sharedModels.add(Objects.requireNonNull(model.getId()));
-        return model;
-    }
-
-    /** The tests beside this one save models too, so the probe is asked for the models of one workspace. */
-    private void verifyNoModelTested(Workspace workspace) {
-        verify(capabilityProbe, never())
-                .probe(
-                        argThat(ref -> ref != null && Objects.equals(workspace.getId(), ref.workspaceId())),
-                        any(),
-                        anyString());
-    }
-
-    /** Every listed model of a workspace, also of another one, and of the shared models only those of this test. */
-    private List<AvailableLlmModelDTO> ofThisTest(@Nullable List<AvailableLlmModelDTO> available) {
-        return Objects.requireNonNull(available).stream()
-                .filter(model -> model.scope() != LlmModelScope.SHARED || sharedModels.contains(model.id()))
-                .toList();
     }
 
     @Test
@@ -303,7 +281,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         setEnabled(owner, model.id(), false);
         clearInvocations(capabilityProbe);
         setEnabled(owner, model.id(), true);
-        verifyNoModelTested(owner);
+        verifyNoInteractions(capabilityProbe);
     }
 
     @Test
@@ -420,8 +398,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .expectBody(Void.class);
 
         assertThat(storedToolChoice(other, otherModel.id())).isTrue();
-        verifyNoModelTested(owner);
-        verifyNoModelTested(other);
+        verifyNoInteractions(capabilityProbe);
     }
 
     @Test
@@ -437,7 +414,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
-        verifyNoModelTested(owner);
+        verifyNoInteractions(capabilityProbe);
     }
 
     @Test
@@ -645,8 +622,8 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(ofThisTest(available)).hasSize(2);
-        assertThat(ofThisTest(available))
+        assertThat(available).hasSize(2);
+        assertThat(available)
                 .extracting(AvailableLlmModelDTO::scope)
                 .containsExactlyInAnyOrder(LlmModelScope.SHARED, LlmModelScope.WORKSPACE);
     }
@@ -696,7 +673,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(ofThisTest(available)).isEmpty();
+        assertThat(available).isEmpty();
     }
 
     @Test
@@ -717,7 +694,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(ofThisTest(available))
+        assertThat(available)
                 .singleElement()
                 .extracting(AvailableLlmModelDTO::id)
                 .isEqualTo(granted.getId());
@@ -754,7 +731,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(ofThisTest(available)).isEmpty();
+        assertThat(available).isEmpty();
     }
 
     @Test

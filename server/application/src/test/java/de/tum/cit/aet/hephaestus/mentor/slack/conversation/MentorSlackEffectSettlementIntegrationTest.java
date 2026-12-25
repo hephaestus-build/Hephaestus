@@ -297,9 +297,8 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
     }
 
     private void workspace() {
-        // Its slug is reserved on insert, so the row is added once rather than upserted.
-        Long existing = jdbc.queryForObject("SELECT count(*) FROM workspace WHERE id = ?", Long.class, WORKSPACE);
-        if (existing == null || existing == 0) jdbc.update("""
+        databaseTestUtils.cleanDatabase();
+        jdbc.update("""
                     INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
                     VALUES (?, 'mentor-settlement', 'Mentor settlement', 'mentor-settlement', 'ORG', 'ACTIVE')
                     """, WORKSPACE);

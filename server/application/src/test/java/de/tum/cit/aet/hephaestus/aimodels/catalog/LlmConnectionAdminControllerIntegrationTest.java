@@ -53,7 +53,7 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     @OwnMock
     private LlmModelCapabilityProbe capabilityProbe;
 
-    private Optional<LlmConnectionDTO> listedConnection(Long id) {
+    private List<LlmConnectionDTO> listedConnections() {
         List<LlmConnectionDTO> listed = webTestClient
                 .get()
                 .uri("/admin/llm/connections")
@@ -64,11 +64,13 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .expectBodyList(LlmConnectionDTO.class)
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(listed).stream()
-                .filter(c -> c.id().equals(id))
-                .reduce((first, second) -> {
-                    throw new AssertionError("The list names one connection twice");
-                });
+        return Objects.requireNonNull(listed);
+    }
+
+    private Optional<LlmConnectionDTO> listedConnection(Long id) {
+        return listedConnections().stream().filter(c -> c.id().equals(id)).reduce((first, second) -> {
+            throw new AssertionError("The list names one connection twice");
+        });
     }
 
     private LlmConnectionDTO createConnection(String slug) {
@@ -183,7 +185,10 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         assertThat(created.connectionPlatform()).isEqualTo(LlmConnectionPlatform.AZURE);
         assertThat(created.purposes()).containsExactly(ModelPurpose.PRACTICE_REVIEW, ModelPurpose.CONVERSATION);
 
-        assertThat(listedConnection(created.id())).map(LlmConnectionDTO::slug).contains(slug);
+        assertThat(listedConnections()).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(created.id());
+            assertThat(row.slug()).isEqualTo(slug);
+        });
 
         var updateRequest = new UpdateLlmConnectionRequestDTO("Renamed Connection", null, null, null, null, true);
         webTestClient
@@ -215,7 +220,7 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .isNoContent()
                 .expectBody(Void.class);
 
-        assertThat(listedConnection(created.id())).isEmpty();
+        assertThat(listedConnections()).isEmpty();
     }
 
     @Test

@@ -224,7 +224,10 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(created.visibility()).isEqualTo(ModelVisibility.GRANTED);
         assertThat(created.currentPrice()).isNull();
 
-        assertThat(listedModel(created.id())).map(LlmModelDTO::slug).contains("gpt-5-eu");
+        assertThat(listedModels()).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(created.id());
+            assertThat(row.slug()).isEqualTo("gpt-5-eu");
+        });
 
         var updateRequest = new UpdateLlmModelRequestDTO(
                 "Renamed Model", null, null, null, null, null, null, null, null, null, null, null, null);
@@ -250,7 +253,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .isNoContent()
                 .expectBody(Void.class);
 
-        assertThat(listedModel(created.id())).isEmpty();
+        assertThat(listedModels()).isEmpty();
     }
 
     @Test
@@ -743,7 +746,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectBody(Void.class);
     }
 
-    private Optional<LlmModelDTO> listedModel(Long id) {
+    private List<LlmModelDTO> listedModels() {
         List<LlmModelDTO> models = webTestClient
                 .get()
                 .uri("/admin/llm/models")
@@ -754,11 +757,13 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectBodyList(LlmModelDTO.class)
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(models).stream()
-                .filter(m -> m.id().equals(id))
-                .reduce((first, second) -> {
-                    throw new AssertionError("The list names one model twice");
-                });
+        return Objects.requireNonNull(models);
+    }
+
+    private Optional<LlmModelDTO> listedModel(Long id) {
+        return listedModels().stream().filter(m -> m.id().equals(id)).reduce((first, second) -> {
+            throw new AssertionError("The list names one model twice");
+        });
     }
 
     private LlmModel llmModelFromRepository(Long id) {

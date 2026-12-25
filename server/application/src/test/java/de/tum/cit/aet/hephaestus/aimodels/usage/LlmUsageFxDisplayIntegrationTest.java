@@ -119,7 +119,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(report.month()).isEqualTo(CURRENT.toString());
         assertThat(report.workspaces())
                 .extracting(AdminWorkspaceLlmUsageDTO::workspaceSlug)
-                .containsOnlyOnce(first.getWorkspaceSlug(), second.getWorkspaceSlug());
+                .containsExactlyInAnyOrder(first.getWorkspaceSlug(), second.getWorkspaceSlug());
         assertThat(report.fx()).isNotNull();
         assertThat(report.fx().rateDate()).isEqualTo(today);
         assertThat(report.fx().source()).isEqualTo("ECB");
