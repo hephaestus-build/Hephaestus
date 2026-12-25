@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798198966135-1" author="hephaestus">
+        <comment>The basis of the attempt whose record names every source that it could read. Turns from before the column have none, so an erasure takes them by their tool results. The previous release neither reads nor writes the column, so its turns have none either.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.conversation_turn ADD COLUMN recorded_basis_id uuid</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.conversation_turn DROP COLUMN recorded_basis_id</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798198966135-2" author="hephaestus">
+        <comment>A basis can also name a person with a role on an issue or a pull request, a pull request with a commit without a linked author, a chat thread, a result or feedback. NOT VALID adds the new check without a table scan, so the table is locked only for a moment. The previous release writes only values from the old list, so it can run beside the new check. The lock timeout fails the step fast behind a long transaction, so that it can run again.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.basis_source_edge
+    DROP CONSTRAINT ck_basis_source_edge_source_kind, ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT', 'REPOSITORY', 'TEAM_EVIDENCE', 'GOAL', 'PERSON', 'SCM_ITEM', 'CHAT_THREAD', 'RESULT', 'FEEDBACK')) NOT VALID</sql>
+        <rollback>
+            <comment>The older server knows no such edge, so the rollback deletes those edges. An erasure on the older server takes the answers by their tool results.</comment>
+            <sql>SET LOCAL lock_timeout = '5s';
+DELETE FROM public.basis_source_edge WHERE source_kind IN ('PERSON', 'SCM_ITEM', 'CHAT_THREAD', 'RESULT', 'FEEDBACK');
+ALTER TABLE public.basis_source_edge
+    DROP CONSTRAINT ck_basis_source_edge_source_kind, ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT', 'REPOSITORY', 'TEAM_EVIDENCE', 'GOAL'))</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798198966135-3" author="hephaestus">
+        <comment>Every stored row holds a value from the old list, which the new list contains. Validation reads every row without blocking reads or writes, and validating a valid check again does nothing.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.basis_source_edge VALIDATE CONSTRAINT ck_basis_source_edge_source_kind</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.basis_source_edge
+    DROP CONSTRAINT ck_basis_source_edge_source_kind, ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT', 'REPOSITORY', 'TEAM_EVIDENCE', 'GOAL', 'PERSON', 'SCM_ITEM', 'CHAT_THREAD', 'RESULT', 'FEEDBACK')) NOT VALID</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

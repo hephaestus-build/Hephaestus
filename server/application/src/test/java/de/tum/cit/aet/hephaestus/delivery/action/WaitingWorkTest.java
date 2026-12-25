@@ -106,35 +106,47 @@ class WaitingWorkTest extends BaseUnitTest {
             3, NOW,     REREAD,       check read
             """)
     void shouldLeaveAnUnconfirmedMessageToItsRestoreCheck(int attempts, Mark mark, Answer answer, String expected) {
-        var pending = message(ActionKind.FILE_ISSUE, attempts, mark, null, null, Restore.PENDING);
+        var pending = message(ActionKind.FILE_ISSUE, Wanted.PRESENT, attempts, mark, null, null, Restore.PENDING);
 
         assertThat(shown(MessageRule.after(pending, answer.result()))).isEqualTo(expected);
     }
 
     /** No attempt reports: the message waits for its first attempt, or its process stopped and the lease ran out. */
-    @ParameterizedTest(name = "{0} attempt {1}, mark {2}, lease {3}, start before {4}, restore {5}")
+    @ParameterizedTest(name = "{0} {1} attempt {2}, mark {3}, lease {4}, start before {5}, restore {6}")
     @CsvSource(textBlock = """
-            FILE_ISSUE, 0, NONE,    NONE, NONE,   NONE,    write
-            FILE_ISSUE, 0, NONE,    NONE, AHEAD,  NONE,    write
-            FILE_ISSUE, 0, NONE,    NONE, PASSED, NONE,    CANCELLED EXPIRED
-            FILE_ISSUE, 0, NONE,    NONE, PASSED, DECIDED, CANCELLED RESTORE_HELD
-            FILE_ISSUE, 1, NONE,    LIVE, PASSED, NONE,    wait spent
-            FILE_ISSUE, 1, EARLIER, LIVE, NONE,   PENDING, wait read spent
-            FILE_ISSUE, 1, NONE,    LOST, NONE,   NONE,    write
-            FILE_ISSUE, 1, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
-            FILE_ISSUE, 3, NONE,    LOST, NONE,   NONE,    FAILED ATTEMPTS_EXHAUSTED
-            FILE_ISSUE, 3, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
-            FILE_ISSUE, 1, EARLIER, LOST, NONE,   NONE,    read
-            FILE_ISSUE, 1, EARLIER, LOST, PASSED, NONE,    read
-            FILE_ISSUE, 3, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
-            FILE_ISSUE, 3, EARLIER, LOST, NONE,   PENDING, check read
-            FILE_ISSUE, 0, NONE,    NONE, PASSED, PENDING, check
-            EMAIL,      1, NONE,    LOST, NONE,   NONE,    write
-            EMAIL,      1, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
+            FILE_ISSUE, PRESENT, 0, NONE,    NONE, NONE,   NONE,    write
+            FILE_ISSUE, PRESENT, 0, NONE,    NONE, AHEAD,  NONE,    write
+            FILE_ISSUE, PRESENT, 0, NONE,    NONE, PASSED, NONE,    CANCELLED EXPIRED
+            FILE_ISSUE, PRESENT, 0, NONE,    NONE, PASSED, DECIDED, CANCELLED RESTORE_HELD
+            FILE_ISSUE, PRESENT, 1, NONE,    LIVE, PASSED, NONE,    wait spent
+            FILE_ISSUE, PRESENT, 1, EARLIER, LIVE, NONE,   PENDING, wait read spent
+            FILE_ISSUE, PRESENT, 1, NONE,    LOST, NONE,   NONE,    write
+            FILE_ISSUE, PRESENT, 1, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
+            FILE_ISSUE, PRESENT, 3, NONE,    LOST, NONE,   NONE,    FAILED ATTEMPTS_EXHAUSTED
+            FILE_ISSUE, PRESENT, 3, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
+            FILE_ISSUE, PRESENT, 1, EARLIER, LOST, NONE,   NONE,    read
+            FILE_ISSUE, PRESENT, 1, EARLIER, LOST, PASSED, NONE,    read
+            FILE_ISSUE, PRESENT, 3, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
+            FILE_ISSUE, PRESENT, 3, EARLIER, LOST, NONE,   PENDING, check read
+            FILE_ISSUE, PRESENT, 0, NONE,    NONE, PASSED, PENDING, check
+            EMAIL,      PRESENT, 1, NONE,    LOST, NONE,   NONE,    write
+            EMAIL,      PRESENT, 1, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
+            # A removal deletes again, but never after its last time
+            CLEANUP_ISSUE, GONE, 1, EARLIER, LOST, AHEAD,  NONE, read
+            CLEANUP_ISSUE, GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
+            MENTOR_EFFECT, GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
+            MENTOR_EFFECT, PRESENT, 1, EARLIER, LOST, PASSED, NONE, read
             """)
     void shouldDecideTheStepOfAMessageThatNoAttemptReportsOn(
-            ActionKind kind, int attempts, Mark mark, Lease lease, Start start, Restore restore, String expected) {
-        var message = message(kind, attempts, mark, lease.until, start.before, restore);
+            ActionKind kind,
+            Wanted wanted,
+            int attempts,
+            Mark mark,
+            Lease lease,
+            Start start,
+            Restore restore,
+            String expected) {
+        var message = message(kind, wanted, attempts, mark, lease.until, start.before, restore);
 
         assertThat(shown(MessageRule.due(message))).isEqualTo(expected);
     }
@@ -182,7 +194,6 @@ class WaitingWorkTest extends BaseUnitTest {
     @ParameterizedTest(name = "{0} attempt {1}, mark {2}, before {3}, {4}")
     @CsvSource(textBlock = """
             FILE_ISSUE,          1, NOW,     NOTHING, DONE,         PRESENT
-            SLACK_REPLY_DELETE,  1, NOW,     NOTHING, DONE,         GONE
             CLEANUP_ISSUE,       1, NOW,     NOTHING, DONE,         GONE
             RETRACT_FEEDBACK,    1, NOW,     NOTHING, DONE,         PRESENT
             # The provider refused the only write, so nothing is there
@@ -313,11 +324,12 @@ class WaitingWorkTest extends BaseUnitTest {
     }
 
     private static MessageRule.Message message(ActionKind kind, int attempts, Mark mark) {
-        return message(kind, attempts, mark, null, null, Restore.NONE);
+        return message(kind, kind.wanted(), attempts, mark, null, null, Restore.NONE);
     }
 
     private static MessageRule.Message message(
             ActionKind kind,
+            Wanted wanted,
             int attempts,
             Mark mark,
             @Nullable Instant leasedUntil,
@@ -325,7 +337,7 @@ class WaitingWorkTest extends BaseUnitTest {
             Restore restore) {
         return new MessageRule.Message(
                 kind,
-                kind.wanted(),
+                wanted,
                 attempts,
                 MAX_ATTEMPTS,
                 mark != Mark.NONE,
@@ -453,10 +465,6 @@ class WaitingWorkTest extends BaseUnitTest {
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(ActionKind.TRANSFER_ISSUE, "transfer_issue:<report>:<issue>:<asked at>")
-                            .lost(1, COMPLETED)
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.SLACK_REPLY_DELETE, "erasure-reply:<reply>")
-                            .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED))
             .map(Sent::row)

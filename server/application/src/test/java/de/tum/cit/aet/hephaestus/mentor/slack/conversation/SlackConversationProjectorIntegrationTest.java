@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -81,6 +82,7 @@ import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -242,7 +244,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         new StaticListableBeanFactory(Map.of("deletion", deletion))
                                 .getBeanProvider(SlackReplyDeletion.class),
                         beans.getBeanProvider(SlackMessageService.class),
-                        context.getBean(ConnectionQueries.class)));
+                        context.getBean(ConnectionQueries.class),
+                        context.getBean(ErasureReplyRecord.class),
+                        new SimpleMeterRegistry()));
         return ActionTestSupport.withAdapter(context, adapter);
     }
 
