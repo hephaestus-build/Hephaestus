@@ -244,6 +244,27 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldWithholdTheChangeOfAnAccountThatIsRemovedFromEveryAudience() {
+        var fixture = fixture();
+        var theirs = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var author = new PersonIdentity(7, "author", null);
+        when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L)))
+                .thenReturn(Map.of(6L, List.of(author)));
+        when(fixture.identities().accountFor(author)).thenReturn(Optional.of(8L));
+        when(fixture.accounts().find(8L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().partlyWithheld(List.of(theirs), audience))
+                    .isEmpty();
+
+        when(fixture.removals().removedAccounts(Set.of(8L))).thenReturn(Set.of(8L));
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().partlyWithheld(List.of(theirs), audience))
+                    .containsExactly(theirs);
+    }
+
+    @Test
     void shouldCountTheDiffTheTreeAndACommitRecordAsTheChange() {
         var service = fixture().service();
         var record = Set.of(PullRequestContentSource.CORE, PullRequestContentSource.COMMENTS);
