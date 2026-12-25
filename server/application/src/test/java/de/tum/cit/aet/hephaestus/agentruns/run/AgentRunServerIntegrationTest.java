@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ServerAnswerFixture;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -177,10 +180,20 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
                 "place:" + UUID.randomUUID(),
                 deadline);
         var lease = claimServer(answer).orElseThrow();
-        assertThat(claimServer(retained)).isPresent();
+        UUID cancelledCall = personalCall(account, lease.fence());
+        UUID retainedCall =
+                personalCall(other, claimServer(retained).orElseThrow().fence());
         transactions.executeWithoutResult(status -> runs.cancelPersonalAnswers(account));
         assertThat(column(answer.id(), "stop_reason")).isEqualTo("CANCELLED");
         assertThat(column(retained.id(), "state")).isEqualTo("LEASED");
+        String state = "SELECT call_state FROM llm_usage_event WHERE id = ?";
+        assertThat(jdbc.queryForObject(state, String.class, cancelledCall)).isEqualTo("SETTLED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT cost_bound_usd FROM llm_usage_event WHERE id = ? AND pricing_state = 'UNPRICED' AND measurement_verification = 'UNVERIFIABLE'",
+                        BigDecimal.class,
+                        cancelledCall))
+                .isEqualByComparingTo("1");
+        assertThat(jdbc.queryForObject(state, String.class, retainedCall)).isEqualTo("OPEN");
         var renewed = transactions.execute(status -> runs.renew(lease.fence()));
         assertThat(renewed).isEmpty();
     }
@@ -580,6 +593,19 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
 
     private Optional<AgentRunLease> claimServer(AgentRunRef run) {
         return Objects.requireNonNull(transactions.execute(status -> runs.claimServer(run)));
+    }
+
+    private UUID personalCall(long account, AgentRunFence fence) {
+        UUID attempt = ServerAnswerFixture.mentorAttempt(
+                PostgreSQLTestContainer.ownerJdbc(), account, workspace, null, fence.runId());
+        UUID call = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, run_id, lease_epoch,
+                    model_kind, funding_source, payer_account_id, call_state, cost_bound_usd, settle_after, occurred_at, started_at)
+                VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, ?, ?, ?, 'CHAT', 'INSTANCE', ?,
+                    'OPEN', 1, now() + interval '1 minute', now(), now())
+                """, call, attempt, fence.epoch(), fence.runId(), fence.epoch(), account);
+        return call;
     }
 
     private long member() {

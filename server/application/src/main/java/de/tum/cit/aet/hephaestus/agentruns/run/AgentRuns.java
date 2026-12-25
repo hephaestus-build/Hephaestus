@@ -188,7 +188,9 @@ public class AgentRuns {
     }
 
     /**
-     * Queues a run that the server holds: an answer or feedback. Its owner took its owner lock first, and calls {@link
+     * Queues a run that the server holds: an answer or feedback. For an account answer the caller holds the
+     * person's write fence ({@link Removals#holdForAccount}) before it locks its domain row. This method checks
+     * the hold again before it writes. The owner calls {@link
      * #claimServer} for it when the run is next in the owner's order. Its deadline bounds the whole work, across every
      * claim and requeue. No sandbox is offered it, so no claimer is woken.
      *

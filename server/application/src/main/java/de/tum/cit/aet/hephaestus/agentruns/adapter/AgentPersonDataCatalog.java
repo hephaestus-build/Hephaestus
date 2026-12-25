@@ -136,7 +136,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     "kind,state,created_at,started_at,ended_at",
                     "id,account_id",
                     "",
-                    -84);
+                    399);
         }
 
         @Override
