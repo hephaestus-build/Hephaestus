@@ -39,7 +39,7 @@ export const Stopped = meta.story({
 		await expect(canvas.getByText("Stopped")).toBeVisible();
 		await expect(
 			await canvas.findByText(
-				"The work or the practice changed before this feedback could be posted.",
+				"The result behind this feedback was no longer current, so Hephaestus did not send it.",
 			),
 		).toBeVisible();
 		await expect(canvas.getByText("Reviewed version is current").nextSibling).toHaveTextContent(

@@ -2618,19 +2618,20 @@ If GitLab confirms that an open merge request has no source branch, delivery rec
 A work-state refusal does not erase the result.
 Practice-page and conversation feedback retain their own visibility checks.
 
+The feedback record and each copy can store a specific reason for a change.
+`WORK_CHANGED` identifies a change to the work.
+`PRACTICE_CHANGED` identifies a change to the question that the practice asks.
+`WORK_AND_PRACTICE_CHANGED` identifies both changes.
+
+The older code `REVIEWED_VERSION_CHANGED` does not identify what changed.
+The review history shows that the result was no longer current in that case.
+
 The checks at egress read this server's copy of the work, which can miss a push.
 An example is a push event that waits in the inbox, or one that a restart lost.
 Thus, before a send writes a package on a pull or merge request, it reads the head from GitHub or GitLab.
 GitLab refreshes a merge request's head after a push, so the send also reads the source branch, in the fork for a fork.
 
 If the head moved past the reviewed version, the piece is withheld as `REVIEWED_VERSION_CHANGED` and nothing is written.
-
-The feedback record and each copy can store a specific reason for a change.
-`WORK_CHANGED` identifies a change to the work.
-`PRACTICE_CHANGED` identifies a change to the question that the practice asks.
-`WORK_AND_PRACTICE_CHANGED` identifies both changes.
-The older code `REVIEWED_VERSION_CHANGED` does not identify what changed.
-The review history shows that the result was no longer current in that case.
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
 A rate limit before the first write of new feedback spends no attempt.
 The copy deadline still ends the wait of a send that a review's seal made on its own.
