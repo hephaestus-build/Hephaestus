@@ -1,5 +1,4 @@
 // Custom scripts run without credentials and request evidence and their review through the host.
-import { once } from "node:events";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -45,7 +44,8 @@ function isHostMessage(value: unknown): value is HostMessage {
 	return isJsonObject(value) && typeof value.kind === "string";
 }
 
-const jobArrived = once(process, "message");
+const jobArrived = Promise.withResolvers<unknown>();
+process.once("message", jobArrived.resolve);
 process.once("disconnect", () => exit(0));
 process.on("message", (message: unknown) => {
 	if (!isHostMessage(message) || message.kind === "job") {
@@ -124,8 +124,7 @@ async function runDefinition(
 	return definition.run(ctx);
 }
 
-const arrived: readonly unknown[] = await jobArrived;
-const first = arrived[0];
+const first = await jobArrived.promise;
 if (!isHostMessage(first) || first.kind !== "job") {
 	throw new Error("the host sends the job first");
 }
@@ -147,6 +146,6 @@ try {
 	});
 } finally {
 	if (process.connected) {
-		process.disconnect();
+		process.disconnect?.();
 	}
 }

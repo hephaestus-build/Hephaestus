@@ -111,3 +111,12 @@ Each line links the options section that priced the option.
 - [ADR 0074](0074-a-reviews-width-and-count-follow-the-provider.md#considered-options): a model check before the sessions.
 - [ADR 0079](0079-one-agent-system.md#considered-options): a shared loop host with a tools Pod for each turn, and a Pod for each conversation.
 - [ADR 0079](0079-one-agent-system.md#considered-options): a workflow engine (Temporal, Restate or DBOS).
+
+## Update — 2026-12-22: the agent image runs Node.js 26
+
+Decision 7 names Node.js 24.
+The image now runs Node.js 26, the current long-term support release, and the repository tools run the same version ([ADR 0089](0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md)).
+The other rules of decision 7 stand.
+
+From Node.js 25 on, `--permission` also denies network connections unless `--allow-net` is set ([permission model](https://nodejs.org/docs/latest-v26.x/api/permissions.html)).
+Do not set it for a practice script: the script gets its data from its host process.

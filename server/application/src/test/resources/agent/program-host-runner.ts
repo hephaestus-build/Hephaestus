@@ -878,7 +878,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 		const released = Promise.withResolvers<undefined>();
 		process.once("message", (message) => {
 			assert.equal(message, "first-programs-completed");
-			process.disconnect();
+			process.disconnect?.();
 			released.resolve(undefined);
 		});
 		const host =
