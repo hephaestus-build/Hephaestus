@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -69,7 +70,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -407,10 +407,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         var scenario = data.scenario(DefinitionTestFixtures.definition());
         var workspace = scenario.workspace();
         // A practice override cannot enable a work copy if the workspace has no default.
-        jdbc.update(
-                "UPDATE workspace SET practice_default_feedback_mode=?, work_copy_enabled=true WHERE id=?",
-                FeedbackMode.AUTOMATIC.name(),
-                workspace.getId());
+        PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, ScriptedGitLabNotes.SERVER)
                 .orElseGet(() ->
