@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -209,19 +210,14 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 && drafts.stream()
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
                                 .isEmpty())) throw conflict("This review is no longer running.");
-        // Share the key of every result that the package cites, and that the feedback it replaces cites, in one
-        // statement in id order. An eraser locks the review, then these results in id order, then their feedback: this
-        // composer meets it at the review or at a result, before either side holds a feedback row that the other wants.
-        var cited = new HashSet<UUID>();
-        var proposals = drafts.stream().map(preparation::proposal).toList();
-        for (var proposal : proposals) {
-            proposal.draft().basis().forEach(input -> cited.add(input.resultId()));
-            proposal.replaced()
-                    .ifPresent(replaced -> basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
-                                    workspaceId, replaced)
-                            .forEach(edge -> cited.add(edge.getResultId())));
-        }
-        if (!cited.isEmpty()) results.shareKeysInIdOrder(workspaceId, cited.toArray(UUID[]::new));
+        var proposals = drafts.stream()
+                .map(draft -> preparation.proposal(
+                        draft,
+                        feedback.findByIdAndWorkspaceId(draft.id(), workspaceId).isPresent()))
+                .toList();
+        // An eraser locks the review, then the results in id order, then their feedback. This composer meets it at the
+        // review or at a result, before either side holds a feedback row that the other wants.
+        var held = preparation.hold(workspaceId, proposals);
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         // Before any piece holds the recipient's identity: the receipt read waits for an erasure that owns the copies,
         // and that erasure may wait for the identity. The proposal's basis is what its composition read. Support that a
@@ -239,7 +235,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .toList();
         var pieces = IntStream.range(0, drafts.size())
                 .mapToObj(index ->
-                        preparePiece(review, proposals.get(index), copied.get(index), acceptedAt, repair, window))
+                        preparePiece(review, proposals.get(index), held, copied.get(index), acceptedAt, repair, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
@@ -359,6 +355,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private PreparedFeedback preparePiece(
             Review review,
             FeedbackPreparationService.Proposal selected,
+            Map<UUID, Results.Held> held,
             FeedbackCopiedIdentities.CopiedPeople copied,
             Instant preparedAt,
             boolean repair,
@@ -381,7 +378,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
             throw new IllegalArgumentException("Withheld feedback needs a reason.");
         if (proposal.basis().isEmpty()) throw new IllegalArgumentException("Feedback needs an admitted result basis.");
-        var prepared = preparation.prepare(selected, existing, repair, window);
+        var prepared = preparation.prepare(selected, held, existing, repair, window);
         var draft = prepared.draft();
         if (draft.state() != FeedbackState.WITHHELD
                 && (draft.body() == null && draft.copies().isEmpty()))
@@ -396,7 +393,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var edges = draft.basis().stream()
                 .map(input -> {
                     var result = byId.get(input.resultId());
-                    if (result == null || !Objects.equals(result.getDeveloperId(), draft.developerId()))
+                    if (result == null) throw conflict("A result that this feedback rests on does not exist.");
+                    if (!Objects.equals(result.getDeveloperId(), draft.developerId()))
                         throw conflict("Feedback basis belongs to another developer.");
                     UUID problemId = input.problemId();
                     if (problemId != null
@@ -471,7 +469,13 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         }
         ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
         // The repair service binds the original copies before the policy queues its one edit.
-        if (!repair) policy.prepared(row, copyDeadline(review, preparedAt));
+        if (!repair)
+            policy.prepared(
+                    row,
+                    copyDeadline(review, preparedAt),
+                    edges.stream()
+                            .map(edge -> Objects.requireNonNull(held.get(edge.getResultId())))
+                            .toList());
         preparation.recorded(
                 prepared,
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());
