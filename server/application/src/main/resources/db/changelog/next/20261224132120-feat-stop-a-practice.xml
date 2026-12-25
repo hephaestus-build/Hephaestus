@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798118400000-1" author="hephaestus">
+    <changeSet id="1798118480000-1" author="hephaestus">
         <comment>When an admin last stopped the practice (ADR 0118, amendment of 2026-12-22). It is null for a practice that was never stopped.</comment>
         <addColumn tableName="practice">
             <column name="stopped_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
         </addColumn>
     </changeSet>
-    <changeSet id="1798118400000-2" author="hephaestus">
+    <changeSet id="1798118480000-2" author="hephaestus">
         <comment>A practice can be stopped (ADR 0118, amendment of 2026-12-22). NOT VALID adds the check without a table scan. No row changes: every practice keeps its state.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
@@ -30,7 +30,7 @@ $stop_a_practice_rollback$;
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798118400000-3" author="hephaestus">
+    <changeSet id="1798118480000-3" author="hephaestus">
         <comment>The rows of practice that the check of the change set before admits are only those of the old list, so the validation finds none to refuse.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
@@ -45,7 +45,7 @@ $stop_a_practice_rollback$;
             </sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798118400000-4" author="hephaestus">
+    <changeSet id="1798118480000-4" author="hephaestus">
         <comment>A stopped practice knows since when: a resume leaves out what waited before that time.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
@@ -59,7 +59,7 @@ $stop_a_practice_rollback$;
             </sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798118400000-5" author="hephaestus">
+    <changeSet id="1798118480000-5" author="hephaestus">
         <comment>Allow feedback to record that it was not sent because an admin stopped its practice. NOT VALID adds the check without a table scan.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
@@ -83,7 +83,7 @@ $stop_a_practice_rollback$;
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798118400000-6" author="hephaestus">
+    <changeSet id="1798118480000-6" author="hephaestus">
         <comment>The rows of feedback that the check of the change set before admits are only those of the old list, so the validation finds none to refuse.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
@@ -98,7 +98,7 @@ $stop_a_practice_rollback$;
             </sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798118400000-7" author="hephaestus">
+    <changeSet id="1798118480000-7" author="hephaestus">
         <comment>Allow feedback_copy to record that it was not sent because an admin stopped its practice. NOT VALID adds the check without a table scan.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
@@ -122,7 +122,7 @@ $stop_a_practice_rollback$;
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798118400000-8" author="hephaestus">
+    <changeSet id="1798118480000-8" author="hephaestus">
         <comment>The rows of feedback_copy that the check of the change set before admits are only those of the old list, so the validation finds none to refuse.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
