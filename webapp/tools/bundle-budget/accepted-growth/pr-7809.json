@@ -22,7 +22,7 @@
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
 			"growthBytes": 4244,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7809",
-			"reason": "Most of it is the list of files that the checkbox for removing a comment needs, which the page loads only when a disagreement can remove one. With the checkbox in the page, the page grew more."
+			"reason": "Most of it is the list of files that the checkbox for removing a comment needs, which the page loads only when a disagreement can remove one."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",

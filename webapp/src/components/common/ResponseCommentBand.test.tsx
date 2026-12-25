@@ -43,5 +43,6 @@ describe("ResponseCommentBand", () => {
 		expect(field.value).toBe("Not my change.");
 		await user.click(screen.getByRole("button", { name: "Send" }));
 		expect(onSend).toHaveBeenCalledTimes(2);
+		expect(onSend).toHaveBeenLastCalledWith("Not my change.", false);
 	});
 });
