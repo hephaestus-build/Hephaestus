@@ -821,6 +821,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                             ResponseStatusException.class,
                             unclear -> assertThat(unclear.getReason()).contains("did not confirm the move"));
             assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+            // The moved issue does not show up yet.
+            ActionTestSupport.due(jdbc, "file_issue:" + report);
+            executor.runDue();
+            executor.awaitIdle(ActionExecutor.LEASE);
+            verify(updates, times(1)).transfer(any(), eq(PRIVATE_REPOSITORY));
 
             when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(report.toString()), any()))
                     .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(

@@ -9,6 +9,9 @@ import tools.jackson.databind.JsonNode;
 /**
  * One restore check of a live action, as its adapter sees it ({@link ActionAdapter#check}). It holds no fence and no
  * epoch: a check reads the provider and never writes to it.
+ *
+ * @param mayHaveWritten an attempt before the restore may have reached the provider, so a read that finds nothing does
+ *     not prove that nothing is there
  */
 public record ActionCheck(
         UUID id,
@@ -19,4 +22,5 @@ public record ActionCheck(
         JsonNode payload,
         @Nullable String readbackRef,
         @Nullable PersonIdentity nativeRecipient,
-        Instant barrierHeldSince) {}
+        Instant barrierHeldSince,
+        boolean mayHaveWritten) {}

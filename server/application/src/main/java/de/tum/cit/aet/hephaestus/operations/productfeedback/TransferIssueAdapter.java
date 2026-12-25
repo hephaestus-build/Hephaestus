@@ -132,10 +132,11 @@ class TransferIssueAdapter implements ActionAdapter {
         Payload payload = mapper.treeToValue(attempt.payload(), Payload.class);
         boolean fenced = false;
         try {
-            if (FileIssueAdapter.mayHaveWritten(attempt)) {
+            if (attempt.writeStarted() || attempt.lookFirst()) {
                 // An earlier attempt may have moved it: the issue keeps its marker in the private repository.
                 var moved = findMoved(payload);
                 if (moved.isPresent()) return done(moved.get(), payload.to());
+                if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
             }
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             fenced = true;
@@ -150,7 +151,8 @@ class TransferIssueAdapter implements ActionAdapter {
             return new ActionResult.NotWritten(FileIssueAdapter.HELD_WAIT);
         } catch (ProductFeedbackIssues.Limited limited) {
             // The executor waits until the limit ends. Before a write that spends no attempt.
-            throw limited;
+            if (!fenced) throw limited;
+            return new ActionResult.NotWritten(ActionExecutor.waitAfter(limited, attempt.attempt()));
         } catch (RuntimeException unclear) {
             return fenced || attempt.writeStarted()
                     ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
@@ -177,13 +179,13 @@ class TransferIssueAdapter implements ActionAdapter {
             return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
         return findMoved(payload)
                 .<CheckResult>map(moved -> new CheckResult.Found(ref(moved, payload.to())))
-                .orElseGet(CheckResult.Absent::new);
+                .orElseGet(() -> FileIssueAdapter.nothingFound(check));
     }
 
     /**
      * The issue that the move put in the target. A move asked before this release carries the report's earlier
      * promotion marker, which a copy that the reporter made private of an earlier publication also carries. So it is not
-     * read, and the move is sent again: GitHub's answer ends it.
+     * read, and nothing shows whether it went through.
      */
     private Optional<ProductFeedbackIssues.Issue> findMoved(Payload payload) {
         if (askedBeforeThisRelease(payload)) return Optional.empty();

@@ -194,7 +194,7 @@ A failure raises `HephaestusPrivateRepositoryNotWithdrawn`.
 A refused move keeps the row as it was. The sweepers count it, log the report ID, and raise `HephaestusProductFeedbackMoveRefused`.
 
 An expired lease returns work to its previous waiting state with backoff.
-An expired or ambiguous GitHub attempt requires reconciliation before a new write or cleanup step.
+An expired or ambiguous GitHub attempt requires reconciliation before a cleanup step, and no later attempt of that action writes again.
 The server allows up to three automatic retries before **Needs action** requires **Retry**.
 Every report not on GitHub stays saved in the console.
 
@@ -297,6 +297,9 @@ It checks the exact app identity, marker, and frozen payload hash.
 An incomplete lookup, conflict, failed lookup, or live attempt is unknown, never absent.
 An unknown result blocks another write. A matching issue is adopted instead of created again.
 
+After a write that GitHub did not confirm, a complete lookup without a match is unknown too, because GitHub can list a new issue late.
+The later attempts only look. After the last one, the report is `STOPPED`, and an admin's **Retry** looks once more before it files again.
+
 An atomic pace reservation allows one filing at a time per instance, at least ten seconds apart and at most 30 per hour.
 Public filing also has a five-per-account daily cap.
 Before queueing a report, submission allows ordinary accounts five accepted reports per UTC day across all workspaces and the instance endpoint.
@@ -352,7 +355,11 @@ Promotion requires reporter permission and a valid redacted draft.
 It overrides confidence only. The draft must remain an actionable, coherent `ISSUE`.
 It never overrides consent, security, the risk latch, or abuse.
 
-It creates a public issue with its own durable attempt marker, then closes the private issue with the public link.
+It creates a public issue with its own durable attempt marker. The filing takes the public issue at once.
+Then the command comments the public link on the private issue and closes it.
+If GitHub refuses the comment or the close, the report stays published, and `product_feedback_promotions_total{outcome="follow_up_refused"}` counts it.
+
+If GitHub refuses the create, the command ends after one attempt, and a later `/publish` can ask again.
 It adds no private backlink to the public issue.
 The no-draft fallback text cannot be promoted.
 

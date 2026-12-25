@@ -169,7 +169,9 @@ They can resolve and reopen a report that waits for an admin. This does not repl
 
 Automatic retries use backoff, with up to five attempts before manual action.
 While [silent mode](./instance-admin#silent-mode) holds a report, no filing attempt counts toward this limit. See [Troubleshooting](#troubleshooting).
-After an uncertain GitHub response, the next attempt first looks for the issue by its marker. It writes again only when that issue is not there.
+
+After an uncertain GitHub response, each later attempt only looks for the issue by its marker. It does not write again.
+If no attempt finds the issue, the report waits in **Needs action**. **Retry** looks once more, and files again only when the issue is not there.
 Do not create another report or clear its state to bypass that check.
 
 Every report that is not on GitHub stays saved in the console: no destination, or filing stopped.
@@ -206,7 +208,11 @@ It cannot override the reporter’s choice, security, the risk latch, or abuse.
 
 GitHub cannot transfer a private issue to a public repository.
 The app creates a public issue from the redacted draft, then closes the private issue with the public link.
-If GitHub's answer to the new issue is lost, the app looks for that issue in the public repository before it creates one again.
+
+If GitHub's answer to the new issue is lost, the app looks for that issue in the public repository.
+It does not create a second one.
+If it does not find the issue, the command stops. A new `/publish` looks again, and creates the issue only when it is not there.
+
 The public issue contains no link back to the private one.
 The server checks commands every five minutes.
 During **Pause**, commands wait until you resume.
@@ -311,7 +317,7 @@ To resume new filing, turn off **Pause** after you correct the cause.
 | Many private routes | Read the route split by reason. The gate can be strict or reports can contain detected personal data. | Inspect synthetic evaluation results before you change the model. Keep privacy checks in place. |
 | Public report waits longer than five minutes | The hold is a minimum. Drafts, filing pace, rate limits, or reconciliation can delay it. | Check server health, model availability, and **Needs action**. |
 | Report says that silent mode is on | [Silent mode](./instance-admin#silent-mode) holds every write to GitHub. The report waits and needs no **Retry**. | Turn off silent mode. Reports then file at the usual pace. A waiting `/publish` command or move can take up to five more minutes. |
-| GitHub write stopped | `DESTINATION_UNAVAILABLE` or `GITHUB_REFUSED` explains the stop. | Turn on **Pause** if privacy is in doubt. Correct app access or the refusal, then select **Retry**. |
+| GitHub write stopped | `DESTINATION_UNAVAILABLE` or `GITHUB_REFUSED` explains the stop. `DESTINATION_UNAVAILABLE` also covers an issue that GitHub did not confirm. | Turn on **Pause** if privacy is in doubt. Correct app access or the refusal, then select **Retry**. |
 | `/publish` does nothing | **Pause**, missing reporter permission, insufficient repository access, or a safety condition blocks it. | Resume only when safe. Check the app’s response and both repository permissions. |
 | No admin email | No verified subscribed admin or no usable relay exists. | Read the saved report in the console. Restore email delivery and subscriptions. |
 | No reporter email | The account lacks a verified address, delivery is unavailable, or updates are off. | Use **Your reports** for status. Private comments do not generate reporter emails. |
