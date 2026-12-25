@@ -68,7 +68,7 @@ async function check(workflow: string, extra: Record<string, string> = {}) {
 		await mkdir(path.dirname(path.join(root, name)), { recursive: true });
 		await writeFile(path.join(root, name), content);
 	}
-	return { root, ...(await checkRepository(language, root, shellcheck)) };
+	return { root, ...(await checkRepository(language, root, shellcheck, 0)) };
 }
 
 const job = (steps: string, on = "push") =>
@@ -212,7 +212,7 @@ void test("a native workflow reads a pinned public action's declared metadata on
 	requested.length = 0;
 	status = 503;
 	await assert.rejects(check(native(remote())), "unavailable metadata fails rather than passing");
-	assert.equal(requested.length, 3, "unavailable metadata gets a bounded retry");
+	assert.equal(requested.length, 6, "unavailable metadata gets a bounded retry");
 });
 
 void test("holds a local action's caller to its declared inputs, inside this repository", async () => {
