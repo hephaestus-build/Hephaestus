@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
@@ -172,7 +174,7 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void endEvents(WorkspaceConnectionRef source, String header, String id, EventAttempt attempt) {
-        if (sharesStored(source) && attempt.claim("outline.deletion.end-events"))
+        if (sharesStored(source) && attempt.claim("outline.deletion.end-events." + id))
             inbox.endByHeader(source.workspaceId(), IntegrationKind.OUTLINE, header, id);
     }
 
@@ -184,8 +186,7 @@ public class OutlineMirrorTransactions {
      *     because an earlier notice that Outline sent late already has the time of the deletion. {@code null} clears every
      *     copy.
      * @param collectionId the collection that was deleted with the document in it, or {@code null} when the document
-     *     itself was deleted. A document that is in another collection by now stays, and one that is cleared keeps its
-     *     version, because {@code deletedAt} is not a change of the document.
+     *     itself was deleted. A document that is in another collection by now stays.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void clearDocument(
@@ -202,19 +203,27 @@ public class OutlineMirrorTransactions {
                 doc -> !doc.isDeleted()
                         && (deletedAt == null || !ProviderStateVersion.isOlder(deletedAt, doc.getOutlineUpdatedAt()))
                         && (collectionId == null || collectionId.equals(doc.getCollectionId())),
-                doc -> OutlineMirrorRetentionService.clear(doc, Instant.now(), collectionId == null ? deletedAt : null),
+                doc -> OutlineMirrorRetentionService.clear(doc, Instant.now(), deletedAt),
                 attempt);
     }
 
-    /** Records on the registered collection that Outline deleted it. Like {@link #clearDocument}, it needs no grant. */
+    /**
+     * Marks the registered collection as deleted in Outline. From the commit on, no write can put a document in it: this
+     * waits for the writes that share the registration, and a later one finds it deleted. So the caller clears the
+     * documents after it. Like {@link #clearDocument}, it needs no grant.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
+    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
         if (!sharesStored(source)
-                || !attempt.claim("outline.collection.error." + source.connectionId() + "." + collectionId)) return;
+                || !attempt.claim("outline.collection.deleted." + source.connectionId() + "." + collectionId)) return;
         collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(
                         source.workspaceId(), source.connectionId(), collectionId)
+                .filter(row -> row.getState() != MirrorState.DELETED)
                 .ifPresent(row -> {
+                    row.setState(MirrorState.DELETED);
+                    // Nothing waits for a sync any more.
+                    row.setSyncStatus(SyncStatus.COMPLETE);
                     row.setLastSyncError("Collection was deleted in Outline");
                     collectionRepository.saveAndFlush(row);
                 });
@@ -247,7 +256,7 @@ public class OutlineMirrorTransactions {
     /**
      * Update a registered collection's bookkeeping (catalog fields, watermarks, sync status, last error).
      * A row that vanished mid-pass (the admin removed the collection from the mirror while the reconcile
-     * was walking it) is skipped: there is nothing left to record progress on.
+     * was walking it) is skipped: there is nothing left to record progress on. So is one that Outline deleted.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void updateCollection(
@@ -262,13 +271,14 @@ public class OutlineMirrorTransactions {
         if (!attempt.claim("outline.collection." + purpose + "." + connectionId + "." + collectionId)) return;
         collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
+                .filter(row -> row.getState() != MirrorState.DELETED)
                 .ifPresentOrElse(
                         row -> {
                             mutator.accept(row);
                             collectionRepository.saveAndFlush(row);
                         },
                         () -> log.debug(
-                                "outline.sync: collection {} vanished from the registry mid-pass (workspaceId={}) —"
+                                "outline.sync: collection {} was removed or deleted mid-pass (workspaceId={}) —"
                                         + " skipping its bookkeeping write",
                                 collectionId,
                                 workspaceId));
