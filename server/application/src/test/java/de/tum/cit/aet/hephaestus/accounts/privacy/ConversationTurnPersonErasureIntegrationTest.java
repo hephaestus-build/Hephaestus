@@ -57,12 +57,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -255,8 +258,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldEraseTheSummaryInAnotherPersonsConversationThatCoversACopyOfTheErasedPersonsData() {
+    /** With {@code upgraded}, an earlier release stored the output, and the upgrade converts both rows before the resume. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheSummaryInAnotherPersonsConversationThatCoversACopyOfTheErasedPersonsData(boolean upgraded)
+            throws Exception {
         Erasure erasure = requestErasure(sourceThatFailsOnce());
         ConversationTurn turn = ask(erasure.workspace(), erasure.main(), "Who reviews the API?");
         end(turn, "Alex does.");
@@ -277,6 +283,23 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                         null,
                         null,
                         null));
+        if (upgraded) {
+            jdbc.update(
+                    "UPDATE conversation_entry SET payload = jsonb_set(payload, '{message,content,0,text}', ?::jsonb)"
+                            + " WHERE id = ?",
+                    "\"Target's open review\"",
+                    copy.getId());
+            convertStoredOutputs();
+            assertThat(jdbc.queryForObject(
+                            "SELECT bool_and(redacted_at IS NULL AND payload::text NOT LIKE ?) FROM conversation_entry"
+                                    + " WHERE id IN (?, ?)",
+                            Boolean.class,
+                            "%Target's open review%",
+                            copy.getId(),
+                            summary.getId()))
+                    .as("the upgrade converted both rows and redacted none")
+                    .isTrue();
+        }
         events.clear();
 
         run(erasure);
@@ -302,6 +325,20 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                         Boolean.class,
                         copy.getId()))
                 .isTrue();
+    }
+
+    /** Runs the statements of the upgrade that converts the stored outputs and summaries (ADR 0154, decision 5). */
+    private void convertStoredOutputs() throws Exception {
+        var changelog = new PathMatchingResourcePatternResolver()
+                .getResources("classpath:db/changelog/next/*-refactor-stored-outputs-become-notes.xml");
+        assertThat(changelog).hasSize(1);
+        var statements = Pattern.compile("<sql splitStatements=\"false\"><!\\[CDATA\\[(.*?)]]>", Pattern.DOTALL)
+                .matcher(changelog[0].getContentAsString(StandardCharsets.UTF_8))
+                .results()
+                .map(statement -> statement.group(1))
+                .toList();
+        assertThat(statements).hasSize(2);
+        statements.forEach(jdbc::execute);
     }
 
     /** The developer's own erasure: a turn that runs meanwhile stores nothing, and the conversation goes. */
