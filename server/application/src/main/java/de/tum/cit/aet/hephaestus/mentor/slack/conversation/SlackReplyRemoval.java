@@ -74,8 +74,10 @@ class SlackReplyRemoval {
                     message -> SlackConversationPosts.isPostOf(message, attempt.deliveryKey()));
         } catch (SlackSendException unreadable) {
             if (unreadable.isNotConnected()) return new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE);
-            return notNow(
-                    attempt, unreadable.isRateLimited() ? Duration.ofMillis(unreadable.retryAfterMillis()) : null);
+            // Under a strict limit no attempt reads the whole history, so here a wait spends an attempt.
+            var backoff = ActionExecutor.backoff(attempt.attempt());
+            var limit = Duration.ofMillis(unreadable.isRateLimited() ? unreadable.retryAfterMillis() : 0);
+            return new ActionResult.Retry(limit.compareTo(backoff) > 0 ? limit : backoff);
         } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             return notNow(attempt, null);
         }
@@ -87,7 +89,8 @@ class SlackReplyRemoval {
             var deleted = delete(attempt, port, removal, ts);
             if (!(deleted instanceof ActionResult.Done)) return deleted;
         }
-        return new ActionResult.Done(null);
+        // The rest of the history can hold a second copy.
+        return found.more() ? notNow(attempt, null) : new ActionResult.Done(null);
     }
 
     private static ActionResult delete(ActionAttempt attempt, SlackReplyDeletion port, Removal removal, String ts) {
@@ -114,7 +117,7 @@ class SlackReplyRemoval {
         };
     }
 
-    /** A pace that Slack asks for never spends an attempt. */
+    /** A pace that Slack asks for a delete never spends an attempt. */
     private static ActionResult notNow(ActionAttempt attempt, @Nullable Duration retryAfter) {
         return retryAfter != null
                 ? new ActionResult.NotWritten(retryAfter)

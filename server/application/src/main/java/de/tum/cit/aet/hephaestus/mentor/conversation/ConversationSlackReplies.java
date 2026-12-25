@@ -198,7 +198,8 @@ public class ConversationSlackReplies {
      * turn is left. An older redacted answer beside a live one keeps the reply. An erased question also takes the reply
      * out of Slack. The lock waits for a send that is ending, so either this finds how the send ended, or the send ends
      * later and finds the question erased. A question that stays can still be deleted later, so the timestamp of its
-     * forgotten reply moves to its answer.
+     * forgotten reply moves to its answer. A reply that Slack never confirmed has no timestamp, and only its row holds
+     * the delivery key that finds it, so that row stays with the question.
      */
     private void forget(long workspaceId, Collection<UUID> ids) {
         if (ids.isEmpty()) return;
@@ -225,7 +226,15 @@ public class ConversationSlackReplies {
                 Stream.concat(ids.stream(), takenBack.stream()).distinct().toList();
         for (var question : entries.findDeletedSlackQuestions(workspaceId, questions))
             takeBack(workspaceId, question, posts.get(replyKey(question.id())));
-        actions.forgetEnded(workspaceId, keys);
+        var standing = Set.copyOf(entries.findUnredactedIds(workspaceId, takenBack));
+        actions.forgetEnded(
+                workspaceId,
+                keys.stream()
+                        .filter(key -> {
+                            var post = posts.get(key);
+                            return post == null || !post.unproven() || !standing.contains(entryOf(key));
+                        })
+                        .toList());
     }
 
     /** Where Slack confirmed the post. */

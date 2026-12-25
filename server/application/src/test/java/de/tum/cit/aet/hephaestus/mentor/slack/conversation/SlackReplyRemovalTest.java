@@ -147,7 +147,8 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     /** What the DM shows when nobody knows the timestamp of the reply. */
     private static Stream<Arguments> histories() {
         return Stream.of(
-                Arguments.of("found", new Matches(List.of(TS), true), new ActionResult.Done(null)),
+                Arguments.of("found", new Matches(List.of(TS), false), new ActionResult.Done(null)),
+                Arguments.of("found, not complete", new Matches(List.of(TS), true), new ActionResult.Retry(BACKOFF)),
                 Arguments.of("complete, nothing found", new Matches(List.of(), false), new ActionResult.Done(null)),
                 Arguments.of("not complete", new Matches(List.of(), true), new ActionResult.Retry(BACKOFF)),
                 Arguments.of(
@@ -194,7 +195,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE)),
                 Arguments.of(
                         new SlackSendException(WORKSPACE, "D9", "ratelimited", 90_000),
-                        new ActionResult.NotWritten(Duration.ofSeconds(90))),
+                        new ActionResult.Retry(Duration.ofSeconds(90))),
                 Arguments.of(
                         new SlackSendException(WORKSPACE, "D9", "channel_not_found"), new ActionResult.Retry(BACKOFF)));
     }
