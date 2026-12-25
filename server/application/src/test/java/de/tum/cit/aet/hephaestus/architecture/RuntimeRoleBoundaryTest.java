@@ -407,7 +407,12 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
     @Test
     void workspaceLifecycleRequiresPurgeAdmissionOnEveryRole() {
         var lifecycle = classes.get(WorkspaceLifecycleService.class);
+        var purge = classes.get("de.tum.cit.aet.hephaestus.workspaces.WorkspaceDataPurge");
         assertThat(lifecycle.getConstructors())
+                .singleElement()
+                .satisfies(constructor ->
+                        assertThat(constructor.getRawParameterTypes()).contains(purge));
+        assertThat(purge.getConstructors())
                 .singleElement()
                 .satisfies(constructor -> assertThat(constructor.getRawParameterTypes())
                         .contains(classes.get(WorkspacePurgeAdmission.class)));
@@ -417,7 +422,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .toList();
         assertThat(providers).singleElement().satisfies(provider -> {
             assertThat(CROSS_ROLE_AUTH_SPI_IMPLS).contains(provider.getName());
-            for (var bean : List.of(lifecycle, provider)) {
+            for (var bean : List.of(lifecycle, purge, provider)) {
                 assertThat(conditionalOnPropertyAnnotations(bean).findAny())
                         .as("%s must be available on every role", bean.getName())
                         .isEmpty();
