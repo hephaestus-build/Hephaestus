@@ -59,7 +59,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * outlast a long inbox admission stall instead of being spent on the next few runs while it lasts. A GUID whose latest answer
  * was a client error is left alone, because the receiver refused it on purpose. The unrecovered gauge counts the
  * GUIDs that failed every attempt, while their last attempt is younger than {@link #WINDOW}; the reconciliation sync
- * is what remains for them. It has no value while the count is not known: see {@link #unrecovered(AtomicReference)}.
+ * is what remains for them. Each server
+ * reports the count of its own last run, and no value while it does not know the count.
  *
  * @see <a href="https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks">Redelivering webhooks</a>: deliveries of the past 3 days
  *
@@ -129,8 +130,9 @@ public class GitHubWebhookRedelivery {
     static final String LOCK_AT_MOST = "PT12M";
 
     /**
-     * How long a server reports its count of unrecovered events. It is longer than a full run and the delay after it.
-     * A server whose runs cannot read the deliveries, or that never gets the lock, then stops reporting an old count.
+     * How long a server reports its count of unrecovered events. It is longer than {@link #INTERVAL} with both budgets
+     * of a run. A server whose runs cannot read the deliveries, or do not get the lock, then stops reporting an old
+     * count.
      */
     static final Duration COUNT_VALID = INTERVAL.multipliedBy(3);
 

@@ -108,14 +108,19 @@ The job needs the GitHub App ID and private key.
 Redeliver such an event in the GitHub App settings under **Advanced** → **Recent Deliveries**, within three days.
 After three days, GitHub cannot send it again.
 
-`github.webhook.unrecovered` has no value (`NaN`) while the count is not known.
+Each server reports the count of its own last run.
+It reports no value (`NaN`) while it does not know the count.
 No value does not mean that no event was lost. It has these causes:
 
-- The last run stopped at one of its limits (`outcome=truncated`) and found no lost event in the part that it read.
+- The last run of this server stopped at one of its limits (`outcome=truncated`).
+  It found no lost event in the part that it read.
   If it found some, the gauge shows their number, and there can be more.
 - No run of this server read the deliveries in the last 30 minutes, for example because GitHub refused the request.
 - The server started, and its first run is not complete.
 - The instance has no GitHub App.
+
+The dashboard shows a lost event that any server counted.
+If no server counted one, it shows 0 only when every server knows the count.
 
 ### What the scheduled sync brings back
 
@@ -127,7 +132,7 @@ The scheduled sync reads the current work from GitHub, not the lost event.
 | A new or changed issue or pull request, also a close or a merge | Its current state is back. The states between two syncs are not. |
 | A new comment, review or review comment | It is back. |
 | A push to the default branch | Its commits are back. |
-| A deleted issue or pull request | Hephaestus finds the deletion. |
+| A deleted issue or pull request | The sync finds the deletion if GitHub lists all issues and pull requests of the repository. |
 | A changed or deleted label, milestone, team, or collaborator | The current state is back. The sync does not read labels, milestones and collaborators again at each run, so this can take longer. |
 | A repository that the App gained or lost | The current list is back. |
 | Checks that finished | They are back only for an open pull request whose stored checks had not finished and last changed in the past 24 hours. |
@@ -139,7 +144,9 @@ The scheduled sync reads the current work from GitHub, not the lost event.
 
 The sync does not start every review that the lost event would have started:
 
-- A pull request or an issue that Hephaestus did not know counts as opened. A practice that reviews on **Opened** can review it.
+- A pull request or an issue that Hephaestus did not know counts as opened.
+  If it is already closed or merged, it also counts as that.
+  A practice that reviews on **Opened** can review it.
 - On a known pull request, new commits, a new title or a new description count as **Title or description edited**.
   A practice that reviews only on another event, such as **New commits pushed** or **Merged**, does not review it.
 - A close of a known issue counts as an update of the issue, not as a close.
