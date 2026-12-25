@@ -33,6 +33,7 @@ export type RefusalFix = RefusalFixLabel &
 		| {
 				to:
 					| "/w/$workspaceSlug/admin/models"
+					| "/w/$workspaceSlug/admin/practices"
 					| "/w/$workspaceSlug/admin/settings"
 					| "/w/$workspaceSlug/admin/usage";
 				section?: never;
@@ -53,6 +54,7 @@ export const REFUSAL_FIXES: Partial<Record<RefusalReason, RefusalFix>> = {
 	OUT_OF_REVIEW_SCOPE: { section: "automated-review", label: "Open Review: Automated review" },
 	PRACTICES_DISABLED: { section: "automated-review", label: "Open Review: Automated review" },
 	FEEDBACK_MODE_OFF: { section: "feedback-mode", label: "Open Review: Feedback mode" },
+	NO_ACTIVE_PRACTICE: { to: "/w/$workspaceSlug/admin/practices", label: "Open Practice setup" },
 	REVIEW_MODEL_UNBOUND: { to: "/w/$workspaceSlug/admin/models", label: "Set up a review model" },
 	MODEL_UNAVAILABLE: { to: "/w/$workspaceSlug/admin/models", label: "Open AI models" },
 	BUDGET_EXHAUSTED: { to: "/w/$workspaceSlug/admin/usage", label: "Open AI usage" },
