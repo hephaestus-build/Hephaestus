@@ -176,23 +176,26 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
      * and each other copy of the same comment, such as a later edit. An edit that has written nothing yet names no
      * comment, so its comment is that of the copy that it edits. Only a posted copy is edited, so that copy names it.
      */
-    @Query(value = """
+    String CARD_COMMENTS = """
         WITH about AS (
-          SELECT c.id, own.item_id, COALESCE(c.external_ref, c.edited_ref, (
+          SELECT asked.id AS card_id, c.id, own.item_id, COALESCE(c.external_ref, c.edited_ref, (
               SELECT edited.external_ref FROM feedback_copy edited
                WHERE edited.workspace_id = own.workspace_id AND edited.feedback_id = own.replaces_id
                  AND edited.kind = c.kind AND edited.position = c.position
                  AND own.composition ->> 'editOf' = own.replaces_id::text)) AS comment
         """ + COPIES_ABOUT_A_CARD + """
+        ), related AS (
+          SELECT card_id, item_id, id FROM about
+          UNION
+          SELECT about.card_id, about.item_id, same.id FROM about
+            JOIN feedback other ON other.workspace_id = :workspaceId AND other.item_id = about.item_id
+              AND other.person_account_id = :developerId AND other.destination = 'ON_WORK'
+            JOIN feedback_copy same ON same.workspace_id = other.workspace_id AND same.feedback_id = other.id
+              AND about.comment IN (same.external_ref, same.edited_ref)
         )
-        SELECT about.id FROM about
-        UNION
-        SELECT same.id FROM about
-          JOIN feedback other ON other.workspace_id = :workspaceId AND other.item_id = about.item_id
-            AND other.person_account_id = :developerId AND other.destination = 'ON_WORK'
-          JOIN feedback_copy same ON same.workspace_id = other.workspace_id AND same.feedback_id = other.id
-            AND about.comment IN (same.external_ref, same.edited_ref)
-        """, nativeQuery = true)
+        """;
+
+    @Query(value = CARD_COMMENTS + "SELECT DISTINCT id FROM related", nativeQuery = true)
     Set<UUID> copyIdsAbout(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
@@ -204,14 +207,13 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
      * there, with the work of the comment. The caller takes only the card's own work. A removal that ended for good is
      * not tried again.
      */
-    @Query(
-            value = "SELECT DISTINCT asked.id AS \"feedbackId\", own.item_id AS \"itemId\" " + COPIES_ABOUT_A_CARD
-                    + """
-             AND (c.state IN ('PLANNED','WRITE_STARTED')
+    @Query(value = CARD_COMMENTS + """
+             SELECT DISTINCT related.card_id AS "feedbackId", related.item_id AS "itemId"
+             FROM related JOIN feedback_copy c ON c.workspace_id = :workspaceId AND c.id = related.id
+             WHERE (c.state IN ('PLANNED','WRITE_STARTED')
                OR (c.state IN ('POSTED','RETRACTED') AND (c.removal_asked_at IS NULL OR c.readback = 'TRANSIENT'))
                OR (c.state = 'POSTED' AND (c.last_error IS NULL OR c.stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT')))
-        """,
-            nativeQuery = true)
+        """, nativeQuery = true)
     List<RemovableCopy> withRemovableCopy(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
