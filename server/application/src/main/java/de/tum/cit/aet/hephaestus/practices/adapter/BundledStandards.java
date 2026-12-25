@@ -7,10 +7,10 @@ import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
 /** Public criteria for matching a recorded review to the catalog shipped with this release. */
-@Service
+@Component
 @ConditionalOnServerRole
 class BundledStandards {
     private final BundledPracticeCatalogLoader bundled;
