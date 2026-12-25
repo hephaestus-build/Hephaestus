@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
@@ -1316,7 +1317,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(diffVersions.capture(anyLong(), anyString(), eq(7), anyString(), anyString()))
                 .thenReturn(new ScmDiffVersionSource.Version(71, "b".repeat(40), "b".repeat(40), "a".repeat(40)));
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.DIFF), "3.1.0", 3);
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                Set.of(PullRequestContentSource.DIFF),
+                ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                3);
     }
 
     private void mirrorHolds(boolean range) {

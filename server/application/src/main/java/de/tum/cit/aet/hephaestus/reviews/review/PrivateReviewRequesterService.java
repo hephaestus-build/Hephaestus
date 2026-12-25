@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
@@ -31,6 +32,7 @@ class PrivateReviewRequesterService implements PrivateReviewRequesters {
 
     @Override
     @Transactional(readOnly = true)
+    @WorkspaceAgnostic("A person's export and erasure span workspaces")
     public List<UUID> reviewsOf(long accountId) {
         return reviews.findPrivateIdsOf(accountId);
     }

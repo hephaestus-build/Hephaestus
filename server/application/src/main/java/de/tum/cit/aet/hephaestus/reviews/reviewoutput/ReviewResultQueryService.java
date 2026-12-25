@@ -168,7 +168,7 @@ public class ReviewResultQueryService {
      * The elements that the citations of each of {@code readable} and of its problems name, in citation order, keyed by
      * result id. A result that names none is absent. The caller found the results and their sources readable.
      */
-    Map<UUID, List<String>> citedElements(long workspaceId, List<Result> readable) {
+    public Map<UUID, List<String>> citedElements(long workspaceId, List<Result> readable) {
         Map<UUID, List<String>> elements = new HashMap<>();
         citations(workspaceId, readable)
                 .forEach((id, cited) -> elements.put(

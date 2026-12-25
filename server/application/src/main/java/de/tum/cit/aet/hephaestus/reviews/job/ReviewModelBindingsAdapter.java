@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
-import de.tum.cit.aet.hephaestus.work.spi.PrivateReviewChoices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReviewModelBindingsAdapter implements ReviewModelBindings, PrivateReviewChoices {
+public class ReviewModelBindingsAdapter implements ReviewModelBindings {
     private final RunModelRoutes routing;
     private final ReviewMethodVerifier methods;
     private final MemberAiPreferences preferences;
@@ -48,16 +47,6 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings, PrivateR
         return ReviewModelScope.ofRequester(requesterId).choiceExcludesEveryReadyModel(routing, workspaceId)
                 ? Optional.of(RequesterAiRefusal.NO_ALLOWED_MODEL)
                 : Optional.empty();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public PrivateReviewChoices.Answer forReview(long workspaceId, long accountId) {
-        return requesterRefusal(workspaceId, accountId)
-                .map(refusal -> refusal == RequesterAiRefusal.NO_CHOICE
-                        ? PrivateReviewChoices.Answer.NOT_CHOSEN
-                        : PrivateReviewChoices.Answer.NOT_PERMITTED)
-                .orElse(PrivateReviewChoices.Answer.PERMITTED);
     }
 
     private List<BoundModelSlot> slots(Optional<ModelRoute> review) {

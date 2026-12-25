@@ -198,6 +198,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -852,7 +853,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         job.getId(),
                         job.getAttempt(),
                         Set.of(LinkedWorkItemContentSource.KIND),
-                        "3.1.0",
+                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
                         3);
                 var linked = itemSource
                         .capture(itemSource.pin(review.item(), null), request)

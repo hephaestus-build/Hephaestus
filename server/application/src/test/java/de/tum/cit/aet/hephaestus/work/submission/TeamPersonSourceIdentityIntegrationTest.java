@@ -573,6 +573,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 proof.item()));
         var job = new ReviewJob();
         job.setWorkspaceId(id(course));
+        job.setReviewId(proof.review());
         var input = new ReviewJobInput(
                 proof.item(), List.of(new ReviewAssignmentId(proof.review(), practice, proof.item())));
         return policy.suppressedAssignment(job, jobAssignments.load(id(course), proof.review(), input));

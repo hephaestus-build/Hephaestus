@@ -202,7 +202,12 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
         when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                Set.of(ThreadCaptureSource.SOURCE),
+                ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                3);
 
         var captured = captureSource()
                 .capture(snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS)), request);

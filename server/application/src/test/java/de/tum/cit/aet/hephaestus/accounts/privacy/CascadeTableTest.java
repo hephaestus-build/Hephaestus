@@ -647,6 +647,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL `llm_usage_event`",
             "PostgreSQL account passkeys",
             "PostgreSQL account, identity and authentication rows",
+            "PostgreSQL captured work for a private review",
             "PostgreSQL commit link corrections",
             "PostgreSQL contributor profiles",
             "PostgreSQL conversations",

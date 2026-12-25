@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.project;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.MemberCaptures;
@@ -38,6 +39,8 @@ public class HostCaptureDeletionController {
     @RateLimited(RateLimit.HOST_SUBMISSION)
     @DeleteMapping("/{sourceKey}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RecentSignInExempt(
+            reason = "an editor session has no sign-in to renew; it removes one board, which its person can send again")
     @Operation(
             operationId = "deleteHostCapture",
             summary = "Delete a board you captured",
