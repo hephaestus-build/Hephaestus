@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaField;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import jakarta.persistence.Entity;
@@ -38,7 +39,20 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
      * the entity manager needs.
      */
     private static final Pattern READS_ENTITY = Pattern.compile(
-            "\\b(?i:FROM|JOIN)\\s+(?i:FETCH\\s+)?(?:(?:\\w+\\.)*Practice|(?:\\w+\\.)+practice)\\b(?!\\.)|\\bPractice\\.class\\b");
+            "\\b(?i:FROM|JOIN)\\s+(?i:FETCH\\s+)?(?:(?:\\w+\\.)*Practice|(?:\\w+\\.)+practice)\\b(?!\\.)|\\bPractice\\.class\\b"
+                    + "|\\.(?:join|fetch)\\(\"practice\"");
+
+    /**
+     * What a declared query can also use to reach the entity: a second root after a comma, and the association of a
+     * version for more than its key, which joins the table.
+     */
+    private static final Pattern REACHES_ENTITY =
+            Pattern.compile(",\\s*(?:\\w+\\.)*Practice\\s+\\w+|\\b\\w+\\.practice\\b(?!\\.id\\b)");
+
+    /** A derived query that follows the association of a version for more than its key. */
+    private static final Pattern DERIVED_THROUGH_VERSION = Pattern.compile("Practice(?!Id)");
+
+    private static final Pattern INNERMOST_PARENTHESES = Pattern.compile("\\([^()]*\\)");
 
     private static final Set<String> INHERITED_WRITES = Set.of("save", "delete", "flush");
 
@@ -105,10 +119,19 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
                     assertThat(query)
                             .as("%s returns drafts too, and its name does not say so", method.getName())
                             .isNotNull();
-                    assertThat(query.value())
-                            .as("%s must leave out DRAFT", method.getName())
-                            .containsPattern("\\bp\\.state <> \\S+\\.PracticeState\\.DRAFT\\b");
+                    assertThat(withoutParentheses(query.value()))
+                            .as("%s must leave out DRAFT, whatever else it asks", method.getName())
+                            .containsPattern("\\bAND\\s+p\\.state <> \\S+\\.PracticeState\\.DRAFT\\b")
+                            .doesNotContainPattern("\\b(?i:OR)\\b");
                 });
+    }
+
+    private static String withoutParentheses(String query) {
+        String outer = query;
+        for (var inner = INNERMOST_PARENTHESES.matcher(outer);
+                inner.find();
+                inner = INNERMOST_PARENTHESES.matcher(outer)) outer = inner.replaceAll("");
+        return outer;
     }
 
     @Test
@@ -117,13 +140,17 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
                         .flatMap(type -> type.getMethods().stream())
                         .filter(method -> !method.getOwner().isEquivalentTo(PracticeRepository.class))
                         .filter(method -> method.isAnnotatedWith(Query.class))
-                        .filter(method -> READS_ENTITY
-                                .matcher(method.getAnnotationOfType(Query.class).value())
-                                .find())
+                        .filter(method -> readsEntity(method.getAnnotationOfType(Query.class)))
                         .map(method -> method.getOwner().getSimpleName() + "." + method.getName()))
                 .as(
                         "a query outside PracticeRepository; the exception reads the practices of versions its caller names")
                 .containsExactly("PracticeVersionRepository.findWithPracticesAndDrafts");
+
+        assertThat(PracticeVersionRepository.class.getDeclaredMethods())
+                .filteredOn(method -> !method.isAnnotationPresent(Query.class))
+                .as("a derived query of versions that reads their practices")
+                .noneMatch(method ->
+                        DERIVED_THROUGH_VERSION.matcher(method.getName()).find());
 
         var reads = new TreeSet<String>();
         try (var files = Files.walk(SOURCES)) {
@@ -139,6 +166,12 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
         assertThat(reads)
                 .as("a read of practices outside the two repositories above")
                 .isEmpty();
+    }
+
+    private static boolean readsEntity(Query query) {
+        return READS_ENTITY.matcher(query.value()).find()
+                || (!query.nativeQuery()
+                        && REACHES_ENTITY.matcher(query.value()).find());
     }
 
     /**

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -175,14 +176,46 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(labels.assignedPractices(workspace, Set.of(id))).containsEntry(id, new AssignedPractice(slug));
         assertThat(practices.existsWithDraftsByWorkspaceIdAndSlug(workspace, slug))
                 .isTrue();
-        assertThat(practices.findWithDraftsByWorkspaceId(workspace))
-                .extracting(Practice::getId)
-                .contains(active.getId(), id);
         assertThat(drafts.find(workspace, slug))
                 .get()
                 .extracting(Practice::getId)
                 .isEqualTo(id);
         assertThat(drafts.slugs(workspace, Set.of(id))).containsOnly(Map.entry(id, slug));
+    }
+
+    @Test
+    void shouldKeepAStoppedPracticeInEveryReadOfPracticesInUse() {
+        var stopped = create("stopped-scope");
+        long workspace = stopped.getWorkspace().getId();
+        var group = new PracticeGroup();
+        group.setWorkspace(stopped.getWorkspace());
+        group.setSlug("stopped-group");
+        group.setName("Stopped group");
+        stopped.setGroup(groups.saveAndFlush(group));
+        stopped.setPosition(4);
+        stopped.stop(Instant.parse("2026-01-01T00:00:00Z"));
+        stopped = practices.saveAndFlush(stopped);
+        long groupId = Objects.requireNonNull(group.getId());
+        long id = stopped.getId();
+        String slug = stopped.getSlug();
+
+        assertThat(practices.findByWorkspaceId(workspace))
+                .extracting(Practice::getId)
+                .contains(id);
+        assertThat(practices.findByWorkspaceIdAndKind(workspace, stopped.getKind()))
+                .extracting(Practice::getId)
+                .contains(id);
+        assertThat(practices.findAllForCatalog(workspace))
+                .extracting(Practice::getId)
+                .contains(id);
+        assertThat(practices.findByIdAndWorkspaceId(id, workspace)).isPresent();
+        assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id))).hasSize(1);
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace, slug)).isPresent();
+        assertThat(practices.existsByWorkspaceIdAndSlug(workspace, slug)).isTrue();
+        assertThat(practices.idsBySlug(workspace, Set.of(slug))).hasSize(1);
+        assertThat(practices.findByWorkspaceIdAndGroupIdOrderByPositionAsc(workspace, groupId))
+                .hasSize(1);
+        assertThat(practices.findMaxPosition(workspace, groupId)).isEqualTo(4);
     }
 
     @Test

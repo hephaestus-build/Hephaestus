@@ -14,9 +14,9 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 /**
- * Each query here names the state, so a draft never reaches selection, a member or a review (ADR 0118 decision 7). Where
- * a query chooses the state itself, it leaves out {@code DRAFT} and does not ask for {@code ACTIVE}, so a new state
- * cannot hide a practice in use. A query that includes drafts has {@code WithDrafts} in its name. A Hibernate filter
+ * Each query here names the state, or has {@code WithDrafts} in its name and includes drafts, so a draft never reaches
+ * selection, a member or a review unseen (ADR 0118 decision 7). A query that names the state leaves out {@code DRAFT}
+ * and does not ask for {@code ACTIVE}, so a new state cannot hide a practice in use. A Hibernate filter
  * must not hide them: while one is enabled in a session, Hibernate keeps no query plan and translates each JPQL query
  * again on every call.
  */
@@ -28,9 +28,6 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         AND p.state <> de.tum.cit.aet.hephaestus.practices.model.PracticeState.DRAFT
         """)
     List<Practice> findByWorkspaceId(Long workspaceId);
-
-    @EntityGraph(attributePaths = {"group", "currentVersion"})
-    List<Practice> findWithDraftsByWorkspaceId(Long workspaceId);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
