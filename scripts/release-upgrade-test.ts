@@ -11,7 +11,7 @@ import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { waitForFinalServer } from "./lib/postgres-container.ts";
-import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { CAPTURE_LIMIT_BYTES, output as outputOf } from "./lib/process.ts";
 import { retryRegistryRead } from "./lib/registry.ts";
 import {
 	partialMigration,
@@ -99,13 +99,7 @@ function docker(...args: string[]): string {
 		const shown = args.map((arg) =>
 			arg.replace(/^(?<name>HEPHAESTUS_SECURITY_[A-Z_]+)=.*/u, "$<name>=<redacted>"),
 		);
-		// `retryRegistryRead` judges a failed pull by its stderr.
-		throw Object.assign(
-			new Error(`docker ${shown.join(" ")} failed:\n${result.stdout}${result.stderr}`),
-			{
-				stderr: result.stderr,
-			},
-		);
+		throw new Error(`docker ${shown.join(" ")} failed:\n${result.stdout}${result.stderr}`);
 	}
 	return (args[0] === "logs" ? result.stdout + result.stderr : result.stdout).trim();
 }
@@ -1070,24 +1064,31 @@ async function assertPartialMigration(
 
 try {
 	// `docker run` pulls without a retry; one dropped registry connection would fail the drill unjudged.
-	for (const image of [
+	const images = [
 		previousImage,
 		candidateImage,
 		postgresImage,
 		RECORDER_IMAGE,
 		...(stopEveryRole.length === 0 ? [previousAgentImage] : []),
-	]) {
-		// A local copy of a digest-pinned image is that image. CI loads the recorder's from the Actions cache
-		// (release-upgrade.yml), because Docker Hub limits anonymous reads per runner address.
-		const pinned = image.includes("@sha256:");
-		if (
-			pinned &&
-			spawnSync("docker", ["image", "inspect", image], { stdio: "ignore" }).status === 0
-		) {
-			continue;
-		}
-		await retryRegistryRead(image, async () => docker("pull", "--quiet", image));
-	}
+	];
+	await Promise.all(
+		images.map(async (image) => {
+			// CI loads the recorder image from the Actions cache. A local tag alone can be stale.
+			if (
+				image.includes("@sha256:") &&
+				spawnSync("docker", ["image", "inspect", image], { stdio: "ignore" }).status === 0
+			) {
+				return;
+			}
+			try {
+				await retryRegistryRead(image, async () =>
+					outputOf("docker", ["pull", "--quiet", image], { signal: AbortSignal.timeout(600_000) }),
+				);
+			} catch (error) {
+				throw new Error(`Could not pull ${image}`, { cause: error });
+			}
+		}),
+	);
 	docker("network", "create", network);
 	startRecorder();
 	await assertRecorderCatchesARepeat();

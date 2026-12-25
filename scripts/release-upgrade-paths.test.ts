@@ -221,6 +221,7 @@ stubChildProcesses(
 // Both upgrade paths, with and without a stopped-upgrade waiver. These stubs prove orchestration; CI runs the
 // PostgreSQL operations. Faults must fail at the check that owns them.
 const UPGRADE_FAULTS = {
+	"the candidate pull fails": /Could not pull target-image/u,
 	"the fresh schema differs": /The upgraded schema differs from a fresh one/u,
 	"a repeated migration changes the history": /The migration changed the Liquibase history/u,
 	"a repeated migration changes a seeded row":
@@ -229,6 +230,7 @@ const UPGRADE_FAULTS = {
 for (const scenario of [
 	"rolling",
 	"stopped",
+	"the candidate pull fails",
 	"the fresh schema differs",
 	"a repeated migration changes the history",
 	"a repeated migration changes a seeded row",
@@ -257,6 +259,20 @@ const scenario = ${JSON.stringify(scenario)};
 let candidateMigrations = 0;
 let partialMigrations = 0;
 {
+  const processes = ${JSON.stringify(new URL("lib/process.ts", import.meta.url).href)};
+  mock.module(processes, {
+    exports: {
+      ...await import(processes),
+      async output(executable, args) {
+        if (executable !== "docker" || args[0] !== "pull") throw new Error("Unexpected pull");
+        appendFileSync(commands, JSON.stringify(args) + "\\n");
+        await Promise.resolve();
+        if (scenario === "the candidate pull fails" && args.at(-1) === "target-image") throw new Error("timeout");
+        appendFileSync(commands, JSON.stringify(["pulled", args.at(-1)]) + "\\n");
+        return "";
+      }
+    }
+  });
   mock.module(${JSON.stringify(new URL("lib/migration-guide.ts", import.meta.url).href)}, {
     exports: { stopEveryRoleEntries: () => (stopped ? ["#### 🔴 Stop every role for the upgrade"] : []) }
   });
@@ -373,6 +389,9 @@ stubChildProcesses((executable, args, options) => {
 			if (scenario !== "rolling" && scenario !== "stopped") {
 				assert.equal(result.status, 1, result.stdout + result.stderr);
 				assert.match(result.stderr, UPGRADE_FAULTS[scenario]);
+				if (scenario === "the candidate pull fails") {
+					assert.doesNotMatch(readFileSync(commands, "utf8"), /"run"/u);
+				}
 				return;
 			}
 			assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -476,17 +495,24 @@ stubChildProcesses((executable, args, options) => {
 					assert.equal(shapes("old-image").size, 1, role);
 					assert.deepEqual(shapes("old-image"), shapes("target-image"), role);
 				}
-				assert.equal(
-					calls.some((call) => call[0] === "pull" && call.includes("agent-image")),
-					!stopped,
+				// The cached recorder needs no pull. Every other pull starts before the first ends.
+				const images = [
+					"old-image",
+					"target-image",
+					"postgres-image",
+					...(stopped ? [] : ["agent-image"]),
+				];
+				const pulls = calls.filter(
+					(call) => call[0] === "pull" || call[0] === "pulled" || call[0] === "run",
 				);
-				// Every image that the drill runs is pulled first, under the registry retry.
-				for (const image of ["old-image", "target-image", "postgres-image"]) {
-					assert.ok(
-						calls.some((call) => call[0] === "pull" && call.includes(image)),
-						image,
-					);
-				}
+				assert.deepEqual(
+					pulls.slice(0, images.length),
+					images.map((image) => ["pull", "--quiet", image]),
+				);
+				assert.deepEqual(
+					pulls.slice(images.length, images.length * 2),
+					images.map((image) => ["pulled", image]),
+				);
 			}
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
