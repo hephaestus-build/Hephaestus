@@ -166,8 +166,8 @@ function postgresRebuildTriggers(): { paths: string[]; unconditional: string[] }
 		"the change filters",
 	);
 	const condition = asString(
-		at(workflow, ["jobs", "Docker", "with", "postgres_image_changed"], "cicd.yml"),
-		"Docker's postgres_image_changed input",
+		at(workflow, ["jobs", "Image-build", "with", "postgres_image_changed"], "cicd.yml"),
+		"Image-build's postgres_image_changed input",
 	);
 
 	const paths = new Set<string>();

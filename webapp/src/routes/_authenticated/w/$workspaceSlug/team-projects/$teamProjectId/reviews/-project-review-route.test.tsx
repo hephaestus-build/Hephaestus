@@ -798,9 +798,13 @@ describe("the review's discussion", () => {
 						mentorEntry(1, "REVIEW_FEEDBACK", { body: "The review found two open needs." }),
 						memberEntry(2, "Which need do we take first?", TURING),
 						mentorEntry(3, "ANSWER", { body: "Start with the caregiver." }),
-						// An entry whose kind and field disagree has no message that the page can name.
+						// The page cannot name the message of an entry with the wrong part, or with both parts.
 						{ ...mentorEntry(4, "ANSWER", { body: "Skipped: an answer." }), kind: "MEMBER" },
 						{ ...memberEntry(5, "Skipped: a question.", TURING), kind: "ANSWER" },
+						{
+							...mentorEntry(5, "ANSWER", { body: "Skipped: both." }),
+							...memberEntry(5, "Skipped: both.", TURING),
+						},
 					],
 					{ nextCursor: "next" },
 				),

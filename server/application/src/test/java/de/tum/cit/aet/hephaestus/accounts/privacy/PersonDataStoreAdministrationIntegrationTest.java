@@ -42,7 +42,8 @@ class PersonDataStoreAdministrationIntegrationTest extends BaseIntegrationTest {
         assertThat(selected.rows()).hasSize(1);
         var exported = contributor.export(selected, selectedScope);
         assertThat(exported).hasSize(1);
-        assertThat(exported.getFirst().path("receipt").path("count").asLong()).isEqualTo(12);
+        assertThat(exported.getFirst().path("receipt").propertyNames())
+                .containsExactlyInAnyOrder("completedAt", "administratorAccountId");
         assertThat(contributor.erase(selected, selectedScope)).isEqualTo(1);
         assertThat(contributor.erase(selected, selectedScope)).isZero();
         var receipts = PersonDataStoreReceipt.read(

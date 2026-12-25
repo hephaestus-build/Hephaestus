@@ -48,9 +48,8 @@ class RemovePracticeTool implements McpTool {
                         "Remove a practice",
                         "Deletes a practice in use that has no review history. A finished trial counts as review"
                                 + " history, so a practice that you tried and put in use cannot be deleted: stop it instead."
-                                + " To stop it, set it to reviewed by nobody with update_practice and its feedback mode to"
-                                + " OFF with set_practice_feedback_mode. A stopped practice stays listed. To start it again, set"
-                                + " it to reviewed by Hephaestus and choose a feedback mode. remove_practice_draft deletes a"
+                                + " set_practice_state stops a practice and resumes it. A stopped practice stays listed."
+                                + " remove_practice_draft deletes a"
                                 + " draft. Before you remove a practice, keep what"
                                 + " get_practice returns: undo it with adopt_catalog_practice, or by trying and activating a draft from create_practice with"
                                 + " that definition, then set its feedback mode and group again."),
@@ -77,8 +76,7 @@ class RemovePracticeTool implements McpTool {
                     .equals(refused.getBody().getType())) {
                 throw ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
                         "This practice has recorded review history, such as a finished trial, and cannot be"
-                                + " deleted. Stop it instead: set it to reviewed by nobody with update_practice, and its"
-                                + " feedback mode to OFF with set_practice_feedback_mode.",
+                                + " deleted. Stop it instead with set_practice_state.",
                         refused);
             }
             throw refused;

@@ -284,12 +284,19 @@ await test(
 	{ skip },
 	() => {
 		const first = firstRun();
-		const { HEPHAESTUS_SECURITY_ENCRYPTION_KEY: _lost, ...partial } = first.secret;
-		for (const cluster of [{ secret: encoded(partial), volume: true }, { volume: true }]) {
+		for (const lost of [
+			"HEPHAESTUS_SECURITY_ENCRYPTION_KEY",
+			"DATABASE_ADMIN_USERNAME",
+			"DATABASE_ADMIN_PASSWORD",
+			undefined,
+		]) {
+			const { [lost ?? ""]: _lost, ...partial } = first.secret;
+			const cluster =
+				lost === undefined ? { volume: true } : { secret: encoded(partial), volume: true };
 			const result = run({ cluster });
-			assert.notEqual(result.status, 0);
-			assert.match(result.output, /Restore the Secret from your backup/u);
-			assert.deepEqual(result.secret, cluster.secret ? partial : {});
+			assert.notEqual(result.status, 0, lost);
+			assert.match(result.output, /Restore the Secret from your backup/u, lost);
+			assert.deepEqual(result.secret, lost === undefined ? {} : partial, lost);
 		}
 	},
 );
@@ -382,26 +389,6 @@ await test(
 		);
 		assert.match(result.secret.DATABASE_BACKUP_REPORTER_PASSWORD ?? "", /^[a-f0-9]{48}$/u);
 		assert.match(result.secret.BACKUP_CIPHER_PASS ?? "", /^[A-Za-z0-9+/=]{64}$/u);
-	},
-);
-
-await test(
-	"a Secret with the single database login before 1.0 is refused, and nothing is generated",
-	{ skip },
-	() => {
-		const first = firstRun();
-		const {
-			DATABASE_ADMIN_USERNAME: username = "",
-			DATABASE_ADMIN_PASSWORD: password = "",
-			DATABASE_OWNER_PASSWORD: _owner,
-			DATABASE_APP_PASSWORD: _app,
-			...rest
-		} = first.secret;
-		const before = { ...rest, DATABASE_USERNAME: username, DATABASE_PASSWORD: password };
-		const result = run({ cluster: { secret: encoded(before), volume: true } });
-		assert.notEqual(result.status, 0);
-		assert.match(result.output, /Follow the 1\.0 upgrade guide/u);
-		assert.deepEqual(result.secret, before);
 	},
 );
 

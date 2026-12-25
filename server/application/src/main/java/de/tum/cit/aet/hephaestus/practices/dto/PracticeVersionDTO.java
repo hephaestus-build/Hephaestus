@@ -34,8 +34,8 @@ public record PracticeVersionDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 nullable = true,
-                description = "The commit of the practice repository that this version was read at; null for a"
-                        + " version edited in Hephaestus")
+                description = "The commit that this version was read at when it came from a repository; null for"
+                        + " every other version and for every new one")
         @Nullable
         String sourceCommit) {
     public PracticeVersionDTO {

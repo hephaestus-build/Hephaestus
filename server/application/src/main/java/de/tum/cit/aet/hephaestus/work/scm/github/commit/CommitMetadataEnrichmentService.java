@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -143,14 +144,36 @@ public class CommitMetadataEnrichmentService {
 
     /**
      * What enrichment learned about a commit's actors (#6189): whether its text must stay as stored, because an actor
-     * is erased or the actor list cannot rule one out, which actors are erased, and the account ids of the others.
+     * is erased or the actor list cannot rule one out, which actors are erased and under which emails, and the account
+     * ids of the other actors.
      */
     private static final class Actors {
         private boolean keepStoredText;
         private boolean authorErased;
         private boolean coAuthorErased;
         private boolean committerErased;
+        private final Set<String> erasedEmails = new HashSet<>();
         private final Set<Long> subjects = new HashSet<>();
+
+        private void addErasedAuthor(int ordinal, @Nullable String email) {
+            if (ordinal == 0) authorErased = true;
+            else coAuthorErased = true;
+            addErased(email);
+        }
+
+        private void addErasedCommitter(@Nullable String email) {
+            committerErased = true;
+            addErased(email);
+        }
+
+        private void addErased(@Nullable String email) {
+            keepStoredText = true;
+            if (email != null) erasedEmails.add(email);
+        }
+
+        private boolean namesErased() {
+            return authorErased || coAuthorErased || committerErased;
+        }
 
         private void add(@Nullable Long subject) {
             if (subject != null) {
@@ -188,13 +211,19 @@ public class CommitMetadataEnrichmentService {
 
     /**
      * Result of processing a single batch, carrying both the count of processed commits
-     * and any overflow records that need follow-up pagination.
+     * any overflow records that need follow-up pagination, and the emails of erased people, each with a commit
+     * that names it.
      */
     private record BatchProcessingResult(
-            int processedCount, List<CommitWithAuthorCursor> authorOverflows, List<CommitWithPrCursor> prOverflows) {}
+            int processedCount,
+            List<CommitWithAuthorCursor> authorOverflows,
+            List<CommitWithPrCursor> prOverflows,
+            Map<String, Long> commitByErasedEmail) {}
 
-    /** The overflow records of one stored commit, for follow-up pagination. */
+    /** The overflow records of one stored commit, for follow-up pagination, and the emails of its erased actors. */
     private record StoredCommit(
+            Long commitId,
+            Set<String> erasedEmails,
             @Nullable CommitWithAuthorCursor authorOverflow,
             @Nullable CommitWithPrCursor prOverflow) {}
 
@@ -252,6 +281,8 @@ public class CommitMetadataEnrichmentService {
         int enriched = 0;
         List<CommitWithAuthorCursor> allAuthorOverflows = new ArrayList<>();
         List<CommitWithPrCursor> allPrOverflows = new ArrayList<>();
+        // One removal per email and run: it reads every commit of the provider.
+        Set<String> removedEmails = new HashSet<>();
 
         // Phase 1: Process all batches, collecting overflow records
         for (int batchStart = 0; batchStart < validShas.size(); batchStart += BATCH_SIZE) {
@@ -276,6 +307,9 @@ public class CommitMetadataEnrichmentService {
             enriched += result.processedCount();
             allAuthorOverflows.addAll(result.authorOverflows());
             allPrOverflows.addAll(result.prOverflows());
+            result.commitByErasedEmail().forEach((email, commitId) -> {
+                if (removedEmails.add(email)) erasedActors.removeEmail(commitId, email);
+            });
         }
 
         // Phase 2: Follow-up pagination for overflowed author connections
@@ -325,7 +359,7 @@ public class CommitMetadataEnrichmentService {
             Long repositoryId,
             String nameWithOwner) {
         String queryString = buildBatchQuery(owner, repoName, batch);
-        BatchProcessingResult emptyResult = new BatchProcessingResult(0, List.of(), List.of());
+        BatchProcessingResult emptyResult = new BatchProcessingResult(0, List.of(), List.of(), Map.of());
 
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
@@ -446,6 +480,7 @@ public class CommitMetadataEnrichmentService {
         int processed = 0;
         List<CommitWithAuthorCursor> authorOverflows = new ArrayList<>();
         List<CommitWithPrCursor> prOverflows = new ArrayList<>();
+        Map<String, Long> commitByErasedEmail = new HashMap<>();
 
         for (int i = 0; i < batch.size(); i++) {
             String sha = batch.get(i);
@@ -474,6 +509,7 @@ public class CommitMetadataEnrichmentService {
                 if (stored.prOverflow() != null) {
                     prOverflows.add(stored.prOverflow());
                 }
+                stored.erasedEmails().forEach(email -> commitByErasedEmail.putIfAbsent(email, stored.commitId()));
                 processed++;
             } catch (ConnectionEndedException e) {
                 throw e;
@@ -486,7 +522,7 @@ public class CommitMetadataEnrichmentService {
             }
         }
 
-        return new BatchProcessingResult(processed, authorOverflows, prOverflows);
+        return new BatchProcessingResult(processed, authorOverflows, prOverflows, commitByErasedEmail);
     }
 
     /**
@@ -516,12 +552,14 @@ public class CommitMetadataEnrichmentService {
                     authorOverflow.commitId(), authorOverflow.sha(), authorOverflow.endCursor(), text, actors);
             text = null;
         } else if (text != null && !erasedActors.holdNoneErased(commitId, actors.subjects)) {
-            text = null;
+            // The rows above name the actor. Without them the commit waits for the next run, which knows who is erased.
+            throw new IllegalStateException("An actor of the commit was erased while its data was stored");
         }
         updateEnrichmentMetadata(commitData, commitId, text);
-        if (actors.authorErased || actors.coAuthorErased || actors.committerErased)
-            commitRepository.markErased(commitId, actors.authorErased, actors.coAuthorErased, actors.committerErased);
-        return new StoredCommit(authorOverflow, prOverflow);
+        if (actors.namesErased()) {
+            erasedActors.remove(commitId, actors.authorErased, actors.coAuthorErased, actors.committerErased);
+        }
+        return new StoredCommit(commitId, Set.copyOf(actors.erasedEmails), authorOverflow, prOverflow);
     }
 
     /**
@@ -565,9 +603,7 @@ public class CommitMetadataEnrichmentService {
             // Resolve user ID if available; an erased account counts even without an email
             Long nativeUserId = extractNativeUserId(authorNode);
             if (erasedActors.erased(commitId, nativeUserId, email)) {
-                actors.keepStoredText = true;
-                if (ordinal == 0) actors.authorErased = true;
-                else actors.coAuthorErased = true;
+                actors.addErasedAuthor(ordinal, email);
                 continue;
             }
             actors.add(erasedActors.subject(nativeUserId, email));
@@ -610,8 +646,7 @@ public class CommitMetadataEnrichmentService {
         String name = normalizeString(committerMap.get("name"));
         Long nativeUserId = extractNativeUserId(committerMap);
         if (erasedActors.erased(commitId, nativeUserId, email)) {
-            actors.keepStoredText = true;
-            actors.committerErased = true;
+            actors.addErasedCommitter(email);
             return;
         }
         actors.add(erasedActors.subject(nativeUserId, email));
@@ -740,9 +775,10 @@ public class CommitMetadataEnrichmentService {
                 if (erasedActors.erased(overflow.commitId(), nativeUserId, email)) {
                     keepStoredText = true;
                     sourceWrites.write(grant, () -> {
-                        commitRepository.markErased(overflow.commitId(), false, true, false);
+                        erasedActors.remove(overflow.commitId(), false, true, false);
                         return null;
                     });
+                    if (email != null) erasedActors.removeEmail(overflow.commitId(), email);
                     continue;
                 }
                 overflow.actors().add(erasedActors.subject(nativeUserId, email));

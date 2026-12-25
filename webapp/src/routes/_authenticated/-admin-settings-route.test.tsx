@@ -328,13 +328,18 @@ describe("silent mode", () => {
 		await rereadSettings(queryClient);
 		await screen.findByText("You do not have access to instance settings");
 		expectSettingsWithdrawn();
+		// The read after the change stays open, so it cannot take back what the answer would show.
+		const fresh = deferred();
+		reads.answer = async () => {
+			await fresh.promise;
+			return HttpResponse.json(engaged(4));
+		};
 		accepted.resolve();
-		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-		expectSettingsWithdrawn();
-		screen.getByText("You do not have access to instance settings");
+		await screen.findByText(/Silent mode is on\. Workspace/u);
+		await waitFor(() => expect(reads.requests).toHaveLength(6));
+		expectSettingsNotShown();
 
-		reads.answer = ok(engaged(4));
-		await rereadSettings(queryClient);
+		fresh.resolve();
 		await screen.findByText(BANNER);
 		await screen.findByRole("button", { name: TURN_OFF });
 		expect(changes.requests.map(({ body }) => body)).toStrictEqual([

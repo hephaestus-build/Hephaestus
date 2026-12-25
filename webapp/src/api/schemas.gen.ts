@@ -1878,18 +1878,6 @@ export const CatalogPracticeUpdateSchema = {
 	required: ["definition", "groupSlug", "kind", "position"],
 } as const;
 
-export const ChangePracticeEditedInRequestSchema = {
-	type: "object",
-	description:
-		"Where the practice is edited from now on: Move to repository, or Edit in Hephaestus.",
-	properties: {
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-		},
-	},
-	required: ["editedIn"],
-} as const;
-
 export const ChangePracticeStateRequestSchema = {
 	type: "object",
 	description:
@@ -5999,6 +5987,7 @@ export const FeedbackStopReasonSchema = {
 		"RESTORE_HELD",
 		"LINEAGE_CLOSED",
 		"WRITTEN_BY_ANOTHER_ACCOUNT",
+		"PRACTICE_STOPPED",
 	],
 } as const;
 
@@ -10519,6 +10508,11 @@ export const PendingCardCommandSchema = {
 	required: ["command", "confirmedAt", "operationId", "state"],
 } as const;
 
+export const PersonDataAdminPersonDataStoreStateSchema = {
+	type: "string",
+	enum: ["NOT_DONE", "DONE", "NOT_CONFIRMED"],
+} as const;
+
 export const PersonDataCopyHandlerSchema = {
 	type: "string",
 	enum: ["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"],
@@ -10563,19 +10557,10 @@ export const PersonDataProviderSchema = {
 export const PersonDataRequestSchema = {
 	type: "object",
 	properties: {
-		completed: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int64",
-			},
-		},
-		counts: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int64",
-			},
+		dataFound: {
+			type: "boolean",
+			description:
+				"Whether the request found any data beside requests about the person. An identity with a typing error finds none.",
 		},
 		deliveredAt: {
 			type: "string",
@@ -10606,11 +10591,17 @@ export const PersonDataRequestSchema = {
 		state: {
 			$ref: "#/components/schemas/PersonDataRequestState",
 		},
+		stores: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PersonDataStore",
+			},
+		},
 		waitingFor: {
 			$ref: "#/components/schemas/PersonDataWaitingFor",
 		},
 	},
-	required: ["completed", "counts", "expiresAt", "externalDeliveries", "id", "state"],
+	required: ["dataFound", "expiresAt", "externalDeliveries", "id", "state", "stores"],
 } as const;
 
 export const PersonDataRequestStateSchema = {
@@ -10625,14 +10616,33 @@ export const PersonDataScopeSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		accountName: {
+			type: "string",
+			description: "The name of the account. Absent without an account, and after its deletion",
+		},
 		identities: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/Identity",
+				$ref: "#/components/schemas/ResolvedIdentity",
 			},
 		},
 	},
 	required: ["identities"],
+} as const;
+
+export const PersonDataStoreSchema = {
+	type: "object",
+	description:
+		"One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much\n a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).",
+	properties: {
+		name: {
+			type: "string",
+		},
+		state: {
+			$ref: "#/components/schemas/PersonDataAdminPersonDataStoreState",
+		},
+	},
+	required: ["name", "state"],
 } as const;
 
 export const PersonDataWaitingForSchema = {
@@ -10813,11 +10823,6 @@ export const PracticeSchema = {
 		currentVersion: {
 			$ref: "#/components/schemas/PracticeVersion",
 		},
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-			description:
-				"Where the practice is edited. A practice edited in the practice repository is read-only here, except for its feedback mode and position",
-		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -10857,6 +10862,11 @@ export const PracticeSchema = {
 		slug: {
 			type: "string",
 		},
+		state: {
+			$ref: "#/components/schemas/PracticeState",
+			description:
+				"A stopped practice starts no review and sends no feedback until an admin resumes it",
+		},
 		updatedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -10866,7 +10876,6 @@ export const PracticeSchema = {
 		"catalogOrigin",
 		"createdAt",
 		"currentVersion",
-		"editedIn",
 		"feedbackMode",
 		"groupSlug",
 		"id",
@@ -10875,6 +10884,7 @@ export const PracticeSchema = {
 		"portable",
 		"position",
 		"slug",
+		"state",
 		"updatedAt",
 	],
 } as const;
@@ -11123,11 +11133,6 @@ export const PracticeDraftSchema = {
 	required: ["current", "kind", "name", "slug", "state", "versionId", "versionNumber", "warnings"],
 } as const;
 
-export const PracticeEditedInSchema = {
-	type: "string",
-	enum: ["HEPHAESTUS", "REPOSITORY"],
-} as const;
-
 export const PracticeFileCheckSchema = {
 	type: "object",
 	description:
@@ -11202,9 +11207,6 @@ export const PracticeFileProblemSchema = {
 				"FIGURE_UNUSED",
 				"DEFINITION_INVALID",
 				"UNKNOWN_GROUP",
-				"KIND_CHANGED",
-				"DIRECTORY_MISSING",
-				"TOO_MANY_FOLDERS",
 			],
 		},
 		column: {
@@ -12066,67 +12068,6 @@ export const PracticeReleaseProposalSchema = {
 	],
 } as const;
 
-export const PracticeRepositorySchema = {
-	type: "object",
-	description: "The workspace's practice repository (ADR 0118).",
-	properties: {
-		defaultBranch: {
-			type: "string",
-			description:
-				"the branch whose head holds the practices; null until the provider has named it",
-		},
-		directory: {
-			type: "string",
-		},
-		lastSync: {
-			$ref: "#/components/schemas/PracticeRepositorySync",
-			description:
-				"the report of the last sync; null until a sync of this repository and directory ran",
-		},
-		nameWithOwner: {
-			type: "string",
-			description: "the repository's provider path; null when it is no longer monitored",
-		},
-		repositoryItemId: {
-			type: "string",
-		},
-	},
-	required: ["directory", "repositoryItemId"],
-} as const;
-
-export const PracticeRepositorySyncSchema = {
-	type: "object",
-	description:
-		"The report of a sync of the practice repository from its default branch (ADR 0118).",
-	properties: {
-		commit: {
-			type: "string",
-			description: "the commit at the head of the default branch that the sync read",
-		},
-		practices: {
-			type: "array",
-			description:
-				"each folder, and each practice edited in the repository whose folder is gone, by slug",
-			items: {
-				$ref: "#/components/schemas/PracticeSyncResult",
-			},
-		},
-		problems: {
-			type: "array",
-			description:
-				"why the directory of the practice folders could not be read. The sync then changed nothing.",
-			items: {
-				$ref: "#/components/schemas/PracticeFileProblem",
-			},
-		},
-		syncedAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["commit", "practices", "problems", "syncedAt"],
-} as const;
-
 export const PracticeReviewFieldSchema = {
 	type: "string",
 	enum: ["DELIVER_TO_MERGED", "COOLDOWN_MINUTES", "REVIEW_SCOPE", "DEFAULT_FEEDBACK_MODE"],
@@ -12494,52 +12435,7 @@ export const PracticeStandingResultSchema = {
 
 export const PracticeStateSchema = {
 	type: "string",
-	enum: ["ACTIVE", "DRAFT"],
-} as const;
-
-export const PracticeSyncResultSchema = {
-	type: "object",
-	description:
-		"What a sync of the practice repository did with one folder, or with a practice whose folder is gone.",
-	properties: {
-		problems: {
-			type: "array",
-			description:
-				"why the folder is not valid, or why its practice cannot be retired; empty for every other status",
-			items: {
-				$ref: "#/components/schemas/PracticeFileProblem",
-			},
-		},
-		slug: {
-			type: "string",
-			description: "the folder's name, which is the practice's slug",
-		},
-		status: {
-			$ref: "#/components/schemas/PracticeSyncStatus",
-		},
-		untried: {
-			type: "boolean",
-			description:
-				"whether the sync made a new current version whose review digest no trial of the practice ran to the\n     end. Only a created, taken-over or updated practice can be untried.",
-		},
-	},
-	required: ["problems", "slug", "status", "untried"],
-} as const;
-
-export const PracticeSyncStatusSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: [
-		"CREATED",
-		"UPDATED",
-		"UNCHANGED",
-		"TAKEN_OVER",
-		"EDITED_IN_HEPHAESTUS",
-		"INVALID",
-		"RETIRED",
-		"RETIRE_REFUSED",
-		"CHANGED_DURING_SYNC",
-	],
+	enum: ["ACTIVE", "STOPPED", "DRAFT"],
 } as const;
 
 export const PracticeTraceEntrySchema = {
@@ -12659,7 +12555,7 @@ export const PracticeVersionSchema = {
 		sourceCommit: {
 			type: ["string", "null"],
 			description:
-				"The commit of the practice repository that this version was read at; null for a version edited in Hephaestus",
+				"The commit that this version was read at when it came from a repository; null for every other version and for every new one",
 		},
 	},
 	required: [
@@ -15085,6 +14981,29 @@ export const ReserveResearchDaysSchema = {
 		},
 	},
 	required: ["days", "workspaceId"],
+} as const;
+
+export const ResolvedIdentitySchema = {
+	type: "object",
+	description:
+		"One identity of the person. The login lets the administrator check that the ID belongs to the right person.",
+	properties: {
+		login: {
+			type: "string",
+			description: "The login at the provider. Absent if Hephaestus knows none",
+		},
+		providerId: {
+			type: "integer",
+			format: "int64",
+		},
+		providerTeamId: {
+			type: "string",
+		},
+		subject: {
+			type: "string",
+		},
+	},
+	required: ["providerId", "subject"],
 } as const;
 
 export const ResourceCountsSchema = {
@@ -17591,11 +17510,6 @@ export const ReviewPersonSchema = {
 export const ReviewPracticeSchema = {
 	type: "object",
 	properties: {
-		editedIn: {
-			$ref: "#/components/schemas/PracticeEditedIn",
-			description:
-				"Where the practice is edited now, which decides whether Practice setup can edit it",
-		},
 		itemCounts: {
 			$ref: "#/components/schemas/ReviewItemCounts",
 		},
@@ -17648,7 +17562,6 @@ export const ReviewPracticeSchema = {
 		},
 	},
 	required: [
-		"editedIn",
 		"itemCounts",
 		"level",
 		"number",
@@ -20474,24 +20387,16 @@ export const SetMemberHiddenRequestSchema = {
 	required: ["hidden"],
 } as const;
 
-export const SetPracticeRepositoryRequestSchema = {
+export const SetPracticeStateRequestSchema = {
 	type: "object",
 	description:
-		"The monitored repository that holds the workspace's practices, and the directory of their folders in it.",
+		"Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).",
 	properties: {
-		directory: {
-			type: "string",
-			description: "A path relative to the repository root; .hephaestus/practices when absent",
-			maxLength: 255,
-			minLength: 0,
-			pattern: "^(?!/)(?!.*(^|/)(\\.\\.?|\\.git)(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
-		},
-		repositoryItemId: {
-			type: "string",
-			pattern: "^[1-9][0-9]*$",
+		state: {
+			$ref: "#/components/schemas/PracticeState",
 		},
 	},
-	required: ["repositoryItemId"],
+	required: ["state"],
 } as const;
 
 export const SetReviewScheduleEnabledRequestSchema = {

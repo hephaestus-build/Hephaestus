@@ -96,7 +96,7 @@ public class PracticeDraftController {
             @PathVariable String practiceSlug,
             @RequestBody @Valid ChangePracticeStateRequestDTO request) {
         if (request.state() != PracticeState.ACTIVE)
-            throw new InvalidInputException("A practice in use cannot become a draft again.");
+            throw new InvalidInputException("A draft practice can only be put in use.");
         drafts.activate(ctx, practiceSlug, request.expectedVersionId());
         return ResponseEntity.noContent().build();
     }

@@ -446,50 +446,50 @@ export const runnerStepsOnly = { skip: runnerStepsSkipReason() };
 
 /**
  * Substitutes the workflow expressions a step's shell reads, as the runner substitutes them: by
- * text, before bash sees any of it. An expression this cannot evaluate throws rather than rendering
- * empty, so a new one has to be taught here instead of quietly leaving its case untested.
+ * text, before bash sees any of it. The runner reads an unknown reference as empty. Here it throws, so a
+ * new one has to be taught instead of quietly leaving its case untested.
  */
 export function render(
 	shell: string,
 	results: Readonly<Record<string, string>>,
 	outputs: Readonly<Record<string, string>>,
+	run: {
+		readonly event?: string;
+		readonly digests?: string;
+		readonly inputs?: Readonly<Record<string, boolean>>;
+	} = {},
 ): string {
-	const value = (operand: string): string => {
-		const result = /^needs\.(?<job>[\w-]+)\.result$/u.exec(operand)?.groups?.job;
-		if (result !== undefined) {
-			const conclusion = results[result];
-			assert.ok(conclusion !== undefined, `${operand} is not one of the job's needs`);
-			return conclusion;
+	const inputs = { "eviction-drill": false, ...run.inputs };
+	const known = new Set([
+		"github.event_name",
+		"needs.*.result",
+		"needs.Image-build.outputs.amd64-digests",
+		...Object.keys(results).map((name) => `needs.${name}.result`),
+		...Object.keys(outputs).map((name) => `needs.detect-changes.outputs.${name}`),
+		...Object.keys(inputs).map((name) => `inputs.${name}`),
+	]);
+	for (const [expression] of shell.matchAll(/\$\{\{[\s\S]+?\}\}/gu)) {
+		// Without its strings, `needs['job']` is a reference that the set does not hold.
+		for (const [reference] of expression
+			.replaceAll(/'[^']*'/gu, "")
+			.matchAll(/(?<![\w.-])(?:github|inputs|needs)\b[\w.*[\]-]*/giu)) {
+			assert.ok(known.has(reference), `this test does not know \`${reference}\``);
 		}
-		const output = /^needs\.detect-changes\.outputs\.(?<name>[\w-]+)$/u.exec(operand)?.groups?.name;
-		if (output !== undefined) {
-			const declared = outputs[output];
-			assert.ok(declared !== undefined, `${operand} is not a detect-changes output`);
-			return declared;
-		}
-		const contained = /^contains\(needs\.\*\.result, '(?<result>\w+)'\)$/u.exec(operand)?.groups
-			?.result;
-		if (contained !== undefined) {
-			return String(Object.values(results).includes(contained));
-		}
-		throw new Error(`this test cannot evaluate \`${operand}\``);
+	}
+	// A build that succeeded handed over the digests that it pushed, and a fork pushes none.
+	const pushed = results["Image-build"] === "success" && outputs.publishable === "true";
+	const needs = {
+		...jobsOf(results),
+		"detect-changes": { result: results["detect-changes"], outputs },
+		"Image-build": {
+			result: results["Image-build"],
+			outputs: { "amd64-digests": run.digests ?? (pushed ? "digests" : "") },
+		},
 	};
-	return shell.replaceAll(/\$\{\{ (?<expression>.+?) \}\}/gu, (_, expression: string) => {
-		const terms = expression.split(" && ");
-		if (terms.length === 1 && !/ (?:==|!=) /u.test(expression)) {
-			return value(expression);
-		}
-		// A conjunction of comparisons renders as the literal `true` or `false`, which is why the
-		// workflow reduces its conditions to one before a shell ever sees them.
-		return String(
-			terms.every((term) => {
-				const comparison = /^(?<operand>.+) (?<operator>==|!=) '(?<literal>\w*)'$/u.exec(term);
-				assert.ok(comparison, `this test cannot evaluate \`${term}\``);
-				const { operand, operator, literal } = comparison.groups ?? {};
-				const equal = value(operand ?? "") === literal;
-				return operator === "==" ? equal : !equal;
-			}),
-		);
+	return expandExpressions(shell, {
+		needs,
+		github: { event_name: run.event ?? "pull_request" },
+		inputs,
 	});
 }
 
@@ -812,9 +812,10 @@ export const CANCEL_WORKFLOW = ".github/workflows/merge-group-cancel.yml";
 export const isCancelWorker = (worker: Record<string, unknown>) =>
 	worker.name === "Stop the merge group early" && worker.uses === `./${CANCEL_WORKFLOW}`;
 
-// The leg that publishes images, and those that install or judge what it published. They start only
-// after Security passed or was not selected.
+// The leg that pushes images, the one that signs them, and those that install or judge them. They start
+// only after Security passed or was not selected.
 export const PUBLISHED_IMAGE_LEGS = [
+	"Image-build",
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
@@ -835,6 +836,7 @@ export const RUN_ORDER = [
 	"Test",
 	"Build",
 	"Browser-tests",
+	"Image-build",
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
@@ -860,6 +862,7 @@ export function simulateRun(
 		"queue-images-complete": "false",
 		"light-tier": "false",
 		"queue-run": "",
+		"queue-images": "[]",
 		"alias-base": "",
 	};
 	const outputs = Object.fromEntries(
@@ -873,8 +876,21 @@ export function simulateRun(
 		if (jobRuns(workflow, name, event, completions)) {
 			result = name === "Security" ? security : "success";
 		}
-		const digest = name === "Docker" && result === "success" ? "sha256:image" : "";
-		completions[name] = { result, outputs: { "server-digest": digest, "agent-digest": digest } };
+		const passed = result === "success";
+		const digest = passed && name === "Docker" ? "sha256:image" : "";
+		const digests =
+			passed && name === "Image-build"
+				? '{"server":"sha256:image","agent":"sha256:image","postgres":"sha256:image"}'
+				: "";
+		completions[name] = {
+			result,
+			outputs: {
+				"server-digest": digest,
+				"agent-digest": digest,
+				"amd64-digests": digests,
+				"arm64-digests": digests,
+			},
+		};
 	}
 	return Object.fromEntries(
 		Object.entries(completions).map(([name, completion]) => [name, completion.result] as const),
@@ -947,6 +963,14 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 		"all-images",
 	],
 	"upstream-images": ["release-images", "release-preflight", "unfiltered"],
+	"Image-build": [
+		"server-image",
+		"agent-images",
+		"postgres-image",
+		"docker-config",
+		"kubernetes",
+		"all-images",
+	],
 	Docker: [
 		"server-image",
 		"agent-images",
@@ -955,5 +979,4 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 		"kubernetes",
 		"all-images",
 	],
-	Kubernetes: ["kubernetes"],
 };

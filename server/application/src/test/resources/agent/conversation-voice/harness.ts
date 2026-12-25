@@ -414,6 +414,54 @@ function situation(where: Origin, now: string, extra: string): string {
 	].join("\n");
 }
 
+const SITUATION_SOURCE = readFileSync(
+	new URL(
+		"../../../../main/java/de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSituation.java",
+		import.meta.url,
+	),
+	"utf8",
+);
+
+/** The question that ends an answer when Hephaestus asks for the next try, as ConversationSituation finds it. */
+const ASKS_FOR_THEIR_WORDS = (() => {
+	const block = /ASKS_FOR_THEIR_WORDS = Pattern\.compile\((?<text>.*?),\s+Pattern\.CASE/su.exec(
+		SITUATION_SOURCE,
+	)?.groups?.text;
+	assert.ok(block !== undefined, "ConversationSituation has the pattern of the question");
+	const literals = [...block.matchAll(/"(?<text>[^"]*)"/gu)].map(
+		(match) => match.groups?.text ?? "",
+	);
+	return new RegExp(literals.join("").replaceAll(String.raw`\\`, "\\"), "iu");
+})();
+
+/** The rule for a next try, as ConversationSituation adds it. */
+function nextTryRule(): string {
+	const block = /NEXT_TRY = """\n(?<text>.*?)"""/su.exec(SITUATION_SOURCE)?.groups?.text;
+	assert.ok(block !== undefined, "ConversationSituation has the rule for a next try");
+	return block.replaceAll("\\\n", "").replaceAll(/ {2,}/gu, " ").trim();
+}
+
+function asksForTheirWords(entry: unknown): boolean {
+	const message = isRecord(entry) ? entry.message : undefined;
+	if (!isRecord(message) || message.role !== "assistant" || !Array.isArray(message.content)) {
+		return false;
+	}
+	const last: unknown = message.content.at(-1);
+	return isRecord(last) && typeof last.text === "string" && ASKS_FOR_THEIR_WORDS.test(last.text);
+}
+
+/** The situation as ConversationSituation words it once the conversation has an earlier message. */
+function afterEarlier({ entries, situation: text }: TurnContext): string {
+	return entries.length === 0
+		? text
+		: text.replace(
+				/This is the first message of the conversation(?<here> here)?\./u,
+				(_match, here: string | undefined) =>
+					`Their conversation${here ?? ""} was quiet for 7 minutes before this message; the message before it is ` +
+					`from Tue 2026-10-27 09:05 Europe/Berlin.${asksForTheirWords(entries.at(-1)) ? `\n${nextTryRule()}` : ""}`,
+			);
+}
+
 const LINK_TOOLS: ReadonlySet<string> = new Set(["link_result", "link_problem", "show_feedback"]);
 
 export interface Reply {
@@ -474,11 +522,17 @@ export async function ask(
 		appended?: (stored: readonly SessionEntry[]) => void;
 	},
 ): Promise<Reply & { looked: string[]; linked: [LinkToolName, string][] }> {
-	const folder = context.loadContext ? appFolder : SLACK_FOLDER;
-	if (!context.loadContext) {
+	// Full access separates the app from Slack; an app turn has the repository tool only with a repository.
+	const folder = context.linkFeedback ? appFolder : SLACK_FOLDER;
+	if (!context.linkFeedback) {
 		assert.equal(repository, undefined, "a Slack turn has no repository");
 	}
-	const worker = fakeWorker({ ...context, systemPrompt: systemPrompt() }, folder, undefined, link);
+	const worker = fakeWorker(
+		{ ...context, situation: afterEarlier(context), systemPrompt: systemPrompt() },
+		folder,
+		undefined,
+		link,
+	);
 	const api = worker.api();
 	const running = startTurn(
 		repository === undefined
@@ -518,7 +572,7 @@ export async function ask(
 	repository?.appended?.(worker.appended);
 	const reply = replyOf(worker.appended);
 	const looked = tools.flatMap((tool) => {
-		if (!context.loadContext) {
+		if (!context.linkFeedback) {
 			assert.ok(!LINK_TOOLS.has(tool.name), `Slack tried to call ${tool.name}`);
 		}
 		let value: unknown;
@@ -554,6 +608,7 @@ export function turn(prompt: string, where: Origin = "app", extra = ""): TurnCon
 		...base,
 		situation: situation(where, now, extra),
 		loadContext: where === "app",
+		linkFeedback: where === "app",
 		model: { ...base.model, modelId },
 	};
 }

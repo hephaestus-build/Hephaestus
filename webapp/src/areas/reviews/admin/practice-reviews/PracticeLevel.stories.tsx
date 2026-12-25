@@ -111,18 +111,9 @@ export const Versions = meta.story({
 	},
 });
 
-/**
- * A practice edited in the practice repository: each version read from it names the commit, and the
- * link to Practice setup opens the practice, which says why it has no editor there.
- */
-export const EditedInRepository = meta.story({
+/** A version that was read from a repository names the commit it was read at. */
+export const VersionReadFromARepository = meta.story({
 	args: {
-		practice: {
-			status: "ready",
-			practice: practice && { ...practice, editedIn: "REPOSITORY" },
-			definitionOptions: mockPracticeDefinitionOptions,
-			groupName: "Review-ready work",
-		},
 		versions: {
 			status: "ready",
 			versions: practiceVersions.map((version) =>
@@ -136,13 +127,8 @@ export const EditedInRepository = meta.story({
 		const panel = within(await settledDrawerPanel());
 		const history = within(panel.getByRole("list", { name: "History" }));
 		await expect(history.getByText("4f2a9c1")).toBeVisible();
-		// Only the version read from the repository names a commit.
-		await expect(history.getAllByText(/Read from the practice repository at commit/u)).toHaveLength(
-			1,
-		);
-		const open = panel.getByRole("link", { name: "Open in Practice setup" });
-		await expect(open.getAttribute("href")).not.toContain("practice-edit");
-		await expect(panel.queryByRole("link", { name: "Edit in Practice setup" })).toBeNull();
+		// No other version names a commit.
+		await expect(history.getAllByText(/Read from a repository at commit/u)).toHaveLength(1);
 	},
 });
 

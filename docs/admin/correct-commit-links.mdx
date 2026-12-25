@@ -6,10 +6,15 @@ page_type: how-to
 
 Correct commit links when the author, committer or contributor of a stored commit links to the wrong account, or to no account.
 The correction job asks GitHub or GitLab which account owns each commit email of each repository.
-It asks about 50 emails every 5 minutes. When the provider limits a credential, the job moves on to another repository.
+It runs every 5 minutes and asks about up to 50 emails of one repository. When the provider limits a credential, the job moves on to another repository.
 
 GitHub answers several emails in one request. GitLab uses one request for each author email.
 GitLab leaves an email that appears only as a committer or a co-author unchanged.
+
+The GitHub sync asks about the emails of new commits itself.
+For GitLab, the job adds a question for each new author email that Hephaestus cannot match.
+It asks about an email again when a new commit arrives, if GitLab named an account for the email before.
+It does this only for repositories that a usable connection monitors.
 
 ## Before you start
 
@@ -30,7 +35,11 @@ The correction job runs by default.
 3. Read `commit_identity_resolutions_total` by `outcome`:
    - `resolved`: the provider named an account, and the links follow it.
    - `no_account`: no account owns the email, so the links are cleared.
-   - `erased`: the provider named an erased account, so the links are cleared.
+   - `erased`: the provider named an erased account. That person's email leaves the author, committer and contributors of each commit of the provider.
+     An email that an erasure removed while it waited also ends here.
+     The links beside the removed email leave too.
+     The message and the file list leave only if the person is the author or a stored co-author.
+     An email in any other message stays ([limits](./person-data-requests)).
    - `skipped`: another attempt already finished the email. No link changed.
    - `retry` and `unanswered`: the provider replied, but the reply did not settle the email. `retry` also counts an answer that Hephaestus could not store. No link changed. After 5 attempts, the email leaves the queue.
    - `deferred`: the provider limited its rate, could not be reached or refused the credential, so the email waits.
@@ -60,13 +69,31 @@ The correction job runs by default.
 `commit_identity_change` keeps each changed link for 90 days, with `target`, `row_id`, `old_user_id` and `new_user_id`.
 
 1. Find the row of the wrong correction in `commit_identity_change`.
-2. Run one conditional `UPDATE` on the table and the column that `target` names.
+2. On GitLab, first end the question about the email.
+   Otherwise the job asks again and brings the wrong link back.
+   The answer is then final for the email in this repository, and the job links no new commit with it:
+
+   ```sql
+   UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = now()
+     FROM git_commit asked, git_commit undone
+    WHERE undone.id = <row_id> AND asked.id = q.commit_id
+      AND q.repository_id = undone.repository_id
+      AND q.source = 'AUTHOR' AND asked.author_email = undone.author_email;
+   ```
+
+   For a committer link, compare with `undone.committer_email` instead.
+   For a contributor link, `undone.id` is the `commit_id` of the contributor row. Compare with the `email` of that row.
+
+   If you restore an empty link, a later sync can still fill it when GitHub or GitLab names an account for the email.
+3. Run one conditional `UPDATE` on the table and the column that `target` names.
    Set the column to `old_user_id`.
    Match `id` to `row_id`, and require that the column `IS NOT DISTINCT FROM new_user_id`.
-3. If the update changes no row, the link changed again. Leave it.
-4. For a restored author link, restore the `COMMIT_CREATED` Activity actors of that commit in the same way.
+4. If the update changes no row, the link changed again. Leave it.
+5. For a restored author link, restore the `COMMIT_CREATED` Activity actors of that commit in the same way.
    Match the repository and the commit ID, and change only actors that are `IS NOT DISTINCT FROM` the `new_user_id`.
    Never restore an erased account.
+
+You cannot undo a row with the outcome `erased`. The commit stays without that author or committer.
 
 A committer or contributor change does not change the Activity actor of the commit.
 An Activity correction without a changed commit link has no change record, so you cannot undo it.

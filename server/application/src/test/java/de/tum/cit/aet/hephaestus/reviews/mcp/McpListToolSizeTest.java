@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.practices.mcp.ListCatalogPracticesTool;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticeDraftsTool;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticeProposalsTool;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
@@ -283,6 +282,7 @@ class McpListToolSizeTest {
                         SLUG + index,
                         "A practice name that is as long as the longest catalog name gets",
                         "ITEM",
+                        false,
                         "a-group-slug-of-some-length",
                         index,
                         12,
@@ -303,7 +303,6 @@ class McpListToolSizeTest {
         return new ReviewPracticeDTO(
                 SLUG,
                 SLUG,
-                PracticeEditedIn.HEPHAESTUS,
                 "1",
                 1,
                 status,

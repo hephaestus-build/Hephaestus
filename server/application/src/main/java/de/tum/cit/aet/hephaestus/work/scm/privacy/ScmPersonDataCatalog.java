@@ -48,6 +48,9 @@ import tools.jackson.databind.ObjectMapper;
     "issue_merger"
 })
 public class ScmPersonDataCatalog implements PersonDataCatalog {
+    /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
+    static final String ERASED_LOGIN = "erased:";
+
     private static final String GIT_COMMIT_COLUMNS =
             "id,sha,message,message_body,html_url,authored_at,committed_at,additions,deletions,changed_files,"
                     + "author_email,signature_valid,authored_by_committer,committed_via_web,parent_count,last_sync_at,"
@@ -69,7 +72,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.id = ANY(:users)",
                         "id,created_at,updated_at,avatar_url,email,html_url,login,name,type,native_id,provider_id",
                         "id",
-                        "login='erased:'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
+                        "login='" + ERASED_LOGIN + "'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
                         700),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,

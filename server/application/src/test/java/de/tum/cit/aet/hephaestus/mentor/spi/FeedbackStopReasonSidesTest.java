@@ -64,7 +64,8 @@ class FeedbackStopReasonSidesTest {
             FeedbackStopReason.NOT_SENT_AGAIN,
             FeedbackStopReason.RESTORE_HELD,
             FeedbackStopReason.LINEAGE_CLOSED,
-            FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+            FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT,
+            FeedbackStopReason.PRACTICE_STOPPED);
 
     @Test
     void shouldPlaceEveryStopReasonOnExactlyOneSide() {
@@ -92,7 +93,7 @@ class FeedbackStopReasonSidesTest {
                 REVIEWED_VERSION_CHANGED SOURCE_BRANCH_MISSING REVIEW_CANCELLED EVIDENCE_NOT_PERMITTED
                 NO_EVIDENCE UNCORROBORATED PUBLIC_HISTORY_CHANGED PUBLIC_DELIVERY_UNRESOLVED STEP_LIMIT
                 NOT_COMPOSED NOT_SENT_AGAIN DEADLINE_PASSED RESTORE_HELD LINEAGE_CLOSED
-                WRITTEN_BY_ANOTHER_ACCOUNT
+                WRITTEN_BY_ANOTHER_ACCOUNT PRACTICE_STOPPED
                 """;
         assertThat(EnumSet.complementOf(EnumSet.copyOf(FeedbackStopReason.READ_AS_NOT_SENT_AGAIN)))
                 .extracting(FeedbackStopReason::name)

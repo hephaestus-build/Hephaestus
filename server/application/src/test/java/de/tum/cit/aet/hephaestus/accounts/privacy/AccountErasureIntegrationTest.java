@@ -421,7 +421,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 registry.stores().stream().map(PersonDataContributor::store).toList();
         String previousStore = stores.get(stores.indexOf("feedback") - 1);
         var paused = pauseAfterStore(requestId, previousStore);
-        assertThat(PersonDataStoreReceipt.counts(mapper, paused.getCompletedJson()))
+        assertThat(PersonDataReceiptCounts.of(mapper, paused.getCompletedJson()))
                 .doesNotContainKey("feedback");
         assertThat(freshAccountExport(developer))
                 .contains(keptWords, withdrawn.getId().toString())
@@ -448,7 +448,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
         var paused = personData.get(requestId).request();
         assertThat(paused.getState()).isEqualTo(PersonDataRequest.State.ERASING);
-        assertThat(PersonDataStoreReceipt.counts(mapper, paused.getCompletedJson()))
+        assertThat(PersonDataReceiptCounts.of(mapper, paused.getCompletedJson()))
                 .containsKey(store);
         return paused;
     }
@@ -745,7 +745,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         personData.run(request);
         var erasedRequest = personData.get(request).request();
         assertThat(erasedRequest.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(PersonDataStoreReceipt.counts(mapper, erasedRequest.getCompletedJson())
+        assertThat(PersonDataReceiptCounts.of(mapper, erasedRequest.getCompletedJson())
                         .get("provider_event"))
                 .isEqualTo(resume ? 4L : 3L);
         for (String erased : erasedDeliveries) {
@@ -949,7 +949,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
         var request = personData.get(requestId).request();
         assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(PersonDataStoreReceipt.counts(mapper, request.getCompletedJson())
+        assertThat(PersonDataReceiptCounts.of(mapper, request.getCompletedJson())
                         .get("installation_account"))
                 .as("the purge erased the namespace, not the step")
                 .isZero();
@@ -1004,7 +1004,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
         var request = personData.get(requestId).request();
         assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(PersonDataStoreReceipt.counts(mapper, request.getCompletedJson())
+        assertThat(PersonDataReceiptCounts.of(mapper, request.getCompletedJson())
                         .get("installation_account"))
                 .isEqualTo(2L);
         for (long connection : List.of(lookalike, unnamed)) {
@@ -1058,7 +1058,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
         var request = personData.get(requestId).request();
         assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(PersonDataStoreReceipt.counts(mapper, request.getCompletedJson())
+        assertThat(PersonDataReceiptCounts.of(mapper, request.getCompletedJson())
                         .get("installation_account"))
                 .isEqualTo(1L);
         var erased = jdbc.queryForMap(
@@ -1289,7 +1289,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("4747");
     }
 
-    /** GitHub renamed the account, and the workspace did not follow, so only the stored ID still names the person. */
+    /**
+     * GitHub renamed the account, and another person took the login, so the row of the person holds a stand-in. The
+     * workspace did not follow, so only the stored ID still names the person.
+     */
     @Test
     void shouldFindTheWorkspaceOfARenamedAccountByTheIdThatItsTokenConnectionStores() {
         long connection = erasableInstallation(4545L, "present-login", "renamed-token-install");
@@ -1300,6 +1303,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE workspace SET account_login='former-login' WHERE id=(SELECT workspace_id FROM connection WHERE id=?)",
                 connection);
+        jdbc.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE native_id=4545");
         UUID requestId = previewErasure();
         var export = PersonDataBundles.of(
                 personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
@@ -1646,7 +1650,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(remainingResults).isZero();
         assertThat(remainingProblems).isZero();
-        Map<String, Long> erased = PersonDataStoreReceipt.counts(mapper, receipt.getCompletedJson());
+        Map<String, Long> erased = PersonDataReceiptCounts.of(mapper, receipt.getCompletedJson());
         assertThat(erased).containsEntry("result", 1L).containsEntry("problem", 1L);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, otherResult.getId()))
                 .isOne();
@@ -2184,13 +2188,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID otherRun = Objects.requireNonNull(otherWork.job().getRunId());
         transcriptPart(workspaceId, runId, "SERVED", "ANSWER-NAMES-THE-DEVELOPER-CANARY");
         transcriptPart(workspaceId, runId, "REPLY", null);
+        transcriptPart(workspaceId, handedOffRun(work.job().getId(), runId), "REPLY", null);
         transcriptPart(otherWorkspaceId, otherRun, "SERVED", "OTHER-WORKSPACE-ANSWER");
 
         long providerId = Objects.requireNonNull(provider.getId());
         var preview = personData.preview(administratorId, null, List.of(new PersonIdentity(providerId, "42", null)));
         UUID requestId = preview.request().getId();
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
-        assertThat(counts.get("composer_transcript_part")).isEqualTo(2L);
+        assertThat(counts.get("composer_transcript_part"))
+                .as("the parts of the job's run and of the run that it handed off")
+                .isEqualTo(3L);
         var export = PersonDataBundles.of(
                 personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("composer_transcript_part")).isEmpty();
@@ -2211,6 +2218,24 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         otherWorkspaceId))
                 .as("another workspace's transcript stays")
                 .containsExactly("OTHER-WORKSPACE-ANSWER");
+    }
+
+    /** The ended measuring run that a job keeps after its hand-off to the run {@code runId}. */
+    private UUID handedOffRun(UUID jobId, UUID runId) {
+        UUID measuring = UUID.randomUUID();
+        // The database checks at the commit that the run and the job belong together.
+        transactions.executeWithoutResult(status -> {
+            assertThat(jdbc.update("""
+                            INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
+                                available_at, stop_reason, created_at, started_at, ended_at)
+                            SELECT ?, workspace_id, 'REVIEW', band, concurrency_key || ':measuring', 'ENDED', 0, 1,
+                                available_at, 'HANDED_OFF', created_at, created_at, clock_timestamp()
+                            FROM agent_run WHERE id = ?
+                            """, measuring, runId)).isOne();
+            assertThat(jdbc.update("UPDATE review_job SET handed_off_run_id = ? WHERE id = ?", measuring, jobId))
+                    .isOne();
+        });
+        return measuring;
     }
 
     private void transcriptPart(long workspaceId, UUID runId, String kind, @Nullable String answer) {
@@ -2983,7 +3008,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(receipt.getScopeJson()).isNull();
         assertThat(receipt.getSelectionsJson()).isNull();
-        Map<String, Long> completed = PersonDataStoreReceipt.counts(mapper, receipt.getCompletedJson());
+        Map<String, Long> completed = PersonDataReceiptCounts.of(mapper, receipt.getCompletedJson());
         Map<String, Long> expectedReceipts = new TreeMap<>(counts);
         // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and the
         // copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure

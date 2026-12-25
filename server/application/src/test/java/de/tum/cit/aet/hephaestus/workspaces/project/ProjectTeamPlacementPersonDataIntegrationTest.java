@@ -8,9 +8,9 @@ import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection.RowKey;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -132,7 +132,7 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
         personData.requestErasure(request, adminId, true, false);
         personData.run(request);
 
-        var receipts = PersonDataStoreReceipt.counts(
+        var receipts = PersonDataReceiptCounts.of(
                 mapper, Objects.requireNonNull(personData.get(request).request().getCompletedJson()));
         assertThat(receipts).containsEntry(STORE, 3L).containsEntry("identity", 1L);
         assertThat(exists(applied)).isFalse();

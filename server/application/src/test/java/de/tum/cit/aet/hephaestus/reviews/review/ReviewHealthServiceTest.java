@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
@@ -202,6 +203,22 @@ class ReviewHealthServiceTest extends BaseUnitTest {
         when(modes.effectiveModes(WORKSPACE, List.of(1L, 2L, 3L)))
                 .thenReturn(Map.of(1L, FeedbackMode.OFF, 2L, FeedbackMode.AUTOMATIC));
         assertThat(health.health(CONTEXT, READER)).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveAStoppedPracticeOutOfTheHealthProblems() {
+        var active = ReviewTestData.practice(WORKSPACE, 1, "off");
+        when(practices.inUse(WORKSPACE))
+                .thenReturn(List.of(active, ReviewTestData.stopped(ReviewTestData.practice(WORKSPACE, 2, "stopped"))));
+        lenient()
+                .when(modes.effectiveModes(WORKSPACE, List.of(1L, 2L)))
+                .thenReturn(Map.of(1L, FeedbackMode.OFF, 2L, FeedbackMode.AUTOMATIC));
+        when(modes.effectiveModes(WORKSPACE, List.of(1L))).thenReturn(Map.of(1L, FeedbackMode.OFF));
+
+        assertThat(health.health(CONTEXT, READER))
+                .containsExactly(new Problem(
+                        Code.FEEDBACK_OFF, Severity.WARNING, new FeedbackModeEvidenceDTO(1, 1), "list_practices"));
+        verify(stopped).problems(WORKSPACE, List.of(active));
     }
 
     @Test

@@ -798,7 +798,7 @@ The request has four parts, in this order:
 
 1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
    `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 24 KiB or less, because each model call sends them again.
-2. The tools. Only app turns have `load_context`.
+2. The tools. A turn has `load_context` only when its situation names a repository that this developer can load. A Slack turn never has it.
 3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
 4. The situation (`ConversationSituation`). The loop adds it as the last message and never stores it.
 
@@ -923,6 +923,10 @@ The situation message gives these facts:
 
 - The time now, and whether the question was written in the app or in Slack.
 - The time since the last message.
+- The rule for a next try, when the last answer ended with the prompt's question for one.
+  An example of that question is "How would you write that to them now?".
+  The message is then the text for that person, and not a question to Hephaestus. Hephaestus still answers a question about its own words, a "How do I …?" question, thanks and another subject. It also still gives its view of the text or an example, if they ask for that. A hint that the developer may hurt themselves comes first.
+  The server knows this question in English and German. In another language, only the prompt gives the rule.
 - For a thread, its parent and the main entries since the thread started.
 - For the main conversation, up to 10 open threads.
 - The page that the Ask Hephaestus panel was opened on, if the client sent one.
@@ -1073,10 +1077,11 @@ Hephaestus uses Pi's own compaction, with Pi's default summary prompt.
   The server does not store that summary, because it can quote what a tool returned in the turn.
   The server also stores a zero usage for each answer after it, because that usage counted the shortened conversation.
   Pi skips a zero usage: it takes the last usage above zero and estimates the messages after it.
+  After a later `context_edit` or summary, Pi estimates all messages.
   Thus, the next turn compacts before its prompt when the conversation is past the trigger.
 
 Pi's own check before a prompt trusts the usage of its last answer, if that usage is above zero.
-It does not count what came after that answer.
+In a conversation without a `context_edit`, it does not count what came after that answer.
 The loop also counts what the ledger holds after that answer, for example the question of a failed turn.
 A summary that the loop writes before its question is one of the turn's entries, so the end of the turn stores it.
 The server stores it as a `SUMMARY` entry, with `fromSeq` and `toSeq` of the entries that it covers.

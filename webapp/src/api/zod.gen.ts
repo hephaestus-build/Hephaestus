@@ -1439,6 +1439,7 @@ export const zFeedbackStopReason = z.enum([
 	"RESTORE_HELD",
 	"LINEAGE_CLOSED",
 	"WRITTEN_BY_ANOTHER_ACCOUNT",
+	"PRACTICE_STOPPED",
 ]);
 
 export const zFeedbackCheck = z.object({
@@ -3191,6 +3192,8 @@ export const zPendingCardCommand = z.object({
 	state: z.enum(["PENDING"]),
 });
 
+export const zPersonDataAdminPersonDataStoreState = z.enum(["NOT_DONE", "DONE", "NOT_CONFIRMED"]);
+
 export const zPersonDataCopyHandler = z.enum(["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"]);
 
 /**
@@ -3223,9 +3226,13 @@ export const zPersonDataRequestState = z.enum([
 	"EXPIRED",
 ]);
 
-export const zPersonDataScope = z.object({
-	accountId: z.int().optional(),
-	identities: z.array(zIdentity),
+/**
+ * One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
+ * a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+ */
+export const zPersonDataStore = z.object({
+	name: z.string(),
+	state: zPersonDataAdminPersonDataStoreState,
 });
 
 export const zPersonDataWaitingFor = z.enum([
@@ -3233,19 +3240,6 @@ export const zPersonDataWaitingFor = z.enum([
 	"MENTOR_RETRACT",
 	"OPEN_WRITES",
 ]);
-
-export const zPersonDataRequest = z.object({
-	completed: z.record(z.string(), z.int()),
-	counts: z.record(z.string(), z.int()),
-	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	externalDeliveries: z.array(zExternalDelivery),
-	failureCode: z.string().optional(),
-	id: z.uuid(),
-	scope: zPersonDataScope.optional(),
-	state: zPersonDataRequestState,
-	waitingFor: zPersonDataWaitingFor.optional(),
-});
 
 export const zPersonalAiScopeRequest = z.object({
 	aiChoice: zAiChoice,
@@ -3324,15 +3318,6 @@ export const zPracticeDeliveryStatus = z.enum(["ACTIVE", "PAUSED"]);
 
 export const zDeliveryEvidence = z.object({
 	deliveryStatus: zPracticeDeliveryStatus,
-});
-
-export const zPracticeEditedIn = z.enum(["HEPHAESTUS", "REPOSITORY"]);
-
-/**
- * Where the practice is edited from now on: Move to repository, or Edit in Hephaestus.
- */
-export const zChangePracticeEditedInRequest = z.object({
-	editedIn: zPracticeEditedIn,
 });
 
 /**
@@ -3544,7 +3529,7 @@ export const zPracticeReviewScopePreview = z.object({
 	widens: z.boolean(),
 });
 
-export const zPracticeState = z.enum(["ACTIVE", "DRAFT"]);
+export const zPracticeState = z.enum(["ACTIVE", "STOPPED", "DRAFT"]);
 
 /**
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
@@ -3574,42 +3559,6 @@ export const zPracticeDraft = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	warnings: z.array(zPracticeFileProblem),
-});
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zPracticeSyncStatus = z.string();
-
-/**
- * What a sync of the practice repository did with one folder, or with a practice whose folder is gone.
- */
-export const zPracticeSyncResult = z.object({
-	problems: z.array(zPracticeFileProblem),
-	slug: z.string(),
-	status: zPracticeSyncStatus,
-	untried: z.boolean(),
-});
-
-/**
- * The report of a sync of the practice repository from its default branch (ADR 0118).
- */
-export const zPracticeRepositorySync = z.object({
-	commit: z.string(),
-	practices: z.array(zPracticeSyncResult),
-	problems: z.array(zPracticeFileProblem),
-	syncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-/**
- * The workspace's practice repository (ADR 0118).
- */
-export const zPracticeRepository = z.object({
-	defaultBranch: z.string().optional(),
-	directory: z.string(),
-	lastSync: zPracticeRepositorySync.optional(),
-	nameWithOwner: z.string().optional(),
-	repositoryItemId: z.string(),
 });
 
 /**
@@ -4753,6 +4702,35 @@ export const zReserveResearchDays = z.object({
 		.string()
 		.min(1)
 		.regex(/[1-9][0-9]{0,18}/),
+});
+
+/**
+ * One identity of the person. The login lets the administrator check that the ID belongs to the right person.
+ */
+export const zResolvedIdentity = z.object({
+	login: z.string().optional(),
+	providerId: z.int(),
+	providerTeamId: z.string().optional(),
+	subject: z.string(),
+});
+
+export const zPersonDataScope = z.object({
+	accountId: z.int().optional(),
+	accountName: z.string().optional(),
+	identities: z.array(zResolvedIdentity),
+});
+
+export const zPersonDataRequest = z.object({
+	dataFound: z.boolean(),
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	externalDeliveries: z.array(zExternalDelivery),
+	failureCode: z.string().optional(),
+	id: z.uuid(),
+	scope: zPersonDataScope.optional(),
+	state: zPersonDataRequestState,
+	stores: z.array(zPersonDataStore),
+	waitingFor: zPersonDataWaitingFor.optional(),
 });
 
 /**
@@ -6149,7 +6127,6 @@ export const zPractice = z.object({
 	catalogOrigin: zCatalogOrigin,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	currentVersion: zPracticeVersion,
-	editedIn: zPracticeEditedIn,
 	feedbackMode: zFeedbackModeAssignment,
 	groupSlug: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
@@ -6161,6 +6138,7 @@ export const zPractice = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	slug: z.string(),
+	state: zPracticeState,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 });
 
@@ -6285,7 +6263,6 @@ export const zPracticeScriptRun = z.object({
 });
 
 export const zReviewPractice = z.object({
-	editedIn: zPracticeEditedIn,
 	itemCounts: zReviewItemCounts,
 	level: zPracticeLevel,
 	number: z
@@ -6376,16 +6353,10 @@ export const zSetMemberHiddenRequest = z.object({
 });
 
 /**
- * The monitored repository that holds the workspace's practices, and the directory of their folders in it.
+ * Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
  */
-export const zSetPracticeRepositoryRequest = z.object({
-	directory: z
-		.string()
-		.min(0)
-		.max(255)
-		.regex(/^(?!\/)(?!.*(^|\/)(\.\.?|\.git)(\/|$))[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/)
-		.optional(),
-	repositoryItemId: z.string().regex(/^[1-9][0-9]*$/),
+export const zSetPracticeStateRequest = z.object({
+	state: zPracticeState,
 });
 
 export const zSetReviewScheduleEnabledRequest = z.object({

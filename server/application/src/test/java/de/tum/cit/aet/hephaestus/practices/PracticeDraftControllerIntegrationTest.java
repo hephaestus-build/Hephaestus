@@ -275,7 +275,6 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 mapper.valueToTree(otherPin),
                 null,
                 true,
-                null,
                 Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
                 Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
         var storedId = Objects.requireNonNull(stored.getId()).toString();
@@ -303,7 +302,6 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 spaced,
                 null,
                 false,
-                null,
                 Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
                 Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass()))));
         practices.saveAndFlush(practice);
@@ -312,6 +310,30 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(proposalIds())
                 .containsExactly(Objects.requireNonNull(tried.getId()).toString());
+    }
+
+    /** A stopped practice is in use, so its proposals follow the same rules: another accepted pin alone is none. */
+    @Test
+    void shouldListAndDismissTheProposalsOfAStoppedPractice() {
+        var practice = scenario.practice();
+        var current = versions.definitionOf(practice.getCurrentVersion());
+        var otherPin = DefinitionTestFixtures.onPredecessorContract(current);
+        assertThat(otherPin).isNotEqualTo(current);
+        versionRows.saveAndFlush(new PracticeVersion(
+                practice,
+                2,
+                mapper.valueToTree(otherPin),
+                null,
+                true,
+                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
+                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
+        var proposed = save(practice.getSlug(), folder("Explain the risk."));
+
+        jdbc.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice.getId());
+
+        assertThat(proposalIds()).containsExactly(proposed.versionId());
+        assertThat(dismiss(proposed.versionId())).isEqualTo(204);
+        assertThat(proposalIds()).isEmpty();
     }
 
     @Test
@@ -422,9 +444,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.content[0].practices[0].practiceName")
                 .isEqualTo(draft.name())
                 .jsonPath("$.content[0].practices[0].practiceVersionId")
-                .isEqualTo(draft.versionId())
-                .jsonPath("$.content[0].practices[0].editedIn")
-                .isEqualTo(practice.getEditedIn().name());
+                .isEqualTo(draft.versionId());
     }
 
     @Test

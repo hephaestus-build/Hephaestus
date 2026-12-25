@@ -947,10 +947,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
 		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practice-repository",
-			() => new HttpResponse(null, { status: 204 }),
-		),
 		http.get("*/workspaces/:workspaceSlug/practices/releases", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
 			HttpResponse.json(mockDefinitionOptions),

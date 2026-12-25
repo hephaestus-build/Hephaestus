@@ -211,6 +211,7 @@ await test("release channels accept numbered candidates and refuse candidate dow
 		release: "v1.0.0-rc.10",
 		commit: sha,
 		channelCommit: "b".repeat(40),
+		channelIdentity: "e".repeat(64),
 		appliedAt: "2026-10-30T12:00:00Z",
 	};
 	assert.equal(

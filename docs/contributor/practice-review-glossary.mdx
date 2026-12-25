@@ -87,6 +87,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review on**           | The events and recorded state that select a practice for automatic review.                                                                                    | definition.reviewOn                                 |
 | **Applies when**        | The conditions that establish whether a practice applies on every review origin.                                                                              | definition.appliesWhen                              |
 | **Reviewed by**         | Who reviews a practice: Hephaestus, people or nobody.                                                                                                         | definition.reviewedBy                               |
+| **Stopped practice** | A practice in use that an admin stopped. Hephaestus starts no review of it and sends no feedback from it. Its version, results, feedback mode and group stay. An admin can resume it. | practice.state `STOPPED`, practice.stopped_at |
 | **Practice script**     | Code that reviews one practice for one item and returns one candidate observation.                                                                            | definition.script                                   |
 | **Practice question** | One of the one to three ordered questions that a practice asks about the work. Hephaestus asks each in one model call and checks the answer and the lines it cites. The first answer that is not yes decides the outcome, and an answer of no names its question as the duty that the work misses. | definition.questions |
 | **Candidate**           | The proposed observation that a script returns before server admission.                                                                                       | Candidate                                           |
@@ -181,6 +182,11 @@ Off prevents feedback at every destination but does not prevent eligible observa
 An Off practice records observations at milestones and outcomes, not on every push or edit ([Select a review](./practice-review-pipeline#select-a-review)).
 Approve first ended at the cutover.
 No new draft waits for an admin decision, and an unsent draft closed with `APPROVAL_RETIRED`.
+
+A stopped practice keeps its feedback mode.
+The delivery gate checks the stop before the mode and refuses each piece with the stop reason `PRACTICE_STOPPED`.
+After a resume, it still refuses a piece that was not delivered when its review was asked for before the stop.
+
 Automatic permits delivery on the work after the normal policy checks and when the work copy is on.
 
 The work copy setting `work_copy_enabled` drops only the destination on the work. A false value stops a copy with `WORK_COPY_OFF`.
@@ -336,6 +342,9 @@ The next readiness edge of the item selects that practice again.
 The checks event of the head is such an edge.
 A practice that reads the checks as Optional never waits.
 These reasons establish nothing about the work.
+
+A practice that an admin stopped before the review started is withheld with `PRACTICE_STOPPED`.
+No later event carries it, so a resume starts no review of its own.
 
 ## Currentness
 

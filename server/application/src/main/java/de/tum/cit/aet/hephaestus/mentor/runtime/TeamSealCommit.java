@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.Receipt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -45,6 +46,7 @@ class TeamSealCommit {
     private final TeamDecisionReads decisions;
     private final TeamGuidanceReads guidance;
     private final FeedbackModeQuery feedbackModes;
+    private final StoppedPractices stoppedPractices;
     private final TeamFeedbackPort feedback;
     private final TeamPlacePosts posts;
     private final ResultHolds holds;
@@ -147,8 +149,12 @@ class TeamSealCommit {
             if (revisions.size() != advised.size()) return false;
             revisions.forEach(revision -> practices.add(revision.practiceId()));
         }
-        var modes = feedbackModes.effectiveModes(workspace, practices);
-        return practices.stream().allMatch(practice -> unasked(modes.getOrDefault(practice, FeedbackMode.OFF)));
+        // A resume opens the places again, but not for a review that was asked for before the stop.
+        if (stoppedPractices.ofReview(workspace, reviewId).stream().anyMatch(practices::contains)) return false;
+        var places = feedbackModes.effectivePlaces(workspace, practices);
+        return practices.stream()
+                .allMatch(practice -> places.getOrDefault(practice, FeedbackPlaces.of(FeedbackMode.OFF))
+                        .allowsUnasked(FeedbackDestination.CONVERSATION));
     }
 
     /**
@@ -268,14 +274,6 @@ class TeamSealCommit {
                 .map(TeamPost.Source::id)
                 .distinct()
                 .toList();
-    }
-
-    /**
-     * Whether Hephaestus may show a practice's feedback in a team's discussion without anyone asking: the discussion is
-     * a conversation that Hephaestus starts (ADR 0137). {@code ON_REQUEST} and {@code OFF} never may.
-     */
-    private static boolean unasked(FeedbackMode mode) {
-        return FeedbackPlaces.of(mode).allowsUnasked(FeedbackDestination.CONVERSATION);
     }
 
     /**

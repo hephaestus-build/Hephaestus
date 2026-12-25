@@ -86,8 +86,10 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
             nativeQuery = true)
     int moveToCanonicalPullRequest(@Param("repositoryId") long repositoryId, @Param("ids") Collection<Long> ids);
 
-    @Query("SELECT c.id AS id, c.nativeId AS nativeId FROM IssueComment c WHERE c.issue.id = :parentId")
-    List<NoteIdProjection> findNoteIdsByParentId(@Param("parentId") long parentId);
+    @Query("SELECT c.id AS id, c.nativeId AS nativeId FROM IssueComment c WHERE c.issue.id = :parentId"
+            + " AND COALESCE(c.createdAt, :createdBefore) <= :createdBefore")
+    List<NoteIdProjection> findNoteIdsByParentId(
+            @Param("parentId") long parentId, @Param("createdBefore") Instant createdBefore);
 
     @WorkspaceAgnostic(
             "GitLab note reconciliation deletes the notes that the provider no longer lists under one shared parent it syncs")

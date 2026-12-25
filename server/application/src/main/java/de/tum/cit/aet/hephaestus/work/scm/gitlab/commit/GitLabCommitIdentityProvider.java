@@ -65,6 +65,11 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     }
 
     @Override
+    public boolean asksAboutNewAuthors() {
+        return true;
+    }
+
+    @Override
     public Batch answer(
             String nameWithOwner, long providerId, long scopeId, SourceConnection asked, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();

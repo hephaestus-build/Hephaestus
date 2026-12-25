@@ -55,7 +55,7 @@ class DraftPracticeFilterArchTest {
                     var reads = READS_PRACTICE.matcher(statement);
                     while (reads.find()) {
                         String alias = reads.group(1) == null ? "" : Pattern.quote(reads.group(1)) + "\\.";
-                        if (Pattern.compile("\\b" + alias + "state\\s*=\\s*'ACTIVE'")
+                        if (Pattern.compile("\\b" + alias + "state\\s*<>\\s*'DRAFT'")
                                 .matcher(statement)
                                 .find()) continue;
                         if (EXEMPT.containsKey(name)) exemptSeen.put(name, true);
@@ -66,7 +66,7 @@ class DraftPracticeFilterArchTest {
         }
         assertThat(unnamed)
                 .as(
-                        "native SQL that reads practices must say state = 'ACTIVE', or why the drafts it cannot see never matter")
+                        "native SQL that reads practices must say state <> 'DRAFT', or why the drafts it cannot see never matter")
                 .isEmpty();
         assertThat(exemptSeen.keySet())
                 .as("an exemption whose class no longer reads practices natively must go")

@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -36,11 +38,12 @@ public class DeletedIssues {
     private static final int MOST_READS = 100;
 
     private final IssueRepository issues;
+    private final DeletedItems deletedItems;
     private final ApplicationEventPublisher events;
 
     /**
      * Asks the tool for each stored issue that its complete list does not have, also for those with a mark. An issue that
-     * was stored after the list was read is one of them, and the tool then says that it exists.
+     * was stored after the list was read is one of them, so the proof must also hold for an issue that is new.
      *
      * @param listed every number in the list
      */
@@ -92,9 +95,21 @@ public class DeletedIssues {
         return new ProvenDeletions(List.copyOf(deleted), complete);
     }
 
-    /** Call it in the transaction that holds the connection of the reads. */
+    /**
+     * Erases the items and remembers their IDs, so no later delivery stores one again. Call it in the transaction that
+     * holds the connection of the reads.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(long workspaceId, Repository repository, IdentityProviderType provider, ProvenDeletions deleted) {
+    public void erase(
+            long workspaceId,
+            Repository repository,
+            IdentityProviderType provider,
+            DeletedItemKind kind,
+            ProvenDeletions deleted) {
+        deletedItems.add(
+                repository.getId(),
+                kind,
+                deleted.issues().stream().map(StoredIssue::nativeId).toList());
         var context = EventContext.forSync(workspaceId, RepositoryRef.from(repository), provider, Instant.now());
         // Two workspaces can erase the same issues at once, so both take them in one order.
         issues.findAllById(deleted.issues().stream().map(StoredIssue::id).toList()).stream()
@@ -107,7 +122,10 @@ public class DeletedIssues {
                 deleted.issues().size());
     }
 
-    /** Erases the issue with its comments, and what the item of each workspace kept of it. */
+    /**
+     * Erases the issue with its comments and reviews, and what the item of each workspace kept of it. The caller
+     * remembers the ID first.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void erase(Issue issue, EventContext context) {
         eraseOne(issue, context);

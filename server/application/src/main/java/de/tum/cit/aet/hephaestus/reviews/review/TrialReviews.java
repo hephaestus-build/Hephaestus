@@ -33,9 +33,6 @@ public interface TrialReviews {
     /** Of these versions, the ones that a trial completed, also after the trial's report expired. */
     List<TriedVersion> finished(long workspaceId, Set<Long> versionIds, long requesterId);
 
-    /** Whether a trial produced a candidate for any of these versions, also one that admission refused. */
-    boolean ranToTheEnd(long workspaceId, Set<Long> versionIds);
-
     /** Deletes the trials of a practice with everything that they hold, in the caller's transaction. */
     void deleteAll(long workspaceId, long practiceId);
 

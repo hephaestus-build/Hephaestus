@@ -108,7 +108,6 @@ import type {
 	GetOwnReviewResponse,
 	GetPasskeyStatusResponse,
 	GetPracticeGroupResponse,
-	GetPracticeRepositoryResponse,
 	GetPracticeResponse,
 	GetPracticeTrialResponse,
 	GetProductFeedbackDestinationsResponse,
@@ -224,7 +223,7 @@ import type {
 	SetGroupFeedbackModeResponse,
 	SetMemberHiddenResponse,
 	SetPracticeFeedbackModeResponse,
-	SetPracticeRepositoryResponse,
+	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
 	SetTeamProjectWorkEndResponse,
 	SetTeamWorkRetentionResponse,
@@ -234,7 +233,6 @@ import type {
 	SubmitHostVersionResponse,
 	SubmitInstanceProductFeedbackResponse,
 	SubmitWorkspaceProductFeedbackResponse,
-	SyncPracticeRepositoryResponse,
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
 	UpdateCheckInResponse,
@@ -2630,41 +2628,6 @@ export const getOwnReviewResponseTransformer = async (data: any): Promise<GetOwn
 	return data;
 };
 
-const practiceRepositorySyncSchemaResponseTransformer = (data: any) => {
-	data.syncedAt = new Date(data.syncedAt);
-	return data;
-};
-
-const practiceRepositorySchemaResponseTransformer = (data: any) => {
-	if (data.lastSync) {
-		data.lastSync = practiceRepositorySyncSchemaResponseTransformer(data.lastSync);
-	}
-	return data;
-};
-
-export const getPracticeRepositoryResponseTransformer = async (
-	data: any,
-): Promise<GetPracticeRepositoryResponse> => {
-	if (data) {
-		data = practiceRepositorySchemaResponseTransformer(data);
-	}
-	return data;
-};
-
-export const setPracticeRepositoryResponseTransformer = async (
-	data: any,
-): Promise<SetPracticeRepositoryResponse> => {
-	data = practiceRepositorySchemaResponseTransformer(data);
-	return data;
-};
-
-export const syncPracticeRepositoryResponseTransformer = async (
-	data: any,
-): Promise<SyncPracticeRepositoryResponse> => {
-	data = practiceRepositorySyncSchemaResponseTransformer(data);
-	return data;
-};
-
 const trialSchemaResponseTransformer = (data: any) => {
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
@@ -4650,6 +4613,13 @@ export const movePracticeResponseTransformer = async (data: any): Promise<MovePr
 export const bindPracticeGroupResponseTransformer = async (
 	data: any,
 ): Promise<BindPracticeGroupResponse> => {
+	data = practiceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setPracticeStateResponseTransformer = async (
+	data: any,
+): Promise<SetPracticeStateResponse> => {
 	data = practiceSchemaResponseTransformer(data);
 	return data;
 };

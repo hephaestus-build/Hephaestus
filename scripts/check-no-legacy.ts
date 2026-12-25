@@ -109,22 +109,6 @@ function redirectOnlyRoute(
 }
 
 /**
- * A public workspace host moves each read to the workspace's address on the instance host (ADR 0155). The host is a
- * current address of the workspace, not an old path.
- */
-function workspaceHostRedirect(file: string, source: string, statement: string): boolean {
-	const redirect = "response.setStatus(HttpServletResponse.SC_PERMANENT_REDIRECT);";
-	return (
-		file ===
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/WorkspaceHostGuardConfiguration.java" &&
-		statement === redirect &&
-		source.split(redirect).length === 2 &&
-		source.includes('!host.endsWith("." + baseDomain)') &&
-		source.includes("WorkspaceAddresses.of(webappUrl, label)")
-	);
-}
-
-/**
  * A renamed workspace's old slug answers 308 with its current address for members. It is a current flow, not an old
  * path: the slug history keeps the old slug from every other workspace while the redirect exists.
  */
@@ -158,8 +142,7 @@ function javaRedirects(
 		const statement = source.slice(start, end === -1 ? undefined : end).trim();
 		if (
 			!/\.isSameCodeAs\(\s*HttpStatus\.$/u.test(source.slice(0, match.index)) &&
-			!renamedSlugRedirect(file, source, statement) &&
-			!workspaceHostRedirect(file, source, statement)
+			!renamedSlugRedirect(file, source, statement)
 		) {
 			add("path-alias", match.index);
 		}

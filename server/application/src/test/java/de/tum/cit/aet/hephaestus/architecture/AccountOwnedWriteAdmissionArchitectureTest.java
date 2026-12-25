@@ -134,17 +134,17 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     @Test
     void shouldAdmitPersonalGoalWritesUnderTheAccountLifecycleFence() {
-        var repository = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository");
+        var repository = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository");
         assertThat(classes.stream()
                         .filter(type -> type.isAssignableTo(Repository.class))
                         .filter(type -> type.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency -> dependency
                                         .getTargetClass()
                                         .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.accounts.PersonalGoal"))))
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoal"))))
                 .containsExactly(repository);
 
-        var goals = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoals");
+        var goals = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals");
         var admitWrite = goals.getMethod("admitWrite", PersonAct.class);
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
@@ -160,14 +160,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     /**
      * A check-in is written only by {@code CheckIns}, after it binds the owner from the principal and holds the
-     * account's record write fence, as a personal goal is. The goal Forget, which runs in the owner's Forget, only
-     * deletes the check-ins about the goal.
+     * account's record write fence, as a personal goal is. A goal Forget, by the
+     * owner or by a restore that forgets the goal again, only deletes the check-ins about the goal.
      */
     @Test
     void shouldAdmitCheckInWritesUnderTheAccountLifecycleFence() {
         String repository = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository";
         var checkIns = classes.get("de.tum.cit.aet.hephaestus.mentor.checkin.CheckIns");
-        String goalForget = "de.tum.cit.aet.hephaestus.mentor.adapter.MentorCheckInGoalForget";
+        String goalForget = "de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals";
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().getName().equals(repository))

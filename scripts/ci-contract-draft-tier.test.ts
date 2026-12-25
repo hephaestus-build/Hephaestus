@@ -375,11 +375,14 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 			continue;
 		}
 		const runs = jobRuns(cicd, name, eventName, completions);
-		// A leg that published an image reports its digest, as the image build does.
-		const digests = { "server-digest": "sha256:server", "postgres-digest": "sha256:postgres" };
+		// The build reports what it pushed, and the publication the index that it signed.
+		const digests: Record<string, Record<string, string>> = {
+			"Image-build": { "amd64-digests": '{"server":"sha256:server","postgres":"sha256:postgres"}' },
+			Docker: { "server-digest": "sha256:index" },
+		};
 		completions[name] = {
 			result: runs ? "success" : "skipped",
-			outputs: name === "Docker" && runs ? digests : {},
+			outputs: runs ? (digests[name] ?? {}) : {},
 		};
 		if (!runs) {
 			continue;
@@ -478,7 +481,7 @@ const QUEUE_ONLY = [
 /** The legs of a ready layer of a stack that package, test or run the server. */
 function layerServerLegs(change: Record<string, string>): string[] {
 	return simulate({ draft: false, full: "false", layer: true }, change).legs.filter((leg) =>
-		/^(?:Build|Browser tests|Images|Server)\b/u.test(leg),
+		/^(?:Build|Browser tests|Images|Image publication|Server)\b/u.test(leg),
 	);
 }
 
@@ -627,7 +630,7 @@ void describe("ci-contract: draft tier", () => {
 		for (const file of changes.values()) {
 			const group = simulate({ draft: false, full: "false" }, filterOutputs([file]), "merge_group");
 			const results = Object.fromEntries(gated.map((name) => [name, group.results[name] ?? ""]));
-			const run = await runStep(render(verdict, results, group.outputs), {
+			const run = await runStep(render(verdict, results, group.outputs, { event: "merge_group" }), {
 				NEEDS: JSON.stringify(jobsOf(results)),
 				MERGE_GROUP: "true",
 			});
@@ -875,6 +878,50 @@ void describe("ci-contract: draft tier", () => {
 			);
 			assert.equal(run.failed, false, run.diagnosis);
 			assert.equal(run.outputs.status, "success");
+		},
+	);
+
+	void test(
+		"the CI Status Gate asks a pull request for the Kubernetes stage only when it built its images",
+		{ skip: !bashRunsRunnerSteps() },
+		async () => {
+			const verdict = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
+			const change = filterOutputs(["deploy/chart/hephaestus/templates/postgresql.yaml"]);
+			assert.equal(change.kubernetes, "true");
+			const gate = async (
+				{ outputs, results }: ReturnType<typeof simulate>,
+				changed: Record<string, string> = {},
+			) => {
+				const judged = Object.fromEntries(
+					needsOf(cicd, "all-ci-passed").map((name) => [name, results[name] ?? ""]),
+				);
+				const all = { ...judged, ...changed };
+				const run = await runStep(render(verdict, all, outputs), {
+					NEEDS: JSON.stringify(jobsOf(all)),
+					MERGE_GROUP: "false",
+				});
+				return run.outputs.status;
+			};
+			const ready = simulate({ draft: false, full: "false" }, change);
+			assert.equal(ready.results.Kubernetes, "success");
+			assert.equal(await gate(ready), "success");
+			assert.equal(await gate(ready, { Kubernetes: "skipped" }), "failure");
+			// The stage skips itself when the build gave no digest of the server image. The gate then refuses the run.
+			const withoutServer = jobRuns(cicd, "Kubernetes", "pull_request", {
+				"detect-changes": { result: "success", outputs: ready.outputs },
+				"Image-build": { result: "success", outputs: { "amd64-digests": '{"agent":"sha256:a"}' } },
+			});
+			assert.equal(withoutServer, false);
+			for (const [name, pullRequest] of Object.entries({
+				fork: { draft: false, full: "false", fork: true },
+				draft: { draft: true, full: "false" },
+				"light layer": { draft: false, full: "false", layer: true },
+			} satisfies Record<string, PullRequest>)) {
+				const run = simulate(pullRequest, change);
+				assert.equal(run.outputs.kubernetes, "true", name);
+				assert.equal(run.results.Kubernetes, "skipped", name);
+				assert.equal(await gate(run), "success", name);
+			}
 		},
 	);
 });

@@ -41,7 +41,7 @@ const REPORTS = [
 	"release.yml: Keep the ratchet results (stable-release-ratchets)",
 	"release.yml: Retain sandbox qualification summary (sandbox-security-summary)",
 	`rescan-images.yml: Upload diagnostic reports (supported-release-rescan-\${{ github.run_id }})`,
-	`reusable-docker-build.yml: Retain complete buildpack diagnostics (buildpacks-log-\${{ steps.prep.outputs.platform_pair }}-\${{ github.run_attempt }})`,
+	`ci-images.yml: Retain complete buildpack diagnostics (buildpacks-log-\${{ steps.prep.outputs.platform_pair }}-\${{ github.run_attempt }})`,
 	`scorecard-ratchet.yml: Preserve ratchet evidence (scorecard-ratchet-\${{ github.sha }})`,
 	`security-mutation.yml: Upload mutation report (security-mutation-report-\${{ github.run_id }}-\${{ github.run_attempt }})`,
 ];
