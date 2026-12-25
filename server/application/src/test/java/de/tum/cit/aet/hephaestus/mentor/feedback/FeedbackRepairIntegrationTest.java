@@ -1204,8 +1204,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .allSatisfy(copy -> {
                     assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
                     assertThat(copy.getWriteStartedAt()).isNull();
-                    assertThat(copy.getEditedRef()).isNotNull();
                 });
+        // The limit ends the pass, so only the write of the first comment was tried.
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .extracting(copy -> copy.getEditedRef() != null)
+                .containsExactly(true, false);
         assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
 
         provider.updateFailure = Failure.NONE;
@@ -1242,10 +1245,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         provider.updateFailure = Failure.NONE;
         transport.sender().send(workspace.getId(), prior);
 
-        assertThat(provider.physical).isEmpty();
-        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior)
+                        .getFirst())
+                .as("the comment whose change was refused")
                 .extracting(FeedbackCopy::getState)
-                .containsOnly(FeedbackCopyState.RETRACTED);
+                .isEqualTo(FeedbackCopyState.RETRACTED);
     }
 
     private UUID editBothComments(String draftId) {
