@@ -31,7 +31,6 @@ de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentControllerIntegrationTe
 de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerAnswerReplayIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProductFeedbackAdmissionIntegrationTest
-de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetCapConcurrencyIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageAdminControllerIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageControllerIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsagePracticeScriptHistoryIntegrationTest
@@ -39,7 +38,6 @@ de.tum.cit.aet.hephaestus.aimodels.usage.NewWorkspaceBudgetIntegrationTest
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueriesIntegrationTest
 de.tum.cit.aet.hephaestus.connections.connection.InstallationConnectionRepositoryIntegrationTest
 de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCredentialRefusalIntegrationTest
-de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationAdmissionLockOrderIntegrationTest
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubMissedUninstallsIntegrationTest
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabGroupsIntegrationTest
 de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSourcesIntegrationTest
@@ -59,7 +57,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAccessIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasisIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletionTeamQuestionIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamChoicePointsIntegrationTest
-de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoadCopyFenceIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarterIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.feedback.AnsweredProblemsIntegrationTest
 de.tum.cit.aet.hephaestus.mentor.feedback.DeliveredGuidanceIntegrationTest
@@ -132,13 +129,11 @@ de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrorsIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.job.ReviewCancellationIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.job.ReviewUsageBulkQueryIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.project.HostPrivateReviewControllerIntegrationTest
-de.tum.cit.aet.hephaestus.reviews.result.FeedbackRetentionIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ProblemLinksIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ResultControllerIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQueryIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.result.ResultRepositoryIntegrationTest
-de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionPurgeLockOrderIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.review.ContentAudienceGuardIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.review.FeedbackBasisAudienceIntegrationTest
 de.tum.cit.aet.hephaestus.reviews.review.HiddenReviewTimesIntegrationTest
@@ -187,7 +182,6 @@ de.tum.cit.aet.hephaestus.work.conformance.SlackInboundDeliveryIntegrationTest
 de.tum.cit.aet.hephaestus.work.item.ItemIndexServiceIntegrationTest
 de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlinePurgeContributorIntegrationTest
 de.tum.cit.aet.hephaestus.work.registry.SourceSuppressionsIntegrationTest
-de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureIntegrationTest
 de.tum.cit.aet.hephaestus.work.scm.domain.common.ProxyAwareEntityEqualityIntegrationTest
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriterIntegrationTest
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRevisionPairIntegrationTest
@@ -206,7 +200,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabDetachedSyncIn
 de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue.GitLabSubIssueReconciliationIntegrationTest
 de.tum.cit.aet.hephaestus.work.scm.identity.AuthenticatedGitProviderUserServiceSecurityIntegrationTest
 de.tum.cit.aet.hephaestus.work.scm.workspace.ScmDisconnectEffectsIntegrationTest
-de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositoryRemovalIntegrationTest
 de.tum.cit.aet.hephaestus.work.submission.TeamVersionHistoryIntegrationTest
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionJournalIntegrationTest
 de.tum.cit.aet.hephaestus.work.submission.adapter.SubmittedVersionReadsIntegrationTest
