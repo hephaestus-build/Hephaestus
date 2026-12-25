@@ -26,18 +26,14 @@ public interface TeamGuidanceWrites {
      * = 0}. A revise of a retired entry makes it current again. Supply the answer of the seal's single
      * {@link Results#holdForTeam} for all revisions and the post.
      */
-    Receipt revise(
-            long workspaceId,
-            UUID teamId,
-            long practiceId,
-            String text,
-            long seenVersion,
-            Sources sources,
-            Map<UUID, Results.Held> held);
+    Receipt revise(long workspaceId, UUID teamId, long practiceId, String text, long seenVersion, HeldSources held);
 
     Receipt retire(long workspaceId, UUID teamId, long practiceId, RetireReason reason, long seenVersion);
 
     record Prior(UUID adviceId, long version, int latestNumber, UUID latestRevisionId) {}
+
+    /** One revision's sources and the state of all results that the seal holds for the team. */
+    record HeldSources(Sources sources, Map<UUID, Results.Held> results) {}
 
     /** The team results that the revision rests on, and the chain heads of the team decisions that it read. */
     record Sources(List<ResultSource> results, List<UUID> decisionRecordIds) {}

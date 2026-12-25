@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamThreadSequence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import java.nio.charset.StandardCharsets;
@@ -52,7 +51,6 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
 
     private final TeamPlaceRepository store;
     private final ProjectTeams teams;
-    private final SubmittedVersions versions;
     private final Results results;
     private final TeamRedactionLock redaction;
     private final ObjectMapper mapper;
@@ -83,10 +81,10 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         }
         // Before the thread: a redaction takes these rows first and the messages after them. Only the team's own rows:
         // the database refuses another team's source, and the post must not wait for it first.
-        versions.holdAll(post.workspaceId(), post.teamId(), ids(post, TeamMessageSourceKind.VERSION));
         var held = results.holdForTeam(
                 post.workspaceId(),
                 post.teamId(),
+                ids(post, TeamMessageSourceKind.VERSION),
                 ids(post, TeamMessageSourceKind.RESULT),
                 ids(post, TeamMessageSourceKind.PROBLEM));
         boolean created = createThreadIfMissing(post.workspaceId(), post.teamId(), post.reviewId());

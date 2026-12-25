@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -50,7 +49,6 @@ class TeamSealCommit {
     private final StoppedPractices stoppedPractices;
     private final TeamFeedbackPort feedback;
     private final TeamPlacePosts posts;
-    private final SubmittedVersions submittedVersions;
     private final Results holds;
     private final TeamGuidanceWrites writer;
     private final TeamRedactionLock redaction;
@@ -193,8 +191,7 @@ class TeamSealCommit {
                 results.add(source.resultId());
             });
         }
-        submittedVersions.holdAll(workspace, team, versions);
-        var held = holds.holdForTeam(workspace, team, results, ids(post, TeamMessageSourceKind.PROBLEM));
+        var held = holds.holdForTeam(workspace, team, versions, results, ids(post, TeamMessageSourceKind.PROBLEM));
         if (changes.stream().anyMatch(change -> !(change instanceof TeamGuidanceChange.Invalid))) {
             redaction.share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
         }
@@ -246,8 +243,7 @@ class TeamSealCommit {
                         revise.practiceId(),
                         revise.text(),
                         version(workspace, team, revise.practiceId()),
-                        revise.sources(),
-                        held);
+                        new TeamGuidanceWrites.HeldSources(revise.sources(), held));
             }
             case TeamGuidanceChange.Retire retire -> {
                 if (!Objects.equals(current.get(retire.practiceId()), retire.seen()))

@@ -304,8 +304,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Recovery runs before the server takes requests, so no turn runs beside it.
   The recovery of a repository removal takes no removal lock, because it runs with background work off.
 - **The seal post of a team.** Its commit writes the team's guidance after the commit's own locks and before the post.
-  The seal holds the submitted versions for the post and all guidance revisions together (`SubmittedVersions.holdAll`).
-  It then holds their results together (`Results.holdForTeam`).
+  The seal holds the sources for the post and all guidance revisions together (`Results.holdForTeam`).
+  Reviews first asks Work to hold the submitted versions (`SubmittedVersions.holdAll`).
+  Then Reviews holds the results.
   Then the seal takes the team redaction lock shared, once, before the first guidance entry row.
   A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
   The team feedback row and the discussion thread come last.

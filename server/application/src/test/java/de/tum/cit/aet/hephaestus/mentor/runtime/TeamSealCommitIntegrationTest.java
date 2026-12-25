@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
@@ -170,9 +169,6 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private Results holds;
-
-    @Autowired
-    private SubmittedVersions submittedVersions;
 
     @Autowired
     private TeamGuidanceWrites guidanceWrites;
@@ -598,12 +594,19 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         long practice = practice();
         var sources = sources();
         var receipt = new TransactionTemplate(transactions).execute(status -> {
-            submittedVersions.holdAll(
+            var held = holds.holdForTeam(
                     workspace,
                     team.teamId(),
-                    List.of(sources.results().getFirst().versionId()));
-            var held = holds.holdForTeam(workspace, team.teamId(), List.of(result), List.of());
-            return guidanceWrites.revise(workspace, team.teamId(), practice, EARLIER_GUIDANCE, 0, sources, held);
+                    List.of(sources.results().getFirst().versionId()),
+                    List.of(result),
+                    List.of());
+            return guidanceWrites.revise(
+                    workspace,
+                    team.teamId(),
+                    practice,
+                    EARLIER_GUIDANCE,
+                    0,
+                    new TeamGuidanceWrites.HeldSources(sources, held));
         });
         assertThat(receipt).isInstanceOf(TeamGuidanceWrites.Receipt.Written.class);
         return ((TeamGuidanceWrites.Receipt.Written) Objects.requireNonNull(receipt)).latestRevisionId();

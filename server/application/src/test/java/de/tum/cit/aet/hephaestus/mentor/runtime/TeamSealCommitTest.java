@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamRevie
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
@@ -64,22 +63,11 @@ class TeamSealCommitTest {
     private final TeamGuidanceReads guidance = mock(TeamGuidanceReads.class);
     private final FeedbackModeQuery feedbackModes = mock(FeedbackModeQuery.class);
     private final StoppedPractices stoppedPractices = mock(StoppedPractices.class);
-    private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final Results holds = mock(Results.class);
     private final TeamGuidanceWrites writer = mock(TeamGuidanceWrites.class);
     private final TeamRedactionLock redaction = mock(TeamRedactionLock.class);
     private final TeamSealCommit commit = new TeamSealCommit(
-            reads,
-            decisions,
-            guidance,
-            feedbackModes,
-            stoppedPractices,
-            feedback,
-            posts,
-            versions,
-            holds,
-            writer,
-            redaction);
+            reads, decisions, guidance, feedbackModes, stoppedPractices, feedback, posts, holds, writer, redaction);
 
     private final UUID team = UUID.randomUUID();
     private final UUID review = UUID.randomUUID();
@@ -93,7 +81,7 @@ class TeamSealCommitTest {
     private final MentorAttempt attempt = mock(MentorAttempt.class);
 
     TeamSealCommitTest() {
-        when(holds.holdForTeam(eq(WORKSPACE), eq(team), any(), any())).thenReturn(held);
+        when(holds.holdForTeam(eq(WORKSPACE), eq(team), any(), any(), any())).thenReturn(held);
         when(feedbackModes.effectivePlaces(anyLong(), any())).thenAnswer(call -> {
             Collection<Long> practices = call.getArgument(1);
             return practices.stream()
@@ -149,7 +137,7 @@ class TeamSealCommitTest {
     @Test
     void shouldSayNothingOfTheGuidanceWhenTheReplyChangesNone() {
         assertThat(commit.writeGuidance(reviewed(requestId))).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
-        verifyNoInteractions(versions, holds, writer, redaction);
+        verifyNoInteractions(holds, writer, redaction);
     }
 
     /**
@@ -164,18 +152,30 @@ class TeamSealCommitTest {
         when(writer.priorForTeam(WORKSPACE, team, PRACTICE))
                 .thenReturn(Optional.of(new TeamGuidanceWrites.Prior(UUID.randomUUID(), 4, 2, seen)));
         var sources = sources(version);
-        when(writer.revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 4, sources, held))
+        when(writer.revise(
+                        WORKSPACE,
+                        team,
+                        PRACTICE,
+                        "Plan a fallback route.",
+                        4,
+                        new TeamGuidanceWrites.HeldSources(sources, held)))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 5));
 
         var outcome = commit.writeGuidance(
                 changing(new TeamGuidanceChange.Revise(PRACTICE, seen, "Plan a fallback route.", sources)));
 
         assertThat(outcome).isEqualTo(ReviewOutcome.WRITTEN);
-        var order = inOrder(versions, holds, redaction, writer);
-        order.verify(versions).holdAll(WORKSPACE, team, Set.of(version));
-        order.verify(holds).holdForTeam(WORKSPACE, team, Set.of(current, earlier), List.of());
+        var order = inOrder(holds, redaction, writer);
+        order.verify(holds).holdForTeam(WORKSPACE, team, Set.of(version), Set.of(current, earlier), List.of());
         order.verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
-        order.verify(writer).revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 4, sources, held);
+        order.verify(writer)
+                .revise(
+                        WORKSPACE,
+                        team,
+                        PRACTICE,
+                        "Plan a fallback route.",
+                        4,
+                        new TeamGuidanceWrites.HeldSources(sources, held));
     }
 
     /**
@@ -192,7 +192,13 @@ class TeamSealCommitTest {
         when(writer.retire(WORKSPACE, team, 1, retire, 0))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
         var sources = sources();
-        when(writer.revise(WORKSPACE, team, 2, "Plan a fallback route.", 0, sources, held))
+        when(writer.revise(
+                        WORKSPACE,
+                        team,
+                        2,
+                        "Plan a fallback route.",
+                        0,
+                        new TeamGuidanceWrites.HeldSources(sources, held)))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
 
         commit.writeGuidance(changing(
@@ -202,7 +208,14 @@ class TeamSealCommitTest {
         var order = inOrder(redaction, writer);
         order.verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
         order.verify(writer).retire(WORKSPACE, team, 1, retire, 0);
-        order.verify(writer).revise(WORKSPACE, team, 2, "Plan a fallback route.", 0, sources, held);
+        order.verify(writer)
+                .revise(
+                        WORKSPACE,
+                        team,
+                        2,
+                        "Plan a fallback route.",
+                        0,
+                        new TeamGuidanceWrites.HeldSources(sources, held));
         verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
     }
 
@@ -231,7 +244,7 @@ class TeamSealCommitTest {
                 new TeamGuidanceChange.Revise(PRACTICE, UUID.randomUUID(), "Plan a fallback route.", sources())));
 
         assertThat(outcome).isEqualTo(ReviewOutcome.VERSION_MOVED);
-        verify(writer, never()).revise(anyLong(), any(), anyLong(), any(), anyLong(), any(), any());
+        verify(writer, never()).revise(anyLong(), any(), anyLong(), any(), anyLong(), any());
     }
 
     /** A retired entry is not current: a revise that read none renews it at the entry's version. */
@@ -240,7 +253,13 @@ class TeamSealCommitTest {
         when(writer.priorForTeam(WORKSPACE, team, PRACTICE))
                 .thenReturn(Optional.of(new TeamGuidanceWrites.Prior(UUID.randomUUID(), 7, 3, UUID.randomUUID())));
         var sources = sources();
-        when(writer.revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 7, sources, held))
+        when(writer.revise(
+                        WORKSPACE,
+                        team,
+                        PRACTICE,
+                        "Plan a fallback route.",
+                        7,
+                        new TeamGuidanceWrites.HeldSources(sources, held)))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 8));
 
         assertThat(commit.writeGuidance(
@@ -254,7 +273,7 @@ class TeamSealCommitTest {
      */
     @Test
     void shouldFailTheCommitWhenTheWriterWaitsTooLongForALock() {
-        when(writer.revise(eq(WORKSPACE), eq(team), eq(PRACTICE), any(), anyLong(), any(), any()))
+        when(writer.revise(eq(WORKSPACE), eq(team), eq(PRACTICE), any(), anyLong(), any()))
                 .thenThrow(new CannotAcquireLockException("The team redaction lock is busy"));
 
         assertThatThrownBy(() -> commit.writeGuidance(

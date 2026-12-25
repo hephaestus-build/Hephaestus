@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -19,6 +20,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 class ResultHoldQuery implements Results {
 
+    private final SubmittedVersions versions;
     private final ResultRepository results;
 
     @Override
@@ -32,11 +34,16 @@ class ResultHoldQuery implements Results {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Map<UUID, Held> holdForTeam(
-            long workspaceId, UUID teamId, Collection<UUID> resultIds, Collection<UUID> problemIds) {
+            long workspaceId,
+            UUID teamId,
+            Collection<UUID> versionIds,
+            Collection<UUID> resultIds,
+            Collection<UUID> problemIds) {
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (isolation != null && isolation != TransactionDefinition.ISOLATION_READ_COMMITTED) {
             throw new IllegalStateException("A hold on team results requires READ COMMITTED");
         }
+        versions.holdAll(workspaceId, teamId, versionIds);
         if (resultIds.isEmpty() && problemIds.isEmpty()) return Map.of();
         var locked = results.shareOfTeamInIdOrder(
                 workspaceId, teamId, resultIds.toArray(UUID[]::new), problemIds.toArray(UUID[]::new));

@@ -75,14 +75,9 @@ public class TeamGuidanceWriter implements TeamGuidanceWrites {
 
     @Override
     public Receipt revise(
-            long workspaceId,
-            UUID teamId,
-            long practiceId,
-            String text,
-            long seenVersion,
-            Sources sources,
-            Map<UUID, Results.Held> held) {
+            long workspaceId, UUID teamId, long practiceId, String text, long seenVersion, HeldSources held) {
         if (text.isBlank()) throw new IllegalArgumentException("Team guidance needs text");
+        var sources = held.sources();
         var results = sources.results();
         if (new HashSet<>(results.stream()
                                         .map(s -> s.resultId() + "/" + s.problemId())
@@ -101,7 +96,7 @@ public class TeamGuidanceWriter implements TeamGuidanceWrites {
                                 results.stream().map(ResultSource::resultId).toList())
                         .stream()
                         .collect(Collectors.toMap(Observed::id, Function.identity()));
-        var refusal = refusal(workspaceId, teamId, practiceId, results, observed, held);
+        var refusal = refusal(workspaceId, teamId, practiceId, results, observed, held.results());
         if (refusal != null) return new Receipt.Refused(refusal);
         if (!decisions
                 .latestDecisions(workspaceId, teamId, sources.decisionRecordIds())

@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -70,9 +69,6 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamAdviceRepository entries;
-
-    @Autowired
-    private SubmittedVersions versions;
 
     @Autowired
     private Results results;
@@ -265,8 +261,8 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         teams.link(course, withProblem, team);
 
         assertRefused(sources(ofOtherTeam), Reason.NOT_A_TEAM_RESULT);
-        Receipt otherPractice = transactions.execute(
-                status -> writer.revise(ws, team, practice + 10_000, TEXT, 0, sources(result), Map.of()));
+        Receipt otherPractice = transactions.execute(status -> writer.revise(
+                ws, team, practice + 10_000, TEXT, 0, new TeamGuidanceWrites.HeldSources(sources(result), Map.of())));
         assertThat(otherPractice).isEqualTo(new Refused(Reason.NOT_A_TEAM_RESULT));
         assertRefused(
                 new Sources(
@@ -353,8 +349,8 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         UUID elsewhere = teams.team(data.inAnotherWorkspace(scenario).workspace());
 
         for (UUID gone : List.of(UUID.randomUUID(), elsewhere)) {
-            Receipt receipt =
-                    transactions.execute(status -> writer.revise(ws, gone, practice, TEXT, 0, sources, Map.of()));
+            Receipt receipt = transactions.execute(status ->
+                    writer.revise(ws, gone, practice, TEXT, 0, new TeamGuidanceWrites.HeldSources(sources, Map.of())));
             assertThat(receipt).isEqualTo(new Refused(Reason.TEAM_GONE));
         }
         var written = (Written) revise(0, sources);
@@ -521,13 +517,13 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
     /** The seal's own locks, then the write: workspace row, versions, then results. */
     private Receipt reviseHolding(long seen, Sources sources) {
         jdbc.query("SELECT id FROM workspace WHERE id = ? FOR SHARE", rs -> {}, ws);
-        versions.holdAll(
+        var held = results.holdForTeam(
                 ws,
                 team,
-                sources.results().stream().map(ResultSource::versionId).toList());
-        var held = results.holdForTeam(
-                ws, team, sources.results().stream().map(ResultSource::resultId).toList(), List.of());
-        return writer.revise(ws, team, practice, TEXT, seen, sources, held);
+                sources.results().stream().map(ResultSource::versionId).toList(),
+                sources.results().stream().map(ResultSource::resultId).toList(),
+                List.of());
+        return writer.revise(ws, team, practice, TEXT, seen, new TeamGuidanceWrites.HeldSources(sources, held));
     }
 
     private Receipt retire(RetireReason reason, long seen) {

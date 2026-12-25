@@ -328,10 +328,10 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var repeatable = new TransactionTemplate(transactionManager);
         repeatable.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 
-        assertThatThrownBy(() -> results.holdForTeam(place.id(), team, List.of(), List.of()))
+        assertThatThrownBy(() -> results.holdForTeam(place.id(), team, List.of(), List.of(), List.of()))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(
-                        () -> repeatable.execute(status -> results.holdForTeam(place.id(), team, List.of(), List.of())))
+        assertThatThrownBy(() -> repeatable.execute(
+                        status -> results.holdForTeam(place.id(), team, List.of(), List.of(), List.of())))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> posts.post(line)).isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> posts.tryPost(line)).isInstanceOf(IllegalTransactionStateException.class);
@@ -464,8 +464,8 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     private Results.Held hold(Chosen seen) {
-        return Objects.requireNonNull(
-                transactions.execute(status -> results.holdForTeam(place.id(), team, List.of(seen.result()), List.of())
+        return Objects.requireNonNull(transactions.execute(
+                status -> results.holdForTeam(place.id(), team, List.of(), List.of(seen.result()), List.of())
                         .get(seen.result())));
     }
 

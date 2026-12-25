@@ -52,13 +52,15 @@ class TeamEvidenceAccess {
         var version = ConversationAnchors.work(first);
         UUID team = first.teamId();
         if (version == null || team == null) return false;
-        versions.holdAll(turn.getWorkspaceId(), team, List.of(version.versionId()));
         var observations = anchors.stream()
                 .filter(anchor -> anchor.kind() == Kind.OBSERVATION)
                 .map(ConversationAnchors::observation)
                 .flatMap(Optional::stream)
                 .toList();
-        return results.holdForTeam(turn.getWorkspaceId(), team, observations, List.of()).values().stream()
+        return results
+                .holdForTeam(turn.getWorkspaceId(), team, List.of(version.versionId()), observations, List.of())
+                .values()
+                .stream()
                 .allMatch(Results.Held::hasUnmarkedText);
     }
 
