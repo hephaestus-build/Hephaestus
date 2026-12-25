@@ -71,7 +71,6 @@ MCP clients find the sign-in endpoints there.
 If a proxy sits in front of the Gateway, it must pass both paths through unchanged.
 
 The endpoint uses the instance host that `hephaestus.auth.issuer` names.
-A [public workspace host](./workspace-subdomains.mdx) does not serve it.
 
 ## Connect a client to a workspace
 
@@ -164,6 +163,7 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   `nextStepText` and `outcomeText` give the meaning of `nextStep` and `outcome` in one sentence each.
 - **Who reads the details.** Only the admin who started a trial can read it.
   You get the full result, also on another person's work: the outcome, the problems, the reasons and the cited lines.
+  Hephaestus does not check whether you can open the repository on GitHub or GitLab, so the cited lines can come from a private repository that you cannot open there.
   For a team's board, you must belong to the team, and the team mentor must be on.
 - **Withheld detail.** When `detailWithheld` is true, the reasons, problems, citations and answers stay out of the result.
   For a pull request, merge request or issue, this occurs only while Hephaestus erases the work or a person's data. The outcome still goes out.

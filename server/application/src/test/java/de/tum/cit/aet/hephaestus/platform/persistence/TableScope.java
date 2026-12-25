@@ -36,6 +36,7 @@ enum TableScope {
                         "consent_decision",
                         "databasechangelog",
                         "databasechangeloglock",
+                        "deleted_item",
                         "event_publication",
                         "fx_rate",
                         "git_commit",

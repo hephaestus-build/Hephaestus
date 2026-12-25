@@ -147,7 +147,9 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 ConversationLedgerFixtures.compaction(
                         ConversationLedgerFixtures.piId(), "Summary of " + CANARY, question),
                 ConversationLedgerFixtures.user(question, "In the app: " + CANARY + " question"),
-                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answer about " + CANARY));
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(),
+                        "Answer about " + CANARY + ". How would you write that to Noor now?"));
         Conversation thread =
                 conversations.openThread(workspace.getId(), asked.question().getId());
         ask(workspace, thread, "Thread on " + CANARY);
@@ -167,18 +169,21 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(slackInput).doesNotContain(CANARY);
         assertThat(mapper.readTree(slackInput).path("context").path("situation").asString())
                 .contains("This is the first message of the conversation here.")
+                .doesNotContain("You asked for their next try.")
                 .contains("The conversation has no threads here.");
 
         end(
                 slack,
                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "What should I do next?"),
-                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Read the review."));
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(), "How would you write that to Noor now?"));
         ask(workspace, main, "What feedback did you show me?");
         ConversationTurn followUp = start(workspace, main);
         assertThat(followUp.getSurface()).isEqualTo(ConversationTurn.Surface.APP);
         String appInput = modelInput(contexts, attempt(followUp, account));
         assertThat(appInput).contains(shown);
         var control = mapper.readTree(appInput);
+        assertThat(control.path("context").path("situation").asString()).contains("You asked for their next try.");
         assertThat(control.path("files")
                         .path(DeliveredFeedbackContentSource.OUTPUT_KEY)
                         .asString())
@@ -207,7 +212,9 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         end(
                 start(workspace, thread),
                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "App thread " + CANARY),
-                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "App thread answer " + CANARY));
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(),
+                        "App thread answer " + CANARY + ". How would you write that to Noor now?"));
         ask(workspace, main, "App main " + CANARY);
         end(
                 start(workspace, main),
@@ -225,7 +232,112 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 .contains("This is a thread on the message from")
                 .as("only the Slack answer is newer in the main conversation")
                 .contains("The main conversation has 1 newer message,")
-                .contains("before this message");
+                .contains("before this message")
+                .doesNotContain("You asked for their next try.");
+    }
+
+    /** The person often sends the same try again after a failed turn, so the request for it must outlast that turn. */
+    @Test
+    void shouldAwaitTheNextTryUntilAnAnswerFollowsIt() throws IOException {
+        Developer developer = slackDeveloper(false);
+        Workspace workspace = developer.workspace();
+        Conversation main = developer.main();
+        String request = "You asked for their next try.";
+        var contexts = ConversationTurnFixtures.contexts(beans);
+        ask(workspace, main, "I want to write this to Noor.");
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "I want to write this to Noor."),
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(),
+                        "The reason is missing. How would you write that to Noor now?"));
+
+        ask(workspace, main, "The deploy is red. Can you look?");
+        ConversationTurn failing = start(workspace, main);
+        assertThat(contexts.context(attempt(failing, developer.account()))
+                        .context()
+                        .situation())
+                .contains(request);
+        turns.end(
+                workspace.getId(),
+                failing.getId(),
+                failing.getAttempt(),
+                Objects.requireNonNull(failing.getRunId()),
+                new ConversationTurnService.Ending(ConversationTurn.Status.FAILED, List.of(), null, "Try again."));
+
+        ask(workspace, main, "The deploy is red. Can you look?");
+        ConversationTurn stopped = start(workspace, main);
+        turns.end(
+                workspace.getId(),
+                stopped.getId(),
+                stopped.getAttempt(),
+                Objects.requireNonNull(stopped.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.STOPPED,
+                        List.of(
+                                ConversationLedgerFixtures.user(
+                                        ConversationLedgerFixtures.piId(), "The deploy is red. Can you look?"),
+                                ConversationLedgerFixtures.toolCall(
+                                        ConversationLedgerFixtures.piId(), "call-1", "read", mapper.createObjectNode()),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(), "call-1", "read", "Nothing.", false)),
+                        null,
+                        null));
+
+        ask(workspace, main, "The deploy is red. Can you look?");
+        ConversationTurn again = start(workspace, main);
+        assertThat(contexts.context(attempt(again, developer.account()))
+                        .context()
+                        .situation())
+                .contains(request);
+        end(
+                again,
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "The deploy is red. Can you look?"),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Now Noor knows what is red."));
+
+        ask(workspace, main, "Thanks!");
+        ConversationTurn last = start(workspace, main);
+        assertThat(contexts.context(attempt(last, developer.account()))
+                        .context()
+                        .situation())
+                .doesNotContain(request);
+    }
+
+    /** The words of a link are an answer too, and no entry of such a turn has a text. */
+    @Test
+    void shouldEndTheRequestForANextTryWhenTheAnswerIsOnlyALink() throws IOException {
+        Developer developer = slackDeveloper(false);
+        Workspace workspace = developer.workspace();
+        Conversation main = developer.main();
+        ask(workspace, main, "I want to write this to Noor.");
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "I want to write this to Noor."),
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(),
+                        "The reason is missing. How would you write that to Noor now?"));
+        ask(workspace, main, "What did my last review say about tests?");
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(
+                        ConversationLedgerFixtures.piId(), "What did my last review say about tests?"),
+                ConversationLedgerFixtures.toolCall(
+                        ConversationLedgerFixtures.piId(),
+                        "call-1",
+                        "link_result",
+                        mapper.createObjectNode()
+                                .put("resultId", UUID.randomUUID().toString())
+                                .put("text", "The retry has no test.")),
+                ConversationLedgerFixtures.toolResult(
+                        ConversationLedgerFixtures.piId(), "call-1", "link_result", "Shown.", false));
+
+        ask(workspace, main, "Can you look at the next one?");
+
+        assertThat(ConversationTurnFixtures.contexts(beans)
+                        .context(attempt(start(workspace, main), developer.account()))
+                        .context()
+                        .situation())
+                .doesNotContain("You asked for their next try.");
     }
 
     private String modelInput(ConversationTurnContexts contexts, TurnAttempt attempt) throws IOException {

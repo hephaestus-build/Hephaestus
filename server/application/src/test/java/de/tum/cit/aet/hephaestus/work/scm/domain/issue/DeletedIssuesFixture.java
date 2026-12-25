@@ -7,9 +7,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
@@ -39,6 +42,7 @@ public final class DeletedIssuesFixture {
     private static final long PULL_REQUEST = 30L;
 
     private final IssueRepository issues = mock(IssueRepository.class);
+    private final DeletedItems deletedItems = mock(DeletedItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final Issue issue = new Issue();
     private final PullRequest pullRequest = new PullRequest();
@@ -65,7 +69,7 @@ public final class DeletedIssuesFixture {
         lenient()
                 .when(issues.findIssuesToProve(REPOSITORY))
                 .thenReturn(List.of(
-                        new StoredIssue(ISSUE - 1, ITEM_NATIVE_ID - 1, NUMBER - 1, AUTHOR_NATIVE_ID, TYPE),
+                        new StoredIssue(ISSUE - 1, ITEM_NATIVE_ID - 1, NUMBER - 1, AUTHOR_NATIVE_ID, TYPE, null),
                         stored(ISSUE, AUTHOR_NATIVE_ID, TYPE)));
         lenient().when(issues.findAllById(List.of(ISSUE))).thenReturn(List.of(issue));
         pullRequest.setId(PULL_REQUEST);
@@ -84,21 +88,40 @@ public final class DeletedIssuesFixture {
                 .thenReturn(List.of(stored(PULL_REQUEST, author, null)));
     }
 
+    /** Hephaestus last stored both missing items then. */
+    public void writtenAt(Instant writtenAt) {
+        lenient()
+                .when(issues.findIssuesToProve(REPOSITORY))
+                .thenReturn(List.of(new StoredIssue(ISSUE, ITEM_NATIVE_ID, NUMBER, AUTHOR_NATIVE_ID, TYPE, writtenAt)));
+        lenient()
+                .when(issues.findPullRequestsToProve(REPOSITORY))
+                .thenReturn(List.of(
+                        new StoredIssue(PULL_REQUEST, ITEM_NATIVE_ID, NUMBER, AUTHOR_NATIVE_ID, null, writtenAt)));
+    }
+
     private static StoredIssue stored(long id, @Nullable Long author, @Nullable String type) {
-        return new StoredIssue(id, ITEM_NATIVE_ID, NUMBER, author, type);
+        return new StoredIssue(id, ITEM_NATIVE_ID, NUMBER, author, type, null);
     }
 
     /** The issues that a tool said were deleted. */
     public static ProvenDeletions found(boolean complete, Integer... numbers) {
         return new ProvenDeletions(
                 Arrays.stream(numbers)
-                        .map(number -> new StoredIssue(100L + number, 200L + number, number, AUTHOR_NATIVE_ID, TYPE))
+                        .map(number ->
+                                new StoredIssue(100L + number, 200L + number, number, AUTHOR_NATIVE_ID, TYPE, null))
                         .toList(),
                 complete);
     }
 
+    /** The stored issue or pull request, as a tool said that it was deleted. */
+    public static ProvenDeletions found(Issue stored) {
+        return new ProvenDeletions(
+                List.of(new StoredIssue(stored.getId(), stored.getNativeId(), stored.getNumber(), null, null, null)),
+                true);
+    }
+
     public DeletedIssues deletedIssues() {
-        return new DeletedIssues(issues, events);
+        return new DeletedIssues(issues, deletedItems, events);
     }
 
     public Repository repository() {
@@ -124,14 +147,20 @@ public final class DeletedIssuesFixture {
     }
 
     public void verifyErased(boolean erased) {
+        verifyRemembered(DeletedItemKind.ISSUE, erased);
         verify(issues, erased ? times(1) : never()).delete(issue);
         verify(events, erased ? times(1) : never()).publishEvent(any(ScmDomainEvent.IssueDeleted.class));
         verify(issues, never()).delete(pullRequest);
     }
 
     public void verifyPullRequestErased(boolean erased) {
+        verifyRemembered(DeletedItemKind.MERGE_REQUEST, erased);
         verify(issues, erased ? times(1) : never()).delete(pullRequest);
         verify(events, erased ? times(1) : never()).publishEvent(any(ScmDomainEvent.PullRequestDeleted.class));
         verify(issues, never()).delete(issue);
+    }
+
+    private void verifyRemembered(DeletedItemKind kind, boolean erased) {
+        verify(deletedItems, erased ? times(1) : never()).add(REPOSITORY, kind, List.of(ITEM_NATIVE_ID));
     }
 }

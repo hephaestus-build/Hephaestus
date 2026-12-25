@@ -7,6 +7,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
@@ -39,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.slf4j.LoggerFactory;
 
 class FeedbackDraftBuilderTest extends BaseUnitTest {
     private static final String NO_NUMBER = "The handlers drop the cause.";
@@ -227,6 +231,82 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 .isEqualTo(new FeedbackDraft.Page(page.title(), page.body(), page.nextStep(), Set.of()));
     }
 
+    /** Each card keeps its own sources: the number of the first card's observation supplies nothing to the second. */
+    @Test
+    void shouldNameTheNumbersOfEveryRefusedCardOfAPackage() {
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID(), third = UUID.randomUUID();
+        var observed = candidate("The new name is in 31 files.");
+        var other = candidate(NO_NUMBER);
+        var cards = List.of(
+                card(first, "Keep the cause", "It is in 31 files and waits 7 seconds."),
+                card(second, "Name the timeout", "It is in 31 files."),
+                card(third, "Close the reader", "The reader stays open."));
+
+        assertThatThrownBy(() -> FeedbackDraftBuilder.build(
+                        RuntimeReviewTestData.job(),
+                        new FeedbackPackage(List.of(first, second, third), cards, false, null),
+                        List.of(
+                                new AdmittedResultSnapshot(first, observed, List.of()),
+                                new AdmittedResultSnapshot(second, other, List.of()),
+                                new AdmittedResultSnapshot(third, other, List.of())),
+                        Set.of(),
+                        List.of(),
+                        Map.of()))
+                .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
+                    assertThat(refused.field()).isEqualTo("page.body");
+                    assertThat(refused.correction())
+                            .contains("Card \"Keep the cause\": ", "The card's body: 7.")
+                            .contains("Card \"Name the timeout\": ", "The card's body: 31.")
+                            .doesNotContain("Close the reader");
+                });
+    }
+
+    /** The title of a refused card names it to the model, except when the title itself repeats a token. */
+    @Test
+    void shouldNotRepeatACredentialInTheTitleOfARefusedCard() {
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        String token = "ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0";
+        var row = candidate(NO_NUMBER);
+        var cards = List.of(
+                card(first, "Revoke " + token, "The token is in the work."),
+                card(second, "Name the timeout", "It is in 31 files."));
+
+        assertThatThrownBy(() -> FeedbackDraftBuilder.build(
+                        RuntimeReviewTestData.job(),
+                        new FeedbackPackage(List.of(first, second), cards, false, null),
+                        List.of(
+                                new AdmittedResultSnapshot(first, row, List.of()),
+                                new AdmittedResultSnapshot(second, row, List.of())),
+                        Set.of(),
+                        List.of(),
+                        Map.of()))
+                .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
+                    assertThat(refused.kind()).isEqualTo("GitHub token");
+                    assertThat(refused.correction())
+                            .startsWith("The card's title repeats a key, token or password (GitHub token).")
+                            .contains("Card \"Name the timeout\": ", "The card's body: 31.")
+                            .doesNotContain(token);
+                });
+    }
+
+    private static ComposedFeedback card(UUID resultId, String title, String body) {
+        return new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                List.of(resultId),
+                null,
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.SUMMARY,
+                                0,
+                                List.of(new FeedbackCompositionTrace.Support(resultId, null)))),
+                        List.of(),
+                        null,
+                        resultId),
+                new ComposedFeedback.Page(title, body, "Rethrow the cause."));
+    }
+
     /**
      * A practice page pattern may state how many items it spans: the server counts this run's item and the earlier
      * occurrence in the support history, which the card does not cite (#5469).
@@ -269,12 +349,27 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 List.of(earlier),
                 Map.of());
 
-        if (accepted) assertThatCode(build).doesNotThrowAnyException();
-        else
-            assertThatThrownBy(build)
-                    .isInstanceOfSatisfying(
-                            FeedbackTextRefusedException.class,
-                            refused -> assertThat(refused.rule()).isEqualTo("COUNT"));
+        if (accepted) {
+            assertThatCode(build).doesNotThrowAnyException();
+            return;
+        }
+        var logger = (Logger) LoggerFactory.getLogger(FeedbackDraftBuilder.class);
+        var lines = new ListAppender<ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            assertThatThrownBy(build).isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
+                assertThat(refused.rule()).isEqualTo("COUNT");
+                assertThat(refused.correction()).contains("The card's body: 3.");
+            });
+        } finally {
+            logger.detachAppender(lines);
+        }
+        assertThat(lines.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .singleElement()
+                .asString()
+                .endsWith("COUNT in page.body");
     }
 
     @ParameterizedTest

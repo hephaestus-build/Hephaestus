@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolution.State;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -22,6 +23,7 @@ public class CommitIdentityResolutionService {
 
     private final CommitIdentityResolutionRepository resolutions;
     private final CommitIdentityChangeRepository changes;
+    private final CommitErasure erasure;
     private final PersonDataWriteFence fence;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -38,7 +40,7 @@ public class CommitIdentityResolutionService {
             case Answer.Account account -> {
                 var person = new PersonIdentity(providerId, Long.toString(account.nativeId()), null);
                 if (!fence.holdForWrite(List.of(person))) {
-                    yield finish(resolutionId, State.RESOLVED, "erased", write(repositoryId, email, NO_USER, "erased"));
+                    yield erased(resolutionId, providerId, email);
                 }
                 int changed = write(repositoryId, email, account.userId(), "resolved");
                 yield finish(resolutionId, State.RESOLVED, "resolved", changed);
@@ -47,9 +49,20 @@ public class CommitIdentityResolutionService {
                 int changed = write(repositoryId, email, NO_USER, "no_account");
                 yield finish(resolutionId, State.NO_ACCOUNT, "no_account", changed);
             }
-            case Answer.Erased ignored ->
-                finish(resolutionId, State.RESOLVED, "erased", write(repositoryId, email, NO_USER, "erased"));
+            case Answer.Erased ignored -> erased(resolutionId, providerId, email);
         };
+    }
+
+    /** Ends the question of an email that an erasure removed while it waited. Nothing is left to ask about. */
+    @Transactional
+    public Result endErased(long resolutionId) {
+        return resolutions.lockById(resolutionId).isEmpty()
+                ? new Result("skipped", 0)
+                : finish(resolutionId, State.RESOLVED, "erased", 0);
+    }
+
+    private Result erased(long resolutionId, long providerId, String email) {
+        return finish(resolutionId, State.RESOLVED, "erased", erasure.removeEmail(providerId, email));
     }
 
     /** Ends a question that can never be answered, or counts one attempt. It changes no link. */

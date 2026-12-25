@@ -20,7 +20,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal;
 import de.tum.cit.aet.hephaestus.mentor.metrics.GuardrailCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
@@ -78,7 +78,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.modulith",
                     // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
                     // separately restricts raw observations, including records in practices.spi.
-                    BASE_PACKAGE + ".accounts.spi",
                     BASE_PACKAGE + ".agentruns.run.personal",
                     BASE_PACKAGE + ".mentor.conversation.spi",
                     BASE_PACKAGE + ".accounts.auth.spi",
@@ -178,6 +177,10 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys$Kind",
             "de.tum.cit.aet.hephaestus.delivery.action.LaneAction",
             "de.tum.cit.aet.hephaestus.delivery.action.RestoreScope$SourceTime",
+            "de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn",
+            "de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn$When",
+            "de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger",
+            "de.tum.cit.aet.hephaestus.accounts.audited.Audited",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account$Status",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems",
@@ -411,7 +414,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                         .filter(name -> name.startsWith(BASE_PACKAGE + "."))
                         .toList(),
                 classes);
-        assertThat(ALLOWED.test(classes.get(KeptGoals.class))).isTrue();
+        assertThat(ALLOWED.test(classes.get(OwnerScope.class))).isTrue();
         assertThat(ALLOWED.test(classes.get(Account.class))).isFalse();
     }
 

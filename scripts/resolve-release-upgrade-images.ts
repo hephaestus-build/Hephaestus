@@ -5,6 +5,7 @@ import process from "node:process";
 import { currentReleaseIdentity, releaseIdentityFor } from "./lib/release-identities.ts";
 
 import { parseInventory } from "./commit-image-lock.ts";
+import { builtImages } from "./lib/built-images.ts";
 import { isSet, requiredEnv } from "./lib/env.ts";
 import { latestReleaseOf, upgradeFromOf } from "./lib/previous-release.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
@@ -137,8 +138,11 @@ if (
 		throw new Error("Candidate must be a full commit SHA");
 	}
 	previousApplication = previousApplicationReference(previous.slice(1));
-	candidateApplication = `${applicationRepository}:${candidate}`;
-	postgres = `${postgresRepository}:${candidate}`;
+	const built = builtImages(process.env.BUILT_IMAGES);
+	const reference = (repository: string, digest: string | undefined) =>
+		digest === undefined ? `${repository}:${candidate}` : `${repository}@${digest}`;
+	candidateApplication = reference(applicationRepository, built.get("server"));
+	postgres = reference(postgresRepository, built.get("postgres"));
 }
 
 // The supported path starts at the previous stable release, or at the upgrade floor. Installations that follow the

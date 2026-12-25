@@ -118,7 +118,7 @@ void test("the lifecycle's failure lines become one annotation, so the step name
 });
 
 void test("the image build takes the per-arch digest that the lifecycle reports, with no registry read", (t) => {
-	const workflow = readFileSync(".github/workflows/reusable-docker-build.yml", "utf8");
+	const workflow = readFileSync(".github/workflows/ci-images.yml", "utf8");
 	const start = workflow.indexOf("mapfile -t reported");
 	const assignment = String.raw`DIGEST=${"$"}{reported[0]}`;
 	const end = workflow.indexOf(assignment, start);

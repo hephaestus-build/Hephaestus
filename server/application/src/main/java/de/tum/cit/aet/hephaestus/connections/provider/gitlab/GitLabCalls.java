@@ -7,7 +7,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -103,6 +105,13 @@ public interface GitLabCalls {
          * @param longest for all attempts of one execution together, so the caller waits without a time of its own
          */
         HttpGraphQlClient graphQl(Duration longest);
+
+        /**
+         * As {@link #graphQl(Duration)}. Before the caller gets an answer, {@code answeredAt} gets its time by the clock of
+         * GitLab, from the {@code Date} header, because no GraphQL field has it. An answer without a readable header gives
+         * no time.
+         */
+        HttpGraphQlClient datedGraphQl(Duration longest, Consumer<Instant> answeredAt);
 
         /**
          * As {@link #graphQl(Duration)}, for a caller that writes: a mutation leaves once, and {@code guard} is asked as the

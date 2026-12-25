@@ -14,7 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("unit")
 class ModelLinksTest {
 
-    private static final Set<String> HOSTS = Set.of("github.com", "hephaestus.example", ".hephaestus.example");
+    private static final Set<String> HOSTS = Set.of("github.com", "hephaestus.example", ".slack.com");
 
     @Test
     void shouldKeepALinkWhenItPointsToAnAllowedHost() {
@@ -24,8 +24,8 @@ class ModelLinksTest {
     }
 
     @Test
-    void shouldKeepAWorkspaceAddressWhenItIsASubdomainOfTheHephaestusHost() {
-        String text = "Open [your page](https://team.hephaestus.example/profile).";
+    void shouldKeepALinkToASubdomainWhenTheAllowedHostStartsWithADot() {
+        String text = "Open [the message](https://team.slack.com/archives/C1/p1).";
 
         assertThat(ModelLinks.neutralize(text, HOSTS)).isEqualTo(text);
     }
@@ -152,7 +152,7 @@ class ModelLinksTest {
                 client.get("https://github.com/acme/app");
                 ```
 
-                Open <https://team.hephaestus.example/profile>, or https://github.com/acme (your page).
+                Open <https://team.slack.com/archives/C1/p1>, or https://github.com/acme (your page).
                 """;
 
         assertThat(ModelLinks.neutralize(text, HOSTS)).isEqualTo(text);

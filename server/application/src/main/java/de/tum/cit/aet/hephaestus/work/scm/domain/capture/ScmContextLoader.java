@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryReposi
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.CheckoutRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
@@ -70,6 +71,9 @@ public class ScmContextLoader implements ContextLoader {
     static final int SITUATION_REPOSITORIES = 5;
 
     static final int SITUATION_AUTHORED = 20;
+
+    /** Open reviews the situation names for one repository, so that a busy one still fits into its line. */
+    static final int SITUATION_REVIEWS = 5;
 
     /**
      * Arguments: the default branch. Run in a loaded review's directory: the merge base, the head's last 5 commits and
@@ -136,7 +140,8 @@ public class ScmContextLoader implements ContextLoader {
                     if (!open.isEmpty() && review != null) {
                         section.append(", open: ")
                                 .append(open.stream()
-                                        .map(number -> "#" + number)
+                                        .map(number ->
+                                                ScmItemAccess.nativeNumber(projects.kind(), "pull request", number))
                                         .collect(Collectors.joining(", ")));
                     }
                     section.append('\n');
@@ -151,7 +156,8 @@ public class ScmContextLoader implements ContextLoader {
 
     /**
      * The repositories of the developer's most recent pull requests first, then the others, at most
-     * {@link #SITUATION_REPOSITORIES}: each with its default branch and the developer's open reviews.
+     * {@link #SITUATION_REPOSITORIES}: each with its default branch and the developer's open reviews, at most
+     * {@link #SITUATION_REVIEWS}.
      */
     @Override
     @Transactional(readOnly = true)
@@ -199,8 +205,12 @@ public class ScmContextLoader implements ContextLoader {
             if (review != null && !entry.getValue().isEmpty()) {
                 details.add("your open "
                         + entry.getValue().stream()
+                                .limit(SITUATION_REVIEWS)
                                 .map(number -> "@" + review + "/" + number)
-                                .collect(Collectors.joining(" ")));
+                                .collect(Collectors.joining(" "))
+                        + (entry.getValue().size() > SITUATION_REVIEWS
+                                ? " and " + (entry.getValue().size() - SITUATION_REVIEWS) + " more"
+                                : ""));
             }
             if (!details.isEmpty())
                 item.append(" (").append(String.join("; ", details)).append(')');

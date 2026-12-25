@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -35,11 +37,18 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
 public class GitLabDeletedIssues {
+    /**
+     * A GitLab replica that is behind neither lists a new item nor finds it. A deletion is final, so an issue, a
+     * merge request or a note that is newer than this waits for a later pass.
+     */
+    public static final Duration REPLICA_LAG = Duration.ofMinutes(10);
+
     private final GitLabCalls gitlab;
     private final GitLabSyncProperties properties;
     private final DeletedIssues deletedIssues;
     private final GitLabProjectAdmission admission;
     private final GitLabOrganizationLinkService organizationLinks;
+    private final Clock clock;
 
     /**
      * @param read of the complete list
@@ -50,6 +59,7 @@ public class GitLabDeletedIssues {
         return erase(
                 read,
                 repository,
+                DeletedItemKind.ISSUE,
                 deletedIssues.findIssues(repository.getId(), listed, answers(read, repository, Kind.ISSUE), stops));
     }
 
@@ -59,6 +69,7 @@ public class GitLabDeletedIssues {
         return erase(
                 read,
                 repository,
+                DeletedItemKind.MERGE_REQUEST,
                 deletedIssues.findPullRequests(
                         repository.getId(), listed, answers(read, repository, Kind.MERGE_REQUEST), stops));
     }
@@ -71,16 +82,18 @@ public class GitLabDeletedIssues {
                 properties.graphqlTimeout(),
                 read.nativeId(),
                 repository.getNameWithOwner(),
-                kind);
+                kind,
+                clock.instant().minus(REPLICA_LAG));
     }
 
-    private ProvenDeletions erase(ProjectRead read, Repository repository, ProvenDeletions found) {
+    private ProvenDeletions erase(
+            ProjectRead read, Repository repository, DeletedItemKind kind, ProvenDeletions found) {
         long workspaceId = read.connection().workspaceId();
         if (found.issues().isEmpty()) return found;
         boolean erased = admission
                 .write(read, () -> {
                     if (!organizationLinks.mayWriteRepository(workspaceId, repository)) return null;
-                    deletedIssues.erase(workspaceId, repository, IdentityProviderType.GITLAB, found);
+                    deletedIssues.erase(workspaceId, repository, IdentityProviderType.GITLAB, kind, found);
                     return true;
                 })
                 .isPresent();
@@ -105,7 +118,8 @@ public class GitLabDeletedIssues {
             Duration longest,
             long nativeId,
             String path,
-            Kind kind)
+            Kind kind,
+            Instant settled)
             implements IssueProof {
 
         /**
@@ -181,10 +195,13 @@ public class GitLabDeletedIssues {
          * show the author without one. The project must also count nothing with the number: GitLab
          * counts most of what it hides, and the stored type can be older than the one in GitLab. It asks by ID, because the
          * REST API also answers 404 for an issue of some types.
+         *
+         * <p>The time of the last write counts, not the creation in GitLab: an imported item can be older there.
          */
         @Override
         public boolean isGone(StoredIssue item) {
             if (item.authorNativeId() == null) return false;
+            if (item.writtenAt() != null && item.writtenAt().isAfter(settled)) return false;
             if (kind == Kind.ISSUE && !hasAShownType(item)) return false;
             var answer = ScmGraphQlRead.execute(graphQl.documentName(kind.document)
                     .variable("item", kind.idPrefix + item.nativeId())

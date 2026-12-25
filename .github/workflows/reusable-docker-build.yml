@@ -1,8 +1,7 @@
-name: CI / Build, sign and publish images
+name: CI / Scan, sign and publish images
 
-# Builds every image a run publishes in one job per platform, then merges, attests, signs and tags
-# them in one job. Signature and attestation verification name this file as the signer, so the
-# signing steps stay in it.
+# Scans the images that ci-images.yml built, then merges, attests, signs and tags them in one job.
+# Signature and attestation verification name this file as the signer, so the signing steps stay in it.
 
 on:
   workflow_call:
@@ -22,30 +21,15 @@ on:
       server:
         type: boolean
         default: false
-        description: "Publish the server image, built with Cloud Native Buildpacks from the executable JAR in application-artifact"
+        description: "Publish the server image"
       agent:
         type: boolean
         default: false
-        description: "Publish the agent image (a docker/docker-bake.hcl target)"
+        description: "Publish the agent image"
       postgres:
         type: boolean
         default: false
-        description: "Publish the postgres image (a docker/docker-bake.hcl target)"
-      application-artifact:
-        type: string
-        required: false
-        default: ""
-        description: "Artifact holding the executable JAR when images includes server"
-      project-descriptor:
-        type: string
-        required: false
-        default: ""
-        description: "Buildpacks project descriptor (builder, buildpacks, build environment) for server"
-      run-image:
-        type: string
-        required: false
-        default: ""
-        description: "Digest-pinned run image for server"
+        description: "Publish the postgres image"
       registry:
         type: string
         default: "ghcr.io"
@@ -55,12 +39,12 @@ on:
         # on a caller's behalf. cicd.yml derives it once, for every image build in the run.
         type: boolean
         required: true
-        description: "Publish, attest, sign, and scan the images; false builds them locally without registry writes"
+        description: "Scan, publish, attest and sign the images; false does none of it"
       platforms:
         # No default, for the same reason as publish: cicd.yml decides it once for every image build.
         type: string
         required: true
-        description: 'JSON list of the platforms to build, merge into the index, and scan, such as ["linux/amd64"]'
+        description: 'JSON list of the platforms to scan and to merge into the index, such as ["linux/amd64"]'
       reuse-run:
         type: string
         required: false
@@ -71,36 +55,14 @@ on:
         required: false
         default: "[]"
         description: "JSON list of the images reuse-run published; only these are reused"
-      should_skip:
-        description: "Whether to skip the workflow"
-        required: false
+      amd64-digests:
         type: string
-        default: "false"
-      # publish and platforms have no default; reusable-docker-build.yml says why.
-      application_server_changed:
-        description: "Whether the CI / Build workflow published an server image this run"
-        required: false
-        type: string
-        default: "true"
-      agent_images_changed:
-        description: "Whether agent image files changed (or should build for other reasons)"
-        required: false
-        type: string
-        default: "true"
-      postgres_image_changed:
-        description: "Whether the PostgreSQL image inputs changed"
-        required: false
-        type: string
-        default: "true"
-      alias_base:
-        description: "The published commit an unchanged image is aliased from; empty when the caller builds every image"
-        required: false
-        type: string
-        default: ""
-      dockerfile_images:
-        description: "Whether this run builds and aliases the Dockerfile images at all; the *_changed inputs select among them"
         required: true
+        description: "ci-images.yml's linux/amd64 digests, a JSON object keyed by image name; empty when it built none"
+      arm64-digests:
         type: string
+        required: true
+        description: "ci-images.yml's linux/arm64 digests, a JSON object keyed by image name; empty when it built none"
     outputs:
       server-digest:
         description: "Published server image index digest"
@@ -129,304 +91,105 @@ env:
     ${{ github.event_name == 'push' && github.ref_name || '' }}
     ${{ github.event_name == 'push' && format('ci-{0}', github.run_number) || '' }}
     ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || '' }}
+  # The images as ci-images.yml pushed them, by platform and name: what this run scans, and what the
+  # index holds.
+  BUILT_DIGESTS: >-
+    {"linux/amd64": ${{ inputs.amd64-digests || '{}' }}, "linux/arm64": ${{ inputs.arm64-digests || '{}' }}}
 
 jobs:
-  build:
-    name: linux/amd64
-    # Builds every selected image that the push does not reuse from the merge queue.
+  scan:
+    name: Scan
+    # Every image that this run built, on every platform, before an index can name it. The images that
+    # a push reuses were scanned in their merge group.
     if: >-
-      ${{ !cancelled() && contains(fromJSON(inputs.platforms), 'linux/amd64') && (
+      ${{ !cancelled() && inputs.publish && inputs.scan-images && (
         (inputs.server && !contains(fromJSON(inputs.reuse-images), 'server')) ||
         (inputs.agent && !contains(fromJSON(inputs.reuse-images), 'agent')) ||
         (inputs.postgres && !contains(fromJSON(inputs.reuse-images), 'postgres'))) }}
     timeout-minutes: 45
-    # Each platform builds natively on its own runner; no emulation.
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
-      packages: write
-    env:
-      IMAGE_PLATFORM: linux/amd64
-    steps: &image-build-steps
+      packages: read
+    steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
 
-      # Before the builder starts: dockerd pulls its BuildKit image from Docker Hub.
-      - uses: ./.github/actions/docker-hub-mirror
-
       # Caller-selected registry, not GHCR-only; see ci-cd.mdx § Shared setup actions.
       - name: Log in to Container Registry
-        if: inputs.publish
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ inputs.registry }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The images this job builds: every selected one, less those the push reuses.
-      - name: Plan the build
-        id: prep
-        env:
-          MATRIX_PLATFORM: ${{ env.IMAGE_PLATFORM }}
-          REUSE_IMAGES: ${{ inputs.reuse-images }}
-        run: |
-          set -euo pipefail
-          platform=$MATRIX_PLATFORM
-          echo "platform_pair=${platform//\//-}" >> "$GITHUB_OUTPUT"
-          images=$(jq -cn --argjson names "$IMAGE_NAMES" --argjson inputs "$INPUTS" --argjson reuse "$REUSE_IMAGES" \
-            '[$names[] | select($inputs[.] == true) | select(. as $image | $reuse | index($image) | not)]')
-          jq -e 'length > 0' <<< "$images" >/dev/null
-          echo "images=$images" >> "$GITHUB_OUTPUT"
-          echo "bake-targets=$(jq -r '[.[] | select(. != "server")] | join(",")' <<< "$images")" >> "$GITHUB_OUTPUT"
-
-      # The Server image takes the longest, so it builds in the background while the steps after it
-      # build the Dockerfile images and prepare the scan. Only shell steps run in the background:
-      # concurrent action starts can expose incomplete event data (ci-cd.mdx § Parallelism and concurrency).
-      - uses: ./.github/actions/setup-toolchain
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && (contains(fromJSON(steps.prep.outputs.images), 'server') || (inputs.publish && inputs.scan-images)) }}
-        with:
-          install: "none"
-
-      - name: Resolve the pinned pack
-        id: pack
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
-        uses: ./.github/actions/setup-ci-tool
-        with:
-          cache: "false"
-          tool: pack
-
-      - name: Set up pack
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
-        env:
-          PACK_VERSION: ${{ steps.pack.outputs.version }}
-        run: |
-          set -euo pipefail
-          work=$(mktemp -d "$RUNNER_TEMP/pack-download.XXXXXX")
-          trap 'rm -rf "$work"' EXIT
-          CI_TOOL=pack node scripts/ci-tool.ts file "$work/pack.tgz"
-          install_dir="$RUNNER_TEMP/pack-$PACK_VERSION/bin"
-          mkdir -p "$install_dir"
-          # Only the binary leaves the archive that the resolver verified.
-          tar -xzf "$work/pack.tgz" -C "$install_dir" pack
-          installed=$("$install_dir/pack" --version)
-          case "$installed" in
-            "$PACK_VERSION"+*) ;;
-            *) echo "::error::pack reports $installed, not $PACK_VERSION"; exit 1 ;;
-          esac
-          echo "$install_dir" >> "$GITHUB_PATH"
-
-      # The buildpacks read these files through a dependency-mapping binding instead of downloading them.
-      - name: Resolve the buildpack dependencies
-        id: buildpack-dependencies
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/buildpack-dependencies.ts
-
-      - name: Download the executable JAR
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
-        uses: ./.github/actions/download-artifact-retry
-        with:
-          name: ${{ inputs.application-artifact }}
-          path: ${{ runner.temp }}/application
-
-      # --trust-builder lets one creator container run every lifecycle phase; that is only safe
-      # because the builder is pinned by digest.
-      - name: Build with Buildpacks and CDS
-        id: build-buildpacks
-        background: true
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
-        env:
-          APPLICATION_DIRECTORY: ${{ runner.temp }}/application
-          BUILDPACK_DEPENDENCIES: ${{ steps.buildpack-dependencies.outputs.directory }}
-          INPUT_REGISTRY: ${{ inputs.registry }}
-          MATRIX_PLATFORM: ${{ env.IMAGE_PLATFORM }}
-          PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
-          PROJECT_DESCRIPTOR: ${{ inputs.project-descriptor }}
-          PUBLISH: ${{ inputs.publish }}
-          RUN_IMAGE: ${{ inputs.run-image }}
-        run: |
-          set -euo pipefail
-          [[ -n "$PROJECT_DESCRIPTOR" && -n "$RUN_IMAGE" ]]
-          mapfile -t jars < <(find "$APPLICATION_DIRECTORY" -name 'hephaestus-application-*.jar')
-          (( ${#jars[@]} == 1 ))
-          PER_ARCH_TAG="$INPUT_REGISTRY/hephaestus-build/server:ci-$GITHUB_RUN_ID-$PLATFORM_PAIR"
-          # The binding's file: URIs name the host path, so the files mount at that same path.
-          dependencies=(--volume "$BUILDPACK_DEPENDENCIES/bindings:/platform/bindings:ro"
-            --volume "$BUILDPACK_DEPENDENCIES/files:$BUILDPACK_DEPENDENCIES/files:ro")
-          if [ "$PUBLISH" != true ]; then
-            # Nothing downstream of a build without registry writes reads a digest.
-            pack build "$PER_ARCH_TAG" --path "${jars[0]}" --descriptor "$PROJECT_DESCRIPTOR" \
-              --run-image "$RUN_IMAGE" --platform "$MATRIX_PLATFORM" "${dependencies[@]}" --trust-builder 2>&1 | node scripts/summarize-buildpack-log.ts "$RUNNER_TEMP/buildpacks.log"
-            exit 0
-          fi
-          pack build "$PER_ARCH_TAG" --path "${jars[0]}" --descriptor "$PROJECT_DESCRIPTOR" \
-            --run-image "$RUN_IMAGE" --platform "$MATRIX_PLATFORM" "${dependencies[@]}" --publish --trust-builder 2>&1 | node scripts/summarize-buildpack-log.ts "$RUNNER_TEMP/buildpacks.log"
-          # The lifecycle names the per-arch manifest that it pushed. Reading the tag back from GHCR
-          # right after the push can fail with "not found" while the registry settles.
-          mapfile -t reported < <(grep -oE '\*\*\* Images \(sha256:[a-f0-9]{64}\)' "$RUNNER_TEMP/buildpacks.log" | grep -oE 'sha256:[a-f0-9]{64}')
-          if (( ${#reported[@]} != 1 )); then
-            echo "::error title=Buildpacks build::The lifecycle reported ${#reported[@]} image digests, not one; read buildpacks.log"
-            exit 1
-          fi
-          DIGEST=${reported[0]}
-          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
-          echo "Per-arch digest: $DIGEST"
-
       - uses: ./.github/actions/setup-release-security-tools
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
         with:
           install-syft: "true"
           cache: "false"
           grype-database: separate
 
-      # The import of Grype's database indexes several gigabytes, so it overlaps the builds.
+      # The import of Grype's database indexes several gigabytes, so it overlaps the other download. Only
+      # shell steps run in the background (ci-cd.mdx § Parallelism and concurrency).
       - name: Download the scan databases
         id: scan-databases
         background: true
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
         env:
           ADVISORY_DATABASE: ${{ inputs.advisory-database }}
         run: node scripts/download-scan-databases.ts
 
-      # Buildpacks use the Docker daemon directly; the Dockerfile images use this BuildKit builder.
-      - name: Set up Docker Buildx
-        if: ${{ !cancelled() && steps.prep.outputs.bake-targets != '' }}
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver: docker-container
-          # The runner is discarded with its builder.
-          cleanup: false
-          buildkitd-config: .github/actions/docker-hub-mirror/buildkitd.toml
-
-      # One BuildKit invocation builds the Dockerfile images in parallel and pushes each by digest.
-      # A failed Dockerfile build does not stop the Server image from building and reporting.
-      - name: Build and push the Dockerfile images
-        id: bake
-        if: ${{ !cancelled() && steps.prep.outputs.bake-targets != '' }}
-        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
-        env:
-          DOCKER_BUILD_RECORD_UPLOAD: false
-          REGISTRY: ${{ inputs.registry }}
-          PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
-          PUBLISH: ${{ inputs.publish }}
-          COMMIT: ${{ env.IMAGE_COMMIT }}
-          # A push reuses the images its merge group built, so the merge group keeps the cache warm.
-          WRITE_CACHE: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
-        with:
-          source: .
-          files: ./docker/docker-bake.hcl
-          targets: ${{ steps.prep.outputs.bake-targets }}
-          set: "*.platform=${{ env.IMAGE_PLATFORM }}"
-
       # A blocking gate inherits Trivy's database availability as a hard dependency, so the
       # retries and the mirror fallback live in one action rather than in each caller.
       - uses: ./.github/actions/download-trivy-db
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
         with:
           database-artifact: ${{ inputs.database-artifact }}
 
-      # A failed background step fails the job here. The steps after it still report each image that built.
       - wait-all: true
 
-      - name: Retain complete buildpack diagnostics
-        if: ${{ always() && steps.prep.outcome == 'success' && contains(fromJSON(steps.prep.outputs.images), 'server') }}
-        uses: ./.github/actions/upload-artifact-retry
-        with:
-          required: "false"
-          name: buildpacks-log-${{ steps.prep.outputs.platform_pair }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/buildpacks.log
-          retention-days: 14
-          if-no-files-found: warn
-
-      # One directory per image and platform, so the merge job can assemble each index from one
-      # artifact per platform. It records every image that built, so each can be scanned, and fails
-      # when one did not; the upload below hands the digests over only when every image built.
-      - name: Export digests
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish }}
-        env:
-          IMAGES: ${{ steps.prep.outputs.images }}
-          # Only the digests: the full bake metadata carries provenance records too large for the
-          # environment of a process.
-          AGENT_DIGEST: ${{ steps.bake.outputs.metadata && fromJSON(steps.bake.outputs.metadata)['agent']['containerimage.digest'] || '' }}
-          POSTGRES_DIGEST: ${{ steps.bake.outputs.metadata && fromJSON(steps.bake.outputs.metadata).postgres['containerimage.digest'] || '' }}
-          BUILDPACKS_DIGEST: ${{ steps.build-buildpacks.outputs.digest }}
-          BUILDPACKS_OUTCOME: ${{ steps.build-buildpacks.outcome }}
-          BAKE_OUTCOME: ${{ steps.bake.outcome }}
-          PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
-        run: |
-          set -euo pipefail
-          missing=()
-          for name in $(jq -r '.[]' <<< "$IMAGES"); do
-            case "$name" in
-              server) digest=$BUILDPACKS_DIGEST outcome=$BUILDPACKS_OUTCOME ;;
-              agent) digest=$AGENT_DIGEST outcome=$BAKE_OUTCOME ;;
-              postgres) digest=$POSTGRES_DIGEST outcome=$BAKE_OUTCOME ;;
-              *) digest='' outcome='' ;;
-            esac
-            # A failed bake can still have pushed its other images, so a digest decides first.
-            if [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
-              mkdir -p "$RUNNER_TEMP/digests/$name/$PLATFORM_PAIR"
-              touch "$RUNNER_TEMP/digests/$name/$PLATFORM_PAIR/${digest#sha256:}"
-              continue
-            fi
-            missing+=("$name")
-            if [[ "$outcome" == failure ]]; then
-              # The failed step reports the cause; a missing digest would only repeat its effect.
-              echo "::notice::$name has no digest: its build step failed (see the first failed step)"
-            else
-              echo "::error::No digest produced for $name (got: ${digest:-<empty>})"
-            fi
-          done
-          (( ${#missing[@]} == 0 ))
-
-      # The scan runs on the runner that built the platform, before its digest reaches the merge, so
-      # a refused image never enters an index. Re-running the job scans a fresh build of the platform.
-      # The builds fill the root volume; ci-cd.mdx § Parallelism and concurrency gives the reason.
-      - name: Free disk space for the scans
+      - name: Choose the volume of the scans
         id: scan-disk
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
         run: node scripts/prepare-image-scan-runner.ts
 
-      # Trivy, Syft and Grype pull through the job's registry login, so the package-writing token is not
-      # also handed to them as environment variables. A scan or policy failure of one image does not
-      # stop the scans of the others; a subject that cannot be resolved stops the step at once.
+      # Trivy, Syft and Grype pull through the job's registry login, so its token is not also handed to
+      # them as an environment variable. A scan or policy failure of one image does not stop the scans
+      # of the others; a subject that cannot be resolved stops the step at once.
       - name: Enforce the release vulnerability policy
         id: scan
-        if: ${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}
         env:
-          IMAGES: ${{ steps.prep.outputs.images }}
+          REUSE_IMAGES: ${{ inputs.reuse-images }}
           REGISTRY: ${{ inputs.registry }}
-          SCAN_PLATFORM: ${{ env.IMAGE_PLATFORM }}
+          PLATFORMS: ${{ inputs.platforms }}
           TMPDIR: ${{ steps.scan-disk.outputs.directory }}
-          PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
         run: |
           set -euo pipefail
           mkdir -p reports
+          images=$(jq -cn --argjson names "$IMAGE_NAMES" --argjson inputs "$INPUTS" --argjson reuse "$REUSE_IMAGES" \
+            '[$names[] | select($inputs[.] == true) | select(. as $image | $reuse | index($image) | not)]')
+          jq -e 'length > 0' <<< "$images" >/dev/null
+          jq -e 'length > 0' <<< "$PLATFORMS" >/dev/null
           refused=()
-          for name in $(jq -r '.[]' <<< "$IMAGES"); do
-            # An image that did not build has no digest; its build step already failed the job.
-            if [ ! -d "$RUNNER_TEMP/digests/$name/$PLATFORM_PAIR" ]; then
-              echo "::notice::$name did not build, so it has no scan"
-              continue
-            fi
-            subject="$RUNNER_TEMP/subject-$name"
-            : > "$subject"
-            GITHUB_OUTPUT="$subject" DIGEST_DIRECTORY="$RUNNER_TEMP/digests/$name/$PLATFORM_PAIR" \
-              IMAGE_REPOSITORY="$REGISTRY/hephaestus-build/$name" INPUT_IMAGE_NAME="hephaestus-build/$name" \
-              node scripts/resolve-image-scan-subject.ts
-            image=$(sed -n 's/^image=//p' "$subject")
-            digest=$(sed -n 's/^digest=//p' "$subject")
-            repository="$REGISTRY/hephaestus-build/$name"
-            # Trivy reads the layers from the registry; lib/image-scan.ts reads them again after a dropped
-            # connection. The server image's web app, inside its jar, is scanned with it (ADR 0100).
-            if ! node scripts/scan-built-image.ts "$image" "$SCAN_PLATFORM" "$digest" "$repository" reports; then
-              refused+=("$name")
-            fi
+          for platform in $(jq -r '.[]' <<< "$PLATFORMS"); do
+            for name in $(jq -r '.[]' <<< "$images"); do
+              subject="$RUNNER_TEMP/subject-${platform#linux/}-$name"
+              : > "$subject"
+              # The build's own digest, never a tag. An image without one stops the step.
+              built=$(jq -er --arg platform "$platform" --arg name "$name" '.[$platform][$name]' <<< "$BUILT_DIGESTS")
+              GITHUB_OUTPUT="$subject" BUILT_DIGEST="$built" SCAN_PLATFORM="$platform" \
+                IMAGE_REPOSITORY="$REGISTRY/hephaestus-build/$name" INPUT_IMAGE_NAME="hephaestus-build/$name" \
+                node scripts/resolve-image-scan-subject.ts
+              image=$(sed -n 's/^image=//p' "$subject")
+              digest=$(sed -n 's/^digest=//p' "$subject")
+              repository="$REGISTRY/hephaestus-build/$name"
+              # Trivy reads the layers from the registry; lib/image-scan.ts reads them again after a dropped
+              # connection. The server image's web app, inside its jar, is scanned with it (ADR 0100).
+              if ! node scripts/scan-built-image.ts "$image" "$platform" "$digest" "$repository" reports; then
+                refused+=("$name ($platform)")
+              fi
+            done
           done
           if (( ${#refused[@]} > 0 )); then
             # A push to main judges no change: its merge group did (ADR 0174). A refusal here is a
@@ -445,47 +208,21 @@ jobs:
         if: ${{ !cancelled() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
         uses: ./.github/actions/upload-artifact-retry
         with:
-          # Per attempt, so re-running a refused build can record its result again.
-          name: vulnerability-policy-${{ steps.prep.outputs.platform_pair }}-${{ github.run_attempt }}
+          # Per attempt, so running a refused scan again can record its result again.
+          name: vulnerability-policy-images-${{ github.run_attempt }}
           path: reports
           if-no-files-found: warn
           retention-days: 7
-
-      - name: Upload digests
-        if: inputs.publish
-        uses: ./.github/actions/upload-artifact-retry
-        with:
-          name: digests-${{ steps.prep.outputs.platform_pair }}
-          path: ${{ runner.temp }}/digests
-          if-no-files-found: error
-          retention-days: 1
-
-  build-arm64:
-    name: linux/arm64
-    # Builds every selected image that the push does not reuse from the merge queue.
-    if: >-
-      ${{ !cancelled() && contains(fromJSON(inputs.platforms), 'linux/arm64') && (
-        (inputs.server && !contains(fromJSON(inputs.reuse-images), 'server')) ||
-        (inputs.agent && !contains(fromJSON(inputs.reuse-images), 'agent')) ||
-        (inputs.postgres && !contains(fromJSON(inputs.reuse-images), 'postgres'))) }}
-    timeout-minutes: 45
-    # Each platform builds natively on its own runner; no emulation.
-    runs-on: ubuntu-24.04-arm
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-    env:
-      IMAGE_PLATFORM: linux/arm64
-    steps: *image-build-steps
 
   merge:
     name: Manifest
     timeout-minutes: 30
     runs-on: ubuntu-latest
-    needs: [build, build-arm64]
-    # Wait for every platform; the signing identity stays in this workflow.
-    if: ${{ (inputs.server || inputs.agent || inputs.postgres) && inputs.publish && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs: [scan]
+    # An image whose scan failed never enters an index; on a push to main the scan step reports a refusal
+    # and passes. A scan is skipped only when this run built no image, or when the release evidence scans
+    # them; the first step checks that.
+    if: ${{ (inputs.server || inputs.agent || inputs.postgres) && inputs.publish && !cancelled() && (needs.scan.result == 'success' || needs.scan.result == 'skipped') }}
     permissions:
       # Compares this commit with the one the branch tag names.
       contents: read
@@ -505,12 +242,18 @@ jobs:
         id: prep
         env:
           REUSE_IMAGES: ${{ inputs.reuse-images }}
+          SCAN: ${{ needs.scan.result }}
+          SCAN_IMAGES: ${{ inputs.scan-images }}
         run: |
           set -euo pipefail
           images=$(jq -cn --argjson names "$IMAGE_NAMES" --argjson inputs "$INPUTS" '[$names[] | select($inputs[.] == true)]')
           jq -e 'length > 0' <<< "$images" >/dev/null
           built=$(jq -c --argjson reuse "$REUSE_IMAGES" '[.[] | select(. as $image | $reuse | index($image) | not)]' <<< "$images")
           reused=$(jq -c --argjson reuse "$REUSE_IMAGES" '[.[] | select(. as $image | $reuse | index($image))]' <<< "$images")
+          if [ "$built" != '[]' ] && [ "$SCAN_IMAGES" = true ] && [ "$SCAN" != success ]; then
+            echo "::error::The scan of $built was '$SCAN', so nothing is published"
+            exit 1
+          fi
           {
             echo "IMAGES=$images"
             echo "BUILT=$built"
@@ -518,14 +261,6 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "built=$built" >> "$GITHUB_OUTPUT"
           echo "reused=$reused" >> "$GITHUB_OUTPUT"
-
-      - name: Download digests
-        if: steps.prep.outputs.built != '[]'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: ${{ runner.temp }}/digests
-          pattern: digests-*
-          merge-multiple: true
 
       # Caller-selected registry, not GHCR-only; see ci-cd.mdx § Shared setup actions.
       - name: Log in to Container Registry
@@ -597,7 +332,6 @@ jobs:
 
       - name: Create manifests and push
         if: steps.prep.outputs.built != '[]'
-        working-directory: ${{ runner.temp }}/digests
         env:
           PLATFORMS: ${{ inputs.platforms }}
         run: |
@@ -627,22 +361,20 @@ jobs:
           (( ${#platforms[@]} > 0 ))
           for name in $(jq -r '.[]' <<< "$BUILT"); do
             jq -en --arg name "$name" --argjson names "$IMAGE_NAMES" '$names | index($name)' >/dev/null
+            # Exactly the requested platforms were built: a missing or an additional one is refused.
+            jq -e --arg name "$name" --argjson platforms "$PLATFORMS" \
+              '[to_entries[] | select(.value | has($name)) | .key] | sort == ($platforms | sort)' <<< "$BUILT_DIGESTS" >/dev/null
             repository="$INPUTS_REGISTRY/hephaestus-build/$name"
-            entries=("$name"/*)
-            (( ${#entries[@]} == ${#platforms[@]} )) || exit 1
             args=(--tag "$repository:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-index" --metadata-file "$RUNNER_TEMP/merged-$name.json")
             expected='[]'
             for platform in "${platforms[@]}"; do
               [[ "$platform" =~ ^linux/(amd64|arm64)$ ]] || exit 1
               arch="${platform#linux/}"
-              files=("$name/linux-$arch"/*)
-              (( ${#files[@]} == 1 )) || exit 1
-              [[ -f "${files[0]}" && ! -L "${files[0]}" ]] || exit 1
-              digest="${files[0]##*/}"
-              [[ "$digest" =~ ^[a-f0-9]{64}$ ]] || exit 1
-              reference="$repository@sha256:$digest"
+              digest=$(jq -er --arg platform "$platform" --arg name "$name" '.[$platform][$name]' <<< "$BUILT_DIGESTS")
+              [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
+              reference="$repository@$digest"
               raw=$(docker buildx imagetools inspect "$reference" --raw)
-              leaf=$(jq -er --arg arch "$arch" --arg digest "sha256:$digest" '
+              leaf=$(jq -er --arg arch "$arch" --arg digest "$digest" '
                 if has("manifests") then
                   [.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest]
                   | if length == 1 then .[0] else error("expected one platform leaf") end
@@ -655,7 +387,7 @@ jobs:
             docker buildx imagetools create "${args[@]}"
             merged=$(jq -er '."containerimage.descriptor".digest' "$RUNNER_TEMP/merged-$name.json")
             [[ "$merged" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
-            # Each build scanned the digest it handed over in these artifacts.
+            # The scan read these same digests.
             # Refuse publication if the index's real platform leaves differ from those scanned subjects.
             read_pushed "$repository@$merged" |
               jq -e --argjson expected "$expected" '
@@ -863,83 +595,3 @@ jobs:
             published=$(jq -er '."containerimage.descriptor".digest' "$RUNNER_TEMP/published-$name.json")
             [[ "$published" = "${reference##*@}" ]]
           done
-
-  tag-unchanged-images:
-    name: "Tag unchanged images"
-    if: >-
-      inputs.dockerfile_images == 'true' && inputs.should_skip != 'true' && inputs.publish && github.event_name == 'pull_request' &&
-      (inputs.application_server_changed != 'true' ||
-       inputs.agent_images_changed != 'true' ||
-       inputs.postgres_image_changed != 'true')
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
-    permissions:
-      packages: write
-      attestations: read
-      contents: read
-    steps:
-      - name: Install Cosign
-        uses: hephaestus-build/Hephaestus/.github/actions/setup-cosign@6276400edd5816b2904ef9141f4db8cf5b4a1044
-
-      - name: Log in to Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Verify each immutable subject before moving tags; see ci-cd.mdx § Shared setup actions.
-      - name: Verify and tag unchanged images
-        id: tag
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLICATION_SERVER_CHANGED: ${{ inputs.application_server_changed }}
-          AGENT_IMAGES_CHANGED: ${{ inputs.agent_images_changed }}
-          POSTGRES_IMAGE_CHANGED: ${{ inputs.postgres_image_changed }}
-          PR_NUMBER: ${{ github.event.number }}
-          ALIAS_BASE: ${{ inputs.alias_base }}
-          REPOSITORY: ${{ github.repository }}
-          REPOSITORY_OWNER: ${{ github.repository_owner }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-
-          [ -n "$ALIAS_BASE" ] || {
-            echo "::error::No published commit to alias from; the caller must build every image"; exit 1; }
-
-          tag_image() {
-            local image="ghcr.io/hephaestus-build/$1"
-            local source="$image:$ALIAS_BASE"
-            local digest
-            digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$source" 2>/dev/null || true)
-            if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
-              # The default branch's own push run may not have published yet; the pull request that
-              # merged the commit tagged the same images under its head.
-              local merged_head
-              merged_head=$(gh api "repos/$REPOSITORY/commits/$ALIAS_BASE/pulls" \
-                --jq '[.[] | select(.merged_at != null)][0].head.sha // empty')
-              if [ -n "$merged_head" ]; then
-                source="$image:$merged_head"
-                digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$source" 2>/dev/null || true)
-              fi
-            fi
-            if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
-              echo "::error::Invalid digest for $source: ${digest:-<empty>}"
-              return 1
-            fi
-            local verified="$image@$digest"
-            cosign verify "$verified" \
-              --certificate-identity-regexp "^https://github\\.com/$REPOSITORY/\\.github/workflows/reusable-docker-build\\.yml@" \
-              --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-              --certificate-github-workflow-repository "$REPOSITORY" \
-              > /dev/null
-            gh attestation verify "oci://$verified" --bundle-from-oci --owner "$REPOSITORY_OWNER"
-            docker buildx imagetools create \
-              --tag "$image:$HEAD_SHA" \
-              --tag "$image:pr-$PR_NUMBER" \
-              "$verified"
-          }
-
-          [ "$APPLICATION_SERVER_CHANGED" = "true" ] || tag_image server
-          [ "$AGENT_IMAGES_CHANGED" = "true" ] || tag_image agent
-          [ "$POSTGRES_IMAGE_CHANGED" = "true" ] || tag_image postgres

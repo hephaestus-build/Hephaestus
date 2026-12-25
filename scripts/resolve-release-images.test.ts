@@ -53,6 +53,28 @@ void describe("resolveReleaseImages", () => {
 		assert.equal(images[0]?.indexDigest, DIGEST);
 	});
 
+	void test("takes the digest of an image that this run built, and looks up only the others", async () => {
+		const server = {
+			image: "server",
+			reference: "ghcr.io/hephaestus-build/server:run-1-1",
+			repository: "ghcr.io/hephaestus-build/server",
+		};
+		const looked: string[] = [];
+		const images = await resolveReleaseImages([server, subject], {
+			built: new Map([["server", OTHER]]),
+			inspect: async (reference) => {
+				looked.push(reference);
+				return DIGEST;
+			},
+			sleep: noSleep,
+		});
+		assert.deepEqual(looked, [subject.reference]);
+		assert.deepEqual(images, [
+			{ image: "server", indexDigest: OTHER, repository: server.repository },
+			{ image: "agent", indexDigest: DIGEST, repository: subject.repository },
+		]);
+	});
+
 	void test("fails rather than resolving an image to something that is not a digest", async () => {
 		// An incomplete or malformed subject set is exactly what the evidence gate exists to catch,
 		// so it must never be reached by quietly dropping an image the registry would not answer for.
