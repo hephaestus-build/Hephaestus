@@ -215,6 +215,8 @@ Only an owner sets it (`scheduleErasure`), 30 days ahead, and cancels it (`cance
 `reopen` and `markPurged` clear it, and a CHECK constraint permits it only while `closing_at` is set.
 The workspace list carries the date to every member who can see the workspace.
 `GitHubClosedWorkspaceErasure` erases a closed workspace at that date through `WorkspaceLifecycleService.eraseClosedWorkspace`.
+At that date, it first cancels every review that is still queued or running in the workspace, of every kind of work.
+The reviews end after that commit, so the purge guards can refuse this daily run and admit a later one.
 It checks again that the workspace is due before each removal at a provider, and again under the workspace lock before the purge.
 Thus, a reinstall or a cancellation while GitHub answers stops the erasure before the next removal.
 `resume` refuses while the provider or the closing still holds the workspace.
@@ -229,6 +231,7 @@ A repeated request is never refused for that reason, because the job goes on.
 
 `Workspace.create` is the one way to build a workspace.
 `WorkspaceCreationArchTest` refuses a call of the constructor outside `Workspace`.
+The creation publishes `WorkspaceCreatedEvent`. Before the commit, `PracticeCatalogInstallationManager` gives the workspace its row in `practice_settings` and its copy of the catalog.
 
 The database trigger `guard_workspace` also refuses a change of a purged workspace's status.
 

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.review.TeamReviewSetupPracticeRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository.Offered;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
@@ -35,7 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional
-public class TeamReviewSetupService {
+public class TeamReviewSetupService implements TeamReviewSetupPracticeRemoval {
 
     private final ReviewSetupRepository setups;
     private final ProjectTeamMembership teams;
@@ -83,12 +84,13 @@ public class TeamReviewSetupService {
     /** The checks of a new offer, with each practice held so that its delete waits for this transaction. */
     private Checked checked(long workspaceId, List<Long> ids) {
         var held = ids.stream()
-                .map(id -> setups.holdPracticeInUse(workspaceId, id)
+                .map(id -> practices
+                        .holdInUse(workspaceId, id)
                         .orElseThrow(() -> new EntityNotFoundException("practice", Long.toString(id))))
                 .toList();
         var first = held.getFirst();
-        var kind = first.getKind();
-        if (held.stream().anyMatch(practice -> !kind.equals(practice.getKind())))
+        var kind = first.kind();
+        if (held.stream().anyMatch(practice -> !kind.equals(practice.kind())))
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Choose practices that review the same kind of team work.");
         var verdict = practices.review(workspaceId, kind, ids);
@@ -101,7 +103,7 @@ public class TeamReviewSetupService {
                     "Hephaestus does not review these practices on this team work: "
                             + String.join(", ", verdict.unreviewedSlugs())
                             + ". Choose practices that Hephaestus reviews.");
-        return new Checked(kind, first.getSlug());
+        return new Checked(kind, first.slug());
     }
 
     private record Checked(String kind, String firstSlug) {}
@@ -134,6 +136,7 @@ public class TeamReviewSetupService {
     }
 
     /** A practice delete also changes standing offers while team mentoring is off. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void beforePracticeDeletion(long workspaceId, long practiceId) {
         // As in offer, lock the workspace first (held by the caller), then the team or setup, then the practice

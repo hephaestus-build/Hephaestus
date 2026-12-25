@@ -19,8 +19,6 @@ public record PracticeReviewSnapshot(
         @Nullable WorkspaceReviewScope reviewScope,
         String deliveryStatus,
         long revision,
-        @Nullable String defaultFeedbackMode,
-        boolean workCopyEnabled,
         Map<String, List<String>> generatedPaths)
         implements ConfigAuditSnapshot {
     public static PracticeReviewSnapshot of(
@@ -31,8 +29,6 @@ public record PracticeReviewSnapshot(
                 scope,
                 s.deliveryStatus().name(),
                 s.rolloutRevision(),
-                s.defaultFeedbackMode(),
-                s.workCopyEnabled(),
                 generatedPaths);
     }
 }

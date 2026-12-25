@@ -121,6 +121,15 @@ It compares the bound account, and returns only the plans of one workspace that 
 The rows of a person go with their plan, so a purge needs no statement for them.
 Only an unclaimed account is joined with another one. Nobody signs in to it, so it has no such row.
 
+For `practice_settings`, an admin's read or change binds the workspace of its path.
+Other readers need the default feedback mode while an account, a team or nothing is bound.
+Thus `WorkspaceReviewDefaultsProvider` reads it through the owner function `workspace_feedback_defaults`, and nothing else calls that function.
+
+It returns only the stored mode and the switch for the copy on the work of the workspace that its caller names. It takes no lock.
+A mode that nobody chose stays null. A deleted workspace has no answer.
+A workspace without its row is an error, because "nobody chose" can allow more than the stored mode.
+While another workspace is bound, the function refuses the call.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.

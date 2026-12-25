@@ -15,6 +15,10 @@ import { getResponse, http, HttpResponse } from "msw";
 import type { ReviewDetail } from "@/api/types.gen";
 import { reviewDetail, reviewDetailRunning } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import {
+	ACROSS_WORKSPACE,
+	ACROSS_WORKSPACE_TILES,
+} from "@/stories/practices-across-the-workspace-story-data";
 
 import { expect, test } from "./fixtures.ts";
 import { tabTo } from "./keyboard.ts";
@@ -50,8 +54,10 @@ function reviewServer() {
 	});
 	const ws = `*/workspaces/${WORKSPACE}/practices`;
 	return [
-		// Read ahead for the sidebar's Teams link, at times before the flow ends.
+		// Read ahead for the sidebar's links: focus that rests on one for 50 ms loads its page.
 		http.get(`*/workspaces/${WORKSPACE}/teams`, () => HttpResponse.json([])),
+		http.get(`${ws}/workspace-overview`, () => HttpResponse.json(ACROSS_WORKSPACE)),
+		http.get(`${ws}/tiles`, () => HttpResponse.json(ACROSS_WORKSPACE_TILES)),
 		http.get(`${ws}/reviews`, () => {
 			const rows = asked ? [requested(), completed] : [completed];
 			return HttpResponse.json({

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
@@ -509,7 +510,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"document", "title", "note", "shared", "link", "item", "member", "ended"})
+    @ValueSource(
+            strings = {"document", "title", "note", "shared", "link", "extent", "no extent", "item", "member", "ended"})
     void shouldRefuseARequestKeyThatAlreadyStandsForOtherWork(String change) {
         var key = UUID.randomUUID();
         var note = new Note("Why", false);
@@ -517,7 +519,16 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         var first = submissions.submit(
                 sender(student),
                 CaptureRoute.PLUGIN_CAPTURE,
-                new Draft(null, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", note, link, null),
+                new Draft(
+                        null,
+                        BOARD,
+                        "figma-selection/1",
+                        document("figma-v1.json"),
+                        "Cup return",
+                        note,
+                        link,
+                        null,
+                        CapturedExtent.WHOLE_PAGE),
                 key);
         long other = submit(student, null, "figma-v2.json").itemId();
         if (change.equals("ended")) {
@@ -534,7 +545,10 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 change.equals("title") ? "Cups" : "Cup return",
                 change.equals("note") ? null : change.equals("shared") ? new Note("Why", true) : note,
                 change.equals("link") ? null : link,
-                null);
+                null,
+                change.equals("no extent")
+                        ? null
+                        : change.equals("extent") ? CapturedExtent.PART_OF_PAGE : CapturedExtent.WHOLE_PAGE);
         var sender = sender(change.equals("member") ? classmate : student);
         long stored = count("SELECT count(*) FROM team_item_version");
 
@@ -623,6 +637,56 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(title(first.versionId())).isEqualTo("Cup return");
         assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
         assertThat(count("SELECT count(*) FROM team_context")).isZero();
+    }
+
+    /** The same document can become a part of the page: a member adds a note beside it. The first version stays. */
+    @Test
+    void shouldStoreANewVersionWhenTheSameDocumentComesWithAnotherExtent() {
+        var notSaid = submit(student, null, "figma-v1.json");
+        var whole = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                draft(notSaid.itemId(), CapturedExtent.WHOLE_PAGE),
+                UUID.randomUUID());
+        var part = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                draft(notSaid.itemId(), CapturedExtent.PART_OF_PAGE),
+                UUID.randomUUID());
+
+        assertThat(List.of(whole.sequence(), part.sequence())).containsExactly(2, 3);
+        assertThat(jdbc.queryForList(
+                        "SELECT coalesce(extent, '-') FROM team_item_version WHERE workspace_id = ? ORDER BY sequence_number",
+                        String.class,
+                        id(course)))
+                .containsExactly("-", "WHOLE_PAGE", "PART_OF_PAGE");
+    }
+
+    /** A sender that does not say the extent cannot vouch for the whole page that an earlier version holds. */
+    @Test
+    void shouldStoreOneNewVersionOfUnknownExtentWhenTheSameDocumentComesWithoutOne() {
+        var whole = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                draft(null, CapturedExtent.WHOLE_PAGE),
+                UUID.randomUUID());
+        var wholeAgain = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                draft(whole.itemId(), CapturedExtent.WHOLE_PAGE),
+                UUID.randomUUID());
+        var notSaid = submit(student, whole.itemId(), "figma-v1.json");
+        var notSaidAgain = submit(student, whole.itemId(), "figma-v1.json");
+
+        assertThat(wholeAgain.versionId()).isEqualTo(whole.versionId());
+        assertThat(notSaid.created()).isTrue();
+        assertThat(notSaidAgain.created()).isFalse();
+        assertThat(notSaidAgain.versionId()).isEqualTo(notSaid.versionId());
+        assertThat(jdbc.queryForList(
+                        "SELECT coalesce(extent, '-') FROM team_item_version WHERE item_id = ? ORDER BY sequence_number",
+                        String.class,
+                        whole.itemId()))
+                .containsExactly("WHOLE_PAGE", "-");
     }
 
     @Test
@@ -1046,6 +1110,11 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
     private static Draft draft(@Nullable Long item, String fixture) {
         return new Draft(item, BOARD, "figma-selection/1", document(fixture), "Cup return", null, null, null);
+    }
+
+    private static Draft draft(@Nullable Long item, CapturedExtent extent) {
+        return new Draft(
+                item, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", null, null, null, extent);
     }
 
     private Submitted submit(long account, @Nullable Long item, String fixture) {

@@ -641,8 +641,9 @@ async function assertInstalledCatalog(api: string, session: Session): Promise<vo
 	}
 	if (
 		count(`SELECT count(*) FROM workspace w
+		JOIN practice_settings s ON s.workspace_id = w.id
 		WHERE w.slug = '${ADOPTION_WORKSPACE_SLUG}'
-		AND w.practice_catalog_installed_at IS NOT NULL`) !== 1
+		AND s.catalog_installed_at IS NOT NULL`) !== 1
 	) {
 		throw new Error("New workspace has no completed catalog installation");
 	}

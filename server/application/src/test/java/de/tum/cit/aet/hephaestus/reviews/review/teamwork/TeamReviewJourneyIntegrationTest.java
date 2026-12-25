@@ -330,6 +330,8 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         product.runReview(teamReview, capture.cited());
         product.runReview(board.review(), capture.cited());
 
+        // The team's submission does not say how much of the page it holds.
+        assertThat(runtime.extentOf(teamReview)).isEqualTo("NOT_KNOWN");
         // Each review cites the note, so each read it.
         assertThat(product.readInApp(member, teamReview).anchors()).hasSize(2);
         var read = host.get(board.editor(), board.root() + "/host/reviews/" + board.review())

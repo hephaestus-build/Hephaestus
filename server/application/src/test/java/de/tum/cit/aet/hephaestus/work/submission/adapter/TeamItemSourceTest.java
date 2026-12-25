@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceExtent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -37,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -57,6 +59,7 @@ class TeamItemSourceTest extends BaseUnitTest {
             String getSnapshotKey,
             String getRole,
             String getLimitations,
+            @Nullable String getExtent,
             @Nullable String getText,
             @Nullable Integer getFirstLine,
             @Nullable Integer getLastLine,
@@ -71,6 +74,17 @@ class TeamItemSourceTest extends BaseUnitTest {
                 @Nullable Integer firstLine,
                 @Nullable Integer lastLine) {
             this(key, role, limitations, text, firstLine, lastLine, null);
+        }
+
+        Line(
+                String key,
+                String role,
+                String limitations,
+                @Nullable String text,
+                @Nullable Integer firstLine,
+                @Nullable Integer lastLine,
+                @Nullable String elementId) {
+            this(key, role, limitations, null, text, firstLine, lastLine, elementId);
         }
     }
 
@@ -122,6 +136,20 @@ class TeamItemSourceTest extends BaseUnitTest {
                 .isEqualTo(Map.of(
                         TeamItemSource.ELEMENTS,
                         new SourceCaptureState.Unavailable(SourceAbsenceReason.EMPTY_NOT_VALID)));
+    }
+
+    /** A version from before the field, or from an editor that does not send it, never reads as the whole page. */
+    @ParameterizedTest
+    @CsvSource({",NOT_KNOWN", "WHOLE_PAGE,WHOLE_PAGE", "PART_OF_PAGE,PART_OF_PAGE"})
+    void shouldSayHowMuchOfThePageTheVersionHoldsOrThatItIsNotKnown(@Nullable String stored, SourceExtent said) {
+        stored(new Line("main", "MAIN", "[]", stored, "Board", 1, 1, "8:1"));
+
+        var capture = source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null));
+
+        assertThat(capture.stateOverrides().get(TeamItemSource.ELEMENTS))
+                .isInstanceOfSatisfying(
+                        SourceCaptureState.Available.class,
+                        state -> assertThat(state.extent()).isEqualTo(said));
     }
 
     @Test

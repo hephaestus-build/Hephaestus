@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -224,9 +225,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isFalse();
-        assertThat(promoted.getPracticeCatalogInstalledAt())
+        assertThat(PracticeSettingsFixtures.catalogInstallations(promoted.getId()))
                 .as("a workspace that exists already keeps the practices it has")
-                .isNull();
+                .containsOnlyNulls();
     }
 
     @Test
@@ -247,12 +248,16 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace created = event.get();
         assertThat(created.getWorkspaceSlug()).isEqualTo(login);
         assertThat(practices(created)).isNotEmpty();
+        var installed = PracticeSettingsFixtures.catalogInstallations(created.getId());
+        assertThat(installed).singleElement().isNotNull();
 
         // An admin removes a practice of the catalog. A later event of the installation does not bring it back.
         List<String> before = practices(created);
         practiceService.deletePractice(WorkspaceContext.fromWorkspace(created, null, null), before.getFirst());
         assertThat(event.get().getId()).isEqualTo(created.getId());
         assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
+        assertThat(PracticeSettingsFixtures.catalogInstallations(created.getId()))
+                .isEqualTo(installed);
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
     }
 

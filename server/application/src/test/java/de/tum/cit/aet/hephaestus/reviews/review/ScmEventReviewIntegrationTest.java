@@ -75,6 +75,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewOn;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -826,9 +827,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                 .orElseThrow();
         // A workspace with no stored default posts no work copy, and the practice override cannot widen that.
-        jdbc.update(
-                "UPDATE workspace SET practice_default_feedback_mode='AUTOMATIC', work_copy_enabled=true WHERE id=?",
-                item.workspaceId());
+        PracticeSettingsFixtures.automaticWithWorkCopy(item.workspaceId());
         practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
         practices.saveAndFlush(practice);
         var scenario = new ReviewIntegrationData.Scenario(
@@ -6652,6 +6651,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         connections,
                         WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
                         url);
+        PracticeSettingsFixtures.row(jdbc, workspace.getId());
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

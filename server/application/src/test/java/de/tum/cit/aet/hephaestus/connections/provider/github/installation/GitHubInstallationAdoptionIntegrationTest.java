@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -433,7 +434,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), id(admin)))
                 .map(Membership::getRole)
                 .contains(Membership.WorkspaceRole.OWNER);
-        assertThat(workspace.getPracticeCatalogInstalledAt()).isNotNull();
+        assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
+                .singleElement()
+                .isNotNull();
         GitHubInstallation request = request();
         assertThat(request.getStatus()).isEqualTo(GitHubInstallationStatus.ADOPTED);
         assertThat(request.getWorkspaceId()).isEqualTo(workspace.getId());

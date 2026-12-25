@@ -312,7 +312,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
         jdbc.query(
                 """
                 SELECT i.id,r.native_id,p.type,p.server_url FROM issue i
-                JOIN repository r ON r.id=i.repository_id JOIN identity_provider p ON p.id=r.provider_id
+                JOIN repository r ON r.id=i.repository_id JOIN identity_provider_view p ON p.id=r.provider_id
                 WHERE i.id=ANY(?)
                 """,
                 rs -> {

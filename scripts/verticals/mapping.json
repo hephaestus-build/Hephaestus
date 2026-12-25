@@ -1789,7 +1789,7 @@
 		},
 		{
 			"path": "java:practices/mcp/SetDefaultFeedbackModeTool.java",
-			"to": "owner:reviews"
+			"to": "owner:practices"
 		},
 		{
 			"path": "java:practices/mcp/SetFeedbackDeliveryTool.java",
