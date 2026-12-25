@@ -76,7 +76,7 @@ class EvaluationDisabledIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveTheClockAndRecordReadsAloneWhenEvaluationIsDisabled() {
-        assertThat(context.getBean(Clock.class)).isEqualTo(Clock.systemUTC());
+        assertThat(context.getBean(Clock.class)).isNotInstanceOf(ControlledClock.class);
         assertThat(context.getBeansWithAnnotation(ConditionalOnEvaluation.class))
                 .isEmpty();
         assertThat(context.getBeansOfType(ControlledClock.class)).isEmpty();

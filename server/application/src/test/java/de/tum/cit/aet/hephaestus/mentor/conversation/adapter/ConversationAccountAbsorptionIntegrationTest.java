@@ -471,7 +471,7 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 next.getAttempt(),
                 next.getRunId(),
                 new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
-        assertThat(claims.claim(keptQuestion.turn()).getId())
+        assertThat(claims.claimNextOf(kept).orElseThrow().getId())
                 .isEqualTo(firstSubmitted.turn().getId());
     }
 

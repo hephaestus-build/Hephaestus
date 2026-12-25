@@ -15,8 +15,8 @@ import org.springframework.test.context.web.ServletTestExecutionListener;
 
 /**
  * What Spring does around each test with the server. Its default list also looks through every bean of the application
- * for mocks before and after each test. A class that still replaces a bean with {@code @MockitoBean} adds
- * {@code MockitoResetTestExecutionListener} itself; {@link OwnMock} and {@link OwnSpy} need no reset.
+ * for mocks before and after each test; {@link MocksOfIsolatedTests} does so only for a class that runs alone. {@link
+ * OwnMock} and {@link OwnSpy} need no reset.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -25,6 +25,7 @@ import org.springframework.test.context.web.ServletTestExecutionListener;
     DirtiesContextBeforeModesTestExecutionListener.class,
     DependencyInjectionTestExecutionListener.class,
     BeanOverrideTestExecutionListener.class,
+    MocksOfIsolatedTests.class,
     DirtiesContextTestExecutionListener.class,
     TransactionalTestExecutionListener.class,
     WithSecurityContextTestExecutionListener.class,

@@ -21,9 +21,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.ObjectMapper;
 
+// Without a sender address, the server cannot send email.
+@TestPropertySource(properties = "hephaestus.email.from=")
 class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private NotificationSubscriptionService subscriptions;

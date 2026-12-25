@@ -288,11 +288,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var event = leased(workspace, "github.acme.busy.issues", Map.of(), "{}");
         try (var erasure = copyFence.erase();
                 var workers = Executors.newSingleThreadExecutor()) {
-            var writing = workers.submit(() -> assertThatThrownBy(() -> StoredEventHandling.dispatch(
+            var writing = workers.submit(() -> assertThatThrownBy(() -> StoredEventHandling.dispatchOnce(
                             inbox,
                             event.id(),
-                            1,
-                            Instant.now(),
                             attempt -> transactions.executeWithoutResult(status -> {
                                 if (namedStep) attempt.claim("persist");
                                 monitors.saveAndFlush(

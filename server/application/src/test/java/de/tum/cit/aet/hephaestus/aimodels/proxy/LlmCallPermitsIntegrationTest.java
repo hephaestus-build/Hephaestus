@@ -97,7 +97,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         assertThat(probe(workerA, pool, AgentRunBand.BATCH, 1)).isNull();
         List<Long> latencies = new ArrayList<>();
         try (var calls = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int round = 0; round < 2; round++) {
+            for (int round = 0; round < 25; round++) {
                 List<Future<LlmCallPermits.Permit>> turns = new ArrayList<>();
                 for (int i = 0; i < 8; i++) {
                     LlmCallPermits worker = i % 2 == 0 ? workerA : workerB;
@@ -120,16 +120,16 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
             reviews.forEach(LlmCallPermits.Permit::close);
         }
         latencies.sort(Long::compare);
-        assertThat(latencies).hasSize(16);
+        assertThat(latencies).hasSize(200);
         reporter.publishEntry(Map.of(
                 "observations",
                 Integer.toString(latencies.size()),
                 "p50Ms",
-                Double.toString(latencies.get(7) / 1_000_000.0),
+                Double.toString(latencies.get(99) / 1_000_000.0),
                 "p95Ms",
-                Double.toString(latencies.get(14) / 1_000_000.0)));
-        assertThat(latencies.get(7)).isLessThan(Duration.ofSeconds(1).toNanos());
-        assertThat(latencies.get(14)).isLessThan(Duration.ofSeconds(5).toNanos());
+                Double.toString(latencies.get(189) / 1_000_000.0)));
+        assertThat(latencies.get(99)).isLessThan(Duration.ofSeconds(1).toNanos());
+        assertThat(latencies.get(189)).isLessThan(Duration.ofSeconds(5).toNanos());
         assertThat(rows.countActive(pool)).isZero();
     }
 

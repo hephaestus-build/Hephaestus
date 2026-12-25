@@ -39,9 +39,7 @@ de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiSettingsControllerIntegratio
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalModelAdmissionIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.AttemptCredentialWorkspaceIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerAnswerReplayIntegrationTest
-de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitCrashIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsIntegrationTest
-de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPoolLearningIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProductFeedbackAdmissionIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetCapConcurrencyIntegrationTest

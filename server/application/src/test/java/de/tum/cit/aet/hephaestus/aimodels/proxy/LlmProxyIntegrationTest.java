@@ -309,6 +309,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         "ANTHROPIC_MESSAGES,false",
         "OPENAI_RESPONSES,false",
         "OPENAI_COMPLETIONS,true",
+        "ANTHROPIC_MESSAGES,true",
+        "OPENAI_RESPONSES,true"
     })
     void shouldProbeDisabledModelsThroughTheProxyWithTheirRealScopeAndLedger(LlmApiProtocol protocol, boolean byo)
             throws Exception {
@@ -437,9 +439,10 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    @Test
-    void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModelUnderAFiniteBudget() throws Exception {
-        installationBudget("ADMIN", 1);
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModelUnderAFiniteBudget(int cap) throws Exception {
+        installationBudget("ADMIN", cap);
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(new MockResponse.Builder()
@@ -1348,8 +1351,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     // The stub supplies documented wire shapes; this is not a live commercial-provider test.
     @ParameterizedTest
     @CsvSource({
+        "x-ratelimit-remaining-requests, x-ratelimit-reset-requests, 1s, 16",
         "x-ratelimit-remaining-tokens, x-ratelimit-reset-tokens, 6m0s, 6000",
-        "anthropic-ratelimit-tokens-remaining, anthropic-ratelimit-tokens-reset, RFC3339, 10000"
+        "anthropic-ratelimit-requests-remaining, anthropic-ratelimit-requests-reset, RFC3339, 10000",
+        "anthropic-ratelimit-tokens-remaining, anthropic-ratelimit-tokens-reset, RFC3339, 10000",
+        "anthropic-ratelimit-input-tokens-remaining, anthropic-ratelimit-input-tokens-reset, RFC3339, 10000",
+        "anthropic-ratelimit-output-tokens-remaining, anthropic-ratelimit-output-tokens-reset, RFC3339, 10000"
     })
     void shouldApplyDocumentedRateHeadersFromAStubProviderWithoutLoweringTheLimit(
             String remaining, String reset, String resetValue, long pauseMillis) throws Exception {

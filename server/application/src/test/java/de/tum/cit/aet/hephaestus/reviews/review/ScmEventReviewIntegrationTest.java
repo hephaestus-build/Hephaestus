@@ -120,6 +120,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -1029,7 +1030,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         try {
             if (admissionFirst) {
                 doAnswer(call -> {
-                            Object canonical = call.callRealMethod();
+                            Object canonical = OwnDoubles.real(call);
                             held.countDown();
                             awaitLatch(release);
                             return canonical;
@@ -2796,14 +2797,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pinned = new AtomicBoolean();
         doAnswer(call -> {
                     fetches.add(fetch(item.workspaceId()));
-                    return call.callRealMethod();
+                    return OwnDoubles.real(call);
                 })
                 .when(productItems)
                 .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
         doAnswer(call -> {
                     // The write pins the item once more under the workspace row. That pin reads only stored rows.
                     if (pinned.compareAndSet(false, true)) fetches.add(fetch(item.workspaceId()));
-                    return call.callRealMethod();
+                    return OwnDoubles.real(call);
                 })
                 .when(productItems)
                 .pinOccasion(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any());
@@ -2828,7 +2829,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         read.reading().countDown();
                         awaitLatch(read.release());
                     }
-                    return call.callRealMethod();
+                    return OwnDoubles.real(call);
                 })
                 .when(productItems)
                 .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
@@ -3899,7 +3900,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                         "d".repeat(40),
                                         prepared.item().sourceId()))
                                 .get(20, TimeUnit.SECONDS);
-                    return call.callRealMethod();
+                    return OwnDoubles.real(call);
                 })
                 .when(productItems)
                 .pin(eq(prepared.item()), eq(prepared.version()));
@@ -3936,7 +3937,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pinned = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         doAnswer(call -> {
-                    Object snapshot = call.callRealMethod();
+                    Object snapshot = OwnDoubles.real(call);
                     pinned.countDown();
                     awaitLatch(release);
                     return snapshot;
@@ -4523,7 +4524,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         doAnswer(call -> {
                     if (!sourceReady.get())
                         throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Source unavailable");
-                    return call.callRealMethod();
+                    return OwnDoubles.real(call);
                 })
                 .when(scmItems)
                 .pin(prepared.item(), null);
@@ -6356,7 +6357,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var missingItem = new AtomicReference<@Nullable EntityNotFoundException>();
             doAnswer(call -> {
                         try {
-                            return call.callRealMethod();
+                            return OwnDoubles.real(call);
                         } catch (EntityNotFoundException missing) {
                             missingItem.set(missing);
                             throw missing;
