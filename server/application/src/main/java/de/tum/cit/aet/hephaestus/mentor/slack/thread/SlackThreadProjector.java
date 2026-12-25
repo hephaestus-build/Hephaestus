@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Pageable;
@@ -66,6 +68,7 @@ public class SlackThreadProjector implements ThreadProjection {
     private final SlackConnections connections;
     private final ConnectionQueries activeConnections;
     private final AccountIdentityQuery identities;
+    private final AccountDirectory accounts;
     private final GitProviderRegistry providers;
     private final SlackParticipantConsentGate participantConsent;
 
@@ -77,6 +80,7 @@ public class SlackThreadProjector implements ThreadProjection {
             SlackConnections connections,
             ConnectionQueries activeConnections,
             AccountIdentityQuery identities,
+            AccountDirectory accounts,
             GitProviderRegistry providers,
             SlackParticipantConsentGate participantConsent) {
         this.threadRepository = threadRepository;
@@ -86,6 +90,7 @@ public class SlackThreadProjector implements ThreadProjection {
         this.connections = connections;
         this.activeConnections = activeConnections;
         this.identities = identities;
+        this.accounts = accounts;
         this.providers = providers;
         this.participantConsent = participantConsent;
     }
@@ -371,6 +376,12 @@ public class SlackThreadProjector implements ThreadProjection {
     }
 
     private void append(List<SlackThreadMessageRow> turns, ArrayNode messages) {
+        // Only the turns that show their author: nothing about an author who chose No AI is read.
+        var authors = accounts.findAll(turns.stream()
+                .filter(row -> row.text() != null)
+                .map(SlackThreadMessageRow::authorAccountId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
         for (SlackThreadMessageRow row : turns) {
             ObjectNode node = messages.addObject();
             if (row.text() == null) {
@@ -384,11 +395,9 @@ public class SlackThreadProjector implements ThreadProjection {
             node.put(
                     "accountId",
                     row.authorAccountId() == null ? null : row.authorAccountId().toString());
-            if (row.authorLogin() != null) {
-                node.put("authorLogin", row.authorLogin());
-            }
-            if (row.authorName() != null) {
-                node.put("authorName", row.authorName());
+            var author = row.authorAccountId() == null ? null : authors.get(row.authorAccountId());
+            if (author != null) {
+                node.put("authorName", author.displayName());
             }
             node.put("text", row.text());
             if (row.editedAt() != null) {
