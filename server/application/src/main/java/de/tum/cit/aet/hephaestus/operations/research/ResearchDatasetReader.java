@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPrac
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -41,18 +42,21 @@ class ResearchDatasetReader {
     private final ResearchParticipationQuery consent;
     private final List<ResearchDatasetSource> sources;
     private final ResearchPractices practices;
+    private final WorkItems workItems;
 
     ResearchDatasetReader(
             ResearchDatasetRepository rows,
             ResearchParticipationQuery consent,
             List<ResearchDatasetSource> sources,
-            ResearchPractices practices) {
+            ResearchPractices practices,
+            WorkItems workItems) {
         this.rows = rows;
         this.consent = consent;
         this.sources = sources.stream()
                 .sorted(Comparator.comparing(ResearchDatasetSource::phase))
                 .toList();
         this.practices = practices;
+        this.workItems = workItems;
     }
 
     /**
@@ -72,14 +76,12 @@ class ResearchDatasetReader {
         var read = ResearchRows.NONE;
         for (var source : sources) read = source.read(window, read);
         read = withPractices(workspaceId, read);
-        // The items stay here until Work offers them in a contract of its own.
-        Long[] itemIds = Stream.concat(
+        var itemIds = Stream.concat(
                         read.results().stream().map(ResultRow::itemId),
                         read.feedback().stream().map(FeedbackRow::itemId).filter(Objects::nonNull))
-                .distinct()
-                .toArray(Long[]::new);
-        read = read.withItems(rows.items(workspaceId, itemIds).stream()
-                .map(item -> new ItemRow(item.getId(), item.getKind()))
+                .collect(Collectors.toSet());
+        read = read.withItems(workItems.kinds(workspaceId, itemIds).entrySet().stream()
+                .map(item -> new ItemRow(item.getKey(), item.getValue()))
                 .toList());
         return new ResearchSnapshot(workspaceId, cutoff, question, grants, read);
     }

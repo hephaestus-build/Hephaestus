@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional
-public class ItemIndexService {
+public class ItemIndexService implements WorkItems {
     private final ItemRepository repository;
     private final ItemEventService events;
     private final Clock clock;
@@ -55,6 +56,17 @@ public class ItemIndexService {
             if (wanted.contains(source)) ids.put(source, row.getId());
         }
         return Map.copyOf(ids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, String> kinds(long workspaceId, Set<Long> itemIds) {
+        if (itemIds.isEmpty()) return Map.of();
+        var kinds = new HashMap<Long, String>();
+        for (var row : repository.kinds(workspaceId, itemIds.toArray(Long[]::new))) {
+            kinds.put(row.getId(), row.getKind());
+        }
+        return Map.copyOf(kinds);
     }
 
     /** The workspace's items among {@code itemIds}, keyed by id; an unknown id is absent. */

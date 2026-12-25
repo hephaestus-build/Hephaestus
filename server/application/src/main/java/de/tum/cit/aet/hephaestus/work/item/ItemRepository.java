@@ -27,6 +27,17 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
 
+    @Query(
+            value = "SELECT id, kind FROM item WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
+            nativeQuery = true)
+    List<KindRow> kinds(long workspaceId, Long[] ids);
+
+    interface KindRow {
+        long getId();
+
+        String getKind();
+    }
+
     /** The path of each of the workspace's items among {@code ids}, in one read however many there are. */
     @Query(
             value = "SELECT id, COALESCE(path, '') AS path FROM item WHERE workspace_id = :workspaceId"
