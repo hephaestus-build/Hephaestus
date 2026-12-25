@@ -3,9 +3,16 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -17,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +65,12 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
+    private PracticeGroupRepository groups;
 
     private ReviewIntegrationData.Scenario scenario;
     private final List<UUID> ids = new ArrayList<>();
@@ -143,6 +157,87 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(small.statements());
         assertThat(plans.fullScans(small.sql())).isEmpty();
         assertThat(plans.fullScans(larger.sql())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheRowsAndPagesOfAPracticeFilterWhenTheTitleChanges() {
+        long workspaceId = scenario.workspace().getId();
+        var practice = groupedPractice();
+        var onPractice =
+                new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), practice, scenario.item());
+        var oldest = recordedFeedback(onPractice, 10);
+        var middle = recordedFeedback(onPractice, 11);
+        recordedFeedback(scenario, 12);
+        var newest = recordedFeedback(onPractice, 13);
+        versions.append(practice, DefinitionTestFixtures.definition("Another title", "Other criteria."), null);
+
+        for (var filter : List.of(
+                filter("filtered", null, ReviewFeedbackSort.NEWEST),
+                filter(null, "filtered-group", ReviewFeedbackSort.NEWEST),
+                filter("filtered", "filtered-group", ReviewFeedbackSort.NEWEST))) {
+            var first = feedback.list(workspaceId, filter, PageRequest.of(0, 2));
+            assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(newest, middle);
+            assertThat(first.getTotalElements()).isEqualTo(3);
+            assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 2)).getContent())
+                    .extracting(ReviewFeedbackDTO::id)
+                    .containsExactly(oldest);
+            assertThat(feedback.count(workspaceId, filter)).isEqualTo(3);
+            assertThat(feedback.locations(workspaceId, filter))
+                    .extracting(ReasonCountDTO::count)
+                    .containsExactly(3);
+        }
+        assertThat(feedback.list(workspaceId, filter("filtered", null, ReviewFeedbackSort.OLDEST), PageRequest.of(0, 2))
+                        .getContent())
+                .extracting(ReviewFeedbackDTO::id)
+                .containsExactly(oldest, middle);
+        for (var none : List.of(
+                filter("unknown", null, ReviewFeedbackSort.NEWEST),
+                filter(scenario.practice().getSlug(), "filtered-group", ReviewFeedbackSort.NEWEST))) {
+            assertThat(feedback.list(workspaceId, none, PageRequest.of(0, 2)).getTotalElements())
+                    .isZero();
+            assertThat(feedback.locations(workspaceId, none)).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldReadAFilteredPageOfFiftyWithTheStatementsOfAPageOfOne() {
+        long workspaceId = scenario.workspace().getId();
+        var onPractice = new ReviewIntegrationData.Scenario(
+                scenario.workspace(), scenario.account(), groupedPractice(), scenario.item());
+        var filter = filter("filtered", null, ReviewFeedbackSort.NEWEST);
+        recordedFeedback(onPractice, 10);
+        var one = reads.measure(() -> feedback.list(workspaceId, filter, PageRequest.of(0, 64)));
+        for (int index = 11; index < 60; index++) recordedFeedback(onPractice, index);
+
+        var fifty = reads.measure(() -> feedback.list(workspaceId, filter, PageRequest.of(0, 64)));
+
+        assertThat(one.value().getContent()).hasSize(1);
+        assertThat(fifty.value().getContent()).hasSize(50);
+        assertThat(fifty.cost().statements())
+                .as("one=%s, fifty=%s", one.cost(), fifty.cost())
+                .isEqualTo(one.cost().statements());
+        assertThat(plans.fullScans(fifty.sql())).isEmpty();
+    }
+
+    private Practice groupedPractice() {
+        var group = new PracticeGroup();
+        group.setWorkspace(scenario.workspace());
+        group.setSlug("filtered-group");
+        group.setName("Filtered group");
+        return versions.create(new PracticeVersionService.NewPractice(
+                scenario.workspace().getId(),
+                "filtered",
+                scenario.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                groups.saveAndFlush(group).getId(),
+                0,
+                null));
+    }
+
+    private static FeedbackQueryFilter filter(
+            @Nullable String practice, @Nullable String group, ReviewFeedbackSort sort) {
+        return new FeedbackQueryFilter(
+                null, null, null, practice, group, null, null, null, null, null, null, sort, null, null);
     }
 
     private void growPage() {

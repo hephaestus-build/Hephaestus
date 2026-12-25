@@ -52,16 +52,6 @@ public interface WorkspaceQueries {
             return context.slug();
         }
 
-        /** The name of the default mode that the workspace stored, or null when nobody chose one. */
-        public @Nullable String defaultFeedbackMode() {
-            return reviewSettings.defaultFeedbackMode();
-        }
-
-        /** The stored switch for the copy on the work. It counts only under a stored default mode. */
-        public boolean workCopyEnabled() {
-            return reviewSettings.workCopyEnabled();
-        }
-
         public ReviewWorkspace withReviewSettings(PracticeReviewPolicy settings) {
             return new ReviewWorkspace(context, active, features, settings);
         }

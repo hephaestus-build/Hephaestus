@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.project.dto;
 
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmissionDraftDTO.HostSubmissionNoteDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -27,9 +28,12 @@ public record HostSubmitRequestDTO(
         @Schema(description = HostSubmissionDraftDTO.SOURCE_KEY_DESCRIPTION) @Nullable
         UUID sourceKey,
 
+        @Schema(description = HostSubmissionDraftDTO.EXTENT_DESCRIPTION) @Nullable
+        CapturedExtent extent,
+
         @NotNull @NonNull UUID requestKey) {
 
     public HostSubmissionDraftDTO draft() {
-        return new HostSubmissionDraftDTO(itemId, kind, normalizer, document, title, note, liveLink, sourceKey);
+        return new HostSubmissionDraftDTO(itemId, kind, normalizer, document, title, note, liveLink, sourceKey, extent);
     }
 }

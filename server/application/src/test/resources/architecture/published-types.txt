@@ -262,7 +262,6 @@ de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bea
 de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseProperties is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.RunningRelease is a Spring bean
-de.tum.cit.aet.hephaestus.practices.BundledStandards is a Spring bean
 de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter is a Spring bean
 de.tum.cit.aet.hephaestus.practices.ConversationPracticeQueryService is a Spring bean
 de.tum.cit.aet.hephaestus.practices.PracticeCatalogInstallationManager is a Spring bean

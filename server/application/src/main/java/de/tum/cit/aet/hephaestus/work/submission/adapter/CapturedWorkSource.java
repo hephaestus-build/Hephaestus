@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceExtent;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -126,7 +127,7 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
                         .toList());
         var capture = new SnapshotStaging.Capture(version.versionId().toString(), clock);
         capture.add(ELEMENTS, TeamItemSource.SNAPSHOT_PREFIX, List.of(main));
-        capture.extent(ELEMENTS, content.extent());
+        capture.extent(ELEMENTS, SourceExtent.of(content.extent()));
         content.board()
                 .map(board -> SnapshotStaging.boardJson(mapper, board, main))
                 .ifPresent(board -> capture.addDerived(TeamItemSource.BOARD_PATH, mapper.writeValueAsBytes(board)));

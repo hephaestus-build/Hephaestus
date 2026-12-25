@@ -598,6 +598,10 @@ export {
 	getPracticeReviewSettingsQueryKey,
 } from "./react-query/getPracticeReviewSettings.gen.js";
 export {
+	getPracticeSettingsOptions,
+	getPracticeSettingsQueryKey,
+} from "./react-query/getPracticeSettings.gen.js";
+export {
 	getPracticeTrialOptions,
 	getPracticeTrialQueryKey,
 } from "./react-query/getPracticeTrial.gen.js";
@@ -1198,6 +1202,7 @@ export { updatePasskeyProtectionMutation } from "./react-query/updatePasskeyProt
 export { updatePracticeMutation } from "./react-query/updatePractice.gen.js";
 export { updatePracticeGroupMutation } from "./react-query/updatePracticeGroup.gen.js";
 export { updatePracticeReviewSettingsMutation } from "./react-query/updatePracticeReviewSettings.gen.js";
+export { updatePracticeSettingsMutation } from "./react-query/updatePracticeSettings.gen.js";
 export { updateProductFeedbackDestinationsMutation } from "./react-query/updateProductFeedbackDestinations.gen.js";
 export { updateProductFeedbackSharingMutation } from "./react-query/updateProductFeedbackSharing.gen.js";
 export { updatePublicActivityMutation } from "./react-query/updatePublicActivity.gen.js";

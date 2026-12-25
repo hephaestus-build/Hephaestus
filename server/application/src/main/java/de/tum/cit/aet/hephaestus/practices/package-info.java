@@ -12,7 +12,6 @@
             "accounts::identity",
             "accounts::mcp-spi",
             "accounts::person-data",
-            "operations::research-spi",
             "platform::errors",
             "platform::logging",
             "platform::runtime",

@@ -197,6 +197,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	});
 
 	const reviewSettings = await owner.json("GET", `${place}/practices/review-settings`);
+	const practiceSettings = await owner.json("GET", `${place}/practice-settings`);
 	const onboarding = await owner.json("GET", `${place}/onboarding/settings`);
 	const draft = `draft-${workspace.id}`;
 	const saved = asRecord(
@@ -249,6 +250,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		result: ids.resultId,
 		review: ids.reviewId,
 		reviewSettingsEtag: idOf(asRecord(reviewSettings, "review settings"), "etag"),
+		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
 		setup: idOf(setup),
 		source: sourceKey,

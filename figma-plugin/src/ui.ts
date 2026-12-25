@@ -272,7 +272,7 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 	flow.setPreview(
 		result.document.elements.length === 0
 			? undefined
-			: { document: result.document, tooLarge, root: result.root },
+			: { document: result.document, tooLarge, extent: result.extent, root: result.root },
 	);
 	const status = previewStatusText(result.document.elements.length, tooLarge);
 	previewStatus.textContent = result.changed

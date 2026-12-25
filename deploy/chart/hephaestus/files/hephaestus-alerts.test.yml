@@ -6272,11 +6272,11 @@ tests:
               summary: A node has less than 10 % of its memory available
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a closed workspace that waits two days past its erasure date fires, and clears once erased
+  - name: a closed workspace that waits three days past its erasure date fires, and clears once erased
     interval: 1m
     input_series:
       - series: 'workspace_erasure_overdue_seconds{job="hephaestus",instance="server-a:9090"}'
-        values: "172000x10 173000x30 stale"
+        values: "259000x10 260000x30 stale"
     alert_rule_test:
       - eval_time: 10m
         alertname: HephaestusClosedWorkspaceErasureOverdue
@@ -6290,7 +6290,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: A closed or deleted workspace has waited more than two days for its erasure
+              summary: A closed or deleted workspace has waited more than three days for its erasure
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 45m
         alertname: HephaestusClosedWorkspaceErasureOverdue

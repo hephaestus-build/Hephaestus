@@ -50,8 +50,8 @@ export function folderCitationIndex(value: unknown): {
 	 */
 	unreadOnlySourceKinds: Set<string>;
 	/**
-	 * How much of the work the sender put into a source, where the sender says so: `evidence.CapturedExtent` owns the
-	 * values. A source with an extent can still be captured whole.
+	 * How much of the work the sender put into a source, where the sender can say so: `evidence.SourceExtent` owns
+	 * the values. A source with an extent can still be captured whole.
 	 */
 	sourceExtents: Map<string, string>;
 	sourceFileSources: Map<string, string>;
