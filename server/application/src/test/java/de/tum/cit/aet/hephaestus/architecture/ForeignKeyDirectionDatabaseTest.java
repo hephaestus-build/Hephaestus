@@ -64,8 +64,12 @@ class ForeignKeyDirectionDatabaseTest {
     /** The part of {@link ModuleBordersArchTest} that only the finished schema shows. */
     @Test
     void shouldAddNoUseAcrossABorderInAFunctionATriggerOrAForeignKey() throws SQLException, IOException {
-        var production = HephaestusArchitectureTest.classes;
-        var schema = TableUses.Schema.of(ModulithVerificationTest.applicationModules(), production);
+        var applicationModules = ModulithVerificationTest.applicationModules();
+        // The import of HephaestusArchitectureTest beside this one does not fit in the heap of a database test JVM.
+        var production = applicationModules.stream()
+                .flatMap(module -> module.getBasePackage().stream())
+                .toList();
+        var schema = TableUses.Schema.of(applicationModules, production);
         var bodies = new TreeMap<String, String>();
         var triggers = new TreeMap<String, Set<String>>();
         var keys = new HashSet<Borders.Use>();
