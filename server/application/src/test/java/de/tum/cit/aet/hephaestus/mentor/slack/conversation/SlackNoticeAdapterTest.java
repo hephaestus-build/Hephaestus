@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
@@ -94,17 +96,30 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     }
 
     private ActionAttempt attempt(boolean started, boolean fence) {
+        return attempt(started, false, fence, new SlackNotice(CHANNEL, null, "100.1", "Not available", false));
+    }
+
+    /** An attempt at the notice that an edit of the message asks for again. */
+    private ActionAttempt repeated(boolean started) {
+        return attempt(
+                started,
+                !started,
+                true,
+                new SlackNotice(CHANNEL, null, "100.5", "Not available", false).answering("100.1"));
+    }
+
+    private ActionAttempt attempt(boolean started, boolean lookFirst, boolean fence, SlackNotice notice) {
         return new ActionAttempt(
                 ACTION,
                 WORKSPACE,
                 ActionKind.SLACK_NOTICE,
                 "slack_notice:42:T1:D9:100.1",
                 deliveryKey(),
-                mapper.valueToTree(new SlackNotice(CHANNEL, null, "100.1", "Not available", false)),
+                mapper.valueToTree(notice),
                 started ? 2 : 1,
                 started ? 2L : 1L,
                 started,
-                false,
+                lookFirst,
                 null,
                 proof -> fence && proof.getAsBoolean(),
                 new PersonIdentity(7L, "U1", "T1"));
@@ -181,6 +196,50 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 }));
 
         assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
+    }
+
+    @Test
+    void shouldEndARepeatedNoticeThatTheLookFindsWithoutPostingIt() {
+        when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(2)))
+                .thenAnswer(invocation -> {
+                    Predicate<Message> match = invocation.getArgument(4);
+                    assertThat(match.test(message(noticeMetadata()))).isTrue();
+                    return new SlackMessageService.Matches(List.of("101.0"), true);
+                });
+
+        assertThat(adapter.execute(repeated(false)))
+                .isEqualTo(new ActionResult.Done("{\"channelId\":\"D9\",\"ts\":\"101.0\",\"recipient\":null}"));
+        verify(client, never()).postAdmitted(any(Long.class), any(), any());
+    }
+
+    /** A reader needs the notice more than they need it only once, so a look without an answer holds nothing back. */
+    @ParameterizedTest
+    @ValueSource(strings = {"absent", "more", "ratelimited", "channel_not_found", "transport_failure"})
+    void shouldPostARepeatedNoticeInTheAttemptWhoseLookDoesNotFindIt(String look) {
+        var read = when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(2)));
+        switch (look) {
+            case "absent", "more" -> read.thenReturn(new SlackMessageService.Matches(List.of(), "more".equals(look)));
+            default -> read.thenThrow(new SlackSendException(WORKSPACE, CHANNEL, look, 120_000));
+        }
+        when(client.postAdmitted(eq(WORKSPACE), any(), any()))
+                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "102.0")));
+
+        assertThat(adapter.execute(repeated(false))).isInstanceOf(ActionResult.Done.class);
+        verify(client, times(1)).postAdmitted(eq(WORKSPACE), any(), any());
+    }
+
+    @Test
+    void shouldNotPostARepeatedNoticeAgainAfterItsOwnUnclearWrite() {
+        when(client.isConnected(WORKSPACE)).thenReturn(true);
+        when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), anyInt()))
+                .thenReturn(new SlackMessageService.Matches(List.of(), false));
+        when(client.postAdmitted(eq(WORKSPACE), any(), any())).thenAnswer(admittedPost(invocation -> {
+            throw new SlackSendException(WORKSPACE, CHANNEL, "transport_failure");
+        }));
+
+        assertThat(adapter.execute(repeated(false))).isInstanceOf(ActionResult.Reread.class);
+        assertThat(adapter.execute(repeated(true))).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+        verify(client, times(1)).postAdmitted(eq(WORKSPACE), any(), any());
     }
 
     @Test

@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -490,6 +491,28 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         notices.reply(workspaceId, "T1", "U1", null, new SlackNotice(channel, null, ts, "Notice", false));
 
         assertPending("slack_notice:" + workspaceId + ":T1:" + channel + ":" + ts);
+    }
+
+    /** A new revision of an ended action goes past no barrier: it waits for the check that a new action waits for. */
+    @Test
+    void shouldCheckANewRevisionThatStartsWhileTheBarrierIsUp() {
+        var request = request(ActionKind.FILE_ISSUE, "again:" + UUID.randomUUID(), "absent");
+        UUID id = actions.enqueue(request);
+        var claim = store.claim(id, LEASE, admission()).orElseThrow();
+        store.settle(claim, new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {});
+        assertThat(row(id)).containsEntry("restore_outcome", null);
+        raise(List.of());
+
+        assertThat(actions.enqueueAgain(request, Duration.ZERO, Set.of(ActionState.FAILED)))
+                .contains(id);
+
+        assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(checks.lift()).as("the barrier waits for the check").isFalse();
+        script.put("absent", new CheckResult.Absent());
+        restoreChecks().run(claimCheck(id));
+        assertThat(checks.lift()).isTrue();
+        assertThat(store.claim(id, LEASE, admission())).isPresent();
     }
 
     @Test

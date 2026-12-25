@@ -148,7 +148,7 @@ public final class ActionTestSupport {
                         claim.attempts(),
                         claim.epoch(),
                         claim.writeStarted(),
-                        false,
+                        MessageRule.begin(claim.writeStarted(), claim.seen()) instanceof MessageRule.Step.LookFirst,
                         claim.readbackRef(),
                         proof -> store.beginWrite(claim, ActionExecutor.WRITE_MARGIN, () -> true, proof),
                         claim.nativeRecipient() == null

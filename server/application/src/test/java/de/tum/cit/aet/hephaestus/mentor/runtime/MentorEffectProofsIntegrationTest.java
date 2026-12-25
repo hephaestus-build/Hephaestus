@@ -627,12 +627,26 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     void shouldReArmAnUnconfirmedNoticeWhileItsQuestionIsStillBeingAnswered() {
         ask(message());
         UUID failed = notice();
-        endAction(noticeKey());
+        var action = effect(noticeKey()).get("action_id");
+        claimAction(noticeKey());
+        owner.update("""
+                UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN', stop_reason = 'WRITE_UNCONFIRMED',
+                       payload = NULL, leased_until = NULL, ended_at = clock_timestamp()
+                 WHERE workspace_id = ? AND idempotency_key = ?
+                """, workspace, noticeKey());
 
         settle(failed, new EffectOutcome.Unconfirmed());
 
         assertThat(notice()).isNotEqualTo(failed);
-        assertThat(effect(noticeKey())).containsEntry("outcome", null);
+        assertThat(effect(noticeKey())).containsEntry("outcome", null).containsEntry("action_id", action);
+        assertThat(owner.queryForMap(
+                        "SELECT state, wanted_revision, seen, payload ->> 'effectId' AS effect FROM agent_action WHERE id = ?",
+                        action))
+                .as("the action of the first notice carries the new one, and still knows of the unclear write")
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("wanted_revision", 2)
+                .containsEntry("seen", "UNKNOWN")
+                .containsEntry("effect", notice().toString());
     }
 
     /**

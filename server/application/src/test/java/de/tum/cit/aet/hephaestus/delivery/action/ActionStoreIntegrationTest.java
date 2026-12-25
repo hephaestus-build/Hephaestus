@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -981,6 +982,128 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         return from == ActionState.ADMITTED && (to == ActionState.DONE || to == ActionState.UNCERTAIN);
     }
 
+    /** A repeated message is the row of the first one with a higher revision, so nothing about the first one is lost. */
+    @Test
+    void shouldStartANewRevisionOfAnEndedActionThatLooksBeforeItWrites() {
+        String key = "again:" + UUID.randomUUID();
+        UUID id = actions.enqueue(notice(key, key, "first"));
+        var first = claimOwn(List.of(id)).getFirst();
+        assertThat(first.seen()).isEqualTo(Seen.NOTHING);
+        assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
+        store.settle(
+                first,
+                new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
+                ActionStoreIntegrationTest::ignore);
+
+        assertThat(actions.enqueueAgain(
+                        notice(key, "moved:" + key, "second"), Duration.ZERO, Set.of(ActionState.UNCERTAIN)))
+                .contains(id);
+
+        assertThat(row(id))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("stop_reason", null)
+                .containsEntry("write_started_at", null)
+                .containsEntry("payload", "{\"n\": \"second\"}")
+                .containsEntry("attempts", 0);
+        assertThat(jdbc.queryForMap(
+                        "SELECT wanted_revision, seen, lane_key, ended_at, lease_epoch FROM agent_action WHERE id = ?",
+                        id))
+                .containsEntry("wanted_revision", 2)
+                .containsEntry("seen", "UNKNOWN")
+                .containsEntry("lane_key", "moved:" + key)
+                .containsEntry("ended_at", null)
+                .containsEntry("lease_epoch", first.epoch());
+        assertThat(store.settle(first, new ActionResult.Done("late"), ActionStoreIntegrationTest::ignore))
+                .as("a late result of the first revision")
+                .isEmpty();
+        var second = claimOwn(List.of(id)).getFirst();
+        assertThat(second.epoch()).isGreaterThan(first.epoch());
+        assertThat(second.writeStarted()).isFalse();
+        assertThat(second.seen()).isEqualTo(Seen.UNKNOWN);
+        assertThat(store.settle(first, new ActionResult.Done("late"), ActionStoreIntegrationTest::ignore))
+                .isEmpty();
+        assertThat(store.settle(
+                        second,
+                        new ActionResult.Cancelled(ActionStopReason.WITHDRAWN),
+                        ActionStoreIntegrationTest::ignore))
+                .isPresent();
+        assertThat(jdbc.queryForObject("SELECT seen FROM agent_action WHERE id = ?", String.class, id))
+                .as("an end without a look proves nothing about the first revision")
+                .isEqualTo("UNKNOWN");
+    }
+
+    @Test
+    void shouldKeepAnActionThatIsLiveOrEndedInAnotherWay() {
+        String key = "kept:" + UUID.randomUUID();
+        UUID id = actions.enqueue(notice(key, key, "first"));
+        var ends = Set.of(ActionState.FAILED, ActionState.CANCELLED);
+
+        assertThat(actions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
+                .isEmpty();
+        var claim = claimOwn(List.of(id)).getFirst();
+        assertThat(actions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
+                .isEmpty();
+        store.settle(
+                claim,
+                new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
+                ActionStoreIntegrationTest::ignore);
+        assertThat(actions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
+                .isEmpty();
+
+        assertThat(row(id)).containsEntry("state", "UNCERTAIN").containsEntry("payload", null);
+        assertThat(jdbc.queryForObject("SELECT wanted_revision FROM agent_action WHERE id = ?", Integer.class, id))
+                .isEqualTo(1);
+    }
+
+    /** The lane goes by id, and a repeated message keeps its id. */
+    @Test
+    void shouldRunARepeatedActionBeforeTheOnesThatWaitInItsLane() {
+        String lane = "again-lane:" + UUID.randomUUID();
+        UUID repeated = actions.enqueue(notice(lane + ":1", lane, "first"));
+        store.settle(
+                claimOwn(List.of(repeated)).getFirst(),
+                new ActionResult.Failed(ActionStopReason.REJECTED),
+                ActionStoreIntegrationTest::ignore);
+        UUID waiting = actions.enqueue(notice(lane + ":2", lane, "waits"));
+
+        actions.enqueueAgain(notice(lane + ":1", lane, "second"), Duration.ZERO, Set.of(ActionState.FAILED));
+
+        var ids = List.of(repeated, waiting);
+        var head = claimOwn(ids);
+        assertThat(head).extracting(ActionStore.Claim::id).containsExactly(repeated);
+        store.settle(head.getFirst(), new ActionResult.Done("ref"), ActionStoreIntegrationTest::ignore);
+        assertThat(claimOwn(ids)).extracting(ActionStore.Claim::id).containsExactly(waiting);
+    }
+
+    /** A copy on reviewed work has its own records, and nobody can look for an email. */
+    @ParameterizedTest
+    @EnumSource(ActionKind.class)
+    void shouldRefuseInDatabaseANewRevisionThatNoLookCanMakeSafe(ActionKind kind) {
+        boolean ownRecords = Set.of(
+                        ActionKind.DELIVER_FEEDBACK,
+                        ActionKind.EDIT_FEEDBACK,
+                        ActionKind.RETRACT_FEEDBACK,
+                        ActionKind.RESOLVE_FEEDBACK_THREAD)
+                .contains(kind);
+        String again =
+                "UPDATE agent_action SET state = 'ADMITTED', wanted_revision = wanted_revision + %d, attempts = 0,"
+                        + " payload = '{}', ended_at = NULL, stop_reason = NULL, write_started_at = NULL WHERE id = ?";
+        for (boolean started : new boolean[] {false, true}) {
+            UUID id = lostLease(kind, null, started, 3);
+            jdbc.update("""
+                    UPDATE agent_action SET state = CASE WHEN ? THEN 'UNCERTAIN' ELSE 'FAILED' END, payload = NULL,
+                        stop_reason = CASE WHEN ? THEN 'LEASE_LOST_AFTER_WRITE' ELSE 'REJECTED' END,
+                        leased_until = NULL, ended_at = now() WHERE id = ?""", started, started, id);
+
+            assertThatThrownBy(() -> jdbc.update(again.formatted(0), id)).hasMessageContaining("action is immutable");
+            if (ownRecords || (started && kind == ActionKind.EMAIL))
+                assertThatThrownBy(() -> jdbc.update(again.formatted(1), id))
+                        .hasMessageContaining("takes no new revision");
+            else assertThat(jdbc.update(again.formatted(1), id)).isEqualTo(1);
+            jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
+        }
+    }
+
     @Test
     void shouldNeverChangeAPayloadOrTheIdentityOfAnAction() {
         UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), null, 3));
@@ -1175,7 +1298,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     /** An action of the kind whose first attempt lost its lease, in its own lane, with or without a started write. */
-    private UUID lostLease(ActionKind kind, Instant expires, boolean writeStarted, int maxAttempts) {
+    private UUID lostLease(ActionKind kind, @Nullable Instant expires, boolean writeStarted, int maxAttempts) {
         String key = "lost:" + UUID.randomUUID();
         var claim = store.start(
                         ActionRequest.keyedByIdempotency(
@@ -1219,6 +1342,16 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 "SELECT state, stop_reason, readback_ref, payload::text AS payload, attempts, write_started_at,"
                         + " expires_at FROM agent_action WHERE id = ?",
                 id);
+    }
+
+    private ActionRequest notice(String key, String lane, String n) {
+        return ActionRequest.keyedByIdempotency(
+                ActionKind.SLACK_NOTICE,
+                workspace(),
+                lane,
+                key,
+                JsonNodeFactory.instance.objectNode().put("n", n),
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH)));
     }
 
     private static ActionRequest fileIssue(String key, int maxAttempts) {
