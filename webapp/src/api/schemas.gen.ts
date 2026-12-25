@@ -11447,6 +11447,11 @@ export const PersonalGoalSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		usedIn: {
+			$ref: "#/components/schemas/UsedIn",
+			description:
+				"The workspace whose private answers use the goal. Without one, no answer uses it: it was saved outside a workspace or before answers used goals, or the person left the workspace.",
+		},
 		words: {
 			type: "string",
 		},
@@ -20668,6 +20673,13 @@ export const SavePersonalGoalSchema = {
 			maxLength: 500,
 			minLength: 0,
 		},
+		workspaceSlug: {
+			type: "string",
+			description:
+				"The workspace whose private answers may use the goal, which the person must be a member of. Without one, no answer uses the goal.",
+			maxLength: 64,
+			minLength: 0,
+		},
 	},
 	required: ["revision", "words"],
 } as const;
@@ -24236,6 +24248,20 @@ export const UsageFundingSourceSchema = {
 export const UsagePricingStateSchema = {
 	type: "string",
 	enum: ["PRICED", "NO_CHARGE", "UNPRICED"],
+} as const;
+
+export const UsedInSchema = {
+	type: "object",
+	description: "One workspace of the account, by its address and its name.",
+	properties: {
+		workspaceName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["workspaceName", "workspaceSlug"],
 } as const;
 
 export const UserInfoSchema = {

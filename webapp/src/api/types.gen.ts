@@ -6073,6 +6073,10 @@ export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SE
  */
 export type PersonalGoal = {
 	revision: number;
+	/**
+	 * The workspace whose private answers use the goal. Without one, no answer uses it: it was saved outside a workspace or before answers used goals, or the person left the workspace.
+	 */
+	usedIn?: UsedIn;
 	words?: string;
 };
 
@@ -9388,6 +9392,10 @@ export type SaveMentoringPlanDraftRequest = {
 export type SavePersonalGoal = {
 	revision: number;
 	words: string;
+	/**
+	 * The workspace whose private answers may use the goal, which the person must be a member of. Without one, no answer uses the goal.
+	 */
+	workspaceSlug?: string;
 };
 
 export type ScanAvailability = {
@@ -11389,6 +11397,14 @@ export type UsageFigure = string;
 export type UsageFundingSource = string;
 
 export type UsagePricingState = "PRICED" | "NO_CHARGE" | "UNPRICED";
+
+/**
+ * One workspace of the account, by its address and its name.
+ */
+export type UsedIn = {
+	workspaceName: string;
+	workspaceSlug: string;
+};
 
 /**
  * Information about a user from the git provider
@@ -19251,6 +19267,10 @@ export type SavePersonalGoalData = {
 
 export type SavePersonalGoalErrors = {
 	/**
+	 * The person is not a member of the named workspace
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -19264,7 +19284,7 @@ export type SavePersonalGoalError = SavePersonalGoalErrors[keyof SavePersonalGoa
 
 export type SavePersonalGoalResponses = {
 	/**
-	 * OK
+	 * Goal saved
 	 */
 	200: PersonalGoal;
 };
