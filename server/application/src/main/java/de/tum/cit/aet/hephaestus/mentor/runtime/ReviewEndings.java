@@ -80,7 +80,7 @@ public class ReviewEndings {
             long workspace, UUID review, @Nullable ReviewDecision decision, boolean reviewed, SilenceReason ended) {
         // A review that was decided without a work outcome is of an item that has no comment from the mentor.
         var onWork = decision == null
-                ? ended
+                ? withoutDecision(ended)
                 : reviewed && decision.work() == ReviewOutcome.NOT_RUN
                         ? SilenceReason.PERSON_ONLY
                         : copiesGone(decision.workRefusal()) ? SilenceReason.NO_FEEDBACK : of(decision.work(), ended);
@@ -134,7 +134,12 @@ public class ReviewEndings {
                     account,
                     ineligible ? SilenceReason.PERSON_NOT_ELIGIBLE : newer(workspace, review, ended));
         }
-        endOnWork(workspace, review, ended);
+        endOnWork(workspace, review, withoutDecision(ended));
+    }
+
+    /** Without a decision about the work, nothing says that a comment was due. */
+    private static SilenceReason withoutDecision(SilenceReason ended) {
+        return ended == SilenceReason.NOT_WRITTEN ? SilenceReason.NO_FEEDBACK : ended;
     }
 
     /**

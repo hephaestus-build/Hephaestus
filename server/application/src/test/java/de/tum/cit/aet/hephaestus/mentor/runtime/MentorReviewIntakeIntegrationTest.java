@@ -230,7 +230,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(records(review))
                 .containsExactlyElementsOf(
                         why.equals("expired")
-                                ? List.of("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN")
+                                ? List.of("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK")
                                 : List.of("WORK SILENT NO_FEEDBACK"));
     }
 
@@ -517,7 +517,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("contact_outcome", "NOT_RUN")
                 .containsEntry("post_outcome", null);
         assertThat(attemptEnds(request)).containsExactly("ENDED REQUEST_EXPIRED");
-        assertThat(recordsOf(request)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN");
+        assertThat(recordsOf(request)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK");
     }
 
     /** No attempt asked the person after the change, so the end of the request asks: a private cause is no failure. */
@@ -555,8 +555,8 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "ATTEMPTS_EXHAUSTED")
                 .containsEntry("work_outcome", "NOT_RUN");
         assertThat(attemptEnds(exhausted)).containsExactly("ENDED ATTEMPTS_EXHAUSTED");
-        assertThat(recordsOf(exhausted)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN");
-        assertThat(notWritten("on_work")).isEqualTo(work + 1);
+        assertThat(recordsOf(exhausted)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK");
+        assertThat(notWritten("on_work")).isEqualTo(work);
         assertThat(notWritten("practice_page")).isEqualTo(page + 1);
 
         UUID reclaimable = opened();

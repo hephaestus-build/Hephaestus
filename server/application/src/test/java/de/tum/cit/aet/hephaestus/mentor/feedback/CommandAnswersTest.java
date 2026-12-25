@@ -60,6 +60,14 @@ class CommandAnswersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotClaimThatAnUnconfirmedWriterHadACommentToWriteOnAnEarlierReview() {
+        ended(Did.WRITING_UNCONFIRMED);
+        record(ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);
+
+        assertThat(answer()).isEqualTo(NOTHING_TO_POST);
+    }
+
+    @Test
     void shouldSayThatTheCommentCouldNotBeWritten() {
         ended(Did.REVIEWED);
         record(ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);

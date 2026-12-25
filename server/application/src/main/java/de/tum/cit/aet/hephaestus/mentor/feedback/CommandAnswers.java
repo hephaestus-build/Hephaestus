@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * can read the answer, so it names no private cause and no feedback that a person gets elsewhere.
  */
 @Component
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class CommandAnswers {
@@ -50,8 +51,9 @@ public class CommandAnswers {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void decidedOnWork(long workspaceId, UUID reviewId) {
-        if (reviews.commented(workspaceId, reviewId))
-            events.publishEvent(new CommentedReviewDecided(reviewId, workspaceId));
+        if (reviews.target(workspaceId, reviewId)
+                .filter(target -> !target.commentAnswer().isMissingNode())
+                .isPresent()) events.publishEvent(new CommentedReviewDecided(reviewId, workspaceId));
     }
 
     /** The reply's key keeps it to one answer for each comment. */
@@ -87,8 +89,8 @@ public class CommandAnswers {
     private static String text(FeedbackReviews.CommentedReview ended, boolean failed) {
         String work = work(ended.command().kind());
         return switch (ended.did()) {
-            case REVIEWED ->
-                failed
+            case REVIEWED, WRITING_UNCONFIRMED ->
+                failed && ended.did() == FeedbackReviews.CommentedReview.Did.REVIEWED
                         ? "Hephaestus reviewed this " + work + " but could not write its comment."
                         : "Hephaestus reviewed this " + work + " and has no comment to post here.";
             case KEPT_EVERY_RESULT ->

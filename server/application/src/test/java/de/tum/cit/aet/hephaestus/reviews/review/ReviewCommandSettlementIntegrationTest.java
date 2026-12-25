@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -45,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
@@ -310,6 +312,29 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var target = command(kind);
 
         end(commandedReview(target, ResultOutcome.MET));
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertNothingToPost(target);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldAnswerWhenWorkCopiesAreOffAndTheWriterDidNotConfirmAnOutcome(IntegrationKind kind) {
+        var target = command(kind);
+        var result = commandedReview(target, ResultOutcome.NOT_MET);
+        PracticeSettingsFixtures.workCopyOff(result.getWorkspaceId());
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'LEGACY', sealed_at = now() WHERE workspace_id = ? AND id = ?",
+                result.getWorkspaceId(),
+                result.getReviewId());
+        var now = Instant.now();
+
+        transactions.executeWithoutResult(transaction -> termination.complete(
+                result.getWorkspaceId(),
+                result.getReviewId(),
+                new ReviewCompletion(ReviewStatus.PARTIAL, ReviewStopReason.COMPOSITION_UNCONFIRMED, now, now)));
         ActionTestSupport.drain(executor, jdbc);
 
         assertNothingToPost(target);

@@ -2,7 +2,22 @@
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798118100000-1" author="hephaestus">
         <comment>The mentor now answers a comment that asked for a review, so an answer that waits goes to its class. All three events hold the same two fields.</comment>
+        <sql>
+            INSERT INTO public.review_feedback(id, workspace_id, review_id, audience, state)
+            SELECT gen_random_uuid(), r.workspace_id, r.id, 'WORK', 'OPEN'
+            FROM public.review r
+            WHERE r.feedback_producer IN ('MENTOR', 'WORK_PLACE') AND r.checks->'commentAnswer' IS NOT NULL
+              AND (EXISTS (SELECT FROM public.mentor_event e
+                           WHERE e.workspace_id = r.workspace_id AND e.review_id = r.id
+                             AND e.kind = 'REVIEW_SEALED' AND e.disposition = 'PENDING')
+                   OR EXISTS (SELECT FROM public.mentor_request q
+                              WHERE q.workspace_id = r.workspace_id AND q.review_id = r.id
+                                AND q.state IN ('OPEN', 'RUNNING') AND q.work_outcome IS NULL))
+            ON CONFLICT (review_id, audience, account_id) DO NOTHING
+        </sql>
         <sql>UPDATE public.event_publication SET event_type = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided', listener_id = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommandAnswers.on(de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided)' WHERE listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentRequestedReviewEnded)' OR listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentedReviewWorkSettled)'</sql>
-        <rollback><sql>UPDATE public.event_publication SET event_type = 'de.tum.cit.aet.hephaestus.reviews.review.CommentRequestedReviewEnded', listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentRequestedReviewEnded)' WHERE listener_id = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommandAnswers.on(de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided)'</sql></rollback>
+        <rollback>
+            <stop>Restore the backup from before the review command listener changed. The new event does not distinguish the two earlier listeners.</stop>
+        </rollback>
     </changeSet>
 </databaseChangeLog>

@@ -28,9 +28,6 @@ public interface FeedbackReviews {
     /** What a send of feedback of these reviews reads, in one query. A missing review has no entry. */
     List<SendFacts> sendFacts(long workspaceId, Collection<UUID> reviewIds);
 
-    /** Whether a comment on the work requested the review. */
-    boolean commented(long workspaceId, UUID reviewId);
-
     /** What a review that a comment requested did, once it ended. Empty before that, and for every other review. */
     Optional<CommentedReview> endedForComment(long workspaceId, UUID reviewId);
 
@@ -50,6 +47,8 @@ public interface FeedbackReviews {
         public enum Did {
             /** It measured at least one practice. */
             REVIEWED,
+            /** Earlier records can say that the comment failed even when the writer never confirmed one was due. */
+            WRITING_UNCONFIRMED,
             /** Nothing that the practices read had changed, so every earlier result stands. */
             KEPT_EVERY_RESULT,
             /** It stopped, or no practice could be measured. */

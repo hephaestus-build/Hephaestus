@@ -75,7 +75,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             Identity.of("reviews.review.ReviewCommandListener.on", "reviews.review.CommentRequestedReviewEnded"),
             Identity.of("mentor.feedback.CommandAnswers.on", "mentor.feedback.CommentedReviewDecided"));
 
-    /** The second event that asked for this answer. A rollback cannot tell it from the first, which asks for the same. */
+    /** The earlier listener distinguished a decision on the work from the end of the review. */
     private static final Change COMMAND_ANSWER_LATER = new Change(
             Identity.of("reviews.review.ReviewCommandListener.on", "reviews.review.CommentedReviewWorkSettled"),
             COMMAND_ANSWER.after());
@@ -135,17 +135,10 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 "1798118100000-1",
                 later ? "publication_command_answer_later" : "publication_command_answer",
                 later ? COMMAND_ANSWER_LATER : COMMAND_ANSWER,
-                Identity.of("reviews.review.ReviewCommandListener.on", "reviews.events.BotCommandReceivedEvent"),
-                COMMAND_ANSWER.before());
+                Identity.of("reviews.review.ReviewCommandListener.on", "reviews.events.BotCommandReceivedEvent"));
     }
 
     private void verifyListener(String file, String id, String databaseName, Change change, Identity other)
-            throws Exception {
-        verifyListener(file, id, databaseName, change, other, change.before());
-    }
-
-    private void verifyListener(
-            String file, String id, String databaseName, Change change, Identity other, Identity rolledBack)
             throws Exception {
         String path = changelog(file);
         var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
@@ -169,9 +162,14 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             assertRegistered(waiting.read(jdbc), registeredHandlers());
             assertThat(untouched.read(jdbc)).isEqualTo(other);
 
+            if (change.after().equals(COMMAND_ANSWER.after())) {
+                assertThatThrownBy(() -> migration.rollback(liquibase.getDatabase()))
+                        .hasStackTraceContaining("Restore the backup from before the review command listener changed");
+                return;
+            }
             migration.rollback(liquibase.getDatabase());
 
-            assertThat(waiting.read(jdbc)).isEqualTo(rolledBack);
+            assertThat(waiting.read(jdbc)).isEqualTo(change.before());
             assertThat(untouched.read(jdbc)).isEqualTo(other);
         }
     }
