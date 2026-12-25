@@ -487,6 +487,54 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertCopy(fixture.control(), fixture.control().answer(), false);
     }
 
+    /** The same user of the team counts at each Outline server, and no turn could read a server connected later. */
+    @Test
+    void shouldCompleteWhenAnotherOutlineServerIsConnectedAfterTheSelection() {
+        var fixture = fixture(true);
+        UUID request = admit(fixture, Key.TEAM);
+        // From here the erasure keeps its selection.
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
+        providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.OUTLINE, "https://later-outline.example.test"));
+
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().toolResult(), true);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
+        assertCopy(fixture.second(), fixture.second().answer(), false);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /** A selection that lacks a source which a turn names would leave that turn's copies, so it stops until a Resume. */
+    @Test
+    void shouldStopUntilAResumeWhenTheSelectionLacksASourceThatATurnNames() {
+        var fixture = fixture(true);
+        UUID request = admit(fixture, Key.TEAM);
+        String rows = "{" + ConversationEntryRepository.COPIES_PERSON_DATA_STORE + ",rows}";
+        jdbc.update("""
+                UPDATE person_data_request SET selections_json = jsonb_set(selections_json::jsonb, ?::text[],
+                    (SELECT jsonb_agg(jsonb_set(row_key, '{columns,outline_sources}', '"[]"'))
+                       FROM jsonb_array_elements(selections_json::jsonb #> ?::text[]) row_key))::text
+                WHERE id = ?
+                """, rows, rows, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
+
+        service.run(request);
+
+        var stopped = service.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataSelectionIncomplete.FAILURE_CODE);
+        assertCopy(fixture.first(), fixture.first().answer(), false);
+
+        service.requestErasure(request, fixture.admin(), true, false);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
     /**
      * The workspace of the person's documents is selected before any turn there read one. A turn that binds a document
      * between the preview and the request's start is erased, and the erasure does not stop for it.

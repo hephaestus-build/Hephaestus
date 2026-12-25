@@ -965,7 +965,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      * update writes. The tool results that can copy data, and the search results that can quote a message, are selected
      * in materialized CTEs before the joins that compare them with other entries. Under missing statistics, or
      * statistics that say almost no entry holds words (#5784), the planner would otherwise scan every target once per
-     * answer, or every entry of the conversation once per message; an inlined CTE plans as that join again.
+     * answer, or every entry of the conversation once per message; an inlined CTE plans as that join again. The walk to
+     * derived entries starts from one set of IDs: with {@code OR} between two sets, no index can find its first entries.
      */
     String REDACTION_TARGETS = """
             WITH RECURSIVE target AS (
@@ -978,9 +979,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             ), derived AS (
                 SELECT a.id, a.conversation_id, a.seq, a.kind
                 FROM copying e
-                JOIN conversation_entry a ON a.conversation_id = e.conversation_id
-                    OR a.conversation_id IN (
-                        SELECT c.id FROM conversation c WHERE c.parent_conversation_id = e.conversation_id)
+                JOIN conversation c ON c.id = e.conversation_id OR c.parent_conversation_id = e.conversation_id
+                JOIN conversation_entry a ON a.conversation_id = c.id
                 WHERE a.kind IN ('ANSWER', 'DIGEST') AND a.redacted_at IS NULL
                   AND ((a.conversation_id = e.conversation_id AND a.seq > e.seq)
                        OR (a.conversation_id <> e.conversation_id AND a.created_at > e.created_at)
@@ -1027,8 +1027,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             ), dependent (id, workspace_id) AS (
                 SELECT e.id, e.workspace_id FROM conversation_entry e
                 WHERE :withDerivedAnswers
-                  AND (e.id IN (SELECT id FROM changed UNION SELECT id FROM covering)
-                       OR e.id = ANY(CAST(:ids AS uuid[])))
+                  AND e.id IN (SELECT id FROM changed UNION SELECT id FROM covering
+                               UNION SELECT unnest(CAST(:ids AS uuid[])))
                 UNION
                 SELECT d.id, d.workspace_id
                 FROM dependent x

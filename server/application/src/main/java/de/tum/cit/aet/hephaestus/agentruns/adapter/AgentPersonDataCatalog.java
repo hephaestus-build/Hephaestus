@@ -142,8 +142,10 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     mapper,
                     "composer_transcript_part",
                     "composer_transcript_part",
-                    "EXISTS(SELECT 1 FROM review_job j WHERE j.workspace_id=t.workspace_id"
-                            + " AND t.run_id IN (j.run_id,j.handed_off_run_id) AND j.id IN (" + SELECTED_JOBS + "))",
+                    // The subquery reads nothing of the part, so PostgreSQL can select the jobs once for all parts.
+                    "(t.run_id,t.workspace_id) IN (SELECT run.id,j.workspace_id FROM review_job j"
+                            + " CROSS JOIN LATERAL (VALUES (j.run_id),(j.handed_off_run_id)) run(id)"
+                            + " WHERE run.id IS NOT NULL AND j.id IN (" + SELECTED_JOBS + "))",
                     "id",
                     "id,workspace_id",
                     "",
