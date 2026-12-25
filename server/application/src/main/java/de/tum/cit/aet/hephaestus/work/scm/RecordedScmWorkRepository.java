@@ -13,7 +13,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** Each default method carries the bypass too: it opens only for an annotated method that a caller reaches. */
+/**
+ * Each query carries the bypass, and each default method carries it too: its call of a query does not go through the
+ * proxy that opens the bypass.
+ */
 @WorkspaceAgnostic(RecordedScmWorkRepository.SHARED)
 interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, Long> {
     String SHARED = "SCM mirror rows are shared across workspaces; callers pass the ids that one workspace recorded";
@@ -62,6 +65,7 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
         Long getUserId();
     }
 
+    @WorkspaceAgnostic(SHARED)
     @Query(
             value = "SELECT DISTINCT source_id AS \"itemId\", user_id AS \"userId\" FROM ("
                     + ScmPersonSourceIdentityContributor.ROLES
@@ -69,6 +73,7 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
             nativeQuery = true)
     List<Role> findRoles(@Param("itemIds") Long[] itemIds);
 
+    @WorkspaceAgnostic(SHARED)
     @Query(value = """
             SELECT asked.id FROM unnest(CAST(:itemIds AS bigint[])) AS asked(id)
             WHERE NOT EXISTS (SELECT 1 FROM issue stored WHERE stored.id = asked.id) OR EXISTS (
@@ -77,6 +82,7 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
             """ + UNLINKED + ")", nativeQuery = true)
     Set<Long> findUnlinked(@Param("itemIds") Long[] itemIds);
 
+    @WorkspaceAgnostic(SHARED)
     @Query(value = """
             SELECT asked.id FROM unnest(CAST(:ids AS bigint[])) AS asked(id)
             WHERE NOT EXISTS (SELECT 1 FROM repository stored WHERE stored.id = asked.id) OR EXISTS (
@@ -84,6 +90,7 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
             """ + UNLINKED + ")", nativeQuery = true)
     Set<Long> findUnlinkedRepositories(@Param("ids") Long[] ids);
 
+    @WorkspaceAgnostic(SHARED)
     @Query(value = """
             SELECT repository_id FROM git_commit
                 WHERE author_id = ANY(CAST(:users AS bigint[])) OR committer_id = ANY(CAST(:users AS bigint[]))

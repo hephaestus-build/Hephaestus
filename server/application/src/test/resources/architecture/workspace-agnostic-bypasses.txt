@@ -392,6 +392,10 @@ de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository.existsById(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository.existsByKindAndIssuedAtAfter(java.lang.String, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository
+de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.findRepositories([Ljava.lang.Long;, [Ljava.lang.Long;)
+de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.findRoles([Ljava.lang.Long;)
+de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.findUnlinked([Ljava.lang.Long;)
+de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.findUnlinkedRepositories([Ljava.lang.Long;)
 de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.peopleOn(java.util.Collection)
 de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.repositoriesOf(de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope)
 de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.repositoriesWithUnlinkedAuthors(java.util.Collection)
