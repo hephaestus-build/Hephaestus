@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.Collection;
 import java.util.HashMap;
@@ -99,6 +100,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     private final ConversationContextFence contextFence;
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
+    private final PersonChannelWorkspaces channelWorkspaces;
     private final Optional<OutlinePersonCopyScope> outline;
     private final ConversationBasis basis;
 
@@ -110,6 +112,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             ConversationContextFence contextFence,
             ConversationSandboxCopies sandboxCopies,
             WorkspaceMemberships memberships,
+            PersonChannelWorkspaces channelWorkspaces,
             Optional<OutlinePersonCopyScope> outline,
             ConversationBasis basis) {
         super(
@@ -129,6 +132,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         this.contextFence = contextFence;
         this.sandboxCopies = sandboxCopies;
         this.memberships = memberships;
+        this.channelWorkspaces = channelWorkspaces;
         this.outline = outline;
         this.basis = basis;
     }
@@ -138,12 +142,13 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         boolean onlyOutline =
                 outline.filter(source -> source.onlyOutline(person)).isPresent();
         Set<Long> broad = onlyOutline
-                ? Set.of()
+                ? new TreeSet<>()
                 : new TreeSet<>(jdbc.query(
                         """
                 SELECT person.workspace_id FROM (%s) person
                 WHERE person.workspace_id IS NOT NULL
                 """.formatted(PERSON_WORKSPACES), parameters(person, mapper), (rs, row) -> rs.getLong(1)));
+        broad.addAll(channelWorkspaces.find(person));
         List<OutlinePersonCopyScope.Source> identities = identitySources(person);
         Set<Long> legacy = legacySources(identities).keySet();
         var found = new TreeSet<>(broad);
@@ -351,13 +356,16 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         return new ConversationRedactionSeed(derived, readers);
     }
 
-    /** The tool results of the workspace that can copy anyone's data, which the step redacts with what derives from them. */
+    /**
+     * The tool results of the workspace that can copy anyone's data, which the step redacts with what derives from them.
+     * Also the erased ones: the Slack retention erases a result long before the answers after it.
+     */
     private List<UUID> broadSeed(long workspaceId, @Nullable Long ownerAccountId) {
         var params = new MapSqlParameterSource("workspaceId", workspaceId).addValue("owner", ownerAccountId);
         return jdbc.query(
                 """
                 SELECT e.id FROM conversation_entry e
-                WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL AND %s
+                WHERE e.workspace_id=:workspaceId AND %s
                   AND %s
                 """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA, OWNER),
                 params,

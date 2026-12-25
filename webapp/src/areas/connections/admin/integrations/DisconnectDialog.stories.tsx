@@ -78,8 +78,16 @@ export const GitHubToken = meta.story({
 	},
 });
 
+/** Colleagues lose answers too, so the list says how far back they go. */
 export const Slack = meta.story({
 	args: { tool: "SLACK", effects: DISCONNECT_EFFECTS.SLACK },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Slack?" });
+		await expectSettledVisible(dialog);
+		await expect(
+			within(dialog).getByText(/^Everyone’s answers from Hephaestus that could have used/u),
+		).toBeVisible();
+	},
 });
 
 /** Slack removed the app itself. The data waits for its date, and an admin erases it earlier. */

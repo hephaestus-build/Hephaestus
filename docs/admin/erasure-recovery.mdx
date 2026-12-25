@@ -205,7 +205,9 @@ Rules for these kinds:
   `collected` says whether the erasure also erased the answers that used the channel's messages.
   The event carries them as `slack.channel.erased_at`, `slack.channel.copies_erased_through` and `slack.channel.collected`.
   Recovery erases copying tool results through `copiesErasedThrough`, including copies made while the Slack deletion event was in transit.
-  If `collected` is `true`, recovery also erases the answers that used those tool results.
+  If `collected` is `true`, recovery also erases the answers after each of those tool results since the first activation of the channel.
+  This includes the answers after a tool result that the retention already erased.
+  A restored database without the activation holds no answer that used the channel, so its answers stay.
   Without `collected`, recovery decides from the channel's consent history up to `erasedAt`.
   Without either time, recovery uses the recovery point as the copy cutoff.
   If an admin registered the channel again after `erasedAt`, recovery preserves its new consent and channel data.

@@ -19,13 +19,16 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -44,6 +47,9 @@ class SlackDataEraserTest extends BaseUnitTest {
 
     @Mock
     private SlackMonitoredChannelRepository slackMonitoredChannelRepository;
+
+    @Mock
+    private SlackChannelConsentEventRepository consentEvents;
 
     @Mock
     private ConversationEntryService conversationEntries;
@@ -71,6 +77,9 @@ class SlackDataEraserTest extends BaseUnitTest {
 
     @Test
     void eraseWorkspace_dropsAllIngestedContentAndConsent() {
+        Instant firstRead = Instant.parse("2026-01-01T00:00:00Z");
+        when(consentEvents.findFirstActiveTime(42L)).thenReturn(Optional.of(firstRead));
+
         eraser.eraseWorkspace(42L);
 
         verify(events).deleteQueuedAndHandledByHeader(42L, IntegrationKind.SLACK, ProviderEvent.PRODUCER, "MENTOR");
@@ -91,7 +100,7 @@ class SlackDataEraserTest extends BaseUnitTest {
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
         // Every Hephaestus entry written in Slack, and the Slack DM identities of Hephaestus conversations.
         verify(conversationEntries).redactSlackEntries(42L);
-        verify(conversationEntries).redactCopyingToolResults(42L, null, true);
+        verify(conversationEntries).redactCopyingToolResults(42L, null, firstRead);
         verify(conversations).clearSlackIdentities(42L);
         // The mentor's intake rows of the workspace, of every account.
         verify(mentorRows).eraseSlackRows(42L);
