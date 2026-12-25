@@ -258,6 +258,7 @@ const scenario = ${JSON.stringify(scenario)};
 // The candidate's migration of the seeded database, and the same migration again.
 let candidateMigrations = 0;
 let partialMigrations = 0;
+let copied = false;
 {
   const processes = ${JSON.stringify(new URL("lib/process.ts", import.meta.url).href)};
   mock.module(processes, {
@@ -328,7 +329,10 @@ stubChildProcesses((executable, args, options) => {
   }
   if (executable !== "docker") throw new Error("Unexpected command: " + executable);
   appendFileSync(commands, JSON.stringify(args) + "\\n");
-  if (args.includes("--file=-")) appendFileSync(fixtures, options.input + "\\n");
+  if (args.includes("--template=hephaestus")) copied = true;
+  if (args.includes("--file=-")) {
+    appendFileSync(fixtures, JSON.stringify([copied, candidateMigrations, options.input]) + "\\n");
+  }
   if (args.at(-1) === "target-image" && args.includes("SPRING_PROFILES_ACTIVE=e2e,migrate")
     && args.some((arg) => arg.endsWith("/hephaestus"))) candidateMigrations += 1;
   if (args.at(-1) === "target-image" && args.includes("SPRING_PROFILES_ACTIVE=e2e,migrate")
@@ -395,10 +399,18 @@ stubChildProcesses((executable, args, options) => {
 				return;
 			}
 			assert.equal(result.status, 0, result.stdout + result.stderr);
-			const checked = readFileSync(fixtures, "utf8");
-			for (const { name, expect } of readCutoverSeeds()) {
-				// After the upgrade, and after the repeated migration.
-				assert.equal(checked.split(`SET TRANSACTION READ ONLY;\n${expect}`).length - 1, 2, name);
+			const checked = readFileSync(fixtures, "utf8").trim().split("\n");
+			for (const { name, seed, expect } of readCutoverSeeds()) {
+				// The interrupted migration needs the same rows. Two checks after a replay would miss a bad first upgrade.
+				assert.ok(checked.includes(JSON.stringify([false, 0, seed])), name);
+				for (const migrations of [1, 2]) {
+					const check = JSON.stringify([true, migrations, `SET TRANSACTION READ ONLY;\n${expect}`]);
+					assert.equal(
+						checked.filter((line) => line === check).length,
+						1,
+						`${name} after migration ${migrations}`,
+					);
+				}
 			}
 			const invocations = existsSync(commands) ? readFileSync(commands, "utf8") : "";
 			assert.ok(invocations.includes('"target-image"'), invocations);
