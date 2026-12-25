@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPerson.Role;
+import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.Changed;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.Seen;
 import de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlanDTO.OwnMilestoneDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.PersonPlan.OwnMilestone;
@@ -79,7 +80,6 @@ class OwnMentoringPlans {
         if (!personData.holdForAccountRecordWrite(accountId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot change a plan now.");
         }
-        if (!workspaceLocks.holdMember(workspaceId, accountId)) throw notFound();
         var seen = changes.findSeen(workspaceId, planId).stream()
                 .filter(plan -> plan.planId().equals(planId))
                 .toList();
@@ -92,13 +92,14 @@ class OwnMentoringPlans {
             changes.delete(workspaceId, accountId, planId, milestone);
         } else {
             changes.save(
-                    workspaceId,
                     accountId,
-                    planId,
-                    milestone,
-                    daysLater,
-                    status == OwnMilestoneStatus.LEFT_OUT,
-                    status == OwnMilestoneStatus.DONE ? now() : null);
+                    new Changed(
+                            workspaceId,
+                            planId,
+                            milestone,
+                            daysLater,
+                            status == OwnMilestoneStatus.LEFT_OUT,
+                            status == OwnMilestoneStatus.DONE ? now() : null));
         }
         return describe(workspaceId, accountId, seen).getFirst();
     }

@@ -115,6 +115,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "captured_work",
                         "captured_version",
                         "mentor_check_in",
+                        "mentoring_plan_person_milestone",
                         "mentor_message",
                         "mentor_place",
                         "mentor_contact_settings",
@@ -221,6 +222,32 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .hasSize(2)
                 .allSatisfy(method -> assertThat(method.getMethodCallsFromSelf())
                         .anyMatch(call -> call.getName().equals("admitWrite")));
+    }
+
+    /** A person's own change to a Mentoring Plan is written only after the owner is bound and the record write fence held. */
+    @Test
+    void shouldAdmitOwnMilestoneWritesUnderTheAccountLifecycleFence() {
+        String repository = "de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository";
+        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlans");
+        var writers = classes.stream()
+                .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().getName().equals(repository))
+                .filter(call -> !call.getName().startsWith("find"))
+                .map(call -> call.getOrigin())
+                .distinct()
+                .toList();
+        assertThat(writers)
+                .as("Write an own change through OwnMentoringPlans.setMilestone")
+                .singleElement()
+                .satisfies(writer -> {
+                    assertThat(writer.getOwner()).isEqualTo(ownPlans);
+                    assertThat(writer.getName()).isEqualTo("setMilestone");
+                    assertThat(writer.getMethodCallsFromSelf())
+                            .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                                    && call.getName().equals("ofJob"))
+                            .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
+                                    && call.getName().equals("holdForAccountRecordWrite"));
+                });
     }
 
     /**

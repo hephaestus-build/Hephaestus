@@ -62,20 +62,14 @@ interface MentoringPlanPersonMilestoneRepository
     @NativeQuery("""
             INSERT INTO mentoring_plan_person_milestone AS own
                 (account_id, plan_id, milestone, workspace_id, days_later, left_out, done_at)
-            VALUES (:accountId, :planId, :milestone, :workspaceId, :daysLater, :leftOut, CAST(:doneAt AS timestamptz))
+            VALUES (:accountId, :#{#change.planId()}, :#{#change.milestone()}, :#{#change.workspaceId()}, :#{#change.daysLater()},
+                :#{#change.leftOut()}, CAST(:#{#change.doneAt()} AS timestamptz))
             ON CONFLICT (account_id, plan_id, milestone) DO UPDATE SET
                 days_later = EXCLUDED.days_later,
                 left_out = EXCLUDED.left_out,
                 done_at = CASE WHEN EXCLUDED.done_at IS NOT NULL THEN COALESCE(own.done_at, EXCLUDED.done_at) END
             """)
-    int save(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("planId") UUID planId,
-            @Param("milestone") String milestone,
-            @Param("daysLater") int daysLater,
-            @Param("leftOut") boolean leftOut,
-            @Param("doneAt") @Nullable Instant doneAt);
+    int save(@Param("accountId") long accountId, @Param("change") Changed change);
 
     @Modifying
     @NativeQuery("""
