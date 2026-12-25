@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
-import jakarta.annotation.PostConstruct;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -18,62 +17,35 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Filters which workspaces and repositories are actively monitored/synced.
- * <p>
- * <strong>Purpose:</strong> In development, you don't want to sync hundreds of repositories
- * from every GitHub App installation. This filter lets you focus on specific orgs/repos
- * while keeping all workspace metadata intact.
- * <p>
- * <strong>How it works:</strong>
- * <ul>
- *   <li>If both filter lists are empty → everything is allowed (production behavior)</li>
- *   <li>If org filter is set → only workspaces with matching accountLogin are monitored</li>
- *   <li>If repo filter is set → only matching repositories are synced</li>
- * </ul>
- *
- * @see SyncSchedulerProperties.FilterProperties
+ * Which repositories the instance syncs: the allow-lists of {@code hephaestus.sync.filters}, which are empty in
+ * production, and the repositories that no workspace may hold. {@link OrganizationFilter} answers for the organization.
  */
 @Component
 public class WorkspaceScopeFilter {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceScopeFilter.class);
 
-    private final Set<String> allowedOrganizations;
+    private final OrganizationFilter organizations;
     private final Set<String> allowedRepositories;
     // Absent in a runtime role that holds no exclusion, and such a role adds no monitor.
     private final List<WorkspaceRepositoryExclusion> exclusions;
 
-    public WorkspaceScopeFilter(SyncSchedulerProperties properties, List<WorkspaceRepositoryExclusion> exclusions) {
+    public WorkspaceScopeFilter(
+            SyncSchedulerProperties properties,
+            OrganizationFilter organizations,
+            List<WorkspaceRepositoryExclusion> exclusions) {
+        this.organizations = organizations;
         this.exclusions = List.copyOf(exclusions);
-        SyncSchedulerProperties.FilterProperties filters = properties.filters();
-        log.debug(
-                "Received SyncSchedulerProperties.filters: allowedOrganizations={}, allowedRepositories={}",
-                filters.allowedOrganizations(),
-                filters.allowedRepositories());
-        this.allowedOrganizations = normalizeSet(filters.allowedOrganizations());
-        this.allowedRepositories = normalizeSet(filters.allowedRepositories());
+        this.allowedRepositories = properties.filters().allowedRepositories().stream()
+                .map(WorkspaceScopeFilter::normalize)
+                .filter(name -> !name.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
+        log.info("Initialized repository filter: allowedRepositories={}", allowedRepositories);
     }
 
-    @PostConstruct
-    void logConfiguration() {
-        if (isActive()) {
-            log.info(
-                    "Initialized workspace scope filter: status=ACTIVE, allowedOrganizations={}, allowedRepositories={}",
-                    allowedOrganizations,
-                    allowedRepositories);
-        } else {
-            log.info("Initialized workspace scope filter: status=INACTIVE");
-        }
-    }
-
+    /** Whether the recurring sync runs in this workspace. */
     public boolean isWorkspaceAllowed(Workspace workspace) {
-        if (!isActive()) {
-            return true;
-        }
-        if (workspace == null) {
-            return false;
-        }
-        return allowedOrganizations.isEmpty() || allowedOrganizations.contains(normalize(workspace.getAccountLogin()));
+        return organizations.allows(workspace.getAccountLogin());
     }
 
     /**
@@ -132,7 +104,7 @@ public class WorkspaceScopeFilter {
      * It runs only in a workspace whose own account the lists allow, wherever the repository lies.
      */
     public boolean isSynchronized(String account, String nameWithOwner) {
-        return isOrganizationAllowed(account) && listsAllow(account, nameWithOwner);
+        return organizations.allows(account) && listsAllow(account, nameWithOwner);
     }
 
     private boolean listsAllow(String account, String nameWithOwner) {
@@ -142,8 +114,7 @@ public class WorkspaceScopeFilter {
     }
 
     private boolean isInside(@Nullable String account, String nameWithOwner) {
-        String group = normalize(account);
-        return group != null && nameWithOwner.toLowerCase(Locale.ENGLISH).startsWith(group + "/");
+        return account != null && nameWithOwner.toLowerCase(Locale.ENGLISH).startsWith(normalize(account) + "/");
     }
 
     /** The allow-lists, and then whether no workspace may hold this GitHub repository. */
@@ -156,20 +127,8 @@ public class WorkspaceScopeFilter {
             return false;
         }
 
-        // Extract org from "org/repo" format and check against org filter
-        if (!allowedOrganizations.isEmpty()) {
-            String org = nameWithOwner.split("/", -1)[0];
-            if (!allowedOrganizations.contains(normalize(org))) {
-                return false;
-            }
-        }
-
-        // Check specific repository filter (if configured)
-        if (!allowedRepositories.isEmpty() && !allowedRepositories.contains(normalize(nameWithOwner))) {
-            return false;
-        }
-
-        return true;
+        // The first segment is the organization, also of a repository in a nested group.
+        return organizations.allows(nameWithOwner.split("/", -1)[0]) && isListed(nameWithOwner);
     }
 
     /**
@@ -199,32 +158,19 @@ public class WorkspaceScopeFilter {
     }
 
     private boolean isGroupRepositoryAllowed(String group, String nameWithOwner) {
-        return isOrganizationAllowed(group)
-                && (allowedRepositories.isEmpty() || allowedRepositories.contains(normalize(nameWithOwner)));
+        return organizations.allows(group) && isListed(nameWithOwner);
     }
 
-    public boolean isOrganizationAllowed(String login) {
-        if (allowedOrganizations.isEmpty()) {
-            return true;
-        }
-        return allowedOrganizations.contains(normalize(login));
+    private boolean isListed(String nameWithOwner) {
+        return allowedRepositories.isEmpty() || allowedRepositories.contains(normalize(nameWithOwner));
     }
 
+    /** Whether one of the two lists is set. */
     public boolean isActive() {
-        return !(allowedOrganizations.isEmpty() && allowedRepositories.isEmpty());
+        return organizations.isSet() || !allowedRepositories.isEmpty();
     }
 
-    private Set<String> normalizeSet(Set<String> values) {
-        if (values == null || values.isEmpty()) {
-            return Collections.emptySet();
-        }
-        return values.stream()
-                .map(this::normalize)
-                .filter(s -> s != null && !s.isEmpty())
-                .collect(Collectors.toSet());
-    }
-
-    private @Nullable String normalize(@Nullable String value) {
-        return value == null ? null : value.trim().toLowerCase(Locale.ENGLISH);
+    private static String normalize(String value) {
+        return value.trim().toLowerCase(Locale.ENGLISH);
     }
 }

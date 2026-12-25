@@ -95,14 +95,16 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 mock(RepositoryObservationStore.class));
     }
 
-    private static SyncSchedulerProperties syncOnly(Set<String> organizations) {
-        return new SyncSchedulerProperties(
+    private static WorkspaceScopeFilter syncOnly(
+            Set<String> organizations, List<WorkspaceRepositoryExclusion> exclusions) {
+        var properties = new SyncSchedulerProperties(
                 true,
                 7,
                 "0 0 3 * * *",
                 15,
                 null,
                 new SyncSchedulerProperties.FilterProperties(organizations, Set.of()));
+        return new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), exclusions);
     }
 
     private static Workspace workspace(long id) {
@@ -204,7 +206,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     /** The organization filter names the workspace's nested group, so its projects are judged by that group. */
     @Test
     void shouldKeepTheProjectsOfAnAllowedNestedGitLabGroup() {
-        var filter = new WorkspaceScopeFilter(syncOnly(Set.of("acme/platform")), List.of());
+        var filter = syncOnly(Set.of("acme/platform"), List.of());
         provider = new RepositorySyncTargets(scope(filter), sources);
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
@@ -226,7 +228,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     void shouldKeepAnExcludedGitHubRepositoryOutUnlessTheSourceIsKnownToBeAnotherTool() {
         WorkspaceRepositoryExclusion exclusion = () ->
                 Optional.of(new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", "org-9/repo", null));
-        var scope = scope(new WorkspaceScopeFilter(syncOnly(Set.of()), List.of(exclusion)));
+        var scope = scope(syncOnly(Set.of(), List.of(exclusion)));
         Workspace workspace = workspace(9);
         when(sourceConnection.activeKind(9))
                 .thenReturn(Optional.of(IntegrationKind.GITLAB))

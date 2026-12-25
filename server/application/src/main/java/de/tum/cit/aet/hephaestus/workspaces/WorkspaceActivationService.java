@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
@@ -35,7 +36,7 @@ public class WorkspaceActivationService {
 
     private final WorkspaceRepository workspaceRepository;
 
-    private final WorkspaceScopeFilter workspaceScopeFilter;
+    private final OrganizationFilter organizations;
     private final WorkspaceSourceConnection sourceConnection;
 
     /**
@@ -50,13 +51,13 @@ public class WorkspaceActivationService {
     public WorkspaceActivationService(
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepository workspaceRepository,
-            WorkspaceScopeFilter workspaceScopeFilter,
+            OrganizationFilter organizations,
             WorkspaceSourceConnection sourceConnection,
             List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.workspaceRepository = workspaceRepository;
-        this.workspaceScopeFilter = workspaceScopeFilter;
+        this.organizations = organizations;
         this.sourceConnection = sourceConnection;
         Map<IntegrationKind, WorkspaceDataSyncTrigger> map = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
@@ -195,7 +196,7 @@ public class WorkspaceActivationService {
             return;
         }
 
-        if (!workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
+        if (!organizations.allows(workspace.getAccountLogin())) {
             log.info("Skipped workspace activation: reason=filteredByScope, workspaceId={}", workspace.getId());
             return;
         }

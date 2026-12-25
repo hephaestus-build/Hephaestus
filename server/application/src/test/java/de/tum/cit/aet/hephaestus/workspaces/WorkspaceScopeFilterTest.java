@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter.Discovery;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
@@ -26,14 +27,15 @@ class WorkspaceScopeFilterTest {
         SyncSchedulerProperties properties = mock(SyncSchedulerProperties.class);
         when(properties.filters())
                 .thenReturn(new SyncSchedulerProperties.FilterProperties(organizations, repositories));
-        return new WorkspaceScopeFilter(properties, List.of());
+        return new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of());
     }
 
     private static WorkspaceScopeFilter excluding(String repository, @Nullable Long nativeId) {
         SyncSchedulerProperties properties = mock(SyncSchedulerProperties.class);
         when(properties.filters()).thenReturn(new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
         var excluded = new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", repository, nativeId);
-        return new WorkspaceScopeFilter(properties, List.of(() -> Optional.of(excluded)));
+        return new WorkspaceScopeFilter(
+                properties, new ConfiguredOrganizationFilter(properties), List.of(() -> Optional.of(excluded)));
     }
 
     @Test

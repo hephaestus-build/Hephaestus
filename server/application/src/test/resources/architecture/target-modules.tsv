@@ -119,7 +119,9 @@ workspaces.ResourceReader	Work
 workspaces.ResourceReaderRepository	Work
 workspaces.StoppedRepository	Work
 workspaces.StoppedRepositoryRepository	Work
+workspaces.WorkspaceScopeFilter	Work
 workspaces.WorkspaceStoppedRepositories	Work
+workspaces.adapter.WorkspaceRepositoryScopeFilterAdapter	Work
 workspaces.adapter.WorkspaceSyncContextProvider	Work
 workspaces.adapter.WorkspaceSyncTargetProvider	Work
 workspaces.authority.spi.PersonalContextGrants	Mentor

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
@@ -72,7 +73,11 @@ class RepositoryReadersMeterTest {
         when(properties.filters())
                 .thenReturn(new SyncSchedulerProperties.FilterProperties(Set.of(), allowedRepositories));
         when(monitors.findReadersProofs()).thenReturn(List.of(proofs));
-        new RepositoryReadersMeter(monitors, new WorkspaceScopeFilter(properties, List.of()), registry).measure();
+        new RepositoryReadersMeter(
+                        monitors,
+                        new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
+                        registry)
+                .measure();
     }
 
     private double waitingSeconds() {

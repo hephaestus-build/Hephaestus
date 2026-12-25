@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
@@ -108,7 +109,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         return new ConnectedRepositoriesAdapter(
                 sources,
                 monitors,
-                new WorkspaceScopeFilter(properties, List.of()),
+                new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
                 mock(),
                 mock(),
                 workspaces,
