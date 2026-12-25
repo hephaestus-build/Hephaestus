@@ -632,9 +632,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         schemaOwner.update("""
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
                                           payload, attempts, max_attempts, lease_epoch, next_attempt_at,
-                                          created_at, updated_at)
+                                          created_at, updated_at, wanted, seen)
                 SELECT gen_random_uuid(), ?, 'EMAIL', 'other:' || n, 'other:' || n, 'other:' || n, 'ADMITTED',
-                       '{}'::jsonb, 0, 3, 0, now() + interval '1 day', now(), now()
+                       '{}'::jsonb, 0, 3, 0, now() + interval '1 day', now(), now(), 'PRESENT', 'NOTHING'
                   FROM generate_series(1, 2000) n
                 """, workspace.getId());
         schemaOwner.execute("ANALYZE agent_action");

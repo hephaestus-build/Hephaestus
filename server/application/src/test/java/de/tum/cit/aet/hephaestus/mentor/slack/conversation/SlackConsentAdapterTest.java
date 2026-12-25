@@ -81,6 +81,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 1L,
                 started,
+                false,
                 null,
                 proof -> proof.getAsBoolean(),
                 null);

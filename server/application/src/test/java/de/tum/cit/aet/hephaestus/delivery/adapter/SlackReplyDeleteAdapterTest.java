@@ -83,6 +83,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 number,
                 1L,
                 false,
+                false,
                 null,
                 proof -> {
                     fenced.set(true);

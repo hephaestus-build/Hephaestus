@@ -58,6 +58,7 @@ class SlackPostAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 started ? 2L : 1L,
                 started,
+                false,
                 null,
                 proof -> false,
                 new PersonIdentity(7L, "U1", "T1"));

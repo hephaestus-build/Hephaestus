@@ -58,7 +58,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(LlmCallPermitState.CLOSED)),
                 new Contract<>(
                         ActionState.class,
-                        Set.of(ActionState.PROPOSED),
+                        Set.of(ActionState.ADMITTED),
                         Set.of(ActionState.DONE, ActionState.UNCERTAIN, ActionState.FAILED, ActionState.CANCELLED)),
                 new Contract<>(
                         CardCommandState.class,

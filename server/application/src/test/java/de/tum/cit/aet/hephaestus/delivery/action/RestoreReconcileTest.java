@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -80,6 +81,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentActions actions;
+
+    @Autowired
+    private ActionRevisions revisions;
 
     @Autowired
     private RestoreBarrier barrier;
@@ -483,13 +487,35 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         long workspaceId = workspace();
         var providers = mock(GitProviderRegistry.class);
         when(providers.resolveProviderId(anyString(), anyString())).thenReturn(1L);
-        var notices = new SlackNoticeActions(actions, mapper, providers);
+        var notices = new SlackNoticeActions(actions, revisions, mapper, providers);
         String channel = "D" + UUID.randomUUID();
         String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
 
         notices.reply(workspaceId, "T1", "U1", null, new SlackNotice(channel, null, ts, "Notice", false));
 
         assertPending("slack_notice:" + workspaceId + ":T1:" + channel + ":" + ts);
+    }
+
+    /** A new revision of an ended action goes past no barrier: it waits for the check that a new action waits for. */
+    @Test
+    void shouldCheckANewRevisionThatStartsWhileTheBarrierIsUp() {
+        var request = request(ActionKind.FILE_ISSUE, "again:" + UUID.randomUUID(), "absent");
+        UUID id = actions.enqueue(request);
+        var claim = store.claim(id, LEASE, admission()).orElseThrow();
+        store.settle(claim, new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {});
+        assertThat(row(id)).containsEntry("restore_outcome", null);
+        raise(List.of());
+
+        assertThat(revisions.enqueueAgain(request, Duration.ZERO, Set.of(ActionState.FAILED)))
+                .contains(id);
+
+        assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(checks.lift()).as("the barrier waits for the check").isFalse();
+        script.put("absent", new CheckResult.Absent());
+        restoreChecks().run(claimCheck(id));
+        assertThat(checks.lift()).isTrue();
+        assertThat(store.claim(id, LEASE, admission())).isPresent();
     }
 
     @Test
@@ -800,9 +826,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         UUID old = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
-                next_attempt_at, created_at, updated_at, restore_barrier_at, restore_outcome, check_after)
+                next_attempt_at, created_at, updated_at, restore_barrier_at, restore_outcome, check_after, wanted, seen)
             SELECT ?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{}', 3, now(), held_since - interval '1 day',
-                   now(), held_since, 'PENDING', now() + interval '15 minutes'
+                   now(), held_since, 'PENDING', now() + interval '15 minutes', 'PRESENT', 'NOTHING'
               FROM restore_barrier WHERE id = 1
             """, old, "lane:" + old, "restore:" + old + ":KNOWN", "task:v1:" + old);
         UUID recent = enqueueScoped(
@@ -895,23 +921,26 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
 
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', payload = NULL,"
+                        "UPDATE agent_action SET state = 'DONE', seen = wanted, stop_reason = 'COMPLETED', payload = NULL,"
                                 + " ended_at = now() WHERE id = ?",
                         id))
                 .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'WRITE_UNCONFIRMED', payload = NULL,"
+                        "UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN',"
+                                + " stop_reason = 'WRITE_UNCONFIRMED', payload = NULL,"
                                 + " ended_at = now() WHERE id = ?",
                         id))
                 .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
+                        "UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN',"
+                                + " stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
                                 + " ended_at = now() WHERE id = ?",
                         id))
                 .isInstanceOf(DataAccessException.class);
         // A write that names the outcome itself is still not a check: only a pending action is suppressed.
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
+                        "UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN',"
+                                + " stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
                                 + " ended_at = now(), restore_barrier_at = now(), restore_outcome = 'SUPPRESSED'"
                                 + " WHERE id = ?",
                         id))
@@ -1156,7 +1185,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 id);
 
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', restore_outcome = 'FOUND',"
+                        "UPDATE agent_action SET state = 'DONE', seen = wanted, stop_reason = 'COMPLETED', restore_outcome = 'FOUND',"
                                 + " check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,"
                                 + " leased_until = NULL, ended_at = now() WHERE id = ?",
                         id))

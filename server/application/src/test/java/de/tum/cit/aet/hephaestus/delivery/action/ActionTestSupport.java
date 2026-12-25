@@ -148,6 +148,7 @@ public final class ActionTestSupport {
                         claim.attempts(),
                         claim.epoch(),
                         claim.writeStarted(),
+                        MessageRule.begin(claim.writeStarted(), claim.seen()) instanceof MessageRule.Step.LookFirst,
                         claim.readbackRef(),
                         proof -> store.beginWrite(claim, ActionExecutor.WRITE_MARGIN, () -> true, proof),
                         claim.nativeRecipient() == null
@@ -171,6 +172,7 @@ public final class ActionTestSupport {
                 attempt.attempt(),
                 attempt.epoch(),
                 attempt.writeStarted(),
+                attempt.writeStarted() || attempt.lookFirst() ? Seen.UNKNOWN : Seen.NOTHING,
                 attempt.readbackRef(),
                 null);
         context.getBean(ActionStore.class).settle(claim, result, ended -> {
@@ -321,7 +323,7 @@ public final class ActionTestSupport {
                       AND\s""" + AgentActionRepository.LANE_AVAILABLE + """
                     ORDER BY candidate.id LIMIT 1)
                 RETURNING c.id, c.workspace_id, c.kind, c.idempotency_key, c.delivery_key, c.payload::text AS payload, c.attempts,
-                          c.lease_epoch, c.write_started_at IS NOT NULL AS write_started, c.readback_ref, c.native_recipient::text AS native_recipient
+                          c.lease_epoch, c.write_started_at IS NOT NULL AS write_started, c.seen, c.readback_ref, c.native_recipient::text AS native_recipient
                 """,
                 (rs, row) -> new ActionStore.Claim(
                         rs.getObject("id", UUID.class),
@@ -333,6 +335,7 @@ public final class ActionTestSupport {
                         rs.getInt("attempts"),
                         rs.getLong("lease_epoch"),
                         rs.getBoolean("write_started"),
+                        Seen.valueOf(rs.getString("seen")),
                         rs.getString("readback_ref"),
                         rs.getString("native_recipient")),
                 laneKey);

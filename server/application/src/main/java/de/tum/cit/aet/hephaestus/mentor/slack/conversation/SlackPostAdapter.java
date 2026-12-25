@@ -49,6 +49,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
+    /** With more than one page, the read gives up on a Slack limit early enough for the write to start in its lease. */
+    private static final int LOOK_PAGES = 2;
+
     private final ObjectProvider<SlackMessageService> slack;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
@@ -303,6 +306,10 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
             var found = readback(client, workspace, destination, matches, readbackPages);
             if (found != null) return found;
         }
+        if (attempt.lookFirst()) {
+            var found = findEarlier(client, workspace, destination, matches);
+            if (found != null) return found;
+        }
         try {
             var posted = client.postAdmitted(
                     workspace,
@@ -323,6 +330,25 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
             return failed.isOutcomeUnknown()
                     ? new ActionResult.Reread(ConversationSlackReplies.REREAD)
                     : new ActionResult.Failed(ActionStopReason.REJECTED);
+        }
+    }
+
+    /** The post of an earlier revision; null when Slack does not show one, or gives no answer. */
+    private ActionResult.@Nullable Done findEarlier(
+            SlackMessageService client, long workspace, Destination destination, Predicate<Message> matches) {
+        try {
+            var found = client.readWorkspaceMessages(
+                    workspace,
+                    destination.channelId(),
+                    destination.threadTs(),
+                    destination.oldestTs(),
+                    matches,
+                    LOOK_PAGES);
+            return found.ts().isEmpty()
+                    ? null
+                    : done(new Receipt(destination.channelId(), found.ts().getFirst(), destination.recipient()));
+        } catch (SlackSendException unreadable) {
+            return null;
         }
     }
 

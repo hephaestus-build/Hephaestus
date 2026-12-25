@@ -1264,8 +1264,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, stop_reason,
-                  attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at)
-                VALUES (uuidv7(), ?, 'DELIVER_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', 8, 8, ?, ?, ?, ?)
+                  attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at, wanted, seen)
+                VALUES (uuidv7(), ?, 'DELIVER_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', 8, 8, ?, ?, ?, ?, 'PRESENT', 'UNKNOWN')
                 """,
                 workspace.getId(),
                 "feedback:" + parent.getId(),

@@ -91,6 +91,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 1L,
                 started,
+                false,
                 null,
                 proof -> fence && proof.getAsBoolean(),
                 null);

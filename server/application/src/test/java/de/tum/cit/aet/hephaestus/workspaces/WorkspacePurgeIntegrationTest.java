@@ -601,8 +601,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String key = "email:" + id;
         jdbcTemplate.update("""
                 INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                    subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
-                VALUES (?, ?, 'EMAIL', ?, ?, ?, 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now())
+                    subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
+                VALUES (?, ?, 'EMAIL', ?, ?, ?, 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now(), 'PRESENT', 'NOTHING')
                 """, id, workspaceId, key, key, "v0:" + id, accountId);
         return id;
     }

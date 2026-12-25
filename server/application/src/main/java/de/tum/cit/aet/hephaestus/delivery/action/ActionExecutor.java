@@ -352,6 +352,7 @@ public class ActionExecutor implements SmartLifecycle {
                 claim.attempts(),
                 claim.epoch(),
                 claim.writeStarted(),
+                MessageRule.begin(claim.writeStarted(), claim.seen()) instanceof MessageRule.Step.LookFirst,
                 claim.readbackRef(),
                 additionalProof -> {
                     try {

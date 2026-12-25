@@ -94,7 +94,7 @@ public class ConversationSlackReplies {
     public static ConversationEntry.@Nullable SlackDelivery delivery(@Nullable LaneAction post) {
         if (post == null) return null;
         return switch (post.state()) {
-            case PROPOSED, ADMITTED -> ConversationEntry.SlackDelivery.PENDING;
+            case ADMITTED -> ConversationEntry.SlackDelivery.PENDING;
             case EXECUTING ->
                 post.rereading() ? ConversationEntry.SlackDelivery.UNCERTAIN : ConversationEntry.SlackDelivery.PENDING;
             case DONE -> ConversationEntry.SlackDelivery.DELIVERED;

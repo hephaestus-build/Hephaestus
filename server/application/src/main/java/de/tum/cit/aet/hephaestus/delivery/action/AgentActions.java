@@ -60,8 +60,7 @@ public class AgentActions {
     }
 
     /**
-     * Removes terminal outcomes after their domain source has been erased, or before the same effect is enqueued again.
-     * Live actions still settle.
+     * Removes terminal outcomes after their domain source has been erased. Live actions still settle.
      *
      * @return the provider's name for each removed effect that the provider confirmed, by key
      */

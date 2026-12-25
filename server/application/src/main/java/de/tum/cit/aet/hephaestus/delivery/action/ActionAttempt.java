@@ -13,6 +13,8 @@ import tools.jackson.databind.JsonNode;
  * @param epoch the lease this attempt holds; every write of the attempt names it
  * @param writeStarted an earlier attempt of the same action may have reached the provider; the adapter must read back
  *     before it writes again
+ * @param lookFirst an earlier revision of the action may have reached the provider, and this one started no write: the
+ *     adapter looks for that effect, and writes unless it finds it. A look that gives no answer does not stop the write
  * @param fence call {@link Fence#beginWrite()} just before the provider call
  */
 public record ActionAttempt(
@@ -25,6 +27,7 @@ public record ActionAttempt(
         int attempt,
         long epoch,
         boolean writeStarted,
+        boolean lookFirst,
         @Nullable String readbackRef,
         Fence fence,
         @Nullable PersonIdentity nativeRecipient) {

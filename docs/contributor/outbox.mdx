@@ -60,11 +60,25 @@ Then the action exists exactly when the change commits.
 | `workspaceId` | The workspace of the effect. It is null only for an instance-level kind, such as an email to an account. |
 | `laneKey` | Actions with the same key never run at the same time, and run in id order. Use one key for every write to one target, and enqueue them under the target's lock when their order matters. |
 | `idempotencyKey` | The natural key of the effect. A second enqueue with the same key returns the first action and changes nothing. |
+| `wanted` | What the action wants at the provider: `PRESENT`, its effect is there, or `GONE`, for a removal. The kind gives it. `ActionRequest.removing()` sets `GONE` for a removal of a kind that also posts. |
 | `payload` | What the adapter needs, as JSON. Keep it to identifiers where the adapter can read the rest. |
 | `subjectAccountId` | The account that the effect addresses. The erasure of that account deletes the action. A claim of an unclaimed account moves it to the claiming account. |
 | `nativeRecipient` | The verified `PersonIdentity` that the effect addresses. Set it for a provider recipient who can have no Hephaestus account. Erasure matches its exact provider, team and subject, including after the payload is cleared. |
 | `maxAttempts` | The attempts before the action ends `FAILED` with `ATTEMPTS_EXHAUSTED`. |
 | `expiresAt` | When an action is no longer worth carrying out, if it has not started or if a lost lease wrote nothing. |
+
+### Send an effect again
+
+One key has one row for as long as the row exists.
+If an effect can be wanted again after its action ended, call `ActionRevisions.enqueueAgain` and name the ends after which it is wanted again.
+The ended action then starts a new revision: `wanted_revision` rises by one, and the row gets the payload, the lane, the expiry and the attempts of the new request.
+It gets the same restore check as a new action.
+It keeps its id, its epoch and what was seen at the provider, so a late result of an earlier revision changes nothing.
+Because a lane runs in id order, it can go before an action that waits in its lane.
+
+A live action, or one that ended in another way, stays as it is.
+`guard_agent_action` refuses a new revision of feedback on the work, whose copies have their own records, and of an email whose arrival is unknown.
+Two callers send again: the notice before the first answer in a Slack direct message, and a Slack notice whose message was edited.
 
 Do not call a provider for an effect yourself.
 `OutboundEgressArchitectureTest` refuses a call to `ActionAdapter.execute` from any class except `ActionExecutor`.
@@ -77,19 +91,40 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 
 | From | To | When |
 | --- | --- | --- |
-| `PROPOSED` | `ADMITTED`, `CANCELLED` | The server admits or refuses an agent's proposal. |
 | `ADMITTED` | `EXECUTING` | A claim takes the action. The epoch and the attempt rise by one. |
 | `ADMITTED` | `CANCELLED` | The action expired before it started. |
 | `EXECUTING` | `EXECUTING` | A claim takes the action again after its lease expired, before the action expires or to read back a write that may have started. The epoch and the attempt rise by one. |
 | `EXECUTING` | `ADMITTED` | The action waits for its next attempt or for its restore check, and no write may have reached the provider. |
 | `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. A restore check that found the effect ends it `DONE` after its lease expired. |
-| `PROPOSED`, `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
-| `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
+| `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
+| `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
+
+The table is for one revision. Only a new revision takes an ended action back to `ADMITTED` ([Send an effect again](#send-an-effect-again)).
 
 An ended action keeps no payload.
 An uncertain write on the work can record its resolution once. Its original outcome stays in the row.
 Each path that deletes feedback and keeps its actions records `ERASED` in the same transaction, because no later check can prove the write.
 Every ended action has a `stop_reason`.
+
+### What was seen at the provider
+
+`seen` says what Hephaestus last knew of the effect at the provider. It stays when a new revision starts.
+
+| `seen` | Meaning |
+| --- | --- |
+| `NOTHING` | No write of this action can have reached the provider. |
+| `PRESENT`, `GONE` | The provider confirmed what the action wants. Every action that ends `DONE` has the value of `wanted`. |
+| `UNKNOWN` | A write may have reached the provider. A live action with its fence set and an `UNCERTAIN` action always have it. |
+
+`MessageRule.begin` reads it before each attempt:
+
+- With the fence set, the attempt reads back first, as its kind permits.
+- Without the fence and with `NOTHING`, the attempt writes.
+- Without the fence and with another value, an earlier revision may have reached the provider. `ActionAttempt.lookFirst()` is then true. The adapter looks for the earlier effect one time and writes in the same attempt unless it finds it. A look that fails, or that the provider limits, does not hold the write back.
+
+The adapter of a conversation's effects reads before every write, so it needs no `lookFirst()`.
+If that read is incomplete or finds more than one post, the effect ends unconfirmed.
+If Slack limits the read or does not answer it, the effect waits for its next attempt while its deadline permits.
 
 ### A workspace that is not active
 
@@ -571,7 +606,7 @@ A reader that decodes the row, such as the feedback send lane, fails on an unkno
 
 ## Add a kind
 
-1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`.
+1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`. If the kind removes something at the provider, add it to `ActionKind.wanted()`.
 2. Add the value to `ck_agent_action_kind` in your branch's changelog. If the kind is at most once, add it to `guard_agent_action`. If it is instance-level, add it to `ck_agent_action_workspace`.
 3. Write the adapter in the module that owns the effect. Declare what it decodes in `variants()` ([Rows from a newer build](#rows-from-a-newer-build)).
    If the kind's restore treatment is `CHECK`, declare `check` in the adapter itself. `RestoreCheckCoverageArchTest` fails on an adapter that inherits it.

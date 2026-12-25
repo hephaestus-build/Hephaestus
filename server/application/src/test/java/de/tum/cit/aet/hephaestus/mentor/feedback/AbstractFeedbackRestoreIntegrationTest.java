@@ -140,7 +140,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                     UPDATE agent_action SET state='EXECUTING',attempts=1,lease_epoch=1,
                       leased_until=now()+interval '1 hour' WHERE id=?
                     """, id);
-                jdbc.update("UPDATE agent_action SET write_started_at=now() WHERE id=?", id);
+                jdbc.update("UPDATE agent_action SET write_started_at=now(),seen='UNKNOWN' WHERE id=?", id);
             }
             return id;
         }));

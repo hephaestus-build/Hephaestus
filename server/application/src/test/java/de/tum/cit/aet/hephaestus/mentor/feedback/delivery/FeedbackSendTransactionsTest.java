@@ -113,6 +113,7 @@ class FeedbackSendTransactionsTest {
                 1,
                 epoch,
                 false,
+                false,
                 null,
                 proof -> proof.getAsBoolean(),
                 null);

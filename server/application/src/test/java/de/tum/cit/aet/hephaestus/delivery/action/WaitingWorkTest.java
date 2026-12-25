@@ -175,6 +175,78 @@ class WaitingWorkTest extends BaseUnitTest {
                 .containsExactlyInAnyOrder(ActionKind.SLACK_POST, ActionKind.MENTOR_EFFECT, ActionKind.SLACK_JOIN);
     }
 
+    /**
+     * What was seen after a step. BEFORE is what was seen before the attempt: NOTHING for a first revision, and also
+     * UNKNOWN without a mark for a later one, which an earlier revision left.
+     */
+    @ParameterizedTest(name = "{0} attempt {1}, mark {2}, before {3}, {4}")
+    @CsvSource(textBlock = """
+            FILE_ISSUE,          1, NOW,     NOTHING, DONE,         PRESENT
+            SLACK_REPLY_DELETE,  1, NOW,     NOTHING, DONE,         GONE
+            SLACK_ANSWER_DELETE, 1, NOW,     UNKNOWN, DONE,         GONE
+            CLEANUP_ISSUE,       1, NOW,     NOTHING, DONE,         GONE
+            RETRACT_FEEDBACK,    1, NOW,     NOTHING, DONE,         PRESENT
+            # The provider refused the only write, so nothing is there
+            FILE_ISSUE,          1, NOW,     NOTHING, RETRY,        NOTHING
+            FILE_ISSUE,          1, NOW,     NOTHING, NOT_WRITTEN,  NOTHING
+            FILE_ISSUE,          1, NOW,     NOTHING, FAILED,       NOTHING
+            FILE_ISSUE,          3, NOW,     NOTHING, RETRY,        NOTHING
+            # The refusal says nothing about an earlier attempt or an earlier revision
+            FILE_ISSUE,          2, EARLIER, UNKNOWN, RETRY,        UNKNOWN
+            FILE_ISSUE,          2, EARLIER, UNKNOWN, FAILED,       UNKNOWN
+            SLACK_NOTICE,        1, NOW,     UNKNOWN, NOT_WRITTEN,  UNKNOWN
+            SLACK_NOTICE,        1, NOW,     UNKNOWN, FAILED,       UNKNOWN
+            SLACK_NOTICE,        1, NONE,    UNKNOWN, CANCELLED,    UNKNOWN
+            # Nobody knows
+            FILE_ISSUE,          1, NOW,     NOTHING, DEFER,        UNKNOWN
+            FILE_ISSUE,          1, NOW,     NOTHING, REREAD,       UNKNOWN
+            FILE_ISSUE,          1, NOW,     NOTHING, UNCERTAIN,    UNKNOWN
+            EMAIL,               1, NOW,     NOTHING, DEFER,        UNKNOWN
+            FILE_ISSUE,          1, NONE,    NOTHING, DEFER,        NOTHING
+            # Only a complete read takes the doubt away
+            MENTOR_EFFECT,       2, EARLIER, UNKNOWN, ABSENT,       NOTHING
+            SLACK_JOIN,          3, EARLIER, UNKNOWN, ABSENT_SPENT, NOTHING
+            REVIEW_COMMAND_REPLY, 2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN
+            """)
+    void shouldSayWhatWasSeenAtTheProvider(
+            ActionKind kind, int attempts, Mark mark, Seen before, Answer answer, Seen expected) {
+        var message = new MessageRule.Message(
+                kind,
+                kind.wanted(),
+                attempts,
+                MAX_ATTEMPTS,
+                mark != Mark.NONE,
+                mark == Mark.EARLIER,
+                before,
+                null,
+                null,
+                false,
+                false,
+                NOW);
+        Seen seen = switch (MessageRule.after(message, answer.result())) {
+            case Step.Wait wait -> wait.seen();
+            case Step.End end -> end.seen();
+            case null, default -> throw new AssertionError("The attempt ends or waits");
+        };
+
+        assertThat(seen).isEqualTo(expected);
+    }
+
+    /**
+     * A new revision has no mark. While an earlier one may have arrived, each of its attempts looks before the write. Its
+     * own unclear write then follows the rule of the kind: it is read back, never repeated by itself.
+     */
+    @ParameterizedTest(name = "mark {0}, seen {1}")
+    @CsvSource(textBlock = """
+            false, NOTHING, write
+            false, UNKNOWN, look
+            false, PRESENT, look
+            true,  UNKNOWN, read
+            """)
+    void shouldLookBeforeTheWriteOfALaterRevision(boolean mark, Seen seen, String expected) {
+        assertThat(shown(MessageRule.begin(mark, seen))).isEqualTo(expected);
+    }
+
     private enum Mark {
         NONE,
         NOW,
@@ -254,10 +326,12 @@ class WaitingWorkTest extends BaseUnitTest {
             Restore restore) {
         return new MessageRule.Message(
                 kind,
+                kind.wanted(),
                 attempts,
                 MAX_ATTEMPTS,
                 mark != Mark.NONE,
                 mark == Mark.EARLIER,
+                mark == Mark.EARLIER ? Seen.UNKNOWN : Seen.NOTHING,
                 leasedUntil,
                 startBefore,
                 restore == Restore.PENDING,
@@ -270,7 +344,11 @@ class WaitingWorkTest extends BaseUnitTest {
         return switch (step) {
             case null -> "nothing";
             case Step.Write _ -> "write";
+            case Step.LookFirst _ -> "look";
             case Step.ReadFirst _ -> "read";
+            case Step.Wait wait when wait.keepsMark() && wait.seen() != Seen.UNKNOWN -> "a mark that is not unknown";
+            case Step.Check check
+            when check.keepsMark() && check.seen() != Seen.UNKNOWN -> "a mark that is not unknown";
             case Step.Wait wait -> "wait" + (wait.keepsMark() ? " read" : "") + (wait.counts() ? " spent" : "");
             case Step.Check check -> "check" + (check.keepsMark() ? " read" : "");
             case Step.End end -> end.state() + " " + end.reason();
@@ -609,7 +687,18 @@ class WaitingWorkTest extends BaseUnitTest {
     private static MessageRule.Message row(
             ActionRequest request, int attempts, boolean mark, boolean earlier, @Nullable Instant leasedUntil) {
         return new MessageRule.Message(
-                request.kind(), attempts, MAX_ATTEMPTS, mark, earlier, leasedUntil, null, false, false, NOW);
+                request.kind(),
+                request.wanted(),
+                attempts,
+                MAX_ATTEMPTS,
+                mark,
+                earlier,
+                earlier ? Seen.UNKNOWN : Seen.NOTHING,
+                leasedUntil,
+                null,
+                false,
+                false,
+                NOW);
     }
 
     private static ActionAttempt attempt(ActionRequest request, int attempt, boolean mark, ActionAttempt.Fence fence) {
@@ -623,6 +712,7 @@ class WaitingWorkTest extends BaseUnitTest {
                 attempt,
                 attempt,
                 mark,
+                false,
                 null,
                 fence,
                 null);

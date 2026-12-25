@@ -62,9 +62,9 @@ class StoredRefusalDatabaseTest {
 
     private static final String UNCERTAIN_ACTION = """
             INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
-                max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at)
+                max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at, wanted, seen)
             VALUES('00000000-0000-0000-0000-000000978150',978001,'DELIVER_FEEDBACK','work-target:978001:github:123#31',
-                'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now());
+                'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(), 'PRESENT', 'UNKNOWN');
             """;
 
     private static final String FROZEN_ROUTE = """
@@ -246,9 +246,9 @@ class StoredRefusalDatabaseTest {
                     UNCERTAIN_ACTION,
                     """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
-                        max_attempts,created_at,updated_at,next_attempt_at)
+                        max_attempts,created_at,updated_at,next_attempt_at, wanted, seen)
                     VALUES(gen_random_uuid(),978001,'DELIVER_FEEDBACK','new','new','work:v1:proof-action','ADMITTED','{}',
-                           3,now(),now(),now())""",
+                           3,now(),now(),now(), 'PRESENT', 'NOTHING')""",
                     "uk_agent_action_delivery_key"),
             new Refusal(
                     "a second instance action, which has no workspace, with the delivery key of the first",
@@ -473,8 +473,8 @@ class StoredRefusalDatabaseTest {
     private static String instanceEmail(String key) {
         return """
             INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,payload,max_attempts,
-                created_at,updated_at,next_attempt_at)
-            VALUES(gen_random_uuid(),'EMAIL','%1$s','%1$s','v0:email','ADMITTED','{}',3,now(),now(),now())""".formatted(key);
+                created_at,updated_at,next_attempt_at, wanted, seen)
+            VALUES(gen_random_uuid(),'EMAIL','%1$s','%1$s','v0:email','ADMITTED','{}',3,now(),now(),now(), 'PRESENT', 'NOTHING')""".formatted(key);
     }
 
     private static String practiceVersion(String identity) {

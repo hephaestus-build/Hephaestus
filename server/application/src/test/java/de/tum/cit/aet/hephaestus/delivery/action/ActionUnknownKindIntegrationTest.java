@@ -86,9 +86,9 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             UUID id = TimeOrderedIds.next();
             sql.update("""
                     INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                      attempts, max_attempts, next_attempt_at, expires_at, created_at, updated_at)
+                      attempts, max_attempts, next_attempt_at, expires_at, created_at, updated_at, wanted, seen)
                     VALUES (?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', CAST(? AS jsonb), 0, 3, now() + CAST(? AS interval),
-                      now() + CAST(? AS interval), now(), now())
+                      now() + CAST(? AS interval), now(), now(), 'PRESENT', 'NOTHING')
                     """, id, WORKSPACE_ID, kind, lane, key, payload, due, expires);
             return id;
         }
@@ -97,9 +97,9 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             UUID id = TimeOrderedIds.next();
             sql.update("""
                     INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                      attempts, max_attempts, lease_epoch, leased_until, next_attempt_at, created_at, updated_at)
+                      attempts, max_attempts, lease_epoch, leased_until, next_attempt_at, created_at, updated_at, wanted, seen)
                     VALUES (?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', CAST(? AS jsonb), ?, 3, ?, now() + CAST(? AS interval),
-                      now(), now(), now())
+                      now(), now(), now(), 'PRESENT', 'NOTHING')
                     """, id, WORKSPACE_ID, kind, lane, "key:" + id, payload, attempts, attempts, lease);
             return id;
         }
@@ -108,9 +108,9 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             UUID id = TimeOrderedIds.next();
             sql.update("""
                     INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, stop_reason,
-                      attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at)
+                      attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at, wanted, seen)
                     VALUES (?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'DONE', 'COMPLETED', 1, 3, now(), now() - CAST(? AS interval),
-                      now() - CAST(? AS interval), now() - CAST(? AS interval))
+                      now() - CAST(? AS interval), now() - CAST(? AS interval), 'PRESENT', 'PRESENT')
                     """, id, WORKSPACE_ID, kind, lane, "key:" + id, endedAgo, endedAgo, endedAgo);
             return id;
         }
