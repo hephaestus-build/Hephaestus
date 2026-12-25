@@ -155,7 +155,7 @@ function PlanEditor({
 			</Section>
 			<Section
 				title="Person to ask"
-				description="Everybody who sees the plan sees this person’s name. The person sees that they are named, and can take their name off. A change counts at once."
+				description="Everybody who sees the plan sees this person’s name. While the plan is published, the person sees that they are named and can take their name off. A change counts at once."
 				actions={
 					<Button
 						variant="outline"

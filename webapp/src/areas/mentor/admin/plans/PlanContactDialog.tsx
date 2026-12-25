@@ -92,8 +92,8 @@ function ContactContent({
 				<DialogHeader>
 					<DialogTitle>Change the person to ask</DialogTitle>
 					<DialogDescription>
-						Everybody who sees the plan sees this person’s name. Ask them first: they see that they
-						are named, and can take their name off.
+						Everybody who sees the plan sees this person’s name. Ask them first. While the plan is
+						published, they see that they are named and can take their name off.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4 py-1">

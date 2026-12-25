@@ -20,7 +20,8 @@ import org.jspecify.annotations.Nullable;
  * person did not change has no row.
  *
  * <p>The row names the key of the milestone. It stays when a version leaves the milestone out, or when the person leaves
- * the workspace. It has no effect then, and it counts again when the milestone or the person comes back.
+ * the workspace. It has no effect then, and it counts again when the person sees the milestone in a published plan again.
+ * After leaving, a plan for named people needs an admin who names the person again.
  */
 @Entity
 @PersonOwned

@@ -643,6 +643,23 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(ownRows(ada)).isEmpty();
     }
 
+    @Test
+    void shouldRefuseTheChangeOfAPersonWhoseErasureCameFirst() throws Exception {
+        var plan = published();
+        var erasing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update(
+                        "UPDATE account SET status = 'DELETING', deleted_at = CURRENT_TIMESTAMP WHERE id = ?", ada));
+
+        var changing = CompletableFuture.supplyAsync(
+                () -> problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0), 403));
+        erasing.commitAfter(changing);
+
+        assertThat(changing.join().get("detail")).isEqualTo("Your account cannot change a plan now.");
+        assertThat(ownRows(ada)).isEmpty();
+    }
+
     /** Whoever comes second sees what the first one did. */
     @Test
     void shouldTakeNoChangeForAPlanOrAMemberThatIsGoneInTheMeantime() throws Exception {
@@ -712,6 +729,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         long second = member(course, "Ivo Instructor", WorkspaceRole.ADMIN);
         var plan = ok(contact(ok(audience(create(PLAN), PlanAudience.NAMED_PEOPLE, ada, bo)), ada));
         plan = ok(publish(plan, second));
+        milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0);
 
         workspaceMembershipService.leave(workspace, ada);
         workspaceMembershipService.leave(workspace, second);
@@ -725,6 +743,11 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         workspaceMembershipService.createMembership(course, ada, WorkspaceRole.MEMBER);
         assertThat(own(ada)).isEmpty();
         assertThat(rows("AUDIENCE")).containsExactly(bo);
+
+        ok(audience(left, PlanAudience.NAMED_PEOPLE, ada, bo));
+        assertThat(own(ada).getFirst().ownMilestones().getFirst().status())
+                .as("a change counts again only when an admin names the person again")
+                .isEqualTo(OwnMilestoneStatus.DONE);
     }
 
     @Test

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798185600000-1" author="hephaestus">
-        <comment>What one person changed about a milestone of a Mentoring Plan, for themself (ADR 0196): done, left out, or some days later. Only this person reads a row. It goes with the plan, the workspace or the account.</comment>
+        <comment>What one person changed about a milestone of a Mentoring Plan, for themself (ADR 0196): done, left out, or some days later. Only this person reads a row. It goes with the plan, the workspace or the account. A person's own changes answer to the bound account and the plans to a bound workspace, and a transaction binds one owner. The function own_mentoring_plans gives the bound account the published plans that it sees in one workspace. It says nothing about who else a plan is for.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 CREATE TABLE public.mentoring_plan_person_milestone (
@@ -29,22 +29,6 @@ CREATE POLICY mentoring_plan_person_milestone_owner ON public.mentoring_plan_per
     USING (account_id = public.current_owner_account())
     WITH CHECK (account_id = public.current_owner_account());
         ]]></sql>
-        <rollback>
-            <sql splitStatements="false"><![CDATA[
-LOCK TABLE public.mentoring_plan_person_milestone IN ACCESS EXCLUSIVE MODE;
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM public.mentoring_plan_person_milestone) THEN
-        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse a table that holds the changes of people to their Mentoring Plans.';
-    END IF;
-END
-$$;
-DROP TABLE public.mentoring_plan_person_milestone;
-            ]]></sql>
-        </rollback>
-    </changeSet>
-    <changeSet id="1798185600000-2" author="hephaestus">
-        <comment>A person's own changes answer to the bound account and the plans to a bound workspace, and a transaction binds one owner. This function gives the bound account the published plans that it sees in one workspace. It says nothing about who else a plan is for.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid)
     RETURNS TABLE(plan_id uuid, document jsonb, contact_id bigint)
@@ -76,7 +60,18 @@ REVOKE ALL ON FUNCTION public.own_mentoring_plans(bigint, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.own_mentoring_plans(bigint, uuid) TO hephaestus_app;
         ]]></sql>
         <rollback>
-            <sql>DROP FUNCTION public.own_mentoring_plans(bigint, uuid)</sql>
+            <sql splitStatements="false"><![CDATA[
+LOCK TABLE public.mentoring_plan_person_milestone IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentoring_plan_person_milestone) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse a table that holds the changes of people to their Mentoring Plans.';
+    END IF;
+END
+$$;
+DROP FUNCTION public.own_mentoring_plans(bigint, uuid);
+DROP TABLE public.mentoring_plan_person_milestone;
+            ]]></sql>
         </rollback>
     </changeSet>
 </databaseChangeLog>

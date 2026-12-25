@@ -105,13 +105,13 @@ A message about a plan is a contact of its own kind. For it, the rules below rep
 - `MentoringPlanRoutesIntegrationTest` fails when a name stays after its person left, or when a new version changes an old one (decision 3). It also fails when a change by an admin adds a message, a task or an unfinished event to the tables where they start, or when an answer to a person names somebody else of the audience.
 - For the changes of a person, the same test fails in these cases:
   - The days later do not move along with the date of the milestone, or the person cannot take a change back (decision 7).
-  - A change is lost when a new version leaves its milestone out and a later one has it again (decision 4).
+  - A change is lost when a new version leaves its milestone out and a later one has the same key again (decision 4).
   - Another member, an admin, the audit log or a query of another account sees a change, or an answer for admins differs after one (decision 11).
 - `StoredRefusalDatabaseTest` fails when the database accepts a change of a published version (decision 3).
 
-Decision 3 is enforced. Of decision 5, the routes let only an admin publish, and no MCP tool for plans exists yet. Decisions 4 and 7 are enforced for the page of a person. No message uses these changes yet. Of decision 11, the changes are enforced. No route holds an answer, a reason or a message about a plan yet.
+Decision 3 is enforced. Of decision 5, the routes let only an admin publish, and no MCP tool for plans exists yet. Decision 7 is enforced for the page of a person. No message uses these changes yet. Of decision 4, only two parts are enforced: a version has each key once, and a change waits for its key. Nothing refuses a new version that gives a milestone another key. Of decision 11, the changes are enforced. No route holds an answer, a reason or a message about a plan yet.
 
-Decisions 8 to 10, 17 to 21, the MCP part of decision 5, the rest of decision 11 and the second question of decision 12 are not enforced yet. The pull request that brings each part adds its test.
+The rest of decision 4, decisions 8 to 10, 17 to 21, the MCP part of decision 5, the rest of decision 11 and the second question of decision 12 are not enforced yet. The pull request that brings each part adds its test.
 
 ## Revisit trigger
 
