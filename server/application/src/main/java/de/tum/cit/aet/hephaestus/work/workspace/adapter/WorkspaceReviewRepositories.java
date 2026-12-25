@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -23,6 +24,7 @@ public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
     private final WorkspaceQueries workspaces;
     private final MonitoredRepositoryQuery monitored;
     private final RepositoryMonitorQuery monitors;
+    private final WorkspaceSourceConnection connections;
 
     @Override
     public List<ReviewRepositoryTarget> selected(long workspaceId) {
@@ -36,8 +38,12 @@ public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
                 .toList();
     }
 
-    @Override
-    public boolean hasInScope(long workspaceId) {
+    /** Whether the workspace has no active GitHub or GitLab connection, or no monitored repository in review scope. */
+    public boolean setupOpen(long workspaceId) {
+        return connections.activeKind(workspaceId).isEmpty() || !hasInScope(workspaceId);
+    }
+
+    private boolean hasInScope(long workspaceId) {
         var workspace = workspaces
                 .findById(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));

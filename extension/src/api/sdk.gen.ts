@@ -815,6 +815,9 @@ import type {
 	GetWorkspacePublicActivitySettingsErrors,
 	GetWorkspacePublicActivitySettingsResponses,
 	GetWorkspaceResponses,
+	GetWorkspaceSetupData,
+	GetWorkspaceSetupErrors,
+	GetWorkspaceSetupResponses,
 	GetWorkspaceSupportResourcesData,
 	GetWorkspaceSupportResourcesErrors,
 	GetWorkspaceSupportResourcesResponses,
@@ -12446,6 +12449,26 @@ export const listTeamReviewResults = <ThrowOnError extends boolean = false>(
 		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/results",
 		...options,
 	});
+
+/**
+ * Whether the workspace's own setup is still open
+ */
+export const getWorkspaceSetup = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceSetupData, ThrowOnError>,
+): RequestResult<GetWorkspaceSetupResponses, GetWorkspaceSetupErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkspaceSetupResponses, GetWorkspaceSetupErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/setup",
+			...options,
+		},
+	);
 
 /**
  * List the workspace's allow-listed Slack channels with their consent state

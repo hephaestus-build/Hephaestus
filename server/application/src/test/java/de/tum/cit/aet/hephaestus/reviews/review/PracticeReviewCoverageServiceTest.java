@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryReposi
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,7 +63,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
             items,
             indexed,
             mock(MembershipReviewSelection.class),
-            new WorkspaceReviewRepositories(queries, indexed, monitorQuery),
+            new WorkspaceReviewRepositories(queries, indexed, monitorQuery, mock(WorkspaceSourceConnection.class)),
             productItems);
     Workspace workspace;
 

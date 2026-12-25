@@ -9263,7 +9263,6 @@ export const zWorkspaceOnboarding = z.object({
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),
-	workspaceSetupOpen: z.boolean().optional(),
 });
 
 export const zWorkspaceOnboardingSettings = z.object({
@@ -9362,6 +9361,10 @@ export const zUpdatePracticeReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
+});
+
+export const zWorkspaceSetup = z.object({
+	open: z.boolean().optional(),
 });
 
 /**

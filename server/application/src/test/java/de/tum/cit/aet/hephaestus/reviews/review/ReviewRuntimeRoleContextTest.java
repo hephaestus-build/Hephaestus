@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
@@ -71,6 +72,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                     .withBean(JsonMapper.class, () -> JsonMapper.builder().build()),
             WorkspaceQueries.class,
             WorkspaceCommands.class,
+            WorkspaceSourceConnection.class,
             MonitoredRepositoryQuery.class,
             MembershipReviewSelection.class,
             HistoryCustodyQuery.class,

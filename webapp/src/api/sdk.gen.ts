@@ -289,6 +289,7 @@ export { getUsersWithTeams } from "./sdk/getUsersWithTeams.gen.js";
 export { getWorkspace } from "./sdk/getWorkspace.gen.js";
 export { getWorkspacePasskeyPolicy } from "./sdk/getWorkspacePasskeyPolicy.gen.js";
 export { getWorkspacePublicActivitySettings } from "./sdk/getWorkspacePublicActivitySettings.gen.js";
+export { getWorkspaceSetup } from "./sdk/getWorkspaceSetup.gen.js";
 export { getWorkspaceSupportResources } from "./sdk/getWorkspaceSupportResources.gen.js";
 export { getWorkspaceSyncProgress } from "./sdk/getWorkspaceSyncProgress.gen.js";
 export { grantSlackPersonalContext } from "./sdk/grantSlackPersonalContext.gen.js";
