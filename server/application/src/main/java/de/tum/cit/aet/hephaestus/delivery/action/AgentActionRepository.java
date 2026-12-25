@@ -612,7 +612,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * The unique index {@code ux_agent_action_lane_executing} refuses a second claim that another replica made at
      * the same moment. An at-most-once kind whose write may have started is never taken again. An expired action is not
      * taken, nor an expired one that lost its lease before any write. {@link ActionStore#endStale} ends them. A lost
-     * lease whose write may have started is taken again to read back, expired or not.
+     * lease whose write may have started is taken again to read back, expired or not. A removal is not: it would delete
+     * after its last time.
      */
     @WorkspaceAgnostic("One executor claims the due lane heads of every workspace and of the instance")
     @Query(
@@ -628,8 +629,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                    OR (candidate.state = 'EXECUTING' AND candidate.leased_until <= clock_timestamp()
                        AND candidate.attempts < candidate.max_attempts
                        AND (candidate.write_started_at IS NULL OR candidate.kind NOT IN (:atMostOnce))
-                       AND (candidate.write_started_at IS NOT NULL OR candidate.expires_at IS NULL
-                         OR candidate.expires_at > clock_timestamp())))
+                       AND ((candidate.write_started_at IS NOT NULL AND candidate.wanted = 'PRESENT')
+                         OR candidate.expires_at IS NULL OR candidate.expires_at > clock_timestamp())))
                  AND\s""" + LANE_AVAILABLE
                     + """
                ORDER BY candidate.next_attempt_at, candidate.id
@@ -652,14 +653,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Locks the claim in its workspace before taking any source locks. Instance actions have a null workspace. An action
-     * past its expiry that has not started is refused: its first write starts before {@code expires_at} or never.
+     * past its expiry that has not started is refused: its first write starts before {@code expires_at} or never. A
+     * removal is refused past its expiry in every case.
      */
     @Query(value = """
             SELECT id FROM agent_action
              WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
                AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint)
                AND leased_until > clock_timestamp() + make_interval(secs => :margin)
-               AND (write_started_at IS NOT NULL OR expires_at IS NULL OR expires_at > clock_timestamp())
+               AND ((write_started_at IS NOT NULL AND wanted = 'PRESENT') OR expires_at IS NULL OR expires_at > clock_timestamp())
              FOR UPDATE
             """, nativeQuery = true)
     Optional<UUID> lockForWrite(
@@ -672,16 +674,18 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * Records that the provider call starts now. Refused when another claim took the action, when an erasure deleted
      * it, when less than {@code margin} of the lease is left: a reclaim must never overlap a call, or when the first
      * write would start after the action's expiry. The first write clears the expiry: a started action settles however
-     * long that takes, also after a refusal of the provider clears its write fence.
+     * long that takes, also after a refusal of the provider clears its write fence. A removal keeps its expiry, because
+     * somebody waits for its end.
      */
     @WorkspaceAgnostic("Fences one claimed action by its id and epoch")
     @Modifying
     @Query(value = """
             UPDATE agent_action SET write_started_at = COALESCE(write_started_at, clock_timestamp()),
-                   seen = 'UNKNOWN', expires_at = NULL, updated_at = clock_timestamp()
+                   seen = 'UNKNOWN', expires_at = CASE WHEN wanted = 'GONE' THEN expires_at END,
+                   updated_at = clock_timestamp()
              WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
                AND leased_until > clock_timestamp() + make_interval(secs => :margin)
-               AND (write_started_at IS NOT NULL OR expires_at IS NULL OR expires_at > clock_timestamp())
+               AND ((write_started_at IS NOT NULL AND wanted = 'PRESENT') OR expires_at IS NULL OR expires_at > clock_timestamp())
             """, nativeQuery = true)
     int beginWrite(@Param("id") UUID id, @Param("epoch") long epoch, @Param("margin") long marginSeconds);
 
@@ -793,9 +797,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Up to {@code limit} actions that can no longer run: expired before they started or before a lost lease wrote
-     * anything, or lost their lease when no other attempt may follow. {@link ActionStore#endStale} ends each one in its
-     * own transaction. While the restore barrier is up nothing is stale: each live action waits for its check
-     * or for the lift, and then the usual outbox rules end it.
+     * anything, or lost their lease when no other attempt may follow. No other attempt of a removal follows its expiry.
+     * {@link ActionStore#endStale} ends each one in its own transaction. While the restore barrier is up nothing is
+     * stale: each live action waits for its check or for the lift, and then the usual outbox rules end it.
      */
     @WorkspaceAgnostic("The reaper finds stale actions of every workspace")
     @Query(value = """
@@ -806,7 +810,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                AND ((state = 'ADMITTED' AND expires_at <= clock_timestamp())
                  OR (state = 'EXECUTING' AND leased_until <= clock_timestamp()
                      AND (attempts >= max_attempts OR (write_started_at IS NOT NULL AND kind IN (:atMostOnce))
-                       OR (write_started_at IS NULL AND expires_at <= clock_timestamp()))))
+                       OR ((write_started_at IS NULL OR wanted = 'GONE') AND expires_at <= clock_timestamp()))))
              ORDER BY id LIMIT :limit
             """, nativeQuery = true)
     List<UUID> findStale(
@@ -832,7 +836,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and
-     * replay key. A reply that was taken back has no such conversation. A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
+     * replay key. A reply that was taken back has no such conversation. A newer build's kind may keep its outcomes
+     * longer or shorter, so this build never decides it.
      */
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying

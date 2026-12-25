@@ -131,6 +131,9 @@ class WaitingWorkTest extends BaseUnitTest {
             FILE_ISSUE, 0, NONE,    NONE, PASSED, PENDING, check
             EMAIL,      1, NONE,    LOST, NONE,   NONE,    write
             EMAIL,      1, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
+            # A removal deletes again, but never after its last time
+            CLEANUP_ISSUE, 1, EARLIER, LOST, AHEAD,  NONE, read
+            CLEANUP_ISSUE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
             """)
     void shouldDecideTheStepOfAMessageThatNoAttemptReportsOn(
             ActionKind kind, int attempts, Mark mark, Lease lease, Start start, Restore restore, String expected) {
@@ -182,7 +185,6 @@ class WaitingWorkTest extends BaseUnitTest {
     @ParameterizedTest(name = "{0} attempt {1}, mark {2}, before {3}, {4}")
     @CsvSource(textBlock = """
             FILE_ISSUE,          1, NOW,     NOTHING, DONE,         PRESENT
-            SLACK_REPLY_DELETE,  1, NOW,     NOTHING, DONE,         GONE
             CLEANUP_ISSUE,       1, NOW,     NOTHING, DONE,         GONE
             RETRACT_FEEDBACK,    1, NOW,     NOTHING, DONE,         PRESENT
             # The provider refused the only write, so nothing is there
@@ -453,10 +455,6 @@ class WaitingWorkTest extends BaseUnitTest {
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(ActionKind.TRANSFER_ISSUE, "transfer_issue:<report>:<issue>:<asked at>")
-                            .lost(1, COMPLETED)
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.SLACK_REPLY_DELETE, "erasure-reply:<reply>")
-                            .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED))
             .map(Sent::row)

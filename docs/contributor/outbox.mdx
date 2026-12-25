@@ -39,14 +39,18 @@ GitLab replies stay in the original discussion.
 Slack answers use `SLACK_POST`.
 Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
-A person's erasure deletes Hephaestus's own Slack replies with `SLACK_REPLY_DELETE`.
-Its payload names only the reply record that the erasure request owns, and the adapter writes each outcome there.
 If the author of a question deletes it, the action of its answer takes the answer back.
 It starts a new revision that wants the answer gone, if Slack posted the answer less than 24 hours before the delete.
 If the outbox no longer has the action, it adds one that wants the answer gone.
 If nobody knows whether the answer arrived, the end of its post counts as its time.
 The adapter then reads the direct message and deletes the answer that it finds.
 Only a complete history proves that the answer is not there.
+
+A person's erasure takes Hephaestus's own Slack replies back on the same action.
+Its removal names no account, so it stays when the account goes.
+It has an `expiresAt`, and no delete starts after it.
+A removal of the author that waits gives way to the one of the erasure. An attempt that runs ends first.
+The next pass of the erasure reads the ended action and stores the outcome on its request.
 
 One executor carries out the actions on every server replica.
 [ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) records why there is one outbox.
@@ -69,7 +73,7 @@ Then the action exists exactly when the change commits.
 | `subjectAccountId` | The account that the effect addresses. The erasure of that account deletes the action. A claim of an unclaimed account moves it to the claiming account. |
 | `nativeRecipient` | The verified `PersonIdentity` that the effect addresses. Set it for a provider recipient who can have no Hephaestus account. Erasure matches its exact provider, team and subject, including after the payload is cleared. |
 | `maxAttempts` | The attempts before the action ends `FAILED` with `ATTEMPTS_EXHAUSTED`. |
-| `expiresAt` | When an action is no longer worth carrying out, if it has not started or if a lost lease wrote nothing. |
+| `expiresAt` | When an action is no longer worth carrying out, if it has not started or if a lost lease wrote nothing. A removal keeps it after it starts, and then it ends `UNCERTAIN`. |
 
 ### Send an effect again
 
@@ -194,7 +198,7 @@ The check locks the row that can withdraw the write, where the table names one, 
 | `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
 | `SLACK_POST` that wants the answer gone | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
-| `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE` | no check: nothing takes the erasure or the move to private back |
+| `CLEANUP_ISSUE`, `TRANSFER_ISSUE` | no check: nothing takes the erasure or the move to private back |
 
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
 The write transaction locks the question and checks that it is still present and unredacted.

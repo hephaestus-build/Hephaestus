@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExport
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyQueue;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -158,7 +158,7 @@ class ConnectionsStartsAloneIntegrationTest {
             AccountPersonalGoalExport.class,
             AccountPrivateReviewExport.class,
             AccountTeamMessageExport.class,
-            ErasureReplyQueue.class,
+            ErasureReplyRemovals.class,
             NotificationPreferencesExportQuery.class,
             ScmIdentityLookup.class);
 

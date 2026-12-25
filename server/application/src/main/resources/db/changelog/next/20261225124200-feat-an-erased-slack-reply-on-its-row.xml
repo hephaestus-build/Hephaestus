@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798200000000-1" author="hephaestus">
+        <comment>The erasure of a person takes a Slack reply back on the row of its post. The old deletes name only a reply of the erasure, which keeps each outcome. An erasure asks again for each reply without one, so the rows of the old kind go.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DELETE FROM public.agent_action WHERE kind = 'SLACK_REPLY_DELETE';
+ALTER TABLE public.agent_action DROP CONSTRAINT ck_agent_action_kind,
+ ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','DELIVER_FEEDBACK','EDIT_FEEDBACK',
+  'RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD','SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT',
+  'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE','REVIEW_COMMAND_REPLY'));
+        ]]></sql>
+        <rollback><stop>The previous release does not delete a Slack reply that an erasure takes back on its post. Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798200000000-2" author="hephaestus">
+        <dropColumn tableName="person_data_reply_deletion" columnName="first_attempt_at"/>
+        <rollback>
+            <addColumn tableName="person_data_reply_deletion">
+                <column name="first_attempt_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -36,7 +36,7 @@ class SlackPostAdapterTest extends BaseUnitTest {
         var beans = new StaticListableBeanFactory(Map.of("slack", mock(SlackMessageService.class)));
         var replies = mock(ConversationSlackReplies.class);
         when(replies.payload(any()))
-                .thenReturn(new ConversationSlackReplies.Payload(UUID.randomUUID(), null, null, null));
+                .thenReturn(new ConversationSlackReplies.Payload(UUID.randomUUID(), null, null, null, null));
         adapter = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
                 replies,

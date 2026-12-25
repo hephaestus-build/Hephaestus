@@ -487,8 +487,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "SlackJoinAdapter", // Settles joins on the server even when the Slack client is disabled.
                     "SlackReplyRemoval", // Ends the removal of a reply on the server even when Slack is off and
                     // no client exists
-                    "SlackReplyDeleteAdapter", // Settles an erasure's reply deletes on the server even when the
-                    // Slack integration is disabled: the reply is then listed for the administrator.
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.

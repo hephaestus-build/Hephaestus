@@ -112,7 +112,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    If it finds a new copy outside Hephaestus, it stops and lists the copy. Follow [An erasure stops](#an-erasure-stops).
    While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
    Slack can answer a delete with "not now", for example during Silent Mode or a Slack outage.
-   Then the delete tries again for up to 24 hours after its first attempt.
+   Then the delete tries again for up to 24 hours after the erasure asked for it.
    The page shows the same while an answer to the person is still on its way to Slack.
    That wait ends at most 24 hours after Hephaestus queued the answer.
    If Slack never confirmed the answer, the erasure stops and lists it for you.
@@ -789,7 +789,7 @@ It cannot list one if a release without this function deleted the feedback.
 
 **Cause:** Hephaestus could not delete one of its own Slack replies.
 For example, Slack revoked the app's token, or the app can no longer see the channel.
-A delete that Slack answered with "not now" for 24 hours after its first attempt also stops here.
+A delete that Slack answered with "not now" for 24 hours also stops here.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL` and lists the reply as **Hephaestus could not delete this reply**.
 After a restore, erasure recovery also stops an erasure here for a reply whose delete had not run.
 For such a reply, skip step 1: Resume tries to delete it again.

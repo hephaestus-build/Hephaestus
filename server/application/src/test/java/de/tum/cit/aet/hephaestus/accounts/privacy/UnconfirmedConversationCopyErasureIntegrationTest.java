@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.adapter.SlackReplyDeleteAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationHistoryRemoval;
@@ -32,16 +32,17 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
+import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackPostTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,6 +56,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
@@ -63,7 +65,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -153,7 +155,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     private ObjectMapper mapper;
 
     @Autowired
-    private MeterRegistry meters;
+    private ApplicationContext context;
 
     @Autowired
     private ResultRetentionService retention;
@@ -339,8 +341,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /**
      * #5447 C1 rows 1, 2 and 17: a delivered Slack reply showed the feedback. The erasure needs no resolution for it:
-     * it deletes the reply through the outbox, waits for Slack's answer, and completes. The delete names no account or
-     * recipient, so the erasure leaves it alone.
+     * it deletes the reply through the outbox, waits for Slack's answer, and completes. The delete is the wish on the
+     * action of the reply. It names no account or recipient, so the erasure leaves it alone, and a second pass asks for
+     * nothing new.
      */
     @Test
     void shouldDeleteAListedReplyBeforeTheErasureCompletes() {
@@ -358,12 +361,17 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         var waiting = personData.get(request).request();
         assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(waiting.getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
-        assertThat(jdbc.queryForList(
-                        "SELECT subject_account_id IS NULL AND native_recipient IS NULL FROM agent_action"
-                                + " WHERE kind='SLACK_REPLY_DELETE' AND lane_key LIKE ?",
-                        Boolean.class,
-                        lanePattern(request)))
-                .containsExactly(true);
+        var ask = removal(asked);
+        assertThat(ask)
+                .containsEntry("wanted", "GONE")
+                .containsEntry("subject_account_id", null)
+                .containsEntry("native_recipient", null)
+                .containsEntry("wanted_revision", 1);
+        assertThat(ask.get("expires_at")).isNotNull();
+        replyDeletions.remove(request);
+        assertThat(removal(asked))
+                .containsEntry("wanted_revision", 1)
+                .containsEntry("expires_at", ask.get("expires_at"));
 
         answerDeletes(request);
         personData.run(request);
@@ -871,9 +879,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /**
      * #5979 R3 and R10: a replayed resolution alone, often the admission's, does not settle a reply that no delete
-     * settled. Recovery stops the request for an administrator and clears the restored attempt time, so the 24 h cap
-     * starts again when the administrator resumes. Resume needs no confirmation for a reply that Hephaestus deletes; the
-     * delete then runs, and the erasure completes.
+     * settled. Recovery stops the request for an administrator. The restored removal ran out meanwhile, which does not
+     * answer the Resume: the pass after it asks again with a new last time. Resume needs no confirmation for a reply
+     * that Hephaestus deletes; the delete then runs, and the erasure completes.
      */
     @Test
     void shouldStopARecoveryRunForAReplyThatNoDeleteSettledAndDeleteItAfterResume() {
@@ -882,8 +890,11 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
         jdbc.update(
-                "UPDATE person_data_reply_deletion SET first_attempt_at = now() - interval '2 days' WHERE request_id=?",
-                request);
+                "UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE idempotency_key=?", postKey(asked));
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            executor.runDue();
+            return openLanes(request).isEmpty();
+        });
 
         personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(true, Set.of()));
 
@@ -894,14 +905,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .containsExactly(
                         new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
         assertThat(jdbc.queryForList(
-                        "SELECT outcome, resolved_at, first_attempt_at FROM person_data_reply_deletion"
-                                + " WHERE request_id=?",
-                        request))
+                        "SELECT outcome, resolved_at FROM person_data_reply_deletion WHERE request_id=?", request))
                 .singleElement()
-                .satisfies(reply -> assertThat(reply)
-                        .containsEntry("outcome", null)
-                        .containsEntry("resolved_at", null)
-                        .containsEntry("first_attempt_at", null));
+                .satisfies(reply ->
+                        assertThat(reply).containsEntry("outcome", null).containsEntry("resolved_at", null));
 
         personData.requestErasure(request, administrator, false, false);
         finishErasure(request);
@@ -913,7 +920,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     /** #5447 C1 row 14 and #5979 R4: with no evidence, a recovery run stops for the frozen reply and enqueues nothing. */
     @Test
     void shouldStopARecoveryRunWhoseFrozenReplyHasNoResolution() {
-        delivered(main);
+        Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
 
@@ -923,7 +930,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE lane_key LIKE ?", Long.class, lanePattern(request)))
+                        "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, postKey(asked)))
                 .isZero();
     }
 
@@ -941,8 +948,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
-        String failedLane = laneOf(request, postedReply(CHANNEL, failed));
-        answerLane(failedLane);
+        answerLane(postKey(failed));
+        replyDeletions.remove(request);
 
         personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(resolution, Set.of()));
 
@@ -960,6 +967,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
         answerDeletes(request);
+        replyDeletions.remove(request);
 
         personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
 
@@ -978,14 +986,77 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         return resolved;
     }
 
-    /** The outbox lane of the delete of one reply. */
-    private String laneOf(UUID request, String locator) {
-        return "slack-reply-delete:" + request + ":"
-                + jdbc.queryForObject(
-                        "SELECT id FROM person_data_reply_deletion WHERE request_id=? AND locator=?",
-                        UUID.class,
-                        request,
-                        locator);
+    /**
+     * The author deleted the question, and its removal has not started. The erasure takes it over on the same action, so
+     * the removal no longer names the account and has the erasure's last time.
+     */
+    @Test
+    void shouldTakeOverTheRemovalOfADeletedQuestionThatWaits() {
+        Asked asked = delivered(main);
+        action(asked, developer, Duration.ZERO, "GONE");
+        jdbc.update(
+                "UPDATE agent_action SET state='ADMITTED',leased_until=NULL,write_started_at=NULL,seen='NOTHING',"
+                        + "next_attempt_at=now()+interval '1 hour' WHERE idempotency_key=?",
+                postKey(asked));
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+
+        assertThat(removal(asked))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("wanted_revision", 2)
+                .containsEntry("subject_account_id", null)
+                .containsEntry("erased", postedReply(CHANNEL, asked));
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
+    }
+
+    /** An attempt of that removal runs. It ends first, and the next pass asks with the locator of the erasure. */
+    @Test
+    void shouldLeaveARunningRemovalOfADeletedQuestionToItsEnd() {
+        Asked asked = delivered(main);
+        action(asked, developer, Duration.ZERO, "GONE");
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+
+        assertThat(removal(asked)).containsEntry("state", "EXECUTING").containsEntry("wanted_revision", 1);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+
+        endPost(asked, "FAILED", "REJECTED");
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
+    }
+
+    /** The end of that attempt commits while the erasure asks. The ask waits for it, so it does not miss its turn. */
+    @Test
+    void shouldAskForTheRemovalAfterTheEndThatItMeets() throws Exception {
+        Asked asked = delivered(main);
+        action(asked, developer, Duration.ZERO, "GONE");
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        var ending = HeldTransaction.holdIn(transactions, jdbc, () -> endPost(asked, "FAILED", "REJECTED"));
+
+        var pass = CompletableFuture.runAsync(() -> personData.run(request), Thread::startVirtualThread);
+        ending.commitAfter(pass);
+        pass.join();
+
+        assertThat(removal(asked)).containsEntry("state", "ADMITTED").containsEntry("wanted_revision", 2);
+        finishErasure(request);
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
+    }
+
+    /** The action of a reply, which holds its post or its removal. */
+    private Map<String, @Nullable Object> removal(Asked asked) {
+        return jdbc.queryForMap(
+                "SELECT state,wanted,wanted_revision,subject_account_id,native_recipient,expires_at,"
+                        + "payload->>'erased' AS erased FROM agent_action WHERE idempotency_key=?",
+                postKey(asked));
     }
 
     /**
@@ -1008,10 +1079,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         answerLane(lanes.get(1));
 
         assertThat(openLanes(request)).containsExactly(lanes.get(0));
+        replyDeletions.remove(request);
         assertThat(jdbc.queryForList(
-                        "SELECT outcome FROM person_data_reply_deletion WHERE request_id=? AND first_attempt_at IS NOT NULL",
-                        String.class,
-                        request))
+                        "SELECT outcome FROM person_data_reply_deletion WHERE request_id=?", String.class, request))
                 .containsExactlyInAnyOrder(null, "DELETED");
     }
 
@@ -1110,8 +1180,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
-     * #5447 C1 row 33: one reply showed feedback about two people. Each erasure deletes it under its own request; the
-     * second delete finds it gone, and both complete.
+     * #5447 C1 row 33: one reply showed feedback about two people. The first erasure deletes it, the second one finds
+     * that on the action of the reply, and both complete.
      */
     @Test
     void shouldCompleteTwoErasuresThatListTheSameReply() {
@@ -1124,10 +1194,29 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.requestErasure(second, administrator, false, false);
 
         finishErasure(first);
-        slack.add(new SlackReplyDeletion.Outcome.AlreadyGone());
         finishErasure(second);
 
         assertComplete(first);
+        assertComplete(second);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, shared));
+    }
+
+    /** Slack refused the delete for the first erasure. That answers the first one, and the second one asks again. */
+    @Test
+    void shouldAskAgainForASecondErasureWhenTheFirstDeleteFailed() {
+        long mate = teammate("D0SHARED");
+        Asked shared = deliveredTo(main, CHANNEL, developer, mate);
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("cant_delete_message"));
+        UUID first = previewId();
+        UUID second =
+                personData.preview(administrator, mate, List.of()).request().getId();
+        personData.requestErasure(first, administrator, false, false);
+        personData.requestErasure(second, administrator, false, false);
+
+        finishErasure(first);
+        assertThat(personData.get(first).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        finishErasure(second);
+
         assertComplete(second);
         assertThat(deleted).containsExactly(postedReply(CHANNEL, shared), postedReply(CHANNEL, shared));
     }
@@ -1156,7 +1245,6 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
 
         personData.requestErasure(second, administrator, false, true);
-        slack.add(new SlackReplyDeletion.Outcome.AlreadyGone());
         finishErasure(second);
 
         assertComplete(second);
@@ -1847,10 +1935,15 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         return asked;
     }
 
-    /** Runs a pass that freezes and enqueues the deletes, the outbox, and the pass that decides. */
+    /**
+     * Runs a pass that asks for the deletes, the outbox, and the pass that decides. A pass that finds another reply in
+     * its step leaves the ask to the next one.
+     */
     private void finishErasure(UUID request) {
-        personData.run(request);
-        answerDeletes(request);
+        for (int asks = 0; asks < 2; asks++) {
+            personData.run(request);
+            answerDeletes(request);
+        }
         personData.run(request);
     }
 
@@ -1870,35 +1963,28 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         });
     }
 
-    /** Each reply's delete has a lane of its own. */
-    private static String lanePattern(UUID request) {
-        return "slack-reply-delete:" + request + ":%";
-    }
-
     /** The request's lanes whose delete may still run, in a stable order. */
     private List<String> openLanes(UUID request) {
         return jdbc
                 .queryForList(
-                        "SELECT DISTINCT lane_key FROM agent_action WHERE lane_key LIKE ? AND ended_at IS NULL"
-                                + " ORDER BY lane_key",
+                        "SELECT DISTINCT a.lane_key FROM agent_action a JOIN person_data_reply_deletion r"
+                                + " ON a.lane_key='slack_reply:'||substring(r.locator from 'question=(.{36})')"
+                                + " WHERE r.request_id=? AND a.wanted='GONE' AND a.ended_at IS NULL ORDER BY a.lane_key",
                         String.class,
-                        lanePattern(request))
+                        request)
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
     }
 
     /** The real adapter, with Slack's answers from {@link #slack}; "deleted" when none is left. */
-    private SlackReplyDeleteAdapter answering() {
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("slack", (SlackReplyDeletion) (workspaceId, locator, admitAtSend) -> {
+    private ActionAdapter answering() {
+        return SlackPostTestSupport.deleting(context, (workspaceId, locator, admitAtSend) -> {
             if (!admitAtSend.getAsBoolean()) return new SlackReplyDeletion.Outcome.Transient("not_admitted", null);
             deleted.add(locator);
             var answer = slack.poll();
             return answer == null ? new SlackReplyDeletion.Outcome.Deleted() : answer;
         });
-        return new SlackReplyDeleteAdapter(
-                beans.getBeanProvider(SlackReplyDeletion.class), replyDeletions, mapper, meters);
     }
 
     /** Runs the due head of one lane once, with Slack's next answer. */

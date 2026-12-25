@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
@@ -24,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.Removal;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.History;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Matches;
@@ -31,12 +35,14 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -56,6 +62,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     private static final String KEY = "slack:v1:" + "a".repeat(40);
     private static final String TS = "1798098000.000100";
     private static final String LATER = "1798098001.000200";
+    private static final String FROZEN = "slack:T1/D9/" + TS + "?question=" + QUESTION + "&dm=unrecorded";
     /** Two hours after {@link #TS}. */
     private static final Instant DELETED = Instant.parse("2026-12-24T09:40:00.123456Z");
 
@@ -65,6 +72,8 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     private final ConnectionQueries connections = mock(ConnectionQueries.class);
     private final SlackReplyDeletion port = mock(SlackReplyDeletion.class);
     private final SlackMessageService client = mock(SlackMessageService.class);
+    private final ErasureReplyRecord erasures = mock(ErasureReplyRecord.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private SlackPostAdapter adapter(Map<String, Object> slack) {
         var beans = new StaticListableBeanFactory(slack);
@@ -84,7 +93,9 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                 new SlackReplyRemoval(
                         beans.getBeanProvider(SlackReplyDeletion.class),
                         beans.getBeanProvider(SlackMessageService.class),
-                        connections));
+                        connections,
+                        erasures,
+                        meters));
     }
 
     private SlackPostAdapter adapter() {
@@ -93,18 +104,26 @@ class SlackReplyRemovalTest extends BaseUnitTest {
 
     private JsonNode payload(@Nullable String ts) {
         return mapper.valueToTree(new ConversationSlackReplies.Payload(
-                QUESTION, null, null, new Removal("T1", "D9", "90.1", "100.1", ts, DELETED)));
+                QUESTION, null, null, new Removal("T1", "D9", "90.1", "100.1", ts, DELETED), null));
+    }
+
+    private JsonNode erased() {
+        return mapper.valueToTree(new ConversationSlackReplies.Payload(QUESTION, null, null, null, FROZEN));
     }
 
     private ActionResult attempt(SlackPostAdapter adapter, @Nullable String ts) {
+        return attempt(adapter, payload(ts), 1);
+    }
+
+    private ActionResult attempt(SlackPostAdapter adapter, JsonNode payload, int number) {
         return adapter.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 WORKSPACE,
                 ActionKind.SLACK_POST,
                 ConversationSlackReplies.replyKey(QUESTION),
                 KEY,
-                payload(ts),
-                1,
+                payload,
+                number,
                 1L,
                 false,
                 true,
@@ -226,7 +245,98 @@ class SlackReplyRemovalTest extends BaseUnitTest {
 
     @Test
     void shouldStillDeleteTheReplyWhileTheWorkspaceIsNotActive() {
-        assertThat(adapter().whileInactive(ConversationSlackReplies.replyKey(QUESTION), payload(TS)))
-                .isEqualTo(InactiveWorkspace.ADAPTER_DECIDES);
+        assertThat(Stream.of(payload(TS), erased()))
+                .allSatisfy(payload -> assertThat(
+                                adapter().whileInactive(ConversationSlackReplies.replyKey(QUESTION), payload))
+                        .isEqualTo(InactiveWorkspace.ADAPTER_DECIDES));
+    }
+
+    private static Stream<Arguments> erasureAnswers() {
+        var gone = new ActionResult.Done(null);
+        var hidden = new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
+        var refused = new ActionResult.Failed(ActionStopReason.REJECTED);
+        var later = new ActionResult.Retry(Duration.ofMinutes(2));
+        return Stream.of(
+                Arguments.of(new Outcome.Deleted(), gone, "deleted", null),
+                Arguments.of(new Outcome.AlreadyGone(), gone, "already_gone", null),
+                // The app may only have lost sight of the DM, or the reply is in an earlier one.
+                Arguments.of(
+                        new Outcome.NotDeletable("channel_not_found"),
+                        hidden,
+                        "not_confirmed_gone",
+                        "channel_not_found"),
+                Arguments.of(
+                        new Outcome.NotDeletable("message_not_found"),
+                        hidden,
+                        "not_confirmed_gone",
+                        "message_not_found"),
+                Arguments.of(new Outcome.NotDeletable("token_revoked"), refused, "not_deletable", "token_revoked"),
+                Arguments.of(new Outcome.NotDeletable("some_new_slack_error"), refused, "not_deletable", "other"),
+                // The connection may come back while the erasure waits.
+                Arguments.of(
+                        new Outcome.NotDeletable("no_active_slack_connection"),
+                        later,
+                        "transient",
+                        "no_active_slack_connection"),
+                Arguments.of(
+                        new Outcome.NotDeletable("credential_unreadable"), later, "transient", "credential_unreadable"),
+                Arguments.of(
+                        new Outcome.Transient("silent_mode_engaged", null), later, "transient", "silent_mode_engaged"),
+                Arguments.of(
+                        new Outcome.Transient("ratelimited", Duration.ofSeconds(90)),
+                        new ActionResult.NotWritten(Duration.ofSeconds(90)),
+                        "transient",
+                        "ratelimited"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("erasureAnswers")
+    void shouldTellTheErasureWhatSlackAnswered(
+            Outcome outcome, ActionResult expected, String counted, @Nullable String code) {
+        when(port.delete(eq(WORKSPACE), eq(FROZEN), any())).thenReturn(outcome);
+
+        assertThat(attempt(adapter(), erased(), 3)).isEqualTo(expected);
+        if (code == null) verifyNoInteractions(erasures);
+        else verify(erasures).note(WORKSPACE, QUESTION, code);
+        assertThat(meters.get(MentorMetrics.ERASED_REPLY_DELETES)
+                        .tag("outcome", counted)
+                        .tag("code", code == null ? "none" : code)
+                        .counter()
+                        .count())
+                .isOne();
+    }
+
+    @Test
+    void shouldLeaveTheRemovalOfAnErasureToTheHolderThatTheFenceNames() {
+        when(port.delete(eq(WORKSPACE), eq(FROZEN), any())).thenReturn(new Outcome.Transient("not_admitted", null));
+
+        assertThat(attempt(adapter(), erased(), 1)).isEqualTo(new ActionResult.Abandoned());
+        verifyNoInteractions(erasures);
+    }
+
+    /** Slack was turned off on this server after the erasure froze the reply. */
+    @Test
+    void shouldTellTheErasureThatSlackIsOffOnThisServer() {
+        assertThat(attempt(adapter(Map.of()), erased(), 1))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
+        verify(erasures).note(WORKSPACE, QUESTION, "not_configured");
+    }
+
+    @Test
+    void shouldAskTheFenceJustBeforeAnErasedReplyLeaves() {
+        when(port.delete(eq(WORKSPACE), eq(FROZEN), any()))
+                .thenAnswer(
+                        invocation -> invocation.<BooleanSupplier>getArgument(2).getAsBoolean()
+                                ? new Outcome.Deleted()
+                                : new Outcome.Transient("not_admitted", null));
+
+        assertThat(attempt(adapter(), erased(), 1)).isEqualTo(new ActionResult.Done(null));
+    }
+
+    /** Nothing takes an erasure back, also not a connection that is newer than the question. */
+    @Test
+    void shouldEraseThroughAnyConnection() {
+        assertThat(adapter().sourceIsCurrent(WORKSPACE, erased(), false)).isTrue();
+        verifyNoInteractions(connections);
     }
 }
