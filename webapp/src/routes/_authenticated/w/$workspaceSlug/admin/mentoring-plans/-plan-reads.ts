@@ -1,4 +1,10 @@
-import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	queryOptions,
+	useQueries,
+	useQuery,
+	useQueryClient,
+	type UseQueryResult,
+} from "@tanstack/react-query";
 
 import {
 	getMentoringPlanQueryKey,
@@ -9,7 +15,7 @@ import { previewMentoringPlan } from "@/api/sdk.gen";
 import type { MentoringPlan } from "@/api/types.gen";
 import type { PlanAudienceDialogProps } from "@/areas/mentor/admin/plans/PlanAudienceDialog";
 import type { PlanPreviewState } from "@/areas/mentor/admin/plans/PlanPreview";
-import { combineReadFailures, panelState } from "@/components/common/panel-state";
+import { combineReadFailures, panelState, readRetry } from "@/components/common/panel-state";
 import { firstNonBlank } from "@/lib/text";
 
 interface PlanPath {
@@ -21,7 +27,11 @@ interface PlanPath {
  * The preview of one revision of the draft. The server previews the draft that it holds now, so an answer
  * for another revision means that the plan on the page is old: the page then reads the plan again.
  */
-export function usePlanPreview(path: PlanPath, plan: MentoringPlan | undefined): PlanPreviewState {
+export function usePlanPreview(
+	path: PlanPath,
+	plan: MentoringPlan | undefined,
+	read: UseQueryResult<MentoringPlan, unknown>,
+): PlanPreviewState {
 	const queryClient = useQueryClient();
 	const revision = plan?.revision;
 	const problems = plan !== undefined && plan.problems.length > 0;
@@ -42,6 +52,10 @@ export function usePlanPreview(path: PlanPath, plan: MentoringPlan | undefined):
 	if (problems) {
 		return { status: "problems" };
 	}
+	// The preview waits for a newer plan, and the read of that plan failed.
+	if (read.isError && preview.data !== undefined && preview.data.revision !== revision) {
+		return { status: "error", error: read.error, ...readRetry(read) };
+	}
 	return panelState(preview, ({ revision: shown, timelines }) =>
 		shown === revision ? { status: "ready" as const, timelines } : { status: "loading" as const },
 	);
@@ -50,7 +64,9 @@ export function usePlanPreview(path: PlanPath, plan: MentoringPlan | undefined):
 /** The server's largest page. The list is read whole, because a plan can name any current member. */
 const PAGE_SIZE = 100;
 
-/** Every current member, once `enabled`. */
+const NAMEABLE: ReadonlySet<string> = new Set(["ACTIVE", "UNCLAIMED"]);
+
+/** Every current member whom a plan can name, also before their first sign-in, once `enabled`. */
 export function usePlanMembers(
 	workspaceSlug: string,
 	enabled: boolean,
@@ -77,7 +93,7 @@ export function usePlanMembers(
 		status: "ready",
 		members: pages
 			.flatMap((page) => page.data?.content ?? [])
-			.filter(({ leftAt, account }) => leftAt === null && account.status === "ACTIVE")
+			.filter(({ leftAt, account }) => leftAt === null && NAMEABLE.has(account.status))
 			.map(({ account }) => {
 				const login = firstNonBlank(...account.identities.map((identity) => identity.login));
 				return {

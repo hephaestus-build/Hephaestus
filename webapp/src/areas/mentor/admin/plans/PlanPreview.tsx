@@ -94,7 +94,7 @@ function Legend() {
 				<span className={SILENT_MARK} /> Would stay silent
 			</span>
 			<span className="inline-flex items-center gap-1.5">
-				<span className={MILESTONE_MARK} /> Milestone
+				<span className={MILESTONE_MARK} /> Planned milestone
 			</span>
 		</div>
 	);

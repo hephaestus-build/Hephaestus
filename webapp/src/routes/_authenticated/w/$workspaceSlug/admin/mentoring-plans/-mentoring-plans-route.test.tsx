@@ -67,7 +67,8 @@ function serve(plan: MentoringPlan, check: Held["check"] = () => []): Held {
 					ownMembership("MEMBER", {
 						account: {
 							id: String(index + 1),
-							status: "ACTIVE",
+							// Alan has not signed in yet, and a plan can still name him.
+							status: index === 0 ? "ACTIVE" : "UNCLAIMED",
 							displayName,
 							identities: [{ provider: "GITHUB", login: displayName.slice(0, 3).toLowerCase() }],
 						},
@@ -377,6 +378,21 @@ describe("an admin prepares a Mentoring Plan", () => {
 				["audience", { revision: revision + 1 }],
 			]),
 		);
+	});
+
+	it("says that the preview failed when the newer plan cannot be read", async () => {
+		const held = serve(DRAFT_PLAN);
+		const user = userEvent.setup();
+		const queryClient = renderRouteAt(PLAN);
+		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
+		held.plan = { ...held.plan, revision: 8 };
+		server.use(http.get(`${API}/:planId`, () => new HttpResponse(null, { status: 500 })));
+		await act(async () => queryClient.invalidateQueries());
+
+		const retry = await byRole("button", { name: /^Retry/u });
+		server.use(http.get(`${API}/:planId`, () => HttpResponse.json(held.plan)));
+		await user.click(retry);
+		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
 	});
 
 	it("deletes a plan after a warning, and goes back to the list", async () => {

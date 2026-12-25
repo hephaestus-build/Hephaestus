@@ -54,7 +54,7 @@ function MentoringPlanRoute() {
 	const read = useQuery(getMentoringPlanOptions({ path }));
 	// A failed read in the background keeps the plan, and with it what the admin typed. A plan that is gone goes.
 	const plan = problemStatusOf(read.error) === 404 ? undefined : read.data;
-	const preview = usePlanPreview(path, plan);
+	const preview = usePlanPreview(path, plan, read);
 	const versions = useQuery(listMentoringPlanVersionsOptions({ path }));
 	const versionRead = useQuery({
 		...getMentoringPlanVersionOptions({ path: { ...path, number: version ?? 0 } }),

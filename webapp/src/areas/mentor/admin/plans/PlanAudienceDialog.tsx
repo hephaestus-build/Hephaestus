@@ -103,6 +103,12 @@ function AudienceContent({
 		...plan.people.map((person): [string, string] => [person.accountId, person.name]),
 		...known.map((member): [string, string] => [member.accountId, member.name]),
 	]);
+	function labelOf(accountId: string): string {
+		const name = names.get(accountId) ?? "Unknown member";
+		const login = known.find((member) => member.accountId === accountId)?.login;
+		const shared = chosen.some((other) => other !== accountId && names.get(other) === name);
+		return shared && login !== undefined ? `${name} (${login})` : name;
+	}
 	const named = audience === "NAMED_PEOPLE";
 	const tooMany = named && chosen.length > MOST_PEOPLE;
 	const nobody = named && chosen.length === 0 && plan.status === "PUBLISHED";
@@ -187,7 +193,7 @@ function AudienceContent({
 							{chosen.length > 0 && (
 								<ul aria-label="Chosen people" className="flex flex-wrap gap-2">
 									{chosen.map((accountId) => {
-										const name = names.get(accountId) ?? "Unknown member";
+										const name = labelOf(accountId);
 										return (
 											<li key={accountId}>
 												<RemovableToken
