@@ -56,7 +56,7 @@ public class BasisSourceEdge {
          */
         PERSON,
         /**
-         * A pull request ({@code issue.id}) with a commit whose author had no profile when the attempt read it, so no
+         * A pull request ({@code issue.id}) with a commit without a linked author when the attempt read it, so no
          * {@link #PERSON} row names that author.
          */
         SCM_ITEM,

@@ -291,8 +291,9 @@ public class ConversationTurnContexts {
      */
     private void namePeople(NamedSources sources) {
         Set<Long> all = sources.items().values().stream().flatMap(Set::stream).collect(Collectors.toSet());
-        var people = turns.peopleOn(all);
+        // Asked first: an author who is linked between the two reads is then named twice, and not at all otherwise.
         var unlinked = turns.withUnlinkedAuthors(all);
+        var people = turns.peopleOn(all);
         sources.items()
                 .forEach((file, items) -> items.stream()
                         .filter(unlinked::contains)

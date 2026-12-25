@@ -79,9 +79,10 @@ class ConversationToolResultCopyMergeTest {
     void shouldNotTrustTheRepositoriesFoundSinceWhenThePreviousReleaseFrozeTheSelection() {
         store.erase(
                 new PersonDataSelection(List.of(row(1, true, "[]"), withRepositories("[8]"))),
-                new PersonScope(null, List.of(), List.of()));
+                new PersonScope(null, List.of(), List.of(5L)));
 
         verify(basis, never()).entriesThatReadSources(anyLong(), eq(SourceKind.REPOSITORY), any());
+        verify(basis).forgetPeople(1L, List.of(5L));
     }
 
     private static PersonDataSelection.RowKey withRepositories(String repositories) {
