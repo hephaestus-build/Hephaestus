@@ -925,7 +925,7 @@ The same table records the other sources that an attempt can read, by ID:
 | Kind | Source | `source_id` |
 | --- | --- | --- |
 | `PERSON` | Each person with a role on an issue or a pull request that the attempt could read | `"user".id` |
-| `SCM_ITEM` | A pull request with a commit whose author had no profile at that time | `issue.id` |
+| `SCM_ITEM` | A pull request with a commit that had an unlinked author or co-author at that time | `issue.id` |
 | `REPOSITORY` | A repository | `repository.id` |
 | `CHAT_THREAD` | A chat thread | `slack_thread.id` |
 | `RESULT`, `FEEDBACK` | A result or feedback | The lower half of its ID. `source_revision` has the full ID. |

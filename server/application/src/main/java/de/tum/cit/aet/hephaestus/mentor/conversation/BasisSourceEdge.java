@@ -56,8 +56,8 @@ public class BasisSourceEdge {
          */
         PERSON,
         /**
-         * A pull request ({@code issue.id}) with a commit without a linked author when the attempt read it, so no
-         * {@link #PERSON} row names that author.
+         * A pull request ({@code issue.id}) with a commit that had an unlinked author or co-author when the attempt read it,
+         * so no {@link #PERSON} row names that person.
          */
         SCM_ITEM,
         /** A chat thread ({@code slack_thread.id}). */

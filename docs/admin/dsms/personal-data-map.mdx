@@ -523,9 +523,12 @@ sandboxes of those workspaces.
 `basis_source_edge` records what a turn could read, by ID and without words.
 It names the repositories, Slack threads, results and feedback.
 For issues and pull requests, it names each person with a role on them, because their comment can be gone before the erasure.
-It also names a pull request with a commit whose author had no profile, because a later sync can link that author.
+It also names a pull request with a commit that has an unlinked author or co-author, because a later sync can link that person.
 
 A repository, result or feedback that is not stored any more counts as work of the person.
+A repository also counts if it has a commit with an unlinked author or co-author.
+A pull request that the record names for such a commit counts if it still has one, or is not stored any more.
+A commit whose author text an earlier erasure removed counts as such a commit.
 A thread that is gone or lost a message counts too, in a workspace that ever read a channel of the person's Slack workspace.
 Feedback counts too when the answer that showed it is redacted.
 
