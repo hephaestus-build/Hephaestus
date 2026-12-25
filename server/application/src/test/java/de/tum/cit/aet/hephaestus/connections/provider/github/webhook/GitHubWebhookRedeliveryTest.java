@@ -38,7 +38,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-25T10:10:00Z");
 
     private MockWebServer github;
-    private SimpleMeterRegistry meters;
+    private SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private GitHubWebhookRedelivery redelivery;
     private final List<Duration> waits = new ArrayList<>();
     private final AtomicBoolean changesAllowed = new AtomicBoolean(true);
@@ -53,7 +53,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     void setUp() throws IOException {
         github = new MockWebServer();
         github.start();
-        meters = new SimpleMeterRegistry();
         lenient()
                 .when(positions.findById(GitHubWebhookRedeliveryPosition.SINGLETON_ID))
                 .thenAnswer(call -> Optional.ofNullable(stored)
@@ -799,7 +798,9 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         }
     }
 
+    /** A job of a server of its own: in one registry, the gauges of the first job would hide those of a later one. */
     private GitHubWebhookRedelivery jobAt(Clock clock) {
+        meters = new SimpleMeterRegistry();
         return new GitHubWebhookRedelivery(app(github), clock, meters, positions, changesAllowed::get, waits::add);
     }
 
