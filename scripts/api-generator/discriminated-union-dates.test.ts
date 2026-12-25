@@ -115,11 +115,9 @@ await test("generated card alternatives convert dates, also an alternative that 
 		const at = "2026-10-14T12:00:00Z";
 		const shared = () => ({
 			item: { id: "1", removedAt: at },
-			pendingCommand: { state: "PENDING", confirmedAt: at },
 		});
 		const dated = () => ({
 			item: { id: "1", removedAt: new Date(at) },
-			pendingCommand: { state: "PENDING", confirmedAt: new Date(at) },
 		});
 		for (const [copyState, field] of [
 			["STAGED", "deadlineAt"],
@@ -145,26 +143,9 @@ await test("generated card alternatives convert dates, also an alternative that 
 				copyState,
 			);
 		}
-		// The pending command is itself a union. Only a settled command has `settledAt`, so each
-		// alternative converts its own dates.
-		for (const state of ["DONE", "REFUSED"]) {
-			assert.deepEqual(
-				await transform({
-					copyState: "NONE",
-					item: { id: "1", removedAt: null },
-					pendingCommand: { state, confirmedAt: at, settledAt: at },
-				}),
-				{
-					copyState: "NONE",
-					item: { id: "1", removedAt: null },
-					pendingCommand: { state, confirmedAt: new Date(at), settledAt: new Date(at) },
-				},
-				state,
-			);
-		}
-		assert.deepEqual(await transform({ copyState: "NONE", pendingCommand: null }), {
+		assert.deepEqual(await transform({ copyState: "NONE", item: { id: "1", removedAt: null } }), {
 			copyState: "NONE",
-			pendingCommand: null,
+			item: { id: "1", removedAt: null },
 		});
 	} finally {
 		await rm(directory, { recursive: true, force: true });

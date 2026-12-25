@@ -9,7 +9,8 @@ The database then refuses the state `PENDING`, which the previous release writes
 
 A withdrawal or a restore that waits for GitHub or GitLab goes on after the upgrade, with the deadline that it had.
 The same is true of a copy whose posting a person confirmed with **Post these exact words**.
-If it still waits and its first write starts within two hours of that confirmation, the new release posts it.
+If it still waits and its first write starts within two hours of that confirmation, the new release posts it after the usual checks.
+Those checks can still withhold it.
 Feedback that was withdrawn stays withdrawn, and nobody can restore it on the new release.
 If you must restore feedback, do it on the previous release before the window.
 

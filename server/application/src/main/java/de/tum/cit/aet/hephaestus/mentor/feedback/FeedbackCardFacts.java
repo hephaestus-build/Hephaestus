@@ -137,7 +137,8 @@ record FeedbackCardFacts(
     /**
      * Whether the person can answer this on-work feedback now: the person could read it on the work, nobody withdrew
      * it, and its first post has ended, so that the card links to each comment that an answer is about. While a send can
-     * still make the removal that the person asked for, there is nothing to ask again.
+     * still make a removal, which the person asked for or staff retry, there is nothing to ask again. When that send
+     * ends and a comment is still on the work, the person can answer again.
      */
     boolean answerable(FeedbackCardCopyState state, Feedback row) {
         return row.getDeliveredAt() != null
@@ -160,8 +161,8 @@ record FeedbackCardFacts(
         boolean posted = !onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
         if (withdrawn.contains(row.getId()) && !posted) {
-            // The person's own withdrawal stays as the person saw it until the person decides again, also after an
-            // admin's later withdrawal (G25).
+            // The person's own withdrawal, from an earlier release, stays as the person saw it, also after an admin's
+            // later withdrawal (G25).
             return FeedbackVisibilityService.lastBy(decisions(row), developerId, WITHDRAW_OR_RESTORE)
                     .filter(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW)
                     .map(decision -> Status.timed(FeedbackCardCopyState.WITHDRAWN, decision.getDecidedAt()))
