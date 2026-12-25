@@ -130,12 +130,12 @@ export const Empty = meta.story({
 	},
 });
 
-/** A file that only a review of its repository read. The list must not say that nothing reviewed it. */
-export const OnlyReadWithOtherWork = meta.story({
-	args: { reviews: { status: "ready", reviews: [], total: 0 }, readWithOtherWork: true },
+/** A file that only a review of its repository includes. The list must not say that no review has it. */
+export const OnlyInOtherReviews = meta.story({
+	args: { reviews: { status: "ready", reviews: [], total: 0 }, inOtherReviews: true },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^This work was also read in a review of other work/u),
+			canvas.getByText(/^A review of other work, such as its repository, also includes this work/u),
 		).toBeVisible();
 		await expect(canvas.queryByText("No reviews of this work to show.")).toBeNull();
 	},

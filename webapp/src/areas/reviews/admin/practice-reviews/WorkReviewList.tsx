@@ -32,8 +32,8 @@ export interface WorkReviewListProps {
 	itemId: string;
 	/** The newest reviews of the work, and how many it has. */
 	reviews: PanelState<{ reviews: readonly ReviewSummary[]; total: number }>;
-	/** Whether the history of the work also has reviews that read it as part of other work. */
-	readWithOtherWork?: boolean;
+	/** Whether the history of the work also has reviews of other work that include it. */
+	inOtherReviews?: boolean;
 }
 
 /**
@@ -44,7 +44,7 @@ export function WorkReviewList({
 	workspaceSlug,
 	itemId,
 	reviews: state,
-	readWithOtherWork = false,
+	inOtherReviews = false,
 }: WorkReviewListProps) {
 	if (state.status === "loading") {
 		return <LevelBodySkeleton />;
@@ -60,15 +60,15 @@ export function WorkReviewList({
 		);
 	}
 	const { reviews, total } = state;
-	// A review of a repository reads many files, and the Reviews tab lists it under the repository only.
-	const others = readWithOtherWork && (
+	// A review of a repository keeps the files that it did not reach, so this must not say that it read them.
+	const others = inOtherReviews && (
 		<p className="text-sm text-muted-foreground">
-			This work was also read in a review of other work, such as its repository. State and history
-			lists those reviews.
+			A review of other work, such as its repository, also includes this work. State and history
+			lists it.
 		</p>
 	);
 	if (reviews.length === 0) {
-		return readWithOtherWork ? (
+		return inOtherReviews ? (
 			others
 		) : (
 			<p className="text-sm text-muted-foreground">No reviews of this work to show.</p>

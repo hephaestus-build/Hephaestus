@@ -622,7 +622,7 @@ describe("the reviews of a piece of work", () => {
 		).toStrictEqual([`review:${itemReview.id}`]);
 		const asked = requestsTo("/practices/reviews").at(-1)?.searchParams;
 		expect([asked?.get("itemId"), asked?.get("size")]).toStrictEqual([reviewItem.id, "20"]);
-		expect(screen.queryByText(/also read in a review of other work/u)).toBeNull();
+		expect(screen.queryByText(/^A review of other work/u)).toBeNull();
 	});
 
 	it("lists the reviews of work whose item routes answer 404", async () => {
@@ -638,7 +638,7 @@ describe("the reviews of a piece of work", () => {
 		expect(within(sheet).queryByRole("heading", { name: "State and history" })).toBeNull();
 	});
 
-	it("names a review of other work that also read this work", async () => {
+	it("names a review of other work that also includes this work", async () => {
 		const trace = itemTraceOf(itemReview);
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([])),
@@ -654,7 +654,7 @@ describe("the reviews of a piece of work", () => {
 			),
 		);
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
-		await screen.findByText(/also read in a review of other work/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/^A review of other work/u, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No reviews of this work to show.")).toBeNull();
 	});
 

@@ -206,7 +206,7 @@ export function WorkLevel({
 							workspaceSlug={workspaceSlug}
 							itemId={item.id}
 							reviews={reviewList}
-							readWithOtherWork={reviews.some((review) => review.item.id !== item.id)}
+							inOtherReviews={reviews.some((review) => review.item.id !== item.id)}
 						/>
 					</SheetSection>
 					{eventsState !== undefined && (
