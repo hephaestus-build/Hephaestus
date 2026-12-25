@@ -38,7 +38,6 @@ import tools.jackson.databind.ObjectMapper;
 public class FeedbackReadService {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRead basisRead;
-    private final FeedbackCopyRepository copies;
     private final FeedbackSendQueue sends;
     private final FeedbackVisibilityService visibility;
     private final MarkedComments markedComments;
@@ -98,12 +97,12 @@ public class FeedbackReadService {
         var selected = basisRead.read(workspaceId, id, content);
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
-        var stored = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id);
-        var marked = markedComments.of(row);
+        var comments = markedComments.read(row);
+        var stored = comments.copies();
         var actualCopies = stored.stream()
                 .filter(copy ->
                         !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
-                .map(copy -> staffCopy(copy, readable, summary.withdrawn(), marked.contains(copy.getId())))
+                .map(copy -> staffCopy(copy, readable, summary.withdrawn(), comments.marked()))
                 .toList();
         // A send that a removal queued would say that the developer answered, and when. Without a withdrawal, staff
         // read no retraction at all: one that they read only for a mark would tell of a removal where it is missing.
@@ -148,7 +147,7 @@ public class FeedbackReadService {
                 summary.resultCount(),
                 summary.copyCounts(),
                 summary.withdrawn(),
-                summary.withdrawn() ? null : markedComments.state(row, stored, marked),
+                summary.withdrawn() ? null : comments.state(),
                 readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
                 bound,
                 actualCopies,
@@ -230,11 +229,11 @@ public class FeedbackReadService {
     }
 
     /** One copy as staff read it, without its text and place unless the work shows them. */
-    private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable, boolean withdrawn, boolean marked) {
+    private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable, boolean withdrawn, Set<UUID> marked) {
         // How the removal that a developer asked for went says that the developer asked. A marked copy hides the same,
         // because a marked copy that hid it only after a request would say so too.
         boolean removing = !withdrawn
-                && (marked || copy.getRemovalAskedAt() != null)
+                && (marked.contains(copy.getId()) || copy.getRemovalAskedAt() != null)
                 && (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED);
         boolean hidden = removing || StaffStopReasons.folded(copy.getStopReason());
         return new FeedbackCopyDTO(

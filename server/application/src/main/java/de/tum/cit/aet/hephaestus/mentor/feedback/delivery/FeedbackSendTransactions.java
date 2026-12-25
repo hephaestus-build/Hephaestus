@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.MarkRemovalScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -37,9 +38,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -486,7 +485,7 @@ public class FeedbackSendTransactions {
         if (sendQueue.overtaken(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
         boolean retract = FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
-        var untouched = untouched(workspaceId, feedbackId, owner, children);
+        var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
         boolean unresolved = children.stream()
                 .filter(c -> !untouched.contains(c.getId()))
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
@@ -635,26 +634,16 @@ public class FeedbackSendTransactions {
                 && store.check(row).allowed();
     }
 
-    /** The copies that a send of only the marked comments leaves alone; each other send works on all of its copies. */
-    private Set<UUID> untouched(long workspaceId, UUID feedbackId, ActionAttempt owner, List<FeedbackCopy> children) {
-        if (!FeedbackSendQueue.onlyMarked(owner)) return Set.of();
-        var marked = copies.incorrectCopyIds(workspaceId, feedbackId);
-        return children.stream()
-                .map(FeedbackCopy::getId)
-                .filter(id -> !marked.contains(id))
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void error(long workspaceId, UUID feedbackId, ActionAttempt owner) {
-        store.lock(workspaceId, feedbackId);
+        var row = store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return;
         if (FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT) {
             boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
             var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
             var children = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId);
             boolean removalAsked = children.stream().anyMatch(c -> c.getRemovalAskedAt() != null);
-            var untouched = untouched(workspaceId, feedbackId, owner, children);
+            var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
             for (var copy : children) {
                 if (untouched.contains(copy.getId()) || CopyCorrectionTransactions.restoreBlocked(copy)) continue;
                 // A removal that a developer asked says nothing about the comments that stay. Without one, the edit of

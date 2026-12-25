@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.MarkRemovalScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -46,7 +46,7 @@ public class PostedCopyCorrector {
         var feedback = attempt.feedback();
         long workspaceId = feedback.getWorkspaceId();
         UUID feedbackId = feedback.getId();
-        boolean onlyMarked = FeedbackSendQueue.onlyMarked(owner);
+        boolean onlyMarked = MarkRemovalScope.onlyMarked(owner);
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.POSTED && copy.getState() != FeedbackCopyState.RETRACTED) continue;
             // Read for each copy: a mark or a removal can change while this send writes the copies before it.

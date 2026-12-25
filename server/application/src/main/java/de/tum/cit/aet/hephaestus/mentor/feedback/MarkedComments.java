@@ -26,9 +26,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class MarkedComments {
     private final FeedbackCopyRepository copies;
 
-    /** {@code null} when no comment that reached the work rests on a marked result. */
-    @Nullable
-    MarkedCommentState state(Feedback row, Collection<FeedbackCopy> own, Set<UUID> marked) {
+    /**
+     * The copies of a feedback in their order, which of them rest on a marked result, and where the comments of those
+     * stand: {@code null} when none of them reached the work.
+     */
+    record Read(
+            List<FeedbackCopy> copies,
+            Set<UUID> marked,
+            @Nullable MarkedCommentState state) {}
+
+    Read read(Feedback row) {
+        var own = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(row.getWorkspaceId(), row.getId());
+        var marked = of(row);
+        return new Read(own, marked, state(row, own, marked));
+    }
+
+    private @Nullable MarkedCommentState state(Feedback row, Collection<FeedbackCopy> own, Set<UUID> marked) {
         if (row.getDestination() != FeedbackDestination.ON_WORK) return null;
         if (!onWork(row, own, marked).isEmpty()) return MarkedCommentState.ON_WORK;
         return own.stream()

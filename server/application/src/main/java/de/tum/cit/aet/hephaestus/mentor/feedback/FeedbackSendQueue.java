@@ -45,9 +45,6 @@ public class FeedbackSendQueue {
     /** The attempts of one send. A send whose write may have reached the provider reads back on each. */
     public static final int MAX_ATTEMPTS = 8;
 
-    /** The payload field of a send that takes back only marked comments ({@link #queueMarkRemoval}). */
-    private static final String ONLY_MARKED = "onlyMarked";
-
     /** The payload field that a send has only when it writes a copy. A send without it can only read or remove one. */
     public static final String COPY_LANE = "copyLane";
 
@@ -124,11 +121,6 @@ public class FeedbackSendQueue {
         next(row, FeedbackSendAction.RETRACT, null, Optional.empty(), true);
     }
 
-    /** Whether this send takes back only the comments that rest on a marked result ({@link #queueMarkRemoval}). */
-    public static boolean onlyMarked(ActionAttempt send) {
-        return send.payload().path(ONLY_MARKED).asBoolean(false);
-    }
-
     private static FeedbackSendAction posting(Feedback row, FeedbackSendAction action) {
         return action == FeedbackSendAction.POST
                         && (row.getComposition().hasNonNull("editOf")
@@ -200,26 +192,18 @@ public class FeedbackSendQueue {
                                 && s.getState() != FeedbackSendState.DONE))
                 .isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing send must settle first.");
-        next(row, action, deadline, target);
+        next(row, action, deadline, target, false);
     }
 
     /** Queues the send that follows one that ends now; the end of that send calls it, in its transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
-        next(row, posting(row, action), null);
+        next(row, posting(row, action), null, workTarget(row), false);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void adopt(Feedback row) {
-        next(row, FeedbackSendAction.EDIT, null);
-    }
-
-    private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
-        next(row, action, deadline, workTarget(row));
-    }
-
-    private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
-        next(row, action, deadline, target, false);
+        next(row, FeedbackSendAction.EDIT, null, workTarget(row), false);
     }
 
     private void next(
@@ -236,7 +220,7 @@ public class FeedbackSendQueue {
                 : target.map(value -> workLane(workspaceId, value)).orElseGet(() -> lane(feedbackId));
         actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
-        if (onlyMarked) payload.put(ONLY_MARKED, true);
+        if (onlyMarked) MarkRemovalScope.write(payload);
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         boolean writesCopy = (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
                 && children.stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED);
