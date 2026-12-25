@@ -10,6 +10,7 @@ INSERT INTO workspace (id, account_login, account_type, display_name, slug, stat
 SELECT 986600, 'capacity-bench', 'ORG', 'Synthetic capacity course', 'capacity-bench-course', 'ACTIVE', false, 'PAUSED'
 WHERE NOT EXISTS (SELECT FROM workspace WHERE id = 986600)
 ON CONFLICT DO NOTHING;
+INSERT INTO practice_settings (workspace_id, version) VALUES (986600, 0) ON CONFLICT DO NOTHING;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM workspace WHERE id = 986600 AND slug = 'capacity-bench-course' AND account_login = 'capacity-bench' AND practice_delivery_status = 'PAUSED') THEN
         RAISE EXCEPTION 'Synthetic workspace missing';

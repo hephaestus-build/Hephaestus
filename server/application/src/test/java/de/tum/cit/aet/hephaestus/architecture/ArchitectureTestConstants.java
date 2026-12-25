@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.PracticeReviewField;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
@@ -135,7 +134,6 @@ public final class ArchitectureTestConstants {
                     FeedbackModeQuery.class,
                     FeedbackModeSource.class,
                     FeedbackPlaces.class,
-                    PracticeReviewField.class,
                     ReviewAudience.class,
                     ReviewCadence.class,
                     TeamReviewSetupPractices.class,

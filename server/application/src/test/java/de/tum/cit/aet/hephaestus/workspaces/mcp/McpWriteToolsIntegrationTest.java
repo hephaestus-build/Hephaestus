@@ -1289,7 +1289,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldPauseAndResumeFeedbackAndChangeTheScopeAndDefaultModeWithTheCurrentEtag() {
+    void shouldPauseAndResumeFeedbackAndChangeTheScopeWithTheCurrentEtag() {
         JsonNode settings = structured(call(writeToken, "get_review_settings", Map.of()));
 
         JsonNode paused = structured(call(
@@ -1333,19 +1333,36 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of("etag", scoped.path("etag").asString(), "reviewScope", resumed.path("reviewScope"))));
         assertThat(restored.path("reviewScope")).isEqualTo(resumed.path("reviewScope"));
 
+        assertThat(settingsHistory())
+                .containsExactly(
+                        "UPDATED deliveryStatus,revision",
+                        "UPDATED deliveryStatus",
+                        "UPDATED reviewScope.accountIds,reviewScope.personMode",
+                        "UPDATED reviewScope.accountIds,reviewScope.personMode");
+    }
+
+    @Test
+    void shouldChangeTheDefaultModeWithTheCurrentEtagOfThePracticeSettings() {
+        JsonNode settings = structured(call(writeToken, "get_practice_settings", Map.of()));
+
         // Approve first ended at the cutover: the tool no longer takes it.
         JsonNode refused = call(
                 writeToken,
                 "set_default_feedback_mode",
-                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "APPROVE_FIRST"));
+                Map.of("etag", settings.path("etag").asString(), "defaultFeedbackMode", "APPROVE_FIRST"));
         assertThat(refused.path("isError").asBoolean()).isTrue();
         JsonNode onRequest = structured(call(
                 writeToken,
                 "set_default_feedback_mode",
-                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "ON_REQUEST")));
+                Map.of("etag", settings.path("etag").asString(), "defaultFeedbackMode", "ON_REQUEST")));
         assertThat(onRequest.path("defaultFeedbackMode").asString()).isEqualTo("ON_REQUEST");
         assertThat(onRequest.path("defaultFeedbackModeOverride").asString()).isEqualTo("ON_REQUEST");
         assertThat(onRequest.path("workCopyEnabled").isBoolean()).isTrue();
+        JsonNode stale = call(
+                writeToken,
+                "set_default_feedback_mode",
+                Map.of("etag", settings.path("etag").asString(), "defaultFeedbackMode", "OFF"));
+        assertThat(stale.path("isError").asBoolean()).isTrue();
         // The undo names the earlier override, so a workspace that inherited inherits again.
         assertThat(settings.path("defaultFeedbackModeOverride").isNull()).isTrue();
         Map<String, Object> undo = new HashMap<>();
@@ -1382,23 +1399,23 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(cleared.path("defaultFeedbackModeOverride").isNull()).isTrue();
         assertThat(cleared.path("workCopyEnabled").asBoolean()).isFalse();
 
-        assertThat(jdbc.queryForList(
-                        "SELECT e.action || ' ' || array_to_string(e.changed_keys, ',') FROM config_audit_event e"
-                                + " WHERE e.workspace_id = ? AND e.entity_type = 'PRACTICE_REVIEW_SETTINGS'"
-                                + " AND e.mcp_client_grant_id = ? ORDER BY e.id",
-                        String.class,
-                        workspace.getId(),
-                        grantOf(writeToken)))
+        assertThat(settingsHistory())
                 .containsExactly(
-                        "UPDATED deliveryStatus,revision",
-                        "UPDATED deliveryStatus",
-                        "UPDATED reviewScope.accountIds,reviewScope.personMode",
-                        "UPDATED reviewScope.accountIds,reviewScope.personMode",
                         "UPDATED defaultFeedbackMode",
                         "UPDATED defaultFeedbackMode",
                         "UPDATED defaultFeedbackMode",
                         "UPDATED workCopyEnabled",
                         "UPDATED defaultFeedbackMode,workCopyEnabled");
+    }
+
+    private List<String> settingsHistory() {
+        return jdbc.queryForList(
+                "SELECT e.action || ' ' || array_to_string(e.changed_keys, ',') FROM config_audit_event e"
+                        + " WHERE e.workspace_id = ? AND e.entity_type = 'PRACTICE_REVIEW_SETTINGS'"
+                        + " AND e.mcp_client_grant_id = ? ORDER BY e.id",
+                String.class,
+                workspace.getId(),
+                grantOf(writeToken));
     }
 
     private Map<String, String> draftFolder() {
