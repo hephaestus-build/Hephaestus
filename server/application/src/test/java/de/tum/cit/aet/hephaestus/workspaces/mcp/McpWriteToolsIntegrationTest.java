@@ -50,6 +50,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.aopalliance.intercept.MethodInterceptor;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -1408,7 +1409,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "UPDATED defaultFeedbackMode,workCopyEnabled");
     }
 
-    private List<String> settingsHistory() {
+    private List<@Nullable String> settingsHistory() {
         return jdbc.queryForList(
                 "SELECT e.action || ' ' || array_to_string(e.changed_keys, ',') FROM config_audit_event e"
                         + " WHERE e.workspace_id = ? AND e.entity_type = 'PRACTICE_REVIEW_SETTINGS'"

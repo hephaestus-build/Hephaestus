@@ -139,13 +139,14 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
                 "mock-jwt-member-" + data.member(scenario.workspace().getId()).getId();
         String stranger = ReviewIntegrationData.memberToken(data.inAnotherWorkspace(scenario));
 
-        for (String token : List.of(member, stranger)) {
-            get(token).expectStatus().isForbidden().expectBody(Void.class);
+        // An admin of another workspace gets the answer of a workspace that does not exist.
+        Map.of(member, 403, stranger, 404).forEach((token, status) -> {
+            get(token).expectStatus().isEqualTo(status).expectBody(Void.class);
             patch(token, PRACTICES, etag, Map.of("defaultFeedbackMode", "OFF"))
                     .expectStatus()
-                    .isForbidden()
+                    .isEqualTo(status)
                     .expectBody(Void.class);
-        }
+        });
 
         assertStoredMode(null);
     }

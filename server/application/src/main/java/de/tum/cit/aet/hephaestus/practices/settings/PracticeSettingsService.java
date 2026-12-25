@@ -44,7 +44,7 @@ public class PracticeSettingsService {
             UpdatePracticeSettingsRequestDTO change,
             @Nullable EntityTagPrecondition precondition) {
         if (precondition == null) throw new PreconditionRequiredException();
-        workspaces
+        var _ = workspaces
                 .findByIdForUpdate(workspace.id())
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspace.slug()));
         var current = stored(workspace);
