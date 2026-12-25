@@ -243,6 +243,9 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         submit(main, "A question is not an answer.");
         assertThat(lastAnswerAt()).as("a question").isEqualTo(stored(inThread));
 
+        entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("weekly"));
+        assertThat(lastAnswerAt()).as("an earlier system message").isEqualTo(stored(inThread));
+
         redaction.redact(List.of(inThread.getId()));
         assertThat(lastAnswerAt()).as("an erased answer is not shown").isEqualTo(stored(first));
     }

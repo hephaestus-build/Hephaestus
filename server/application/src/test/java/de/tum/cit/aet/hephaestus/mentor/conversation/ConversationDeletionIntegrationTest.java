@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -151,7 +152,38 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
+    void shouldRemoveOnlyTheWorkspaceMessagesAndLeaveTheAccountsCheckIn(
+            @Autowired WorkspaceLifecycleService lifecycle) {
+        var weekly =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("weekly"));
+        assertThat(timeline.liveEntry(workspace.getId(), developerAccountId, weekly.getId()))
+                .hasValueSatisfying(message -> {
+                    assertThat(message.used()).isNull();
+                    assertThat(message.turnStatus()).isNull();
+                    assertThat(message.links()).isEmpty();
+                });
+        UUID checkIn = UUID.randomUUID();
+        schemaOwner.update("""
+                INSERT INTO mentor_check_in (id, account_id, request_id, weekday, local_time, time_zone, state, revision,
+                                             created_at, updated_at)
+                VALUES (?, ?, gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
+                """, checkIn, developerAccountId);
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        assertThat(schemaOwner.queryForList(
+                        "SELECT id FROM conversation_entry WHERE id = ?", UUID.class, weekly.getId()))
+                .isEmpty();
+        assertThat(schemaOwner.queryForList(
+                        "SELECT id FROM mentor_check_in WHERE account_id = ? AND id = ?",
+                        UUID.class,
+                        developerAccountId,
+                        checkIn))
+                .containsExactly(checkIn);
+    }
+
+    @Test
     void shouldEraseEveryEntryWithItsCopiesAndStopTheTurnsWhenTheDeveloperDeletesTheConversation() {
+        var weekly =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("weekly"));
         Tree tree = history(workspace, main, true);
         assertThat(tree.entries())
                 .allSatisfy(entry -> assertThat(stored(entry).isRedacted())
@@ -160,6 +192,8 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         deletions.delete(workspace.getId(), developerAccountId);
 
+        assertThat(stored(weekly).isRedacted()).isTrue();
+        assertThat(stored(weekly).getText()).isEmpty();
         assertThat(tree.entries()).allSatisfy(entry -> {
             assertThat(stored(entry).isRedacted()).as(entry.getKind().name()).isTrue();
             assertThat(stored(entry).getText()).isEmpty();

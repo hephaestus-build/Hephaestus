@@ -179,7 +179,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                   SELECT c.id FROM conversation c
                   WHERE c.workspace_id = :workspaceId
                     AND (c.id = :mainId OR c.parent_conversation_id = :mainId))
-              AND e.kind = 'ANSWER'
+              AND e.kind = 'ANSWER' AND NOT (e.surface = 'SYSTEM' AND e.payload IS NULL)
               AND
             """ + SHOWN, nativeQuery = true)
     @Nullable
@@ -774,8 +774,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      * or the historical system message that the post carries as metadata, and {@code m} the main conversation.
      */
     String POSTED = "conversation_entry t"
-            + " JOIN conversation_entry q ON q.turn_id=t.turn_id AND q.workspace_id=t.workspace_id"
-            + " AND (q.kind = 'USER' OR (q.kind = 'ANSWER' AND q.surface = 'SYSTEM' AND q.id = t.id)) AND t.kind = 'ANSWER' AND t.slack_ts IS NOT NULL"
+            + " JOIN conversation_entry q ON q.workspace_id=t.workspace_id"
+            + " AND ((q.kind='USER' AND q.turn_id=t.turn_id) OR (q.surface='SYSTEM' AND q.id=t.id))"
+            + " AND t.kind='ANSWER' AND t.slack_ts IS NOT NULL"
             + " JOIN conversation c ON c.id=t.conversation_id AND c.workspace_id=t.workspace_id"
             + " JOIN conversation m ON m.id=COALESCE(c.parent_conversation_id,c.id) AND m.workspace_id=c.workspace_id";
 
