@@ -28,18 +28,6 @@ erDiagram
         VARCHAR(64) source_revision
     }
 
-    CardCommand {
-        UUID operation_id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID feedback_id FK "NOT NULL"
-        UUID copy_feedback_id FK "NOT NULL"
-        VARCHAR(16) command "NOT NULL"
-        VARCHAR(8) state "NOT NULL"
-        VARCHAR(16) reason
-        TIMESTAMPTZ confirmed_at "NOT NULL"
-        TIMESTAMPTZ settled_at
-    }
-
     ComposerTranscriptPart {
         UUID id PK
         BIGINT workspace_id FK "NOT NULL"
@@ -780,9 +768,6 @@ erDiagram
     %% One-to-Many relationships
     ConversationEntry ||--o{ BasisEdge : references
     ConversationTurn ||--o{ BasisSourceEdge : has
-    Feedback ||--o{ CardCommand : copy_feedback_id
-    Feedback ||--o{ CardCommand : feedback_id
-    Workspace ||--o{ CardCommand : has
     AgentRun ||--o{ ComposerTranscriptPart : has
     Review ||--o{ CompositionRecord : has
     Account ||--o{ Conversation : has

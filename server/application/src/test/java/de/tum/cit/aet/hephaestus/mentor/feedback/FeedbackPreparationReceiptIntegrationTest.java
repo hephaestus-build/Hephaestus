@@ -1308,7 +1308,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         sender.send(workspace.getId(), draft.id());
         assertThat(current(draft.id()).getState()).isEqualTo(FeedbackState.DELIVERED);
         var delivered = staffReads.detail(workspace.getId(), draft.id());
-        assertThat(delivered.contentDigest()).isNull();
         assertThat(delivered.copies()).hasSize(1);
         var before = staffBytes(draft.id());
         for (var resolution : List.of(FeedbackResolution.DISAGREE, FeedbackResolution.NOT_APPLICABLE)) {
@@ -1324,13 +1323,10 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldHideTheDigestOfPreparedAndHistoricallyWithheldFeedback() {
+    void shouldShowStaffNoCopyOfHistoricallyWithheldFeedback() {
         permitStaffBasis();
         var awaiting = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
         store.prepareAll(workspace.getId(), reviewId, List.of(awaiting));
-        assertThat(staffReads.detail(workspace.getId(), awaiting.id()).contentDigest())
-                .isNull();
-
         // Recreate a historical stop on the prepared rows.
         inTransaction(() -> {
             copies.withholdPlanned(workspace.getId(), awaiting.id(), FeedbackStopReason.REACTED_DISAGREE.name());
@@ -1343,7 +1339,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         });
         var legacy = staffReads.detail(workspace.getId(), awaiting.id());
         assertThat(legacy.copies()).isEmpty();
-        assertThat(legacy.contentDigest()).isNull();
     }
 
     private byte[] firstStaffRead(FeedbackDraft draft) {
@@ -1354,8 +1349,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             if (draft.destination() == FeedbackDestination.CONVERSATION) {
                 return mapper.writeValueAsBytes(conversationNotFound(draft.id()));
             }
-            assertThat(staffReads.detail(workspace.getId(), draft.id()).contentDigest())
-                    .isNull();
             return staffBytes(draft.id());
         }));
     }

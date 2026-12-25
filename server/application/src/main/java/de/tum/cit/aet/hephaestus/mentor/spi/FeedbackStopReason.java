@@ -100,10 +100,10 @@ public enum FeedbackStopReason {
 
     /**
      * The withholdings of a copy on the work that its person may learn of, although {@link FeedbackState#WITHHELD} is
-     * not {@link FeedbackState#VISIBLE_TO_DEVELOPER}: system outcomes that the person's own command repairs, not a
-     * decision of an admin or a policy. The person's card of the copy shows them; every other reason stays hidden.
+     * not {@link FeedbackState#VISIBLE_TO_DEVELOPER}: outcomes of the system, not a decision of an admin or a
+     * policy. The person's card of the copy shows them; every other reason stays hidden.
      */
-    public static final Set<FeedbackStopReason> PERSON_ACTIONABLE = Collections.unmodifiableSet(EnumSet.of(
+    public static final Set<FeedbackStopReason> SHOWN_TO_PERSON = Collections.unmodifiableSet(EnumSet.of(
             DEADLINE_PASSED, NOT_COMPOSED, COMPOSER_WITHHELD, PUBLIC_HISTORY_CHANGED, PUBLIC_DELIVERY_UNRESOLVED));
 
     /**

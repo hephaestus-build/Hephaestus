@@ -124,7 +124,6 @@ export interface PracticeGroupDetailDrawerProps {
 	 * only the feedback's owner reads it; without it the cards show none.
 	 */
 	renderCopy?: (feedbackId: string) => ReactNode;
-	renderCopyWhileClosed?: (feedbackId: string) => ReactNode;
 	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
 	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	/** The practice level's tab, from the route's search params; the route owns the navigation. */
@@ -169,7 +168,6 @@ export function PracticeGroupDetailDrawer({
 	groupOverview,
 	ratingProps,
 	renderCopy,
-	renderCopyWhileClosed,
 	onOpenObservation,
 	practiceTab,
 	markedFeedbackId,
@@ -251,7 +249,6 @@ export function PracticeGroupDetailDrawer({
 								feedbackCards={feedbackCards}
 								ratingProps={ratingProps}
 								renderCopy={renderCopy}
-								renderCopyWhileClosed={renderCopyWhileClosed}
 								onOpenObservation={onOpenObservation}
 								// The group level is under the practice's whenever the group is known, so a
 								// card's group name goes back to it.

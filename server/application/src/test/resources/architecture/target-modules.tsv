@@ -31,7 +31,6 @@ delivery.spi.FeedbackCopyKind	Mentor
 delivery.spi.FeedbackCopyReader	Mentor
 delivery.spi.FeedbackCopyState	Mentor
 delivery.spi.FeedbackDecisionAction	Mentor
-delivery.spi.FeedbackDecisionInput	Mentor
 delivery.spi.FeedbackDecisionReason	Mentor
 delivery.spi.FeedbackDeliveryException	Mentor
 delivery.spi.FeedbackNotSentException	Mentor

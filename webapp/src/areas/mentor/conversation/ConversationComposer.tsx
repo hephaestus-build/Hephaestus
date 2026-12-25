@@ -148,6 +148,9 @@ function ComposerForm({
 			<InputGroup>
 				<InputGroupTextarea
 					dir="auto"
+					// One line from the first layout. A textarea starts with two, and the field would shrink to its
+					// content only after the timeline above it has scrolled to its end.
+					rows={1}
 					ref={textareaRef}
 					aria-label={label}
 					aria-describedby={

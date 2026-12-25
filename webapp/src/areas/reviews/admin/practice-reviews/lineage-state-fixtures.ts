@@ -599,7 +599,6 @@ export const richReviewFixture = (() => {
 				} as const
 			)[destination],
 			body,
-			contentDigest: null,
 			bodyPreview: body,
 			bodyTruncated: false,
 			resultCount: sources.length,

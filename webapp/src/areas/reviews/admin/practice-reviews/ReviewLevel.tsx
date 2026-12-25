@@ -6,13 +6,11 @@ import type {
 	FeedbackCheck,
 	ReviewDetail,
 	ReviewJob,
-	ReviewPractice,
 	ReviewResultCounts,
-	ReviewUsageAttempt,
+	ReviewTrace,
 } from "@/api/types.gen";
 import { formatTokens } from "@/areas/ai-models/admin/usage/usage-utils";
 import { FeedbackChecks } from "@/areas/reviews/practice-trace/FeedbackChecks";
-import { PracticeScriptTraceLine } from "@/areas/reviews/practice-trace/PracticeScriptTraceLine";
 import {
 	FOUND_BY_DESCRIPTIONS,
 	FOUND_BY_LABELS,
@@ -41,10 +39,8 @@ import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-orig
 import {
 	isActiveReview,
 	partialReviewScope,
-	reviewReasonSentence,
 	REVIEW_JOB_PROCESSING_DEFS,
 	REVIEW_JOB_STATUS_DEFS,
-	REVIEW_PRACTICE_STATUS_DEFS,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 	reviewProgressWords,
@@ -52,12 +48,12 @@ import {
 } from "@/components/practice-vocabulary/review-status-defs";
 import { buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import { durationText } from "@/lib/dates";
+import { durationBetween, durationText } from "@/lib/dates";
 import { itemKindNoun, itemName } from "@/lib/item-kinds";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { hasText } from "@/lib/text";
 
-import { firstStartedAt, jobPhases } from "./job-utils";
+import { firstStartedAt } from "./job-utils";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
@@ -79,7 +75,7 @@ import { ReviewFact, ReviewFactGrid } from "./ReviewFactGrid";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";
-import { ReviewPracticeScriptTable } from "./ReviewPracticeScriptTable";
+import { ReviewPracticeList } from "./ReviewPracticeList";
 
 export interface ReviewLevelProps {
 	workspaceSlug: string;
@@ -102,6 +98,8 @@ export interface ReviewLevelProps {
 	 * it created. This review stays as it is either way.
 	 */
 	requestOutcome?: ReactNode;
+	/** What each observation says and the feedback that rests on it, in the list of practices. */
+	trace?: PanelState<{ trace: ReviewTrace }>;
 	/** Which files each practice covered; each observation opens over this review. */
 	coverage?: FileCoverageState;
 }
@@ -110,7 +108,7 @@ function kindLabel(review: ReviewDetail): string {
 	return `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
 }
 
-export const RUNTIME_EXPIRED = "Timing details are no longer available.";
+export const JOBS_EXPIRED = "Details of its jobs are no longer available.";
 
 /** "9 min" between two times, or undefined while either is missing or they are out of order. */
 function between(from: Date | null | undefined, to: Date | null | undefined): string | undefined {
@@ -157,6 +155,7 @@ export function ReviewLevel({
 	requestingReview = false,
 	requestBlocked,
 	requestOutcome,
+	trace,
 	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
@@ -196,7 +195,6 @@ export function ReviewLevel({
 	}
 	// A review whose content is not shown here is not cancelled here either: the server answers it as unknown.
 	const cancellable = isActiveReview(review.status) && review.contentState === "SHOWN";
-	const scripted = review.practices.filter((practice) => practice.script !== null);
 	return (
 		<>
 			{header}
@@ -219,39 +217,15 @@ export function ReviewLevel({
 						title="Every practice"
 						foldKey={levelFoldKey("review", "practices")}
 					>
-						<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} />
+						<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />
 					</SheetSection>
 					{coverage !== undefined && <ReviewFiles state={coverage} />}
 					{feedbackChecks !== undefined && <ReviewFeedbackChecks state={feedbackChecks} />}
-					{scripted.length > 0 && (
-						<SheetSection
-							part="details"
-							title="Practice scripts"
-							description="How each practice script ran in this review."
-							foldKey={levelFoldKey("review", "practice-scripts")}
-						>
-							<ReviewPracticeScriptTable
-								workspaceSlug={workspaceSlug}
-								practices={scripted}
-								personal={review.audience.kind === "PERSONAL"}
-							/>
-							<p className="text-xs text-muted-foreground">
-								Spend is on{" "}
-								<InlineLink
-									render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
-								>
-									AI usage
-								</InlineLink>
-								.
-							</p>
-						</SheetSection>
-					)}
 					<SheetTechnical
-						facts={technicalFacts(review)}
+						facts={technicalFacts(workspaceSlug, review)}
 						foldKey={levelFoldKey("review", "technical")}
 					>
-						{review.usage.attempts.length > 1 && <UsageAttempts attempts={review.usage.attempts} />}
-						<ReviewJobs jobs={review.runtime?.jobs} durations={showsTimes(review.contentState)} />
+						<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
 						<GeneratedPaths review={review} />
 					</SheetTechnical>
 				</SectionStack>
@@ -341,14 +315,11 @@ function CountLink({
 	workspaceSlug,
 	def,
 	text,
-	name,
 	destination,
 }: {
 	workspaceSlug: string;
 	def: StatusDef;
 	text: string;
-	/** Set where the same count can stand on several rows; it starts with `text`. */
-	name: string | undefined;
 	destination: ReviewListTarget;
 }) {
 	const Icon = def.icon;
@@ -357,7 +328,6 @@ function CountLink({
 			<Icon aria-hidden className={cn("size-3.5 shrink-0", statusToneClass(def.badgeVariant))} />
 			<InlineLink
 				tone="count"
-				aria-label={name}
 				render={<ReviewListLink workspaceSlug={workspaceSlug} destination={destination} />}
 			>
 				{text}
@@ -367,32 +337,23 @@ function CountLink({
 }
 
 /**
- * Results by outcome, each opening the Observations tab at exactly those observations: the review's, or one
- * of its practices'. The words name only the outcome, since the fact or the row already says whose
- * results they are. Problems sit under Not met results and are not counted here: the link opens
- * them without a figure the sheet does not hold.
+ * The review's results by outcome, each opening the Observations tab at exactly those observations. Problems
+ * sit under Not met results and are not counted here: the link opens them without a figure the sheet
+ * does not hold.
  */
 function ResultCountLinks({
 	workspaceSlug,
+	reviewId,
 	counts,
-	scope,
-	practiceName,
-	empty,
 }: {
 	workspaceSlug: string;
+	reviewId: string;
 	counts: ReviewResultCounts;
-	scope: { reviewId: string; practiceSlug?: string[] };
-	/** The practice the counts are of, which tells each link from the same count on another row. */
-	practiceName?: string;
-	/** What the counts read as when there are none. */
-	empty: string;
 }) {
 	const counted = RESULT_OUTCOMES.filter(([, key]) => counts[key] > 0);
 	if (counted.length === 0) {
-		return empty;
+		return "None available";
 	}
-	const named = (text: string) =>
-		practiceName === undefined ? undefined : `${text}, ${practiceName}`;
 	return (
 		// One flex row, so the counts with their icons, the commas, the dot and the link share one middle line.
 		<span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -404,8 +365,7 @@ function ResultCountLinks({
 							workspaceSlug={workspaceSlug}
 							def={definitionFor(OUTCOME_DEFS, outcome)}
 							text={text}
-							name={named(text)}
-							destination={{ list: "results", search: { ...scope, outcome: [outcome] } }}
+							destination={{ list: "results", search: { reviewId, outcome: [outcome] } }}
 						/>
 						{index < counted.length - 1 && ", "}
 					</span>
@@ -416,11 +376,10 @@ function ResultCountLinks({
 				<span className="inline-flex items-center gap-x-1.5">
 					<DotSeparator />
 					<InlineLink
-						aria-label={named("View problems")}
 						render={
 							<ReviewListLink
 								workspaceSlug={workspaceSlug}
-								destination={{ list: "problems", search: scope }}
+								destination={{ list: "problems", search: { reviewId } }}
 							/>
 						}
 					>
@@ -455,7 +414,6 @@ function FeedbackCountLinks({
 							workspaceSlug={workspaceSlug}
 							def={slot.def}
 							text={`${String(slot.count)} ${slot.label}`}
-							name={undefined}
 							destination={{
 								list: "feedback",
 								search: { ...slot.target.search, reviewId: review.id },
@@ -507,9 +465,8 @@ function ReviewWhat({
 				) : (
 					<ResultCountLinks
 						workspaceSlug={workspaceSlug}
+						reviewId={review.id}
 						counts={review.results}
-						scope={{ reviewId: review.id }}
-						empty="None available"
 					/>
 				)}
 			</ReviewFact>
@@ -611,165 +568,16 @@ export function reviewHistory(review: ReviewDetail): SheetEvent[] {
 	return events;
 }
 
-function itemCountsLine(practice: ReviewPractice): string {
-	const { reviewed, reused, withheld, notReviewed, listed } = practice.itemCounts;
-	const counts: { count: number; label: string }[] = [
-		{ count: reviewed - reused, label: "reviewed" },
-		{ count: reused, label: "reused" },
-		{ count: withheld, label: "withheld" },
-		{ count: notReviewed, label: "not reviewed" },
-		{ count: listed, label: "listed" },
-	];
-	return counts
-		.filter(({ count }) => count > 0)
-		.map(({ count, label }) => `${count} ${label}`)
-		.join(", ");
-}
-
-/**
- * Why a practice that has not finished stands where it does. A finished one lists its results, and a Done practice
- * has a reason only when Hephaestus refused the observation that its run produced.
- */
-function practiceReason(practice: ReviewPractice): string | undefined {
-	if (hasText(practice.reason)) {
-		return reviewReasonSentence(practice.reason) ?? practice.reason;
-	}
-	// Once its script has a run, the trace line under it says how that run went.
-	return practice.script === null
-		? definitionFor(REVIEW_PRACTICE_STATUS_DEFS, practice.status).description
-		: undefined;
-}
-
-function ReviewPracticeList({
-	workspaceSlug,
-	review,
-}: {
-	workspaceSlug: string;
-	review: ReviewDetail;
-}) {
-	const withheld = withheldContentWords(review.contentState);
-	if (withheld !== undefined) {
-		return <p className="text-sm text-muted-foreground">{withheld}</p>;
-	}
-	if (review.practices.length === 0) {
-		return (
-			<p className="text-sm text-muted-foreground">
-				{isActiveReview(review.status)
-					? "Practices appear here as the review reaches them."
-					: "This review reached no practice, so there is nothing to list here."}
-			</p>
-		);
-	}
-	// The same Done on every row says nothing where the results line already shows each one finished.
-	const showStatus = review.practices.some(
-		(practice) => practice.status !== "DONE" || practice.results === null,
-	);
+/** What an operator needs to find a job in traces and logs, and how it ended. */
+function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boolean }) {
 	return (
-		<ul aria-label="Every practice in this review" className="divide-y rounded-xl border">
-			{review.practices.map((practice) => {
-				const { results } = practice;
-				const recorded = results !== null && hasResults(results);
-				const reason = practiceReason(practice);
-				return (
-					<li
-						key={practice.practiceSlug}
-						data-practice-status={practice.status}
-						className="@container px-3 py-2.5 text-sm"
-					>
-						<div
-							className={cn(
-								"grid min-w-0 items-start gap-x-4 gap-y-1.5",
-								showStatus
-									? "@lg:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)]"
-									: "@lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
-							)}
-						>
-							{showStatus && (
-								<span>
-									<StatusBadge def={definitionFor(REVIEW_PRACTICE_STATUS_DEFS, practice.status)} />
-								</span>
-							)}
-							<span className="font-medium break-words">{practice.practiceName}</span>
-							<span className="flex min-w-0 flex-col gap-1 text-pretty text-muted-foreground">
-								{practice.status !== "DONE" && recorded && (
-									<span>Observations recorded so far</span>
-								)}
-								{results !== null && (practice.status === "DONE" || recorded) && (
-									<span>
-										<ResultCountLinks
-											workspaceSlug={workspaceSlug}
-											counts={results}
-											scope={{ reviewId: review.id, practiceSlug: [practice.practiceSlug] }}
-											practiceName={practice.practiceName}
-											empty="No observations"
-										/>
-									</span>
-								)}
-								{(hasText(practice.reason) || (practice.status !== "DONE" && !recorded)) &&
-									reason !== undefined && <span>{reason}</span>}
-								{review.kind === "SCAN" &&
-									practice.level === "MEMBER" &&
-									itemCountsLine(practice) !== "" && (
-										<span className="text-xs">Files: {itemCountsLine(practice)}</span>
-									)}
-								{practice.script !== null && (
-									<span className="text-xs">
-										<PracticeScriptTraceLine
-											workspaceSlug={workspaceSlug}
-											practiceSlug={practice.practiceSlug}
-											practiceName={practice.practiceName}
-											reviewId={review.id}
-											run={practice.script}
-											details={false}
-										/>
-									</span>
-								)}
-							</span>
-						</div>
-					</li>
-				);
-			})}
-		</ul>
-	);
-}
-
-function UsageAttempts({ attempts }: { attempts: ReviewUsageAttempt[] }) {
-	return (
-		<Section level={4} size="sm" title="Attempts" className="space-y-2">
-			<ol className="space-y-1 text-sm">
-				{attempts.map((attempt) => (
-					<li
-						key={`${attempt.jobId}-${attempt.attempt}`}
-						className="flex flex-wrap gap-x-2 tabular-nums"
-					>
-						<span className="font-medium">{attemptLabel(attempt.attempt)}</span>
-						<span>{attemptCostText(attempt)}</span>
-						<span className="text-muted-foreground">
-							{formatTokens(attempt.inputTokens)} read · {formatTokens(attempt.outputTokens)}{" "}
-							written · {formatTokens(attempt.calls)} calls
-						</span>
-					</li>
-				))}
-			</ol>
-		</Section>
-	);
-}
-
-// A hidden review's job times are UTC days, so a duration between them would be false (ADR 0125 decision 14).
-function ReviewJobs({ jobs, durations }: { jobs: ReviewJob[] | undefined; durations: boolean }) {
-	return (
-		<Section level={4} size="sm" title="Timing" className="space-y-2">
+		<Section level={4} size="sm" title="Jobs" className="space-y-2">
 			{jobs === undefined || jobs.length === 0 ? (
-				<p className="text-sm text-muted-foreground">{RUNTIME_EXPIRED}</p>
+				<p className="text-sm text-muted-foreground">{JOBS_EXPIRED}</p>
 			) : (
-				<ol aria-label="Timing" className="space-y-3 text-sm">
-					{jobs.map((job, index) => (
-						<ReviewJobEntry
-							key={job.id}
-							job={job}
-							position={jobs.length > 1 ? `${index + 1} of ${jobs.length} · ` : ""}
-							durations={durations}
-						/>
+				<ol aria-label="Jobs" className="space-y-3 text-sm">
+					{jobs.map((job) => (
+						<ReviewJobEntry key={job.id} job={job} times={times} />
 					))}
 				</ol>
 			)}
@@ -777,40 +585,27 @@ function ReviewJobs({ jobs, durations }: { jobs: ReviewJob[] | undefined; durati
 	);
 }
 
-function ReviewJobEntry({
-	job,
-	position,
-	durations,
-}: {
-	job: ReviewJob;
-	position: string;
-	durations: boolean;
-}) {
-	const phases = jobPhases(job);
+// A hidden review's job times are UTC days, so a length between them would be false (ADR 0125 decision 14).
+function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
 	// The server records NONE until the job ends, so on an active job it means "not yet", not "nothing".
 	const active = job.status === "QUEUED" || job.status === "RUNNING";
 	return (
 		<li className="min-w-0 space-y-1">
 			<p className="flex flex-wrap items-center gap-2">
-				<span className="font-medium">
-					{position}
-					{attemptLabel(job.attempt)}
-				</span>
+				<span className="font-medium">{attemptLabel(job.attempt)}</span>
 				<StatusBadge def={definitionFor(REVIEW_JOB_STATUS_DEFS, job.status)} />
 				{(!active || job.processingStatus !== "NONE") && (
 					<StatusBadge def={definitionFor(REVIEW_JOB_PROCESSING_DEFS, job.processingStatus)} />
 				)}
+				{times && job.startedAt !== null && job.completedAt !== null && (
+					<span className="text-muted-foreground tabular-nums">
+						Ran for {durationBetween(job.startedAt, job.completedAt)}
+					</span>
+				)}
+				{job.exitCode !== null && (
+					<span className="text-muted-foreground tabular-nums">Exit code {job.exitCode}</span>
+				)}
 			</p>
-			{durations ? (
-				<p className="text-muted-foreground tabular-nums">
-					Wait to start: {phases.wait} · Running: {phases.execution}
-					{job.exitCode !== null && ` · Exit code ${job.exitCode}`}
-				</p>
-			) : (
-				job.exitCode !== null && (
-					<p className="text-muted-foreground tabular-nums">Exit code {job.exitCode}</p>
-				)
-			)}
 			{/* The job's traceId is a random submission reference, not the trace an attempt runs in.
 			    An attempt's spans carry the job id as hephaestus.job.id, its log lines as job.id. */}
 			<p className="text-muted-foreground">
@@ -827,7 +622,7 @@ function ReviewJobEntry({
 	);
 }
 
-function technicalFacts(review: ReviewDetail): TechnicalFact[] {
+function technicalFacts(workspaceSlug: string, review: ReviewDetail): TechnicalFact[] {
 	const { usage } = review;
 	const cache = reviewCacheUsage(usage.attempts);
 	const usagePending = isActiveReview(review.status) && usage.attempts.length === 0;
@@ -850,7 +645,28 @@ function technicalFacts(review: ReviewDetail): TechnicalFact[] {
 					},
 				]
 			: []),
-		{ label: "Cost", value: usagePending ? "Not recorded yet" : costText(usage) },
+		{
+			label: "Cost",
+			value: (
+				<>
+					<span className="block">{usagePending ? "Not recorded yet" : costText(usage)}</span>
+					{usage.attempts.length > 1 && (
+						<ol className="text-muted-foreground tabular-nums">
+							{usage.attempts.map((attempt) => (
+								<li key={`${attempt.jobId}-${attempt.attempt}`}>
+									{attemptLabel(attempt.attempt)}: {attemptCostText(attempt)}
+								</li>
+							))}
+						</ol>
+					)}
+					<InlineLink
+						render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
+					>
+						AI usage
+					</InlineLink>
+				</>
+			),
+		},
 		{ label: "Model", value: hasText(review.model) ? review.model : "—" },
 		{
 			label: "Review model calls",

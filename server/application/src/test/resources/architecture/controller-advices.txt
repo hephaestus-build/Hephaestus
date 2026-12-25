@@ -10,7 +10,6 @@ ConversationEntryController <- ConversationConcurrentWriteAdvice -2147483648, Co
 ConversationLiveController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
 ConversationQuestionController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
 ConversationTurnController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
-FeedbackCardController <- CardCommandControllerAdvice -2147483648
 FirstAgreementController <- CheckInControllerAdvice -2147483648
 InstanceLlmSettingsController <- ModelControllerAdvice -2147483648
 LlmCallPoolAdminController <- ModelControllerAdvice -2147483648

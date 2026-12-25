@@ -100,8 +100,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(true)
                 .jsonPath("$.body")
                 .isEmpty()
-                .jsonPath("$.contentDigest")
-                .isEmpty()
                 .jsonPath("$.answer")
                 .doesNotExist()
                 .jsonPath("$.basis")
@@ -543,12 +541,10 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .jsonPath("$.copies.length()")
                 .isEqualTo(0)
                 .jsonPath("$.copyCounts.withheld")
-                .isEqualTo(0)
-                .jsonPath("$.contentDigest")
-                .isEmpty();
+                .isEqualTo(0);
     }
 
-    /** A practice-page piece has no copy on either path, and staff read neither its text nor its digest. */
+    /** A practice-page piece has no copy on either path, and staff do not read its text. */
     @Test
     @WithAdminUser
     void shouldReadPracticePageFeedbackThatAnAnswerHeldBackAsTheComposersWithholding() {
@@ -577,9 +573,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .jsonPath("$.textHidden")
                     .isEqualTo(true)
                     .jsonPath("$.copies.length()")
-                    .isEqualTo(0)
-                    .jsonPath("$.contentDigest")
-                    .isEmpty();
+                    .isEqualTo(0);
         }
     }
 
@@ -900,12 +894,12 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                                             .isNotFound()
                                             .expectBody(Void.class))
                             .sql());
-            for (var action : List.of("/decisions", "/retry", "/recheck"))
+            for (var action : List.of("/retry", "/recheck"))
                 client.post()
                         .uri(route() + "/" + piece.getId() + action)
                         .headers(TestAuthUtils.withCurrentUser())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .bodyValue(action.equals("/decisions") ? Map.of("action", "WITHDRAW") : Map.of())
+                        .bodyValue(Map.of())
                         .exchange()
                         .expectStatus()
                         .isNotFound()

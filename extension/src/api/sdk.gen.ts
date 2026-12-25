@@ -329,9 +329,6 @@ import type {
 	CreateConnectionData,
 	CreateConnectionErrors,
 	CreateConnectionResponses,
-	CreateFeedbackDecisionData,
-	CreateFeedbackDecisionErrors,
-	CreateFeedbackDecisionResponses,
 	CreateHostPairingData,
 	CreateHostPairingErrors,
 	CreateHostPairingResponses,
@@ -473,9 +470,6 @@ import type {
 	GetAllTeamsData,
 	GetAllTeamsErrors,
 	GetAllTeamsResponses,
-	GetCardCommandData,
-	GetCardCommandErrors,
-	GetCardCommandResponses,
 	GetCatalogGroupData,
 	GetCatalogGroupErrors,
 	GetCatalogGroupResponses,
@@ -1268,9 +1262,6 @@ import type {
 	ScheduleErasureData,
 	ScheduleErasureErrors,
 	ScheduleErasureResponses,
-	SendCardCommandData,
-	SendCardCommandErrors,
-	SendCardCommandResponses,
 	SetCatalogGroupStatusData,
 	SetCatalogGroupStatusErrors,
 	SetCatalogGroupStatusResponses,
@@ -10339,48 +10330,6 @@ export const getFeedbackCard = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Confirm a command on the copy on the work of your practice feedback
- *
- * Takes effect only if the card still has the revision that you checked. The same operation ID again returns the stored command.
- */
-export const sendCardCommand = <ThrowOnError extends boolean = false>(
-	options: Options<SendCardCommandData, ThrowOnError>,
-): RequestResult<SendCardCommandResponses, SendCardCommandErrors, ThrowOnError> =>
-	(options.client ?? client).post<SendCardCommandResponses, SendCardCommandErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Read a command that you confirmed on the card
- */
-export const getCardCommand = <ThrowOnError extends boolean = false>(
-	options: Options<GetCardCommandData, ThrowOnError>,
-): RequestResult<GetCardCommandResponses, GetCardCommandErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetCardCommandResponses, GetCardCommandErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands/{operationId}",
-		...options,
-	});
-
-/**
  * Clear the response to delivered feedback
  */
 export const clearOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
@@ -11163,29 +11112,6 @@ export const listFeedbackDecisions = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
 		...options,
-	});
-
-export const createFeedbackDecision = <ThrowOnError extends boolean = false>(
-	options: Options<CreateFeedbackDecisionData, ThrowOnError>,
-): RequestResult<CreateFeedbackDecisionResponses, CreateFeedbackDecisionErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CreateFeedbackDecisionResponses,
-		CreateFeedbackDecisionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 export const recheckFeedbackDelivery = <ThrowOnError extends boolean = false>(

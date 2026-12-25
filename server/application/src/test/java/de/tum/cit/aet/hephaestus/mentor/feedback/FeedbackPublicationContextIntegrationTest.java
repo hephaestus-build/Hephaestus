@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
@@ -32,7 +31,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
@@ -127,9 +125,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     FeedbackHistoryQuery history;
-
-    @Autowired
-    FeedbackDecisionService decisionService;
 
     @Autowired
     ResultMarkService marks;
@@ -747,11 +742,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     void shouldRecheckAWithdrawnUnknownWriteWithoutCreatingAnotherCopy(LookupPresence presence) {
         settledUnknown();
         var summary = children().getFirst();
-        decisionService.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
+        withdraw();
         assertThat(visibility.withdrawn(workspace.getId(), feedbackId)).isTrue();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         UUID nextReview = review();
@@ -826,13 +817,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         var note = children().get(1);
         settledPartialPackage(summary, note);
         var started = children().get(1);
-        if (correction == Correction.WITHDRAWAL)
-            decisionService.decide(
-                    workspace.getId(),
-                    feedbackId,
-                    developerId,
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
+        if (correction == Correction.WITHDRAWAL) withdraw();
         else markedIncorrect();
         // The retraction replaced the post, and waits until the started note is proved (ADR 0151 decision 2).
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
@@ -1043,13 +1028,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     @WithAdminUser
     void shouldRecordWhoAskedForARecheckOnTheConfigurationAuditTrail(boolean withdrawn) {
         settledUnknown();
-        if (withdrawn)
-            decisionService.decide(
-                    workspace.getId(),
-                    feedbackId,
-                    developerId,
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
+        if (withdrawn) withdraw();
         client.post()
                 .uri(route() + "/" + feedbackId + "/recheck")
                 .headers(TestAuthUtils.withCurrentUser())

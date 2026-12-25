@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import java.sql.Timestamp;
@@ -191,12 +190,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 null,
                 Objects.requireNonNull(held));
         var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generationStore), writes);
-        var adapter = new FeedbackSendAdapter(
-                ActionKind.DELIVER_FEEDBACK,
-                sendService,
-                transactions,
-                context.getBean(CardCommandSettlement.class),
-                restore);
+        var adapter = new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sendService, transactions, restore);
         return ActionTestSupport.restoreCheck(context, adapter, action, token, beforeFollowUp);
     }
 

@@ -37,11 +37,13 @@ import {
 	resultMarks,
 	reviewAccounts,
 	reviewDetail,
+	reviewDetailCompleted,
 	reviewFeedback,
 	reviewFeedbackChecksOf,
 	reviewProblems,
 	reviewResults,
 	reviews,
+	reviewTraceOf,
 	workspaceMembers,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -269,22 +271,6 @@ const createMarkSchema = z.object({
 
 const removeMarkSchema = z.object({ reason: z.string().min(1) });
 
-const createDecisionSchema = z.object({
-	action: z.enum(["WITHDRAW", "RESTORE"]),
-	reasonCode: z
-		.enum([
-			"INCORRECT",
-			"MISSING_CONTEXT",
-			"UNHELPFUL",
-			"DUPLICATE",
-			"INAPPROPRIATE_PLACEMENT",
-			"OTHER",
-		])
-		.optional(),
-	note: z.string().optional(),
-	contentDigest: z.string().optional(),
-});
-
 export interface ReviewMockOptions {
 	results?: ReviewResult[];
 	feedback?: ReviewFeedback[];
@@ -454,29 +440,6 @@ export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedbac
 			({ params }) => HttpResponse.json(feedbackDecisions(String(params.feedbackId))),
 		),
 		http.post(
-			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/decisions",
-			async ({ params, request }) => {
-				const body = createDecisionSchema.safeParse(await request.json());
-				if (!body.success) {
-					return HttpResponse.json({ detail: "Unknown decision." }, { status: 400 });
-				}
-				const feedbackId = String(params.feedbackId);
-				return HttpResponse.json(
-					{
-						id: `${feedbackId.slice(0, -3)}d99`,
-						feedbackId,
-						action: body.data.action,
-						actor: reviewAccounts.grace,
-						reasonCode: body.data.reasonCode ?? null,
-						note: body.data.note ?? null,
-						contentDigest: body.data.contentDigest ?? null,
-						decidedAt: new Date(),
-					},
-					{ status: 201 },
-				);
-			},
-		),
-		http.post(
 			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/retry",
 			({ params }) => HttpResponse.json(feedbackDetail(String(params.feedbackId)), { status: 202 }),
 		),
@@ -508,6 +471,14 @@ function reviewDetailHandlers() {
 			HttpResponse.json(reviewDetail(String(params.reviewId))),
 		),
 		reviewCoverageHandler,
+		// A test that serves a review of its own gets a trace without observations for it.
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/trace", ({ params }) => {
+			const id = String(params.reviewId);
+			const known = reviews.some((review) => review.id === id);
+			return HttpResponse.json(
+				reviewTraceOf(known ? reviewDetail(id) : { ...reviewDetailCompleted, id }),
+			);
+		}),
 		http.get(
 			"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/feedback-checks",
 			({ params }) =>

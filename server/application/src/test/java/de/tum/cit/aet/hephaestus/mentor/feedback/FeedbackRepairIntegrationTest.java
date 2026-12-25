@@ -27,8 +27,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
@@ -879,18 +877,10 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .feedbackId();
         transport.sender().send(workspace.getId(), revision);
         assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
-        store.decide(
-                workspace.getId(),
-                revision,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        EarlierDecisions.withdraw(context, workspace.getId(), revision, developerId);
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.physical.get(UUID.fromString(ref))).contains("withdrawn");
-        store.decide(
-                workspace.getId(),
-                revision,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore the current guidance."));
+        EarlierDecisions.restore(context, workspace.getId(), revision, developerId);
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.physical.get(UUID.fromString(ref))).isEqualTo("Cover the exception path.");
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
@@ -910,11 +900,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .pieces()
                 .getFirst()
                 .feedbackId();
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        withdraw();
         assertThat(visibility.withdrawn(workspace.getId(), revision)).isTrue();
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.updates).isZero();
@@ -1049,11 +1035,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .pieces()
                 .getFirst()
                 .feedbackId();
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        withdraw();
         pastRetention(feedbackId);
 
         deleteExpired();
@@ -1479,11 +1461,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(edited.getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(edited.getExternalRef()).isEqualTo(posted.getExternalRef());
 
-        store.decide(
-                workspace.getId(),
-                revision,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        EarlierDecisions.withdraw(context, workspace.getId(), revision, developerId);
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.retracted).contains(edited.getId());
         assertThat(provider.noteCreates).isEqualTo(1);

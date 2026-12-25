@@ -215,7 +215,6 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWriteNothingForFeedbackOfATeamReview() {
         rows.join(ws, team, developer);
-        writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/decisions", Map.of("action", "WITHDRAW"));
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/retry", Map.of());
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/recheck", Map.of());
         writesAsUnknown(HttpMethod.PUT, "/practices/feedback/%s/response", Map.of("resolution", "ADDRESSED"));
@@ -413,12 +412,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
         var before = feedbackState(shownOnWork);
         for (var token : List.of(elevated, memberOnly))
-            for (var write : List.of("/decisions", "/retry", "/recheck"))
-                send(
-                                HttpMethod.POST,
-                                "/practices/reviews/feedback/" + shownOnWork + write,
-                                write.equals("/decisions") ? Map.of("action", "WITHDRAW") : Map.of(),
-                                token)
+            for (var write : List.of("/retry", "/recheck"))
+                send(HttpMethod.POST, "/practices/reviews/feedback/" + shownOnWork + write, Map.of(), token)
                         .expectStatus()
                         .isForbidden()
                         .expectBody(Void.class);

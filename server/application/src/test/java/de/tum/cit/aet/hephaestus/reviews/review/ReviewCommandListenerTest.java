@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -279,6 +280,23 @@ class ReviewCommandListenerTest extends BaseUnitTest {
         listener.on(command(ADDRESS));
 
         verify(sink, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    /** The review of the first delivery can reserve the last of the budget, or hold the workspace. */
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewRequestRejected.Reason.class,
+            names = {"BUDGET_UNAVAILABLE", "ERASURE_RUNNING"})
+    void shouldNotAnswerAgainWhenTheReviewOfTheFirstDeliveryRejectsTheSecond(ReviewRequestRejected.Reason reason) {
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(new ReviewRequestRejected(reason, "refused"));
+        when(reviews.findByWorkspaceIdAndRequestKey(eq(11L), any())).thenReturn(Optional.of(mock(Review.class)));
+        var answers = new ArrayList<String>();
+        ReviewCommandReplies replies = (kind, comment, workspaceId, itemId, address, text) -> answers.add(text);
+
+        new ReviewCommandListener(requests, replies, reviews, memberships, feedback).on(command(ADDRESS));
+
+        assertThat(answers).isEmpty();
     }
 
     @Test

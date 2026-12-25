@@ -128,7 +128,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void beansHaveLimitedBusinessMethods() {
             Set<String> singleJobExceptions = Set.of(
-                    // One handler for each SCM event that is an activity fact, each writing that fact the same way.
+                    // One handler for each SCM event that is an act, each writing that act the same way.
                     "ActivityEventListener",
                     // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
                     // goes through it.
