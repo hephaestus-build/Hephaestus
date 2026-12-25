@@ -94,7 +94,7 @@ class EvaluationClockConfigurationTest {
                 .run(context -> assertThat(context)
                         .hasFailed()
                         .getFailure()
-                        .hasRootCauseMessage("Controlled clock cannot run with stored login credentials"));
+                        .hasMessage("Controlled clock cannot run with stored login credentials"));
     }
 
     @Test
