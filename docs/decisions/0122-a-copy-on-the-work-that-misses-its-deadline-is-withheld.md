@@ -140,3 +140,12 @@ This amendment applies the existing time limits to the delivery that [ADR 0160](
 
 **Planned check.** Hold an expired copy before its first write. Recover a write that started within the window through readback.
 A later request checks and stages a new copy under a new generation.
+
+## Update — 2026-12-25: nothing starts a withheld copy again by hand
+
+This ends decision 9 and the explicit request in item 2 of the amendment of 2026-12-06.
+**Request a new copy** and **Post these exact words** end with the other commands on the card ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), update of 2026-12-25).
+
+A copy that misses its deadline stays withheld, and the person reads its words on their practice page.
+The next review of the work can post a new copy.
+The deadline and its reasons do not change.

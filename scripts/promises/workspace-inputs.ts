@@ -136,11 +136,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"status",
 	],
 	"A place in a list or a period.": ["cursor", "month"],
-	"The caller's own key for the request.": [
-		"Idempotency-Key",
-		"requestId",
-		"requestKey",
-	],
+	"The caller's own key for the request.": ["Idempotency-Key", "requestId", "requestKey"],
 	"The version of the thing that the request names.": [
 		"If-Match",
 		"If-None-Match",

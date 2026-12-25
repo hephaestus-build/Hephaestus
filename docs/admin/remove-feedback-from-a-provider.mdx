@@ -1,53 +1,54 @@
 ---
 title: Remove feedback from a provider
-description: Withdraw a posted comment, delete each copy of feedback at the provider before an erasure or a purge, or find older Slack replies after a channel erasure.
+description: Take a posted comment back, delete each copy of feedback at the provider before an erasure or a purge, or find older Slack replies after a channel erasure.
 page_type: how-to
 ---
 
 Remove feedback from a provider when a comment that Hephaestus posted on the work must go, for example after wrong feedback.
-Start in the web app: it withdraws the comment and keeps a way back.
-Delete the comment at the provider only for an erasure, or when the web app cannot change the comment.
+Start in the web app when the observation behind the comment is wrong: a mark takes the comment back, and you can remove the mark.
+Delete the comment at the provider for an erasure, or when a mark does not fit or cannot change the comment.
 Deleting data in Hephaestus does not delete a provider comment.
 
 ## Before you start
 
-- For a withdrawal in the web app, you are a workspace admin of the affected workspace.
+- For a mark in the web app, you are a workspace admin of the affected workspace.
 - For a deletion at the provider, you are also an instance admin, and you have:
   - Read-only access to the application database.
   - Provider credentials that can delete the comments of the Hephaestus app, in a session apart from Hephaestus.
   - A restricted incident record for the results.
 
-## Withdraw the comment in the web app
+## Take the comment back in the web app
 
-A workspace admin can withdraw feedback on the work in GitHub and GitLab.
-Hephaestus edits each posted comment to say `This feedback was withdrawn.`
+A workspace admin can mark an observation of an operational review as incorrect.
+Hephaestus then edits each comment in GitHub and GitLab that rests on that observation to say `This feedback was withdrawn.`
 Silent mode also stops this edit.
 If silent mode is on, check the comment again after you turn silent mode off.
 
+You cannot mark a personal observation.
+A mark also does not fit a right observation with wrong words.
+For these comments, continue with [Stop new copies](#stop-new-copies) and delete the comment at the provider.
+
 1. Open the review under **Practices → Practice reviews → Reviews** in the workspace administration.
-2. Choose the correction that fits:
-   - For a personal review, open the feedback and select **Withdraw feedback**.
-     Give a reason, and confirm.
-     You cannot open or mark a personal observation.
-   - For an operational review with a wrong observation, select **Mark incorrect** on the observation.
-     Give a reason, and confirm.
-     Hephaestus withdraws each comment that rests on that observation.
-   - For an operational review with a right observation but wrong words, select **Withdraw feedback** on the feedback.
-     Give a reason, and confirm.
+2. Open the wrong observation and select **Mark incorrect**.
+   Give a reason, and confirm.
 3. On the provider, open each comment.
    It says `This feedback was withdrawn.`
-4. If a comment still shows the feedback, delete it at the provider, as the next sections describe.
+4. If a comment still shows the feedback, the provider did not confirm the edit.
+   Hephaestus tries 8 times, 30 seconds apart, and then stops.
+   When the provider answers again, select **Remove mark**, and then **Mark incorrect** again.
+5. If the comment still does not change, delete it at the provider, as the next sections describe.
    Do the same if the review says that the provider cannot correct the copy.
 
-To undo a mark on an operational observation, select **Remove mark**.
+To undo a mark, select **Remove mark**.
 Hephaestus puts the original words back in the same comments, and posts nothing again.
-To undo a withdrawal, select **Restore feedback**.
-The feedback goes out again only after every check passes.
-[Correct an observation](/user/practice-reviews#correct-an-observation) and [Withdraw feedback](/user/practice-reviews#withdraw-feedback) describe both corrections.
+[Correct an observation](/user/practice-reviews#correct-an-observation) describes the mark.
+
+Feedback that an earlier release withdrew stays withdrawn, and nobody can restore it.
+If its comment is still on the work, open the feedback and select **Retry withdrawal**.
 
 The developer can also remove a comment about their own work. Nobody can restore that comment.
 
-Slack messages and Hephaestus answers have no withdrawal. Delete them at the provider.
+You cannot take back Slack messages and Hephaestus answers in the web app. Delete them at the provider.
 
 Delete the copies at the provider before you purge the workspace. A purge removes the records that locate each copy.
 When retention or a disconnect deletes feedback, Hephaestus keeps the locations of posted comments and Slack replies for one more feedback retention period.

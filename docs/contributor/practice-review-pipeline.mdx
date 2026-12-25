@@ -2676,7 +2676,7 @@ The card records nothing, so a read of the card does not mark the feedback as re
 
 The card reads the on-work feedback of the same review and person.
 If composition withheld it, the card reads that row, which has its own ID.
-Of several such rows, the newest with a reason in `FeedbackStopReason.PERSON_ACTIONABLE` comes first.
+Of several such rows, the newest with a reason in `FeedbackStopReason.SHOWN_TO_PERSON` comes first.
 A `REPLACED` row is not the card's row when it has no posted copy:
 
 - A repair that edited a posted copy replaces it, so the card reads the newest edit.
@@ -2690,6 +2690,8 @@ Each copy's write marker records its lane and generation.
 So the pick does not depend on which review is newer.
 A withheld copy keeps the generation of an earlier send.
 So the card compares the highest generation of the replaced copies.
+
+Withdrawals and restores are decisions that an earlier release stored. Nothing records a new one.
 
 `FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
 
@@ -2709,7 +2711,7 @@ So the card compares the highest generation of the replaced copies.
    It is absent if the edit reached no comment.
    It is also absent after a withdrawal.
    An edit by a later review has its own card.
-   While its send runs, that card is also `POSTED`, with no command.
+   While its send runs, that card is also `POSTED`.
    After an end with an unknown write, the card stays like this, with `PARTIAL`.
    It links all comments. If the edit of one comment failed and no result is unknown, it links only those with the new words.
 4. A restore of retracted copies is `POSTING` while its send runs.
@@ -2722,7 +2724,7 @@ So the card compares the highest generation of the replaced copies.
 5. Then the feedback state decides: `STAGED` (`POSTING` when a write started), `DEADLINE_PASSED` or `WITHHELD`.
 
 The card follows `FeedbackState.VISIBLE_TO_DEVELOPER`, with one exception.
-A copy that is withheld for a reason in `FeedbackStopReason.PERSON_ACTIONABLE` is shown, because the person's own command repairs it.
+A copy that is withheld for a reason in `FeedbackStopReason.SHOWN_TO_PERSON` is shown, because the system caused it.
 An admin's withdrawal and every other decision of an admin or a policy stay hidden.
 The card then says `NONE`.
 One copy on the work states the feedback of every practice of the review.
@@ -2731,70 +2733,11 @@ A `STAGED` card shows the deadline that its send stored, and only until the firs
 The send of a repair has no deadline.
 A copy whose notes say everything has no summary in its words.
 
-#### Commands on the card
-
-The person confirms a command on the card with `sendCardCommand`, and reads it back with `getCardCommand`.
-Only this endpoint, called from the person's own session, confirms a command.
-
-The card states a `revision`, which is a SHA-256 digest of what the card shows.
-That is its body, `allowedCommands` and the ID of the open command.
-A hidden card keeps its revision when an admin decides, so the revision does not disclose the decision.
-A command names the revision that the person checked.
-If the revision changed, the card refuses the command with `stale-revision`.
-The card that the command checks is read again under the feedback lock.
-
-`allowedCommands` is empty while a send of the copy is pending or running, while a command is open, or when the feedback was replaced.
-A `POSTED` card allows `WITHDRAW`.
-After a withdrawal, it allows `WITHDRAW` again only while another try can remove a copy from the work.
-This is so for a posted copy when the provider did not confirm the removal (`TRANSIENT`), or when another account wrote the copy (`WRITTEN_BY_ANOTHER_ACCOUNT`).
-It is also so for a retracted copy when the provider did not confirm its restore, because its words can be back on the work.
-That is the rule of an admin's retry, and the runbook names the path for a removal that cannot succeed.
-
-A `DEADLINE_PASSED` card allows `POST_EXACT` when no newer feedback of the same work and person was queued to post.
-Posting the older words would replace that newer feedback on the work.
-Newer feedback that was queued blocks the post also when it never reaches the work.
-A `WITHDRAWN` card allows `POST_EXACT` when each withdrawal since the last restore is the person's own, and the restore can succeed.
-A restore can succeed when the work did not move on.
-It also needs a retracted copy that rests on no result marked incorrect and has no permanent error.
-
-A refused command writes nothing.
-`card-command-rejected` in `api-error-handling.mdx` names each reason.
-Every card of the copy shows the open command.
-The same `operationId` again, from any card of the copy, returns the stored command in its current state.
-`getCardCommand` also reads it from any card of the copy.
-
-`WITHDRAW` records the person's withdrawal decision through `FeedbackDecisionService`, with the person as the actor.
-It is the same decision and the same `RETRACT` send as an admin's withdrawal.
-No model takes part, so `WITHDRAW` also works while the model connection is down.
-
-`POST_EXACT` from `WITHDRAWN` records the person's restore decision in the same way.
-Main's restore path then puts the same copies back on the work in place, with no deadline.
-
-`POST_EXACT` from `DEADLINE_PASSED` first checks the delivery policy.
-A refusal rejects the command with `not-allowed-now`.
-Then it plans the withheld copies again and queues their send with a new deadline, 2 hours after the confirmation.
-A copy that rests on a result marked incorrect stays withheld.
-The first write checks the delivery policy, as for any send, and a send that misses the deadline withholds the copy again.
-
-The command stays `PENDING` until the sends of the copy end.
-`CardCommandSettlement` then settles it in the transaction that ends the last send.
-A person can remove a mark as incorrect while the work cannot be read.
-If no copy reached the work, this cancels a send that has not started, and settles the command in the same transaction.
-
-`WITHDRAW` is `DONE` when every copy is confirmed off the work.
-A copy that is posted, or whose write or restore has an unknown result, makes it `REFUSED`.
-The reason is `restored` when a restore undid the withdrawal, `deadline` when the send expired, and `attempt-limit` otherwise.
-
-`POST_EXACT` is `DONE` when a copy is posted and every other copy that it acts on is on the work too.
-A copy that rests on a result marked incorrect stays off the work.
-A restore acts only on the copies that reached the work, so a note that never reached it does not refuse the restore.
-
-The reason is `deadline` when the send expired.
-It is `work-moved-on` when the delivery policy refused after the confirmation because the work closed, merged or changed.
-It is `attempt-limit` otherwise, also for a cancelled send or a newer review that replaced the copy.
-
-`practice_card_commands_total` counts each settled command once, after its transaction commits.
-A withdrawal that a restore undid has the outcome `restored`, which the alert on refused commands does not count.
+The card takes no command.
+The person removes the comment with a [disagreement](#correct-results-and-feedback), and staff take it back with an incorrect mark.
+An earlier release stored commands of the card in `card_command`.
+The upgrade ended each open command as `ENDED`, and nothing writes the table.
+A person's export still contains their commands.
 
 ## Correct results and feedback
 
@@ -2831,7 +2774,7 @@ A copy that a check refuses is not posted, and it records the reason.
 Before the first send, the copy goes out in that send, with the same deadline.
 A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
 While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
-When the other copies missed their deadline or failed, the copy joins them, so the next command or retry posts them together.
+When the other copies missed their deadline or failed, the copy joins them, so the next retry posts them together.
 
 When newer feedback for the same person and work was queued, the removal posts nothing.
 Feedback that has no post yet then ends as replaced, also when a withdrawal ends.
@@ -2853,8 +2796,6 @@ After the removal, the page or Hephaestus can thus have two pieces about one pra
 
 An accepted mark removes a result from open-problem lists without changing its outcome.
 Neither mark ends the current result or restores older proof.
-Withdrawal changes a private card's visibility, not its results.
-Restore is the reverse action.
 A developer's disagreement does not mark a result automatically.
 
 With a disagreement, the developer can also ask to remove the comment (`feedback_copy.removal_asked_at`).
