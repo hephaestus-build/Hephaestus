@@ -18,6 +18,16 @@ import org.springframework.data.repository.query.Param;
 interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, Long> {
     String SHARED = "SCM mirror rows are shared across workspaces; callers pass the ids that one workspace recorded";
 
+    /**
+     * A commit with an author or a co-author whom no link names. The erasure of a co-author deletes their row and leaves
+     * only the mark.
+     */
+    String UNLINKED = """
+            (c.author_id IS NULL OR c.authored_text_erased OR EXISTS (
+                SELECT 1 FROM commit_contributor p
+                WHERE p.commit_id = c.id AND p.user_id IS NULL AND p.role <> 'COMMITTER'))
+            """;
+
     @Override
     @WorkspaceAgnostic(SHARED)
     default Map<Long, Set<Long>> peopleOn(Collection<Long> itemIds) {
@@ -35,8 +45,8 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
 
     @Override
     @WorkspaceAgnostic(SHARED)
-    default Set<Long> missingRepositories(Collection<Long> repositoryIds) {
-        return repositoryIds.isEmpty() ? Set.of() : findMissing(repositoryIds.toArray(Long[]::new));
+    default Set<Long> repositoriesWithUnlinkedAuthors(Collection<Long> repositoryIds) {
+        return repositoryIds.isEmpty() ? Set.of() : findUnlinkedRepositories(repositoryIds.toArray(Long[]::new));
     }
 
     @Override
@@ -60,18 +70,19 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
     List<Role> findRoles(@Param("itemIds") Long[] itemIds);
 
     @Query(value = """
-            SELECT DISTINCT cp.pull_request_id FROM commit_pull_request cp JOIN git_commit c ON c.id = cp.commit_id
-            WHERE cp.pull_request_id = ANY(CAST(:itemIds AS bigint[])) AND (c.author_id IS NULL OR EXISTS (
-                SELECT 1 FROM commit_contributor p
-                WHERE p.commit_id = c.id AND p.user_id IS NULL AND p.role <> 'COMMITTER'))
-            """, nativeQuery = true)
+            SELECT asked.id FROM unnest(CAST(:itemIds AS bigint[])) AS asked(id)
+            WHERE NOT EXISTS (SELECT 1 FROM issue stored WHERE stored.id = asked.id) OR EXISTS (
+                SELECT 1 FROM commit_pull_request cp JOIN git_commit c ON c.id = cp.commit_id
+                WHERE cp.pull_request_id = asked.id AND
+            """ + UNLINKED + ")", nativeQuery = true)
     Set<Long> findUnlinked(@Param("itemIds") Long[] itemIds);
 
     @Query(value = """
             SELECT asked.id FROM unnest(CAST(:ids AS bigint[])) AS asked(id)
-            WHERE NOT EXISTS (SELECT 1 FROM repository stored WHERE stored.id = asked.id)
-            """, nativeQuery = true)
-    Set<Long> findMissing(@Param("ids") Long[] ids);
+            WHERE NOT EXISTS (SELECT 1 FROM repository stored WHERE stored.id = asked.id) OR EXISTS (
+                SELECT 1 FROM git_commit c WHERE c.repository_id = asked.id AND
+            """ + UNLINKED + ")", nativeQuery = true)
+    Set<Long> findUnlinkedRepositories(@Param("ids") Long[] ids);
 
     @Query(value = """
             SELECT repository_id FROM git_commit

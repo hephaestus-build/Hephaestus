@@ -378,14 +378,16 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     }
 
     /**
-     * Redacts what the attempts that read work of the person stored, as their records name it. A
-     * repository, thread, result or feedback that is not stored any more counts as the person's, because no row says any
-     * more who wrote it:
+     * Redacts what the attempts that read work of the person stored, as their records name it. Work counts as the
+     * person's too when no row says who wrote it, because nothing can rule the person out: it is not stored any more, or
+     * a commit there has an author whom no link names.
      *
      * <ul>
-     *   <li>an issue or a pull request that the person had a role on when the attempt read it, or got one as the
-     *       author of a commit there;
-     *   <li>a loaded repository with a commit of the person, or with an item that the person has a role on;
+     *   <li>an issue or a pull request that the person had a role on when the attempt read it;
+     *   <li>a pull request that had a commit with an unlinked author then, and still has one, or on which the person has
+     *       a role now;
+     *   <li>a loaded repository with a commit of the person or of an unlinked author, or with an item that the person has
+     *       a role on;
      *   <li>a chat thread that the person wrote in. A thread that lost a message counts too when the workspace read a
      *       channel of the person's Slack team: a message goes with its author's opt-out;
      *   <li>a result or feedback that an earlier step of this erasure deleted, because it held the person's words.
@@ -393,10 +395,13 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
      */
     private void redactReaders(long workspaceId, PersonScope person, Set<Long> repositories, boolean hasChannels) {
         redactReadersOf(workspaceId, SourceKind.PERSON, person.userIds());
-        redactReadersOf(workspaceId, SourceKind.SCM_ITEM, person.scmArtifactIds());
+
+        var items = new HashSet<>(person.scmArtifactIds());
+        items.addAll(work.withUnlinkedAuthors(basis.sourceIds(workspaceId, SourceKind.SCM_ITEM)));
+        redactReadersOf(workspaceId, SourceKind.SCM_ITEM, items);
 
         var loaded = new HashSet<>(repositories);
-        loaded.addAll(work.missingRepositories(basis.sourceIds(workspaceId, SourceKind.REPOSITORY)));
+        loaded.addAll(work.repositoriesWithUnlinkedAuthors(basis.sourceIds(workspaceId, SourceKind.REPOSITORY)));
         redactReadersOf(workspaceId, SourceKind.REPOSITORY, loaded);
 
         var threads = new HashSet<>(person.conversationIds());

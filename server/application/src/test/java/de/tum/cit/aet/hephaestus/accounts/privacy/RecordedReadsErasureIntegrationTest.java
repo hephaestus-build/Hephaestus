@@ -63,8 +63,11 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     private static final long ISSUE_WITH_A_COMMENT_OF_THE_PERSON = 997103L;
     private static final long PULL_REQUEST_OF_THE_PERSONS_COMMIT = 997104L;
     private static final long PULL_REQUEST_OF_A_COLLEAGUES_COMMIT = 997105L;
+    private static final long PULL_REQUEST_OF_AN_UNLINKED_COMMIT = 997106L;
+    private static final long PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR = 997107L;
     private static final long PERSONS_REPOSITORY = 997201L;
     private static final long COLLEAGUES_REPOSITORY = 997202L;
+    private static final long REPOSITORY_OF_AN_UNLINKED_COMMIT = 997204L;
     /** No row names it, also no item of the person. */
     private static final long REPOSITORY_THAT_IS_GONE = 997203L;
 
@@ -182,7 +185,9 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                     COLLEAGUES_ISSUE,
                     ISSUE_WITH_A_COMMENT_OF_THE_PERSON,
                     PULL_REQUEST_OF_THE_PERSONS_COMMIT,
-                    PULL_REQUEST_OF_A_COLLEAGUES_COMMIT))
+                    PULL_REQUEST_OF_A_COLLEAGUES_COMMIT,
+                    PULL_REQUEST_OF_AN_UNLINKED_COMMIT,
+                    PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR))
                 rows.insert(
                         "issue",
                         Map.of(
@@ -214,7 +219,11 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                             ISSUE_WITH_A_COMMENT_OF_THE_PERSON,
                             "author_id",
                             target));
-            for (long pullRequest : List.of(PULL_REQUEST_OF_THE_PERSONS_COMMIT, PULL_REQUEST_OF_A_COLLEAGUES_COMMIT)) {
+            for (long pullRequest : List.of(
+                    PULL_REQUEST_OF_THE_PERSONS_COMMIT,
+                    PULL_REQUEST_OF_A_COLLEAGUES_COMMIT,
+                    PULL_REQUEST_OF_AN_UNLINKED_COMMIT,
+                    PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR)) {
                 rows.insert(
                         "git_commit",
                         Map.of(
@@ -226,6 +235,34 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                                 Long.toString(pullRequest).concat("c".repeat(34))));
                 rows.insert("commit_pull_request", Map.of("commit_id", pullRequest, "pull_request_id", pullRequest));
             }
+            jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR);
+            rows.insert(
+                    "commit_contributor",
+                    Map.of(
+                            "commit_id",
+                            PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR,
+                            "role",
+                            "CO_AUTHOR",
+                            "email",
+                            "co@author.test"));
+            rows.insert(
+                    "repository",
+                    Map.of(
+                            "id",
+                            REPOSITORY_OF_AN_UNLINKED_COMMIT,
+                            "native_id",
+                            REPOSITORY_OF_AN_UNLINKED_COMMIT,
+                            "provider_id",
+                            provider));
+            rows.insert(
+                    "git_commit",
+                    Map.of(
+                            "id",
+                            REPOSITORY_OF_AN_UNLINKED_COMMIT,
+                            "repository_id",
+                            REPOSITORY_OF_AN_UNLINKED_COMMIT,
+                            "sha",
+                            "d".repeat(40)));
             thread(rows, PERSONS_THREAD, "U1", 1);
             thread(rows, COLLEAGUES_THREAD, "U2", 1);
             thread(rows, THREAD_THAT_LOST_A_MESSAGE, "U2", 2);
@@ -278,12 +315,20 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
         // A later sync links the authors of the commits.
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", target, PULL_REQUEST_OF_THE_PERSONS_COMMIT);
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, PULL_REQUEST_OF_A_COLLEAGUES_COMMIT);
+        fetched("a pull request with a commit that nobody is linked to", peopleOn(PULL_REQUEST_OF_AN_UNLINKED_COMMIT));
+        fetched("a pull request with a co-author who is erased", peopleOn(PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR));
+        // The provider names the account while the erasure runs, so the row of the co-author goes.
+        jdbc.update("DELETE FROM commit_contributor WHERE commit_id = ?", PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR);
+        jdbc.update(
+                "UPDATE git_commit SET authored_text_erased = true WHERE id = ?", PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR);
+        fetched("a pull request that is gone", source(SourceKind.SCM_ITEM, NOT_STORED));
         fetched("the person's thread", source(SourceKind.CHAT_THREAD, PERSONS_THREAD));
         fetched("a colleague's thread", source(SourceKind.CHAT_THREAD, COLLEAGUES_THREAD));
         fetched("a thread that lost a message", source(SourceKind.CHAT_THREAD, THREAD_THAT_LOST_A_MESSAGE));
         fetched("a thread that is gone", source(SourceKind.CHAT_THREAD, NOT_STORED));
         loaded("a repository with the person's commit", PERSONS_REPOSITORY);
         loaded("a colleague's repository", COLLEAGUES_REPOSITORY);
+        loaded("a repository with a commit that nobody is linked to", REPOSITORY_OF_AN_UNLINKED_COMMIT);
         loaded("a repository that is gone", REPOSITORY_THAT_IS_GONE);
         // The document names its items too, and none is the person's.
         fetched("a colleague's issue in the person's repository", source(SourceKind.REPOSITORY, PERSONS_REPOSITORY));
@@ -306,10 +351,14 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         "the person's issue",
                         "an issue with a comment of the person",
                         "a pull request with a commit of the person",
+                        "a pull request with a commit that nobody is linked to",
+                        "a pull request with a co-author who is erased",
+                        "a pull request that is gone",
                         "the person's thread",
                         "a thread that lost a message",
                         "a thread that is gone",
                         "a repository with the person's commit",
+                        "a repository with a commit that nobody is linked to",
                         "a repository that is gone",
                         "an attempt from before the record",
                         "a result that is gone",
