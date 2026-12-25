@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
@@ -174,7 +174,7 @@ class ResultFreshnessTest {
         var source = mock(ScmItemService.class);
         var reader = new ScmSourceFingerprints(source, mock(ScmWorkCapture.class), mock(ScmItemTransactions.class));
         var query = new ProductItemQuery(
-                mock(ProductItemRepository.class),
+                mock(WorkItems.class),
                 List.of(source),
                 List.of(),
                 List.of(),

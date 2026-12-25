@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewMemberRepository;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -67,7 +67,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private MembershipRoster roster;
 
     @Autowired
-    private ProductItemRepository items;
+    private ReviewMemberRepository items;
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;

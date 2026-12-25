@@ -124,8 +124,8 @@ de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.
 de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request_review x1
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.issue x1
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.pull_request x1
-de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.file x2
-de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.repository x2
+de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.file x2
+de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.repository x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewCommandListener.java GITHUB x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/reviews/review/ReviewScanStoreService.java scm.file x2

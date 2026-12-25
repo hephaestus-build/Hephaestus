@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
@@ -44,7 +45,7 @@ public class ReviewScanStoreService implements ReviewScanStore {
     private final ReviewAssignmentQuery assignments;
     private final ResultRepository results;
     private final ItemIndexService writer;
-    private final ProductItemRepository itemRows;
+    private final WorkItems itemRows;
     private final Clock clock;
     private final ReviewSnapshotQueryService snapshots;
     private final ReviewRuntimeQuery runtime;
@@ -100,7 +101,8 @@ public class ReviewScanStoreService implements ReviewScanStore {
                 Objects.requireNonNull(review.getBudgetUsd(), "A scan must have a budget."),
                 review.getCreatedAt(),
                 review.isCancelRequested(),
-                itemRows.activeItem(review.getWorkspaceId(), review.getItemId()).isEmpty(),
+                itemRows.items(review.getWorkspaceId(), Set.of(review.getItemId())).stream()
+                        .noneMatch(item -> item.removedAt() == null),
                 review.getInventoryReceipt() != null,
                 review.inventoryComplete(),
                 listedPractices,
@@ -121,7 +123,7 @@ public class ReviewScanStoreService implements ReviewScanStore {
         var present = Set.copyOf(presentItemIds);
         var previous = itemRows.lockPreviousFiles(workspaceId, review.getItemId(), review.getCreatedAt());
         if (!present.isEmpty()) {
-            var count = itemRows.countSelectedFiles(workspaceId, review.getItemId(), present.toArray(Long[]::new));
+            var count = itemRows.countSelectedFiles(workspaceId, review.getItemId(), present);
             if (count != present.size())
                 throw new IllegalArgumentException("The inventory contains another repository's item.");
         }

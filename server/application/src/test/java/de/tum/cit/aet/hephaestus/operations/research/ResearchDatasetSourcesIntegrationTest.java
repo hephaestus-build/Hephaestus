@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.research;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -37,7 +38,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -279,7 +279,7 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
         participates(course.account());
         data.result(course, ResultOutcome.MET, at);
 
-        assertThatThrownBy(() -> file((workspaceId, ids) -> Map.of()))
+        assertThatThrownBy(() -> file(mock(WorkItems.class)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The research dataset could not resolve its items.");
     }
