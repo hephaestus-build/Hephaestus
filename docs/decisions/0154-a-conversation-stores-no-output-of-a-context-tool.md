@@ -90,7 +90,9 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
      The summary keeps its range and its `firstKeptEntryId`, and the row stays unredacted.
      So the replay still starts at that summary, and its size stays bounded.
      The next compaction updates the summary from the marker.
-   - It ships in the release after the one whose server stores notes, so no live server stores output after it.
+   - It ships in the release after the one whose server stores notes, so no live server stores a tool result with output after it.
+     The server of that earlier release can still store a summary that was written during an answer.
+     Before 1.0.0, each upgrade to a release stops every server before the migration, so that server stores none after it.
    - A restored database runs it again before the server serves, because the migrator applies every changeset that the database lacks.
    - It cannot be undone: the old outputs are the copies that this decision removes.
 6. This ADR covers the output of context tools only. Other stored words keep their rules:
