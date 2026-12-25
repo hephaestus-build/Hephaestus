@@ -55,7 +55,10 @@ public interface WorkspaceLocks {
      * that an earlier uninstall closed reopens; an admin or provider pause stays. While an owner's deletion runs, the
      * workspace does not reopen.
      */
-    Optional<Workspace> lockForNewInstallation(long organizationId);
+    Optional<OrganizationHolder> lockForNewInstallation(long organizationId);
+
+    /** The workspace that binds an organization, as {@link #lockForNewInstallation} left it. */
+    record OrganizationHolder(long workspaceId, boolean purged, boolean beingDeleted) {}
 
     /**
      * Share-locks the account's current membership of the workspace until the caller's transaction ends, and says
