@@ -16,7 +16,8 @@ import tools.jackson.databind.JsonNode;
  *     any other personal data in it belongs to {@code subjectAccountId} or {@code nativeRecipient}
  * @param subjectAccountId the account the effect addresses, so its erasure cancels the action
  * @param maxAttempts the attempts before the action ends {@link ActionStopReason#ATTEMPTS_EXHAUSTED}
- * @param expiresAt when an action that has not started is no longer worth sending; its first write clears it
+ * @param expiresAt when an action that has not started is no longer worth sending; the first write clears it, and a
+ *     removal keeps it
  * @param nativeRecipient the addressed provider identity, retained for native-identity erasure
  * @param restoreScope the scope declared by the kind, used by all admission paths
  * @param wanted whether the effect puts something at the provider or removes it
