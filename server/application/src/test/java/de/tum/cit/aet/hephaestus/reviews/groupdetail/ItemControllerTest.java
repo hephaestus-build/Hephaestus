@@ -34,7 +34,7 @@ class ItemControllerTest extends BaseUnitTest {
             names = {"VERSION_UNAVAILABLE", "SOURCE_NOT_READY"})
     void shouldReturnAnItemWithUnknownFactsWhenItsVersionIsUnavailable(ItemCaptureCode code) {
         when(items.require(1L, 2L)).thenReturn(item);
-        when(items.pin(item, null)).thenThrow(new ItemCaptureException(code, "Unknown"));
+        when(items.currentState(item)).thenThrow(new ItemCaptureException(code, "Unknown"));
         var reference = new ItemRefDTO("2", "scm.pull_request", "4", null, "#7", "Pilot work", null, null, null, null);
         when(trace.requireItem(1L, 2L)).thenReturn(reference);
 
@@ -50,7 +50,7 @@ class ItemControllerTest extends BaseUnitTest {
             names = {"ITEM_REMOVED", "ITEM_NOT_VISIBLE", "CONSENT_WITHHELD"})
     void shouldFindNoFactsForWorkThatIsGoneOrUnreadable(ItemCaptureCode code) {
         when(items.require(1L, 2L)).thenReturn(item);
-        when(items.pin(item, null)).thenThrow(new ItemCaptureException(code, "Unavailable"));
+        when(items.currentState(item)).thenThrow(new ItemCaptureException(code, "Unavailable"));
 
         assertThatThrownBy(() -> controller.facts(workspace, 2L)).isInstanceOf(EntityNotFoundException.class);
     }
@@ -62,7 +62,7 @@ class ItemControllerTest extends BaseUnitTest {
     void shouldKeepOtherCaptureFailuresVisible(ItemCaptureCode code) {
         when(items.require(1L, 2L)).thenReturn(item);
         var failure = new ItemCaptureException(code, "Capture failed");
-        when(items.pin(item, null)).thenThrow(failure);
+        when(items.currentState(item)).thenThrow(failure);
 
         assertThatThrownBy(() -> controller.facts(workspace, 2L)).isSameAs(failure);
     }
