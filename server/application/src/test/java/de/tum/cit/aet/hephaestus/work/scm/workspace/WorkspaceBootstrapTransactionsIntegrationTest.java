@@ -2,50 +2,65 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 
 class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest {
+    private static final String GITLAB = "https://bootstrap.gitlab.example.test";
+
     @Autowired
     private ApplicationContext context;
 
@@ -56,6 +71,9 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     private ConnectionService connections;
 
     @Autowired
+    private ConnectionProvisioning connect;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -64,23 +82,34 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     @Autowired
     private IdentityProviderRepository providers;
 
+    @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
+    private PersonRemovals removals;
+
+    @Autowired
+    private PeopleRegistry people;
+
     @Test
     void shouldReadProviderIdentityOutsideTransactionsThenCommitTheWorkspaceAndItsCredentialTogether() {
         String group = "bootstrap-" + UUID.randomUUID();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         var calls = new AtomicInteger();
-        var service = service(group, nativeId, connections, calls);
+        var service = service(group, nativeId, connect, calls);
         service.bootstrapDefaultGitLabPatWorkspace();
         var workspace = workspaces.findAllByAccountLoginIgnoreCase(group).stream()
                 .findFirst()
                 .orElseThrow();
-        var config = connections.findActiveGitLabConfig(workspace.getId()).orElseThrow();
+        var config = (GitLabConfig) connections
+                .findActiveConfig(workspace.getId(), IntegrationKind.GITLAB)
+                .orElseThrow();
         assertThat(config.gitlabGroupId()).isEqualTo(42L);
         assertThat(connections
                         .findActiveBearerToken(workspace.getId(), IntegrationKind.GITLAB)
                         .orElseThrow()
                         .token())
-                .isEqualTo("bootstrap-token");
+                .isEqualTo("token-of-" + group);
         assertThat(jdbc.queryForObject(
                         "select count(*) from \"user\" where native_id = ? and login = ?", Long.class, nativeId, group))
                 .isEqualTo(1L);
@@ -96,10 +125,10 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     void shouldRollBackPreparedUserAndWorkspaceWhenTheConnectionWriteFails() {
         String group = "rollback-" + UUID.randomUUID();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        var refused = mock(ConnectionService.class);
+        var refused = mock(ConnectionProvisioning.class);
         doThrow(new IllegalStateException("write refused"))
                 .when(refused)
-                .provisionPatConnection(any(), any(), any(), any(), any(), any());
+                .withToken(anyLong(), any(), any(), any(), any());
         var service = service(group, nativeId, refused, new AtomicInteger());
         assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
                 .isInstanceOf(IllegalStateException.class)
@@ -111,10 +140,31 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldCreateTheDefaultWorkspaceWithThePracticesOnTheNextStartAfterAFailedCopy() {
+        String group = "practices-" + UUID.randomUUID();
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        var service = service(group, nativeId, connect, new AtomicInteger());
+
+        databaseTestUtils.withFailingCatalogCopy(() -> assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
+                .isInstanceOf(InvalidInputException.class));
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
+
+        service.bootstrapDefaultGitLabPatWorkspace();
+        var workspace = workspaces.findAllByAccountLoginIgnoreCase(group).stream()
+                .findFirst()
+                .orElseThrow();
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from practice where workspace_id = ? and state = 'ACTIVE'",
+                        Long.class,
+                        workspace.getId()))
+                .isPositive();
+    }
+
+    @Test
     void shouldRefuseAnAmbientBootstrapTransactionBeforeProviderIo() {
         String group = "ambient-" + UUID.randomUUID();
         var calls = new AtomicInteger();
-        var service = service(group, 123L, connections, calls);
+        var service = service(group, 123L, connect, calls);
         new TransactionTemplate(transactions)
                 .executeWithoutResult(status -> assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
                         .isInstanceOf(IllegalStateException.class)
@@ -164,6 +214,100 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(configured)).isEmpty();
     }
 
+    @Test
+    void shouldHoldNoOwnerWhileTheGitHubBootstrapWaitsForAnErasure() throws Exception {
+        databaseTestUtils.cleanDatabase();
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        String login = "pat-" + UUID.randomUUID();
+        var service = gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login);
+
+        assertOwnerFreeWhileWaiting(
+                new PersonIdentity(gitHubProviderId(), Long.toString(nativeId), null),
+                service::bootstrapDefaultPatWorkspace);
+
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
+    }
+
+    @Test
+    void shouldCreateNoWorkspaceWhenTheErasureThatTheBootstrapWaitedForErasedTheOwner() {
+        databaseTestUtils.cleanDatabase();
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        long providerId = gitHubProviderId();
+        String login = "pat-" + UUID.randomUUID();
+        var service = gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login);
+
+        assertThatThrownBy(() -> assertOwnerFreeWhileWaiting(
+                        new PersonIdentity(providerId, Long.toString(nativeId), null),
+                        service::bootstrapDefaultPatWorkspace,
+                        () -> databaseTestUtils.erase(providerId, Long.toString(nativeId), null)))
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("whose data was erased");
+
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).isEmpty();
+    }
+
+    @Test
+    void shouldHoldNoOwnerWhileTheGitLabBootstrapWaitsForAnErasure() throws Exception {
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        String group = "waits-" + UUID.randomUUID();
+        long providerId = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> context.getBean(IdentityProviderLookup.Registration.class)
+                        .registerIdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
+        var service = service(group, nativeId, connect, new AtomicInteger());
+
+        assertOwnerFreeWhileWaiting(
+                new PersonIdentity(providerId, Long.toString(nativeId), null),
+                service::bootstrapDefaultGitLabPatWorkspace);
+
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).hasSize(1);
+    }
+
+    /**
+     * Runs {@code bootstrap} while this thread holds the copy fence as an erasure does, and takes the owner's identity
+     * key and account row once the bootstrap waits. A bootstrap that holds either one closes a deadlock.
+     */
+    private void assertOwnerFreeWhileWaiting(PersonIdentity owner, Runnable bootstrap) throws Exception {
+        assertOwnerFreeWhileWaiting(owner, bootstrap, () -> {});
+    }
+
+    /** {@code erasure} runs in the transaction that holds the fence, before it commits. */
+    private void assertOwnerFreeWhileWaiting(PersonIdentity owner, Runnable bootstrap, Runnable erasure)
+            throws Exception {
+        long account = people.ensureHuman(owner, "Bootstrap owner").requireAccountId();
+        var thread = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> waiting = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                copies.holdForErasure();
+                int backend = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                Future<?> started = thread.submit(bootstrap);
+                awaitASessionBlockedBy(backend, started);
+                removals.holdForErasure(List.of(owner));
+                assertThat(jdbc.queryForList(
+                                "SELECT id FROM account WHERE id = ? FOR UPDATE NOWAIT", Long.class, account))
+                        .containsExactly(account);
+                erasure.run();
+                return started;
+            }));
+            waiting.get(30, TimeUnit.SECONDS);
+        } finally {
+            thread.shutdownNow();
+        }
+    }
+
+    /** Reads pg_locks: pg_stat_activity would keep its first list of sessions until this transaction ends. */
+    private void awaitASessionBlockedBy(int backend, Future<?> contender) {
+        await().atMost(Duration.ofSeconds(30)).pollInSameThread().until(() -> {
+            assertThat(contender.isDone())
+                    .as("the bootstrap must wait for the erasure")
+                    .isFalse();
+            return Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'advisory'"
+                            + " AND ? = ANY(pg_blocking_pids(pid)))",
+                    Boolean.class,
+                    backend));
+        });
+    }
+
     private long gitHubProviderId() {
         return Objects.requireNonNull(IdentityProviderFixtures.gitHub(providers).getId());
     }
@@ -185,20 +329,21 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 gitHubProviderId()));
     }
 
-    /** The GitHub PAT bootstrap for {@code login}; GitHub answers {@code /users/{login}} from this test. */
+    /** The GitHub PAT bootstrap for {@code login}; this test answers for GitHub. */
     private WorkspaceProvisioningService gitHubService(
             String login, ErasedScmPeople erasure, long reportedNativeId, String reportedLogin) {
-        var github = WebClient.builder().exchangeFunction(request -> {
+        Function<String, FirstSource.Owner> github = asked -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
-            assertThat(request.url().getPath()).isEqualTo("/users/" + login);
-            return Mono.just(ClientResponse.create(HttpStatus.OK)
-                    .header("Content-Type", "application/json")
-                    .body("{\"id\":" + reportedNativeId + ",\"login\":\"" + reportedLogin
-                            + "\",\"name\":\"Pat Owner\",\"avatar_url\":\"https://avatars.example.com/p\","
-                            + "\"html_url\":\"https://github.com/" + reportedLogin + "\"}")
-                    .build());
-        });
+            assertThat(asked).isEqualTo(login);
+            return new FirstSource.Owner(
+                    reportedNativeId,
+                    reportedLogin,
+                    "Pat Owner",
+                    "https://avatars.example.com/p",
+                    "https://github.com/" + reportedLogin,
+                    null);
+        };
         var settings = new WorkspaceProperties(
                 true,
                 new WorkspaceProperties.DefaultProperties(login, "pat-token", List.of()),
@@ -215,51 +360,30 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(UserRepository.class),
                 erasure,
                 context.getBean(IdentityProviderLookup.class),
-                context.getBean(SourceProviderNamespaces.class),
+                context.getBean(IdentityProviderLookup.Registration.class),
+                copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                connections,
-                List.of(),
-                mock(ScmServerEndpointPolicy.class),
-                github,
-                List.of(),
-                List.of(),
+                new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github),
+                context.getBean(SourceConnections.class),
                 transactions,
                 List.of());
     }
 
     private WorkspaceProvisioningService service(
-            String group, long nativeId, ConnectionService owner, AtomicInteger calls) {
-        String origin = "https://gitlab.com";
-        var endpoints = mock(ScmServerEndpointPolicy.class);
-        var client = WebClient.builder()
-                .exchangeFunction(request -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
-                    assertThat(workspaces.findAllByAccountLoginIgnoreCase(group))
-                            .isEmpty();
-                    calls.incrementAndGet();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header("Content-Type", "application/json")
-                            .body("{\"id\":" + nativeId + ",\"username\":\"" + group
-                                    + "\",\"name\":\"Bootstrap owner\",\"bot\":false}")
-                            .build());
-                })
-                .build();
-        when(endpoints.clientFor(origin)).thenReturn(client);
-        var verifier = mock(SelectedRepositoryVerifier.class);
-        when(verifier.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(verifier.resolveAccountId("bootstrap-token", origin, group)).thenAnswer(invocation -> {
+            String group, long nativeId, ConnectionProvisioning connector, AtomicInteger calls) {
+        Function<String, FirstSource.Owner> gitlab = asked -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
+            assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
             calls.incrementAndGet();
-            return 42L;
-        });
+            return new FirstSource.Owner(nativeId, group, "Bootstrap owner", null, null, false);
+        };
         var settings = new WorkspaceProperties(
                 false,
                 null,
                 true,
-                new WorkspaceProperties.GitLabDefaultProperties(group, "bootstrap-token", origin),
+                new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, GITLAB),
                 null);
         return new WorkspaceProvisioningService(
                 settings,
@@ -271,16 +395,70 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(UserRepository.class),
                 context.getBean(ErasedScmPeople.class),
                 context.getBean(IdentityProviderLookup.class),
-                context.getBean(SourceProviderNamespaces.class),
+                context.getBean(IdentityProviderLookup.Registration.class),
+                copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                owner,
-                List.of(),
-                endpoints,
-                context.getBean(WebClient.Builder.class),
-                List.of(verifier),
-                List.of(),
+                new UnaskedSource(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab),
+                context.getBean(SourceConnections.class),
                 transactions,
                 List.of());
+    }
+
+    /** Confirms every token without a provider, and connects as the real one does. */
+    private record UnaskedSource(
+            IntegrationKind kind,
+            String serverUrl,
+            ConnectionProvisioning connect,
+            Runnable onConfirm,
+            Function<String, Owner> owner)
+            implements FirstSource {
+        @Override
+        public boolean canStartWorkspace(IntegrationKind tool) {
+            return tool == kind;
+        }
+
+        @Override
+        public boolean choosesRepositories(IntegrationKind tool) {
+            return false;
+        }
+
+        @Override
+        public boolean findsAccountById(IntegrationKind tool) {
+            return false;
+        }
+
+        @Override
+        public void requireLinkedPerson(IntegrationKind tool, @Nullable String serverUrl) {
+            throw new AssertionError("The start of the server has no signed-in person");
+        }
+
+        @Override
+        public Owner findOwner(Request request) {
+            return owner.apply(request.account());
+        }
+
+        @Override
+        public Optional<Repository> findRepository(Request request, String nameWithOwner) {
+            throw new AssertionError("The settings of this test name no repository");
+        }
+
+        @Override
+        public Confirmed confirm(Request request) {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            assertThat(request.tool()).isEqualTo(kind);
+            onConfirm.run();
+            var config =
+                    kind == IntegrationKind.GITHUB ? new GitHubPatConfig(null) : new GitLabConfig(serverUrl, 42L, null);
+            return new Confirmed(
+                    serverUrl,
+                    request.account(),
+                    AccountType.ORG,
+                    null,
+                    List.of(),
+                    workspaceId -> connect.withToken(
+                            workspaceId, config, request.account(), request.token(), "start-" + workspaceId));
+        }
     }
 }

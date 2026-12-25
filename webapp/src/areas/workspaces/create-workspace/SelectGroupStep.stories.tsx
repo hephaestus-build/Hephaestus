@@ -1,10 +1,12 @@
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import type { GitLabGroup } from "@/api/types.gen";
 import { AlertRegion } from "@/components/ui/alert";
 
+import type { PagedChoices } from "./PagedChoiceList";
 import { NoGroupsFound, SelectGroupStep } from "./SelectGroupStep";
-import { makeGroup, withWizardState } from "./stories-utils";
+import { makeGroup, withWizardReducer, withWizardState } from "./stories-utils";
 
 const hephaestusGroup = makeGroup(1, "Hephaestus", "ls1intum/hephaestus", {
 	visibility: "public",
@@ -18,24 +20,38 @@ const sampleGroups = [
 	makeGroup(5, "Design System", "ls1intum/design-system"),
 ];
 
+const onlyPage = (items: GitLabGroup[]): PagedChoices<GitLabGroup> => ({
+	status: "ready",
+	items,
+	page: 1,
+	hasNextPage: false,
+	search: "",
+});
+
 /**
  * Group picker step in the GitLab workspace creation wizard.
- * Displays a searchable list of GitLab groups with radio selection,
- * avatars, and visibility badges.
+ * GitLab searches and pages the list. The step shows one page as radios, with avatars and
+ * visibility badges, and names the chosen group on every page.
  */
 const meta = preview.meta({
 	component: SelectGroupStep,
+	args: {
+		choices: onlyPage(sampleGroups),
+		onSearch: fn(),
+		onPreviousPage: fn(),
+		onNextPage: fn(),
+	},
 	parameters: {
 		layout: "centered",
 		docs: {
 			description: {
 				component:
-					"Searchable radio-group list of GitLab groups. Uses WizardContext for state and dispatch.",
+					"Radio-group list of GitLab groups, one page at a time. The route reads the pages; WizardContext holds the choice.",
 			},
 		},
 	},
 	decorators: [
-		withWizardState({ step: 2, groups: sampleGroups }),
+		withWizardReducer({ step: 2 }),
 		(Story) => (
 			<div className="w-96">
 				<Story />
@@ -45,94 +61,171 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 });
 
-/**
- * Default state with multiple groups, none selected.
- */
+/** One page with every group and none chosen. A press chooses a group and names it above the list. */
 export const Default = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("Choose a group.")).toBeVisible();
+		await expect(canvas.queryByRole("navigation", { name: "Group pages" })).toBeNull();
+		await userEvent.click(canvas.getByRole("radio", { name: /Artemis/u }));
+		await expect(canvas.getByRole("radio", { name: /Artemis/u })).toBeChecked();
+		await expect(canvas.getByText("Selected: ls1intum/artemis")).toBeVisible();
+	},
+});
+
+/** A chosen group on the page shown. */
+export const WithSelection = meta.story({
+	decorators: [withWizardState({ step: 2, selectedGroup: hephaestusGroup })],
 	play: async ({ canvas }) => {
-		// The empty live region in the list leaves the last group without a dividing line.
-		const groups = canvas.getAllByRole("radio");
-		const lastRow = groups.at(-1)?.closest("label");
-		if (lastRow === null || lastRow === undefined) {
-			throw new Error("The last group must render in a row.");
-		}
-		await expect(getComputedStyle(lastRow).borderBottomWidth).toBe("0px");
+		await expect(canvas.getByRole("radio", { name: /Hephaestus/u })).toBeChecked();
+	},
+});
+
+/** The second page of a long list. Both directions stay open. */
+export const SecondPage = meta.story({
+	args: {
+		choices: {
+			status: "ready",
+			items: [makeGroup(101, "Group 101", "org/group-101")],
+			page: 2,
+			hasNextPage: true,
+			search: "",
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText("Page 2")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Next page" }));
+		await expect(args.onNextPage).toHaveBeenCalledOnce();
+		await userEvent.click(canvas.getByRole("button", { name: "Previous page" }));
+		await expect(args.onPreviousPage).toHaveBeenCalledOnce();
 	},
 });
 
 /**
- * A group is pre-selected (highlighted row).
+ * The chosen group is on another page: no radio is checked here, the line above the list still
+ * names the choice, and Tab still reaches the first radio.
  */
-export const WithSelection = meta.story({
-	decorators: [withWizardState({ step: 2, groups: sampleGroups, selectedGroup: hephaestusGroup })],
+export const ChosenOnAnotherPage = meta.story({
+	args: {
+		choices: {
+			status: "ready",
+			items: [
+				makeGroup(101, "Group 101", "org/group-101"),
+				makeGroup(102, "Group 102", "org/g-102"),
+			],
+			page: 2,
+			hasNextPage: false,
+			search: "",
+		},
+	},
+	decorators: [withWizardState({ step: 2, selectedGroup: hephaestusGroup })],
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("Selected: ls1intum/hephaestus")).toBeVisible();
+		for (const radio of canvas.getAllByRole("radio")) {
+			await expect(radio).not.toBeChecked();
+		}
+		await userEvent.click(canvas.getByRole("button", { name: "Search" }));
+		await userEvent.tab();
+		await expect(canvas.getByRole("radio", { name: /Group 101/u })).toHaveFocus();
+	},
+});
+
+/** The search goes to GitLab when it is sent, without the spaces around it. */
+export const Search = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.type(canvas.getByRole("searchbox", { name: "Search groups" }), " iris {Enter}");
+		await expect(args.onSearch).toHaveBeenCalledOnce();
+		await expect(args.onSearch).toHaveBeenCalledWith("iris");
+	},
+});
+
+/** GitLab finds no group for the search. This says nothing about the token. */
+export const SearchMatchesNothing = meta.story({
+	args: {
+		choices: { status: "ready", items: [], page: 1, hasNextPage: false, search: "zzz" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("searchbox", { name: "Search groups" })).toHaveValue("zzz");
+		await expect(canvas.getByText("No matching groups.")).toBeVisible();
+		await expect(canvas.queryByText(/No groups found/u)).toBeNull();
+	},
+});
+
+/** This page of the search is empty, and other pages can still hold a match. */
+export const SearchPageWithoutMatches = meta.story({
+	args: {
+		choices: { status: "ready", items: [], page: 1, hasNextPage: true, search: "zzz" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No matching groups on this page.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Next page" })).toBeEnabled();
+	},
+});
+
+/** A page is on its way. */
+export const Loading = meta.story({
+	args: { choices: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Loading groups…")).toBeVisible();
+		await expect(canvas.queryByRole("radio")).toBeNull();
+	},
+});
+
+/** GitLab limits requests: the text names the wait, and a retry reads the same page again. */
+export const GitLabLimitsRequests = meta.story({
+	args: {
+		choices: {
+			status: "error",
+			pending: false,
+			error: {
+				status: 503,
+				detail: "GitLab limits requests at the moment. Try again in 2 minutes.",
+			},
+			onRetry: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			/We could not load your groups.*Try again in 2 minutes/u,
+		);
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
+	},
 });
 
 /**
- * No groups: the step renders no list, and the wizard shows its message in a live region that was
- * mounted before the step (the route test checks that order).
+ * The token reads no groups: the wizard shows this message in place of the step, in a live region
+ * that was mounted before (the route test checks that order).
  */
-export const EmptyGroups = meta.story({
-	decorators: [withWizardState({ step: 2, groups: [] })],
+export const NoGroups = meta.story({
 	render: () => (
-		<>
-			<AlertRegion>
-				<NoGroupsFound />
-			</AlertRegion>
-			<SelectGroupStep />
-		</>
+		<AlertRegion>
+			<NoGroupsFound />
+		</AlertRegion>
 	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/No groups found/u);
-		await expect(canvas.queryByRole("radiogroup")).not.toBeInTheDocument();
 	},
-});
-
-/**
- * A search that matches nothing. The live region is in the list, empty, before the search, so the
- * message that the search brings is announced (ARIA22).
- */
-export const SearchMatchesNothing = meta.story({
-	play: async ({ canvas }) => {
-		const region = canvas.getByRole("status");
-		await expect(region).toBeEmptyDOMElement();
-		await userEvent.type(canvas.getByRole("textbox", { name: "Search groups" }), "zzz");
-		await waitFor(async () => expect(region).toHaveTextContent("No groups match “zzz”"));
-	},
-});
-
-/**
- * Single group available.
- */
-export const SingleGroup = meta.story({
-	decorators: [withWizardState({ step: 2, groups: [hephaestusGroup] })],
 });
 
 const VISIBILITIES = ["public", "internal", "private"];
 
-/**
- * Many groups to demonstrate scroll behavior.
- */
+/** A full page scrolls in its own box. */
 export const ManyGroups = meta.story({
-	decorators: [
-		withWizardState({
-			step: 2,
-			groups: Array.from({ length: 20 }, (_, i) =>
+	args: {
+		choices: {
+			status: "ready",
+			items: Array.from({ length: 30 }, (_, i) =>
 				makeGroup(i + 100, `Group ${i + 1}`, `org/group-${i + 1}`, {
 					visibility: VISIBILITIES[i % 3],
 				}),
 			),
-		}),
-	],
+			page: 1,
+			hasNextPage: true,
+			search: "",
+		},
+	},
 });
 
-/**
- * Groups without avatar URLs — shows fallback initials.
- */
+/** Groups without an avatar show their initials. */
 export const NoAvatars = meta.story({
-	decorators: [
-		withWizardState({
-			step: 2,
-			groups: sampleGroups.map((g) => ({ ...g, avatarUrl: undefined })),
-		}),
-	],
+	args: { choices: onlyPage(sampleGroups.map((group) => ({ ...group, avatarUrl: undefined }))) },
 });

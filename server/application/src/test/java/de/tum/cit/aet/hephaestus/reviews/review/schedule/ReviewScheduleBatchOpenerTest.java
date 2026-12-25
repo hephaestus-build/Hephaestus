@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopesFixtures;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;

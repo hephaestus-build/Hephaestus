@@ -40,13 +40,23 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
           AND e.target_type = 'commit' AND e.event_type = 'COMMIT_CREATED'
           AND e.actor_id IS DISTINCT FROM source.author_id
           AND (source.author_id IS NULL OR source.author_id IN (:admitted))
-          AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
-              ON u.provider_id = s.provider_id AND s.kind = 'ERASED'
-                AND u.native_id::text = s.provider_user_key AND s.team_key = ''
+          AND NOT EXISTS (SELECT 1 FROM person_view p JOIN "user" u
+              ON u.provider_id = p.provider_id AND p.refuses_records
+                AND u.native_id::text = p.provider_user_key AND p.provider_team_id = ''
               WHERE u.id = source.author_id)
         """,
             nativeQuery = true)
     int correctCommitActors(@Param("resolutionId") long resolutionId, @Param("admitted") List<Long> admitted);
+
+    @WorkspaceAgnostic("An erased commit author leaves the activity of each workspace that holds the source event")
+    @Modifying
+    @Query(value = """
+        UPDATE activity_event e SET actor_id = NULL FROM git_commit c
+        WHERE c.id IN (:commitIds) AND c.author_erased
+          AND e.repository_id = c.repository_id AND e.target_id = c.id
+          AND e.target_type = 'commit' AND e.event_type = 'COMMIT_CREATED' AND e.actor_id IS NOT NULL
+        """, nativeQuery = true)
+    int clearErasedCommitActors(@Param("commitIds") List<Long> commitIds);
 
     /**
      * Issue row {@code i} is contradicted by a pull request: GitHub numbers issues and pull requests in one
@@ -55,9 +65,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
      * request's. GitLab numbers issues and merge requests separately, so it is never a witness there.
      */
     String PULL_REQUEST_SIBLING = """
-                EXISTS (SELECT 1 FROM issue p JOIN identity_provider ip ON ip.id=p.provider_id
-                    WHERE p.issue_type='PULL_REQUEST' AND ip.type='GITHUB' AND p.provider_id=i.provider_id
-                      AND p.repository_id=i.repository_id AND p.number=i.number)
+                EXISTS (SELECT 1 FROM issue p
+                    WHERE p.issue_type='PULL_REQUEST' AND :#{#chunk.providerType()}='GITHUB'
+                      AND p.provider_id=i.provider_id AND p.repository_id=i.repository_id AND p.number=i.number)
                 """;
     /**
      * Targets whose issue lifecycle facts are invalid: a row that is a pull request now, and an issue row a
@@ -71,6 +81,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
                   AND (i.issue_type='PULL_REQUEST' OR (i.issue_type<>'PULL_REQUEST' AND
                 """ + PULL_REQUEST_SIBLING + "))";
 
+    /** SQL for issue row {@code i}, as {@code PullRequest#isMerged}: a merge time is a merge also without the flag. */
+    String MERGED = "(i.is_merged OR i.merged_at IS NOT NULL)";
+
     String ISSUE_ROWS = """
                 SELECT i.id parent_id, i.id target_id, i.author_id actor_id, v.occurred_at,
                        v.event_type, v.key_type, v.target_type
@@ -79,16 +92,20 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
                      CASE WHEN i.issue_type='PULL_REQUEST' THEN 'PULL_REQUEST_OPENED' ELSE 'ISSUE_CREATED' END,
                      CASE WHEN i.issue_type='PULL_REQUEST' THEN 'pull_request.opened' ELSE 'issue.created' END,
                      CASE WHEN i.issue_type='PULL_REQUEST' THEN 'pull_request' ELSE 'issue' END),
-                    (CASE WHEN i.issue_type='PULL_REQUEST' AND i.is_merged THEN i.merged_at ELSE i.closed_at END,
+                    (CASE WHEN i.issue_type='PULL_REQUEST' AND\s""" + MERGED + """
+                     THEN i.merged_at ELSE i.closed_at END,
                      CASE WHEN i.issue_type<>'PULL_REQUEST' THEN 'ISSUE_CLOSED'
-                          WHEN i.is_merged THEN 'PULL_REQUEST_MERGED' ELSE 'PULL_REQUEST_CLOSED' END,
+                          WHEN\s""" + MERGED + """
+                     THEN 'PULL_REQUEST_MERGED' ELSE 'PULL_REQUEST_CLOSED' END,
                      CASE WHEN i.issue_type<>'PULL_REQUEST' THEN 'issue.closed'
-                          WHEN i.is_merged THEN 'pull_request.merged' ELSE 'pull_request.closed' END,
+                          WHEN\s""" + MERGED + """
+                     THEN 'pull_request.merged' ELSE 'pull_request.closed' END,
                      CASE WHEN i.issue_type='PULL_REQUEST' THEN 'pull_request' ELSE 'issue' END)
                 ) v(occurred_at, event_type, key_type, target_type)
                 WHERE i.repository_id=:repositoryId AND i.deleted_at IS NULL
                   AND (v.event_type IN ('PULL_REQUEST_OPENED','ISSUE_CREATED')
-                       OR i.state='CLOSED' OR i.is_merged)
+                       OR i.state='CLOSED' OR\s""" + MERGED + """
+                      )
                   AND (i.issue_type='PULL_REQUEST' OR NOT
                 """ + PULL_REQUEST_SIBLING + ")";
     String REVIEW_ROWS = """
@@ -128,8 +145,16 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
             + REPLY_REVIEW_ROWS + ") s" + " UNION ALL " + "SELECT 'COMMENT' source_type, s.* FROM ("
             + COMMENT_ROWS + ") s" + " UNION ALL " + "SELECT 'REVIEW_COMMENT' source_type, s.* FROM ("
             + REVIEW_COMMENT_ROWS + ") s";
+
+    /**
+     * The rows of one source whose issues have an id after {@code after}, up to {@code last}. {@code providerType} is the
+     * type of the repository's provider.
+     */
+    record Chunk(String providerType, String source, long after, long last) {}
+
     String CANDIDATES = "WITH candidate AS (SELECT * FROM (" + SOURCES + """
-            ) source WHERE source_type=:source AND parent_id > :after AND parent_id <= :last)
+            ) source WHERE source_type=:#{#chunk.source()} AND parent_id > :#{#chunk.after()}
+              AND parent_id <= :#{#chunk.last()})
             """;
 
     @Query(value = """
@@ -165,11 +190,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     @Query(
             value = CANDIDATES + "SELECT DISTINCT actor_id FROM candidate WHERE actor_id IS NOT NULL ORDER BY actor_id",
             nativeQuery = true)
-    List<Long> findChunkActors(
-            @Param("repositoryId") long repositoryId,
-            @Param("source") String source,
-            @Param("after") long after,
-            @Param("last") long last);
+    List<Long> findChunkActors(@Param("repositoryId") long repositoryId, @Param("chunk") Chunk chunk);
 
     @Modifying
     @Query(value = CANDIDATES + """
@@ -180,9 +201,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int deleteReplyEvents(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
-            @Param("source") String source,
-            @Param("after") long after,
-            @Param("last") long last);
+            @Param("chunk") Chunk chunk);
 
     /**
      * Removes this workspace's issue lifecycle facts for invalid targets; their comments, reviews and pull
@@ -197,12 +216,29 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int deleteInvalidIssueEvents(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
-            @Param("source") String source,
+            @Param("chunk") Chunk chunk);
+
+    /**
+     * Removes this workspace's entry that merged work was closed without a merge. An entry from before the merge stays,
+     * because the pull request was reopened after it. An entry with the stored closing time always goes.
+     */
+    @Modifying
+    @Query(value = """
+            DELETE FROM activity_event e USING issue i
+            WHERE i.repository_id=:repositoryId AND i.id > :after AND i.id <= :last
+              AND i.issue_type='PULL_REQUEST' AND i.merged_at IS NOT NULL
+              AND e.workspace_id=:workspaceId AND e.repository_id=:repositoryId AND e.target_type='pull_request'
+              AND e.event_type='PULL_REQUEST_CLOSED' AND e.target_id=i.id
+              AND (e.occurred_at >= i.merged_at OR e.occurred_at=i.closed_at)
+            """, nativeQuery = true)
+    int deleteClosesOfMergedWork(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
             @Param("after") long after,
             @Param("last") long last);
 
-    @WorkspaceAgnostic("Provider source rows are shared; reconcileRepository checks that the workspace monitors the"
-            + " repository before any chunk is written")
+    @WorkspaceAgnostic("Provider source rows are shared; reconcileSource checks, with the workspace held, that it"
+            + " monitors the repository before each chunk is written")
     @Modifying
     @Query(value = CANDIDATES + """
             INSERT INTO activity_event
@@ -214,9 +250,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
                    :repositoryId, target_type, target_id, CURRENT_TIMESTAMP
             FROM candidate c
             WHERE occurred_at IS NOT NULL AND actor_id IN (:actors)
-              AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
-                  ON u.provider_id=s.provider_id AND s.kind='ERASED' AND u.native_id::text=s.provider_user_key
-                  WHERE u.id=c.actor_id AND s.team_key='')
+              AND NOT EXISTS (SELECT 1 FROM person_view p JOIN "user" u
+                  ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key
+                  WHERE u.id=c.actor_id AND p.provider_team_id='')
               AND NOT EXISTS (SELECT 1 FROM activity_event e
                   WHERE e.workspace_id=:workspaceId AND e.target_type=c.target_type
                     AND e.target_id=c.target_id AND (c.target_type='review' OR e.event_type=c.event_type))
@@ -225,8 +261,6 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     int insertChunk(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
-            @Param("source") String source,
-            @Param("after") long after,
-            @Param("last") long last,
+            @Param("chunk") Chunk chunk,
             @Param("actors") List<Long> actors);
 }

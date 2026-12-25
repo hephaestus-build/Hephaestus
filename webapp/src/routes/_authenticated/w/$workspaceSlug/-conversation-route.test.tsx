@@ -3,19 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type PathParams } from "msw";
 import { beforeAll, afterEach, assert, expect, it, vi } from "vitest";
 
-import type {
-	ConversationTurnRequest,
-	SupportShare,
-	SupportSharePreview,
-	SupportSharePreviewRequest,
-	SupportShareRequest,
-	SupportShareTurn,
-} from "@/api/types.gen";
+import type { ConversationTurnRequest } from "@/api/types.gen";
 import {
 	conversationEntriesOptions,
 	conversationOptions,
 } from "@/areas/mentor/hooks/conversation-cache";
-import type { Wire } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -148,6 +140,11 @@ async function liveStream(): Promise<FakeEventSource> {
 function streamedText(text: string) {
 	return (_content: string, element: Element | null) =>
 		element?.tagName === "P" && element.textContent === text;
+}
+
+/** Whether the one button with this name is pressed, as the page says it. */
+function pressed(name: RegExp) {
+	return screen.getByRole("button", { name }).getAttribute("aria-pressed");
 }
 
 /** The `cursor` of each read of the pages whose path ends with `path`, in order. */
@@ -764,6 +761,99 @@ it("takes an optimistic vote back when the server refuses it", async () => {
 	expect(screen.getByRole("button", { name: /^Helpful/u }).getAttribute("aria-pressed")).toBe(
 		"false",
 	);
+});
+
+it("keeps the newest vote on screen when the answer and the live event of an earlier one arrive late, so pressing it again clears it", async () => {
+	const fake = new ConversationFake();
+	const answer = fake.add({ kind: "ANSWER", text: "Link the issue in the description." });
+	serve(fake);
+	const answers = [deferred(), deferred()];
+	const waiting = [...answers];
+	const arrived: string[] = [];
+	server.use(
+		http.put("*/workspaces/acme/conversation/entries/:entryId/vote", async ({ request }) => {
+			arrived.push(await request.clone().text());
+			await waiting.shift()?.promise;
+		}),
+	);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await userEvent.click(
+		await screen.findByRole("button", { name: /^Helpful/u }, ROUTE_RENDER_WAIT),
+	);
+	const stream = await liveStream();
+	act(() => stream.open());
+	await waitFor(() => expect(arrived).toHaveLength(1));
+	await userEvent.click(screen.getByRole("button", { name: /^Not helpful/u }));
+	await waitFor(() => expect(pressed(/^Not helpful/u)).toBe("true"));
+
+	answers[0]?.resolve();
+	await waitFor(() => expect(arrived).toHaveLength(2));
+	act(() => {
+		stream.emit("entry", { ...answer, vote: "HELPFUL" });
+	});
+	await nextFrame();
+	expect(pressed(/^Not helpful/u)).toBe("true");
+	expect(pressed(/^Helpful/u)).toBe("false");
+
+	await userEvent.click(screen.getByRole("button", { name: /^Not helpful/u }));
+	answers[1]?.resolve();
+	await waitFor(() =>
+		expect(fake.votes).toStrictEqual([
+			{ entryId: answer.id, vote: "HELPFUL" },
+			{ entryId: answer.id, vote: "NOT_HELPFUL" },
+			{ entryId: answer.id, vote: null },
+		]),
+	);
+	expect(pressed(/^Not helpful/u)).toBe("false");
+	expect(pressed(/^Helpful/u)).toBe("false");
+});
+
+it("shows a vote on a reply in a thread while it is on its way", async () => {
+	giveRoom(ROOMY);
+	const fake = new ConversationFake();
+	const parent = fake.add({ kind: "USER", text: "How did my week go?" });
+	fake.add({ kind: "ANSWER", text: "Share blockers earlier.", parentEntryId: parent.id });
+	serve(fake);
+	const answer = deferred();
+	server.use(
+		http.put("*/workspaces/acme/conversation/entries/:entryId/vote", async () => {
+			await answer.promise;
+		}),
+	);
+
+	renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
+	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
+	await userEvent.click(await within(panel).findByRole("button", { name: /^Helpful/u }));
+	await waitFor(() => expect(pressed(/^Helpful/u)).toBe("true"));
+	expect(fake.votes).toHaveLength(0);
+
+	answer.resolve();
+	await waitFor(() => expect(fake.votes).toHaveLength(1));
+	await nextFrame();
+	expect(pressed(/^Helpful/u)).toBe("true");
+});
+
+it("shows no vote when the server refuses two votes cast in a row, since it saved neither", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "Link the issue in the description." });
+	serve(fake);
+	const refuse = deferred();
+	server.use(
+		http.put("*/workspaces/acme/conversation/entries/:entryId/vote", async () => {
+			await refuse.promise;
+			return HttpResponse.json({ status: 503 }, { status: 503 });
+		}),
+	);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await userEvent.click(
+		await screen.findByRole("button", { name: /^Helpful/u }, ROUTE_RENDER_WAIT),
+	);
+	await userEvent.click(screen.getByRole("button", { name: /^Not helpful/u }));
+	refuse.resolve();
+	await waitFor(() => expect(pressed(/^Not helpful/u)).toBe("false"));
+	expect(pressed(/^Helpful/u)).toBe("false");
 });
 
 it("deletes the developer's own message once they confirm", async () => {
@@ -2329,104 +2419,4 @@ it("offers no example while the developer has unsent words, so an example never 
 
 	await userEvent.clear(composer);
 	await screen.findByRole("list", { name: "Example questions" });
-});
-
-const SHARE_DIGEST = "d".repeat(64);
-
-/** The server's preview of a share: the diagnostics, and the question only when the person adds the messages. */
-function sharePreviewFor(
-	turnId: string,
-	body: SupportSharePreviewRequest,
-): Wire<SupportSharePreview> {
-	const turn = {
-		turnId,
-		runId: "a0000000-0000-4000-8000-000000000098",
-		workspaceSlug: "acme",
-		surface: "APP",
-		status: "FAILED",
-		attempt: 1,
-		failureReason: "MODEL_UNAVAILABLE",
-		queuedAt: "2026-09-11T09:00:00.000Z",
-	} satisfies Wire<SupportShareTurn>;
-	const recipients = [{ accountId: "7", displayName: "Ada Lovelace" }];
-	if (!body.includeText) {
-		return { turn, messages: [], recipients, validForDays: 7 };
-	}
-	return {
-		turn,
-		messages: [
-			{
-				entryId: "e0000000-0000-4000-8000-000000000001",
-				author: "QUESTION",
-				text: "Why does my build fail on the second run?",
-				createdAt: "2026-09-11T09:00:00.000Z",
-			},
-		],
-		textDigest: SHARE_DIGEST,
-		recipients,
-		validForDays: 7,
-	};
-}
-
-it("shares a question with one instance admin only after its exact preview", async () => {
-	const fake = new ConversationFake();
-	const turnId = "a0000000-0000-4000-8000-000000000099";
-	fake.add({ kind: "USER", text: "Why does my build fail on the second run?", turnId });
-	serve(fake);
-	const previews: SupportSharePreviewRequest[] = [];
-	const shares: SupportShareRequest[] = [];
-	server.use(
-		http.post<PathParams, SupportSharePreviewRequest>(
-			"*/workspaces/acme/support-shares/turns/:turnId/preview",
-			async ({ request }) => {
-				const body = await request.json();
-				previews.push(body);
-				return HttpResponse.json(sharePreviewFor(turnId, body));
-			},
-		),
-		http.post<PathParams, SupportShareRequest>(
-			"*/workspaces/acme/support-shares/turns/:turnId",
-			async ({ request }) => {
-				shares.push(await request.json());
-				return HttpResponse.json(
-					{
-						id: "a0000000-0000-4000-8000-000000000097",
-						turnId,
-						workspaceSlug: "acme",
-						recipient: { accountId: "7", displayName: "Ada Lovelace" },
-						includesText: true,
-						state: "ACTIVE",
-						createdAt: "2026-09-11T09:05:00.000Z",
-						expiresAt: "2026-09-18T09:05:00.000Z",
-						readCount: 0,
-					} satisfies Wire<SupportShare>,
-					{ status: 201 },
-				);
-			},
-		),
-	);
-
-	renderRouteAtWithRouter("/w/acme/conversation");
-	await userEvent.click(
-		await screen.findByRole("button", { name: /^Share with support/u }, ROUTE_RENDER_WAIT),
-	);
-	const dialog = await screen.findByRole("dialog", { name: "Share with support" });
-	await waitFor(() => expect(previews).toStrictEqual([{ includeText: false }]));
-	await within(dialog).findByText("The AI model or its provider stopped answering");
-	expect(within(dialog).queryByRole("list", { name: "Shared messages" })).toBeNull();
-	expect(shares).toStrictEqual([]);
-
-	await userEvent.click(within(dialog).getByRole("switch", { name: "Include the messages" }));
-	await waitFor(() => expect(previews.at(-1)).toStrictEqual({ includeText: true }));
-	await within(dialog).findByRole("list", { name: "Shared messages" });
-	await userEvent.click(within(dialog).getByRole("combobox", { name: "Who reads it" }));
-	await userEvent.click(await screen.findByRole("option", { name: "Ada Lovelace" }));
-	await userEvent.click(within(dialog).getByRole("button", { name: "Share" }));
-
-	await waitFor(() =>
-		expect(shares).toStrictEqual([
-			{ recipientAccountId: "7", includeText: true, textDigest: SHARE_DIGEST },
-		]),
-	);
-	await within(dialog).findByText("Shared with Ada Lovelace");
 });

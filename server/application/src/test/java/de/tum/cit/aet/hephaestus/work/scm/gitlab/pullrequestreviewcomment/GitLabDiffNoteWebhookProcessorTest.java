@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -10,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -29,8 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
-import java.time.Duration;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -82,7 +81,6 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     private GitLabReviewReconciler reviewReconciler;
 
     private GitLabDiffNoteWebhookProcessor processor;
-    private IdentityProvider provider;
     private ProcessingContext context;
 
     @BeforeEach
@@ -91,26 +89,18 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 gitLabUserService,
                 userRepository,
                 labelRepository,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ofMillis(200),
-                        Duration.ofMinutes(5)),
                 pullRequestRepository,
                 threadProcessor,
                 reviewCommentProcessor,
                 reviewCommentRepository,
-                reviewReconciler);
+                reviewReconciler,
+                new SimpleMeterRegistry());
 
-        provider = new IdentityProvider();
-        provider.setId(PROVIDER_ID);
-        provider.setType(IdentityProviderType.GITLAB);
         Repository repository = new Repository();
         repository.setId(REPO_ID);
         repository.setNameWithOwner("hephaestustest/demo-repository");
-        repository.setProvider(provider);
-        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update");
+        repository.setProviderId(PROVIDER_ID);
+        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update", IdentityProviderType.GITLAB);
     }
 
     @Test
@@ -118,7 +108,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         threadExists();
@@ -133,9 +123,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 .findOrCreateCommentedReview(
                         eq(pullRequest),
                         eq(author),
-                        eq("gid://gitlab/Discussion/" + DISCUSSION_ID),
-                        any(),
-                        eq(provider),
+                        argThat(discussion -> discussion.globalId().equals("gid://gitlab/Discussion/" + DISCUSSION_ID)),
+                        eq(PROVIDER_ID),
                         eq(context));
         verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
     }
@@ -144,7 +133,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     void shouldRefuseADiffNoteForAnotherMergeRequestAtTheSameNumber() {
         PullRequest other = new PullRequest();
         other.setNativeId(334_048L);
-        other.setProvider(provider);
+        other.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(other));
 
@@ -159,7 +148,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         when(reviewCommentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
@@ -176,7 +165,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         threadExists();
@@ -197,7 +186,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         threadExists();
@@ -205,7 +194,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
                 .thenReturn(author);
         PullRequestReview review = new PullRequestReview();
-        when(reviewReconciler.findOrCreateCommentedReview(any(), eq(author), any(), any(), any(), any()))
+        when(reviewReconciler.findOrCreateCommentedReview(any(), eq(author), any(), any(), any()))
                 .thenReturn(review);
 
         processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context);
@@ -217,7 +206,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
 
     /**
      * An erased person's new diff note is stored nowhere, and neither is its thread or merge request (#6188). A stored
-     * one of the hook's merge request is withheld (#6206); with no stored merge request, nothing is.
+     * one of the webhook's merge request is withheld (#6206); with no stored merge request, nothing is.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -227,7 +216,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(mergeRequestStored ? Optional.of(pullRequest) : Optional.empty());
 
@@ -248,7 +237,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         threadExists();
@@ -257,14 +246,14 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
 
         assertThat(handedOver().author()).isNull();
         assertThat(handedOver().authorId()).isEqualTo(AUTHOR_NATIVE_ID);
-        // The writer stored nothing, so the thread that this hook found or created goes when it is empty.
+        // The writer stored nothing, so the thread that this webhook found or created goes when it is empty.
         verify(threadProcessor).deleteIfEmpty(any(PullRequestReviewThread.class), eq(pullRequest));
     }
 
     private void threadExists() {
         PullRequestReviewThread thread = new PullRequestReviewThread();
         thread.setId(THREAD_ID);
-        when(threadProcessor.findOrCreateWebhookThread(any(), any(), eq(provider)))
+        when(threadProcessor.findOrCreateWebhookThread(any(), any(), eq(PROVIDER_ID)))
                 .thenReturn(thread);
         when(reviewCommentRepository.findFirstByThreadIdOrderByCreatedAtAsc(THREAD_ID))
                 .thenReturn(Optional.empty());
@@ -293,6 +282,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 false,
                 false,
                 Map.of("new_path", "src/auth.ts", "old_path", "src/auth.ts", "new_line", 12),
+                null,
                 "update",
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/merge_requests/2#note_" + NOTE_ID,
                 "2026-01-31 19:03:56 +0100",
@@ -316,7 +306,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 "2026-01-31 19:03:56 +0100",
                 null,
                 parentAuthorId,
-                246765L);
+                246765L,
+                null);
         return new GitLabNoteEventDTO(
                 "note",
                 "note",

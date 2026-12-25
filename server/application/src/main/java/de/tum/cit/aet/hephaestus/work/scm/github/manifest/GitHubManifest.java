@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.manifest;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -20,11 +21,6 @@ public class GitHubManifest implements IntegrationManifest {
     }
 
     @Override
-    public String displayName() {
-        return "GitHub";
-    }
-
-    @Override
     public String reviewCommitFor(@Nullable String recordedCommit, @Nullable String currentHead) {
         if (recordedCommit == null || recordedCommit.isBlank() || currentHead == null || currentHead.isBlank()) {
             return "UNKNOWN";
@@ -33,12 +29,14 @@ public class GitHubManifest implements IntegrationManifest {
     }
 
     @Override
-    public Set<Capability> declaredCapabilities() {
-        return Set.of(
-                Capability.WEBHOOK_INGEST,
-                Capability.TOKEN_REFRESH,
-                Capability.FEEDBACK_DELIVERY,
-                Capability.INLINE_FEEDBACK);
+    public Capabilities capabilities() {
+        return new Capabilities(
+                Set.of(
+                        Capability.WEBHOOK_INGEST,
+                        Capability.TOKEN_REFRESH,
+                        Capability.FEEDBACK_DELIVERY,
+                        Capability.INLINE_FEEDBACK),
+                Map.of(Capability.MESSAGING, "Hephaestus answers in comments and sends no other messages on GitHub."));
     }
 
     @Override

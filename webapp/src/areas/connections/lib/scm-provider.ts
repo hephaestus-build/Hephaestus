@@ -7,7 +7,7 @@ export function scmProviderOf(workspaceKind: string | undefined): {
 	kind: ScmKind | undefined;
 	label: string;
 } {
-	if (workspaceKind === undefined) {
+	if (workspaceKind !== "GITHUB" && workspaceKind !== "GITLAB") {
 		return { kind: undefined, label: "Source control" };
 	}
 	if (workspaceKind === "GITLAB") {

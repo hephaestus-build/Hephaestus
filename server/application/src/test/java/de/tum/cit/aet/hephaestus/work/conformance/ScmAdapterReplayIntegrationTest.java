@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -10,19 +12,30 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.consumer.IntegrationMessageDispatcher;
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabConnectionWebhookController;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -35,17 +48,18 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -69,6 +83,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClient;
 import tools.jackson.databind.ObjectMapper;
 
 /** The same milestone through each code host's inbox and listing, including what the core saw between deliveries. */
@@ -77,7 +92,10 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private static final String PROJECT = OWNER + "/sample";
 
     @Autowired
-    private GitLabProperties gitLabProperties;
+    private GitLabInstance gitLabInstance;
+
+    @Autowired
+    private GitLabSyncProperties gitLabProperties;
 
     @Autowired
     private ApplicationContext context;
@@ -113,10 +131,10 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore inbox;
 
     @Autowired
-    private IntegrationMessageDispatcher dispatcher;
+    private ProviderEventHandlerResolver resolver;
 
     @Autowired
-    private DeliveryInbox delivery;
+    private ProviderEventDispatch delivery;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -156,7 +174,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             IdentityProvider provider = github
                     ? IdentityProviderFixtures.gitHub(providers)
                     : providers.saveAndFlush(
-                            new IdentityProvider(IdentityProviderType.GITLAB, gitLabProperties.defaultServerUrl()));
+                            new IdentityProvider(IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl()));
             workspace = github
                     ? WorkspaceTestFixtures.persistInstallationWorkspace(
                             workspaces, connections, WorkspaceTestFixtures.installationWorkspace(701, OWNER), 701)
@@ -164,9 +182,9 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                             workspaces,
                             connections,
                             WorkspaceTestFixtures.gitLabPatWorkspace(OWNER),
-                            gitLabProperties.defaultServerUrl());
+                            gitLabInstance.defaultServerUrl());
             var project = new Repository();
-            project.setProvider(provider);
+            project.setProviderId(Objects.requireNonNull(provider.getId()));
             project.setNativeId(702L);
             project.setName("sample");
             project.setNameWithOwner(PROJECT);
@@ -196,21 +214,20 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     : new GraphQlReplay(replay, Vendor.GITLAB, "GetProjectMilestones", "project");
             Supplier<Object> sync = github ? githubListing(pages) : gitlabListing(pages);
 
-            pages.serve("throttled");
+            // The client knows the wait, so the sync waits and asks once more.
+            pages.serve("throttled", "throttled");
             Object throttled = sync.get();
-            pages.verifyRequests("<start>");
+            pages.verifyRequests("<start>", "<start>");
             assertThat(stored()).containsExactly(new Item(1, "Renamed", "OPEN"));
             assertThat(throttled)
-                    .as("Expected failure #6397: HTTP 429 loses the throttle result")
-                    .isEqualTo(github ? 0 : SyncResult.abortedError(0));
+                    .as("Expected failure #6397 on GitHub: HTTP 429 loses the throttle result")
+                    .isEqualTo(github ? 0 : SyncResult.abortedRateLimit(0));
             observe("throttled", throttled);
 
             pages.serve("truncated");
             Object truncated = sync.get();
             pages.verifyRequests("<start>");
-            assertThat(stored())
-                    .as("Expected failure #6396: missing pageInfo permits a deletion")
-                    .isEmpty();
+            assertThat(stored()).containsExactly(new Item(1, "Renamed", "OPEN"));
             observe("truncated", truncated);
 
             pages.serve("first", "last");
@@ -223,12 +240,27 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
 
         private double unhandled() {
             return meters
-                    .find(IntegrationCoreMetrics.WEBHOOK_UNHANDLED)
+                    .find(WebhookMetricNames.UNHANDLED)
                     .tag("provider", kind.name().toLowerCase(Locale.ROOT))
                     .counters()
                     .stream()
                     .mapToDouble(counter -> counter.count())
                     .sum();
+        }
+
+        /** The hooks of the connection. The replay registers no hook, so the first delivery stores one. */
+        private WebhookSet hooks(long connectionId) {
+            var hooks = context.getBean(ConnectionWebhooks.class);
+            if (hooks.find(workspace.getId(), connectionId).hooks().isEmpty()) {
+                ConnectionWebhookFixtures.store(
+                        context.getBean(TransactionTemplate.class),
+                        connections,
+                        hooks,
+                        workspace.getId(),
+                        connectionId,
+                        ConnectionWebhookFixtures.groupHook(702L, null));
+            }
+            return hooks.find(workspace.getId(), connectionId);
         }
 
         private void webhook(String step, String name, boolean valid, int expectedStatus, boolean queued)
@@ -240,7 +272,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             if (kind == IntegrationKind.GITHUB) {
                 var mac = Mac.getInstance("HmacSHA256");
                 var secret = Objects.requireNonNull(
-                        context.getBean(WebhookProperties.class).secret());
+                        context.getBean(GitHubWebhookProperties.class).webhookSecret());
                 mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
                 String signature = HexFormat.of().formatHex(mac.doFinal(valid ? body : new byte[0]));
                 signed = post.uri(ApiWebTestClient.root(context, "/webhooks/github"))
@@ -250,14 +282,21 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         .findActive(workspace.getId(), kind)
                         .orElseThrow()
                         .getId());
-                var route = context.getBean(GitLabRouteCredential.class)
-                        .issue(new GitLabRouteCredential.Route(
-                                id, workspace.getId(), gitLabProperties.defaultServerUrl(), 42L, OWNER));
+                WebhookSet held = hooks(id);
+                var route = context.getBean(GitLabWebhookSecretToken.class)
+                        .issue(new GitLabWebhookRoute(
+                                id,
+                                workspace.getId(),
+                                gitLabInstance.defaultServerUrl(),
+                                42L,
+                                Objects.requireNonNull(held.registration()),
+                                held.single().map(Hook::id).orElseThrow(),
+                                null));
                 signed = post.uri(ApiWebTestClient.root(
                                 context,
-                                GitLabConnectionWebhookController.PATH_PREFIX + id + "/" + route.keyId() + "/"
+                                GitLabWebhookSignatureVerifier.PATH_PREFIX + id + "/" + route.keyId() + "/"
                                         + route.routeId()))
-                        .header("X-Gitlab-Instance", gitLabProperties.defaultServerUrl())
+                        .header("X-Gitlab-Instance", gitLabInstance.defaultServerUrl())
                         .header("X-Gitlab-Token", valid ? route.token() : "invalid");
             }
             int status = signed.contentType(MediaType.APPLICATION_JSON)
@@ -274,22 +313,22 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     workspace.getId());
             assertThat(pending).as(step).hasSize(queued ? 1 : 0);
             if (queued) {
-                var claimed = inbox.claim(Duration.ofMinutes(1)).orElseThrow();
+                var claimed = StoredEventHandling.claim(inbox, resolver, Duration.ofMinutes(1))
+                        .orElseThrow();
                 assertThat(claimed.id()).isEqualTo(pending.getFirst());
                 var event = claimed.event();
                 assertThat(event.payload()).containsExactly(body);
-                var handler = dispatcher.dispatch(event.subject()).orElseThrow();
-                Runnable handle = () -> handler.onMessage(event);
+                var handler = resolver.dispatch(event.subject()).orElseThrow();
                 // The route fixture supplies GitLab's project confirmation without a live provider call.
-                delivery.dispatch(claimed, () -> {
+                delivery.dispatch(claimed, handler, (attempt, handle) -> {
                     if (kind == IntegrationKind.GITLAB) {
                         new GitLabRouteTestFixtures.Deliveries(
                                         connections,
-                                        context.getBean(ConnectionService.class),
+                                        context.getBean(ConnectionSettings.class),
                                         context.getBean(GitLabProjectAdmission.class),
                                         mapper,
                                         transactions,
-                                        gitLabProperties.defaultServerUrl())
+                                        gitLabInstance.defaultServerUrl())
                                 .handle(workspace, repository, request.body(), handle);
                     } else {
                         handle.run();
@@ -303,8 +342,9 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
         private Supplier<Object> githubListing(GraphQlReplay pages) {
             long scope = workspace.getId();
             var clients = mock(GitHubGraphQlClientProvider.class);
-            when(clients.forScope(scope))
-                    .thenReturn(pages.client(context.getBean("gitHubGraphQlClient", HttpGraphQlClient.class)));
+            when(clients.forScope(eq(scope), any()))
+                    .thenReturn(pages.client(GitHubCallsFixture.ofToken(context.getBean(GitHubCalls.class), "test")
+                            .graphQl(Duration.ofSeconds(30))));
             when(clients.getRateLimitRemaining(scope)).thenReturn(5000);
             var service = new GitHubMilestoneSyncService(
                     milestones,
@@ -314,23 +354,29 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     context.getBean(GitHubSyncProperties.class),
                     context.getBean(GitHubExceptionClassifier.class),
                     context.getBean(GitHubGraphQlSyncCoordinator.class),
-                    transactions);
+                    SourceWritesFixture.over(transactions));
             return () -> service.syncMilestonesForRepository(scope, repository.getId());
         }
 
         private Supplier<Object> gitlabListing(GraphQlReplay pages) {
             long scope = workspace.getId();
-            var clients = mock(GitLabGraphQlClientProvider.class);
-            when(clients.forScope(scope))
-                    .thenReturn(pages.client(context.getBean("gitLabGraphQlClient", HttpGraphQlClient.class)));
-            when(clients.getRateLimitRemaining(scope)).thenReturn(5000);
+            var gitlab = GitLabCallsFixture.over(
+                    GitLabCallsFixture.connected(scope, "https://adapter.example.test", "synthetic-token"),
+                    () -> context.getBean(WebClient.Builder.class).exchangeFunction(pages.replies()));
+            var clients = new GitLabGraphQlClientProvider(gitlab) {
+                @Override
+                public HttpGraphQlClient forScope(Long workspaceId, Duration longest) {
+                    return pages.recorded(super.forScope(workspaceId, longest));
+                }
+            };
             var service = new GitLabMilestoneSyncService(
                     clients,
                     context.getBean(GitLabGraphQlResponseHandler.class),
                     context.getBean(GitLabMilestoneProcessor.class),
                     milestones,
                     gitLabProperties,
-                    context.getBean(GitLabProjectAdmission.class));
+                    context.getBean(GitLabProjectAdmission.class),
+                    context.getBean(GitLabOrganizationLinkService.class));
             return () -> service.syncMilestonesForRepository(scope, repository);
         }
 

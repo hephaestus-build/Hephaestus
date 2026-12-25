@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptCredential;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
@@ -37,7 +37,7 @@ import org.springframework.data.jpa.repository.Query;
 /**
  * The dispatch grant and the commit lock a mentor request before its attempt (MENTOR-RUNTIME-CONTRACT.md § Attempt
  * proofs). A statement that row-locks both leaves their order to the query plan, so none may. A method that locks
- * both takes the request first. A connection transition takes the Slack binding guard before it erases or writes.
+ * both takes the request first. A connection transition locks the connection before it erases or writes.
  */
 class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final String REQUEST = "mentor_request";
@@ -154,27 +154,35 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * Every connection transition takes the Slack binding guard right after the lifecycle lock, before a disconnect's
-     * erasure and before its own write (#5545). The dispatch fence takes the guard before the provider store and the
-     * mentor rows, so a transition that erased first could deadlock with it.
+     * Every change of a connection's state locks the connection before a disconnect's erasure and before its own write
+     * (#5545). The dispatch fence share-locks the connection before the provider store and the mentor rows, so an ending
+     * that erased first could deadlock with it.
      */
     @Test
-    void shouldTakeTheBindingGuardBeforeATransitionErasesOrWrites() {
-        JavaMethod transition = classes.get(ConnectionService.class)
-                .getMethod(
-                        "applyTransition",
-                        Connection.class,
-                        ConnectionService.TransitionRequest.class,
-                        Consumer.class,
-                        boolean.class,
-                        boolean.class);
-        int guard = firstCall(transition, ConnectionRepository.class, "lockBindingGuard");
-        assertThat(guard)
-                .as("the guard comes before the erasure")
-                .isLessThan(firstCall(transition, Consumer.class, "accept"));
-        assertThat(guard)
-                .as("the guard comes before the transition's write")
-                .isLessThan(firstCall(transition, ConnectionRepository.class, "save"));
+    void shouldLockTheConnectionBeforeAnEndingErasesOrWrites() {
+        var lifecycle = classes.get(ConnectionLifecycle.class);
+        JavaMethod lock = methodNamed(lifecycle, "lockCurrent");
+        assertThat(firstCall(lock, ConnectionRepository.class, "acquireLifecycleLock"))
+                .as("the lock comes before the caller's own check of the row")
+                .isLessThan(firstCall(lock, Consumer.class, "accept"));
+
+        JavaMethod end = methodNamed(lifecycle, "end");
+        assertThat(firstCall(end, ConnectionLifecycle.class, "lockCurrent"))
+                .as("the lock comes before the erasure and the write of an ending")
+                .isLessThan(firstCall(end, Consumer.class, "accept"))
+                .isLessThan(firstCall(end, ConnectionRepository.class, "save"));
+
+        JavaMethod activate = methodNamed(lifecycle, "activate");
+        assertThat(firstCall(activate, ConnectionLifecycle.class, "lockCurrent"))
+                .as("the lock comes before the write of an activation")
+                .isLessThan(firstCall(activate, ConnectionRepository.class, "save"));
+    }
+
+    private static JavaMethod methodNamed(JavaClass owner, String name) {
+        return owner.getMethods().stream()
+                .filter(method -> method.getName().equals(name))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test

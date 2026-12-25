@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -37,18 +36,15 @@ public class GitLabMergeRequestReadinessReader {
     static final String DOCUMENT = "GetMergeRequestReadiness";
     private static final String MERGE_REQUEST = "project.mergeRequest";
 
-    /** One more request after GitLab asks to wait out its rate limit; the next event or sync reads again. */
-    private static final int ATTEMPTS = 2;
-
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final GitLabApprovalClient approvalClient;
 
     public GitLabMergeRequestReadinessReader(
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             GitLabApprovalClient approvalClient) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -140,7 +136,7 @@ public class GitLabMergeRequestReadinessReader {
     /**
      * What GitLab says about a merged merge request's merge: who merged it, when, and the commit it left. Each is
      * {@code null} where GitLab named none or failed to give it — a fast-forward merge can leave no merge commit, and a
-     * missing merger is never someone else, such as the author or whoever sent the hook.
+     * missing merger is never someone else, such as the author or whoever sent the webhook.
      *
      * @see <a href="https://docs.gitlab.com/api/merge_requests/#retrieve-a-merge-request">GitLab merge request
      *     fields</a>
@@ -172,8 +168,7 @@ public class GitLabMergeRequestReadinessReader {
         String context = sanitizeForLog(projectPath) + "!" + iid;
         HttpGraphQlClient client;
         try {
-            graphQlClientProvider.acquirePermission();
-            client = graphQlClientProvider.forScope(scopeId);
+            client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
         } catch (RuntimeException e) {
             log.warn(
                     "Skipped merge request readiness read: context={}, reason={}",
@@ -182,37 +177,26 @@ public class GitLabMergeRequestReadinessReader {
             return null;
         }
         try {
-            for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("iid", String.valueOf(iid)),
-                        gitLabProperties.graphqlTimeout());
-                var handled = responseHandler.handle(response, "merge request readiness for " + context, log);
-                if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
-                if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
-                    return null;
-                }
-                graphQlClientProvider.recordSuccess();
-                Facts facts = decode(Objects.requireNonNull(response));
-                if (facts == null) {
-                    log.warn("GitLab did not describe the merge request whole: context={}", context);
-                }
-                if (readApprovalRows
-                        && facts != null
-                        && "merged".equalsIgnoreCase(facts.state())
-                        && facts.approvers() != null
-                        && !GitLabMergeRequestReadiness.isSettling(facts.detailedMergeStatus())) {
-                    facts = facts.withApprovalRows(approvalClient.read(scopeId, facts.projectNativeId(), iid));
-                }
-                return facts;
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(DOCUMENT)
+                    .variable("fullPath", projectPath)
+                    .variable("iid", String.valueOf(iid)));
+            var handled = responseHandler.handle(response, "merge request readiness for " + context, log);
+            if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                return null;
             }
-            return null;
+            Facts facts = decode(Objects.requireNonNull(response));
+            if (facts == null) {
+                log.warn("GitLab did not describe the merge request whole: context={}", context);
+            }
+            if (readApprovalRows
+                    && facts != null
+                    && "merged".equalsIgnoreCase(facts.state())
+                    && facts.approvers() != null
+                    && !GitLabMergeRequestReadiness.isSettling(facts.detailedMergeStatus())) {
+                facts = facts.withApprovalRows(approvalClient.read(scopeId, facts.projectNativeId(), iid));
+            }
+            return facts;
         } catch (RuntimeException e) {
-            graphQlClientProvider.recordFailure(e);
             log.warn(
                     "Could not read merge request readiness: context={}, reason={}",
                     context,

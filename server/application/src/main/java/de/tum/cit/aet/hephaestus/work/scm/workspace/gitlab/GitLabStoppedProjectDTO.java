@@ -9,7 +9,7 @@ public record GitLabStoppedProjectDTO(
         @NonNull @Schema(description = "The workspace's repository item that holds the kept work")
         String repositoryItemId,
 
-        @NonNull String nameWithOwner,
+        @NonNull String pathWithNamespace,
 
         @NonNull @Schema(description = "Names the Stop that a removal of the kept work answers")
         UUID stopReceipt) {}

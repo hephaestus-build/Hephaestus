@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -72,13 +71,14 @@ class PersonDataServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void createService() {
+        Mockito.lenient().when(resolver.atEveryAddress(ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
         service = new PersonDataService(
                 new PersonDataScopeResolver(resolver, List.of(evidence), mock(OwnerScope.class)),
                 registry,
                 requests,
                 new PersonDataErasureHold(
                         suppression,
-                        mock(PersonDataWriteFence.class),
+                        mock(PersonRemovals.class),
                         mock(PersonDataCopyFence.class),
                         mock(AdministratorWorkspaceHold.class)),
                 mock(AccountDeletion.class),
@@ -149,6 +149,7 @@ class PersonDataServiceTest extends BaseUnitTest {
     private PersonDataRequest withoutAdministrator(PersonScope scope) throws SQLException {
         var request = new PersonDataRequest();
         request.startErasure(null);
+        request.setSelectedAgainAt(Instant.EPOCH);
         request.setScopeJson(mapper.writeValueAsString(scope));
         request.setSelectionsJson(mapper.writeValueAsString(Map.of("profile", new PersonDataSelection(List.of()))));
         var row = mock(ResultSet.class);
@@ -169,12 +170,22 @@ class PersonDataServiceTest extends BaseUnitTest {
         var identity = new PersonIdentity(7L, "42", null);
         UUID retainedJob = new UUID(0, 1);
         UUID copiedJob = new UUID(0, 2);
+        UUID result = new UUID(0, 3);
         var resolved = new PersonScope(
                 null, List.of(identity), List.of(), List.of(), List.of(), List.of(), List.of(retainedJob));
         var frozen = new PersonScope(
-                null, List.of(identity), List.of(), List.of(), List.of(), List.of(), List.of(retainedJob, copiedJob));
+                null,
+                List.of(identity),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(retainedJob, copiedJob),
+                List.of(),
+                List.of(result));
         when(resolver.resolve(null, List.of(identity))).thenReturn(resolved);
         when(evidence.jobsContaining(resolved)).thenReturn(Set.of(retainedJob, copiedJob));
+        when(evidence.resultsWithoutMakers(resolved)).thenReturn(Set.of(result));
         when(registry.select(frozen)).thenReturn(Map.of());
         when(registry.counts(Map.of())).thenReturn(Map.of());
 
@@ -183,5 +194,6 @@ class PersonDataServiceTest extends BaseUnitTest {
         var scope = mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
         assertThat(scope.accountId()).isNull();
         assertThat(scope.derivedJobIds()).containsExactly(retainedJob, copiedJob);
+        assertThat(scope.derivedResultIds()).containsExactly(result);
     }
 }

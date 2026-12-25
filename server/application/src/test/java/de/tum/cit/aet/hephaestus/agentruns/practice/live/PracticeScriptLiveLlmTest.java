@@ -355,8 +355,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     assignment,
                     objectMapper.readTree(workDir.resolve(SandboxLayout.CONTEXT_PREFIX + "metadata.json")
                             .toFile()),
-                    Objects.requireNonNull(job.getStartedAt()),
-                    null));
+                    Objects.requireNonNull(job.getStartedAt())));
         for (var entry : staged.entrySet()) {
             Path target = workDir.resolve(entry.getKey());
             Files.createDirectories(target.getParent());
@@ -541,7 +540,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         String head = change.path("head_sha").asString();
         Repository repository = new Repository();
         repository.setNativeId(System.nanoTime());
-        repository.setProvider(ensureGitHubProvider());
+        repository.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         repository.setName("fixture");
         repository.setNameWithOwner("test/fixture");
         repository.setHtmlUrl("https://github.com/test/fixture");
@@ -596,9 +595,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         @Nullable Instant admittedAt = job.getAvailableAt();
         byte[] record = Objects.requireNonNull(
                 transactions.execute(status -> LiveWorkRecords.staged(PullRequestContentSource.workRecord(
-                        pullRequests.findByIdForReviewContext(pullRequestId).orElseThrow(),
-                        capturedWork,
-                        admittedAt))));
+                        pullRequests.findById(pullRequestId).orElseThrow(), capturedWork, admittedAt))));
         Files.write(context.resolve("metadata.json"), record);
 
         // One capture for both sides: the job's snapshot, and the folder index the runner reads.

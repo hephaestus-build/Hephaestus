@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.io.Serial;
-import java.util.Locale;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * A stored credential exists but cannot be decrypted with the keys this server runs with. That is a
@@ -10,6 +10,7 @@ import java.util.Locale;
  * the key the credential was written with or replaces the credential, and until then every request
  * that needs the plaintext gets this answer.
  */
+@NamedInterface(name = "connection", propagate = false)
 public class CredentialUnreadableException extends RuntimeException {
 
     @Serial
@@ -20,7 +21,7 @@ public class CredentialUnreadableException extends RuntimeException {
 
     public CredentialUnreadableException(long connectionId, IntegrationKind kind, Throwable cause) {
         super(
-                "The stored " + kind.name().toLowerCase(Locale.ROOT) + " credential of connection "
+                "The stored " + kind.path() + " credential of connection "
                         + connectionId
                         + " cannot be read with the current encryption keys of the server. Replace the credential."
                         + " If someone changed the key by mistake, restore the key that encrypted the credential.",

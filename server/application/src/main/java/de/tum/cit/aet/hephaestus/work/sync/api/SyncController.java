@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -15,7 +18,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -41,6 +43,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequireAtLeastWorkspaceAdmin
 @Tag(name = "Sync", description = "Integration sync observability and manual controls")
 @Validated
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an admin of this workspace",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class SyncController {
 
     private final SyncStatusService syncStatusService;
@@ -51,6 +57,11 @@ public class SyncController {
 
     @GetMapping("/{connectionId}/sync")
     @Operation(summary = "Unified sync status for one connection")
+    @ApiResponse(responseCode = "200", description = "The sync status")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ConnectionSyncStatusDTO> getConnectionSyncStatus(
             WorkspaceContext workspace, @PathVariable Long connectionId) {
         return ResponseEntity.ok(syncStatusService.getStatus(workspace.id(), connectionId));
@@ -58,6 +69,11 @@ public class SyncController {
 
     @GetMapping("/{connectionId}/sync/resources")
     @Operation(summary = "Per-resource sync state (repos / channels / collections) for one connection")
+    @ApiResponse(responseCode = "200", description = "The state of each resource")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<SyncResourceStateDTO>> listConnectionSyncResources(
             WorkspaceContext workspace, @PathVariable Long connectionId) {
         return ResponseEntity.ok(syncStatusService.getResources(workspace.id(), connectionId));
@@ -65,6 +81,11 @@ public class SyncController {
 
     @GetMapping("/{connectionId}/sync/jobs")
     @Operation(summary = "Paginated sync job history for one connection")
+    @ApiResponse(responseCode = "200", description = "A page of sync jobs")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<OffsetPageDTO<SyncJobDTO>> listConnectionSyncJobs(
             WorkspaceContext workspace,
             @PathVariable Long connectionId,
@@ -83,6 +104,7 @@ public class SyncController {
      * Trigger a manual sync. Idempotent-absorb: a connection that already has an active job answers
      * 200 with that job rather than erroring, so a double-click "Sync now" is harmless.
      */
+    @RateLimited(RateLimit.SYNC_TRIGGER)
     @PostMapping("/{connectionId}/sync/jobs")
     @Operation(summary = "Trigger a manual sync or backfill", operationId = "triggerSyncJob")
     @ApiResponses({
@@ -128,7 +150,7 @@ public class SyncController {
     public ResponseEntity<SyncJobDTO> triggerConnectionSyncJob(
             WorkspaceContext workspace,
             @PathVariable Long connectionId,
-            @RequestBody @Valid @NotNull TriggerSyncJobRequestDTO body) {
+            @RequestBody @Valid TriggerSyncJobRequestDTO body) {
         Long triggeredByAccountId = SecurityUtils.getCurrentAccountId().orElse(null);
         SyncStatusService.TriggerOutcome outcome =
                 syncStatusService.triggerSync(workspace.id(), connectionId, body.type(), triggeredByAccountId);
@@ -137,6 +159,7 @@ public class SyncController {
                 : ResponseEntity.ok(outcome.job());
     }
 
+    @RateLimitExempt(reason = "stops a running job and starts none")
     @PatchMapping("/{connectionId}/sync/jobs/{jobId}")
     @Operation(summary = "Update a running sync job")
     @ApiResponses({
@@ -171,14 +194,8 @@ public class SyncController {
             WorkspaceContext workspace,
             @PathVariable Long connectionId,
             @PathVariable Long jobId,
-            @RequestBody @Valid @NotNull UpdateSyncJobRequestDTO body) {
+            @RequestBody @Valid UpdateSyncJobRequestDTO body) {
         SyncJobDTO job = syncStatusService.cancelJob(workspace.id(), connectionId, jobId);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(job);
-    }
-
-    @GetMapping("/catalog")
-    @Operation(summary = "Every integration kind this workspace could connect, joined against existing connections")
-    public ResponseEntity<List<IntegrationCatalogEntryDTO>> getIntegrationCatalog(WorkspaceContext workspace) {
-        return ResponseEntity.ok(syncStatusService.catalog(workspace.id()));
     }
 }

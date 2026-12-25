@@ -3,6 +3,7 @@ import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import { adminUsageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { currentMonthUtc, formatMonthLabel } from "@/areas/ai-models/admin/usage/usage-utils";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -31,6 +32,8 @@ function row(budgetUsd: number | undefined): AdminWorkspaceLlmUsage {
 		instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		instanceMonthlyBudgetUsd: budgetUsd,
+		instanceBudgetChoice: budgetUsd === undefined ? "NO_LIMIT" : "LIMIT",
+		ownProviderBudgetChoice: "NO_LIMIT",
 		instanceBudgetVerdict: "WITHIN",
 		instancePaused: false,
 		ownProviderTotalCostUsd: 0,
@@ -47,6 +50,8 @@ function detail(budgetUsd: number | undefined): WorkspaceLlmUsageReport {
 		instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		instanceMonthlyBudgetUsd: budgetUsd,
+		instanceBudgetChoice: budgetUsd === undefined ? "NO_LIMIT" : "LIMIT",
+		ownProviderBudgetChoice: "NO_LIMIT",
 		instanceBudgetVerdict: "WITHIN",
 		instancePaused: false,
 		ownProviderTotalCostUsd: 0,
@@ -76,7 +81,7 @@ function mockUsageRoutes(options: {
 	server.use(
 		http.get("*/admin/llm/usage", ({ request }) => {
 			requestedMonths.push(new URL(request.url).searchParams.get("month") ?? "");
-			return HttpResponse.json({ month: MONTH, workspaces: [row(budget)] });
+			return HttpResponse.json(adminUsageReport(MONTH, [row(budget)]));
 		}),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(detail(budget))),
 		http.put<PathParams, { monthlyBudgetUsd?: number }>(
@@ -132,6 +137,26 @@ describe("instance AI usage route", () => {
 		await waitFor(() =>
 			expect(screen.queryByText(/Acme has used \d+% of its shared-model budget/u)).toBeNull(),
 		);
+	});
+
+	// A null amount alone no longer means no limit: the server refuses it with 422.
+	it("sends No limit as unlimited, never as an empty amount", async () => {
+		const bodies: unknown[] = [];
+		mockUsageRoutes({ budgetUsd: 50 });
+		server.use(
+			http.put("*/admin/workspaces/:workspaceSlug/llm/budget", async ({ request }) => {
+				bodies.push(await request.json());
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		await renderUsageRoute();
+
+		fireEvent.click(screen.getByRole("button", { name: "Change budget for Acme (shared models)" }));
+		const dialog = await screen.findByRole("dialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: "No limit" }));
+
+		await screen.findByText("No limit saved. New calls resume within a minute.");
+		expect(bodies).toStrictEqual([{ unlimited: true }]);
 	});
 
 	it("says so out loud when a budget write fails after the dialog was dismissed", async () => {
@@ -195,7 +220,9 @@ function mockManyWorkspaces() {
 			instanceTotalCostUsd: index + 1,
 		};
 	});
-	server.use(http.get("*/admin/llm/usage", () => HttpResponse.json({ month: MONTH, workspaces })));
+	server.use(
+		http.get("*/admin/llm/usage", () => HttpResponse.json(adminUsageReport(MONTH, workspaces))),
+	);
 }
 
 function goToPageTwo() {

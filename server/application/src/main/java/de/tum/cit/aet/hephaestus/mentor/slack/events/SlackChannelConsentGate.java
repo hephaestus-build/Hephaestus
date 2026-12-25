@@ -30,9 +30,9 @@ public class SlackChannelConsentGate {
      *     as {@code PENDING} (denied).
      */
     @Transactional(readOnly = true)
-    public boolean ingestAllowed(long workspaceId, String channelId) {
+    public boolean ingestAllowed(long workspaceId, String teamId, String channelId) {
         return (monitoredChannelRepository
-                        .findConsentState(workspaceId, channelId)
+                        .findConsentState(workspaceId, teamId, channelId)
                         .orElse(ConsentState.PENDING)
                 == ConsentState.ACTIVE);
     }

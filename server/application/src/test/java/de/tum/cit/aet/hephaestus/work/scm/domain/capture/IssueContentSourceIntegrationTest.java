@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -38,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -95,7 +98,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var provider = providers.saveAndFlush(
                 new IdentityProvider(providerType, "https://" + UUID.randomUUID() + ".example.com"));
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(1L);
         repository.setName("repo");
         repository.setNameWithOwner("example/repo");
@@ -138,7 +141,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         int number = 2;
         for (Issue excluded : List.of(new PullRequest(), new Issue())) {
-            excluded.setProvider(provider);
+            excluded.setProviderId(Objects.requireNonNull(provider.getId()));
             excluded.setRepository(repository);
             excluded.setNativeId((long) number);
             excluded.setNumber(number++);
@@ -177,7 +180,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
 
         for (long nativeId : List.of(1L, 2L)) {
             var comment = new IssueComment();
-            comment.setProvider(provider);
+            comment.setProviderId(Objects.requireNonNull(provider.getId()));
             comment.setNativeId(nativeId);
             comment.setIssue(positive);
             comment.setBody("A captured comment");
@@ -196,17 +199,18 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     private void connect(Workspace workspace, IdentityProviderType providerType, String serverUrl) {
         IntegrationKind kind = IntegrationKind.valueOf(providerType.name());
         ConnectionConfig config = kind == IntegrationKind.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(1L, "example", serverUrl, Set.of())
-                : new ConnectionConfig.GitLabConfig(serverUrl, 42L, null, Set.of(), null);
-        var connection = new Connection(workspace, kind, serverUrl, config);
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+                ? new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE), serverUrl)
+                : new GitLabConfig(serverUrl, 42L, null);
+        var connection = new Connection(workspace.getId(), kind, config);
+
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 
     private void upsert(Repository repository, @Nullable Integer count, Instant updatedAt) {
         issues.upsertCore(
                 1L,
-                Objects.requireNonNull(repository.getProvider().getId()),
+                repository.getProviderId(),
                 1,
                 "Work",
                 null,
@@ -237,7 +241,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = ScmCaptureFixtures.context(metadata, workspaceId, true);
         var pinned = ItemFixtures.snapshot(fixture.pinned().item(), Map.of())
                 .version(revisions.of(ScmEventPayload.IssueData.from(issue)))
-                .integration(new IntegrationRef(IntegrationKind.valueOf(providerType.name()), workspaceId, null))
+                .integration(
+                        new WorkspaceConnectionRef(IntegrationKind.valueOf(providerType.name()), workspaceId, null, 1L))
                 .build();
         return source.capture(
                 new ScmCaptureContext(

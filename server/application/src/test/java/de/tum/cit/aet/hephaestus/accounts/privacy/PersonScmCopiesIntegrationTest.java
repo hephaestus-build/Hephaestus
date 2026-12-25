@@ -156,6 +156,13 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         rows.insert(
                 "commit_file_change",
                 Map.of("id", 995611L, "commit_id", 995608L, "filename", "co-authored-path", "change_type", "MODIFIED"));
+        jdbc.update("UPDATE git_commit SET author_email = 'target@example.test' WHERE id = 995604");
+        // Both emails wait for a connection that can ask about them.
+        jdbc.update("""
+                INSERT INTO commit_identity_resolution(repository_id, commit_id, contributor_id, source, state, attempts)
+                VALUES (995601, 995604, NULL, 'AUTHOR', 'PENDING', 0),
+                       (995601, 995608, 995609, 'CONTRIBUTOR', 'PENDING', 0)
+                """);
         long adminId = Objects.requireNonNull(administrator.getId());
         var preview = service.preview(
                 adminId, null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
@@ -213,6 +220,11 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE id=995609", Long.class))
                 .isZero();
+        assertThat(jdbc.queryForList(
+                        "SELECT c.author_email FROM commit_identity_resolution q JOIN git_commit c ON c.id=q.commit_id",
+                        String.class))
+                .as("a waiting row of the queue names the commit, and no email is left on it")
+                .containsExactly((String) null);
         assertThat(jdbc.queryForObject("SELECT name FROM commit_contributor WHERE id=995610", String.class))
                 .isEqualTo("Other author");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_file_change WHERE id=995611", Long.class))
@@ -228,7 +240,11 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.signer.example.test"))
                 .getId());
         long providerId = Objects.requireNonNull(provider.getId());
-        var target = users.saveAndFlush(TestUserFactory.createUser(42L, "signing-target", provider));
+        var signer = TestUserFactory.createUser(42L, "Signing-Target", provider);
+        // A display name can be the login of somebody else.
+        signer.setName("Signing-Third");
+        var target = users.saveAndFlush(signer);
+        var third = users.saveAndFlush(TestUserFactory.createUser(126L, "signing-third", provider));
         var other = users.saveAndFlush(TestUserFactory.createUser(84L, "signing-other", provider));
         var administrator = new Account("Administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
@@ -314,6 +330,46 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                             other.getId(),
                             "signature_signer_login",
                             "signing-other"));
+            // The person can also sign a commit that others wrote and committed.
+            rows.insert(
+                    "git_commit",
+                    Map.of(
+                            "id",
+                            996609L,
+                            "repository_id",
+                            996601L,
+                            "sha",
+                            "7".repeat(40),
+                            "author_id",
+                            other.getId(),
+                            "committer_id",
+                            other.getId(),
+                            "signature_signer_login",
+                            "signing-TARGET"));
+            rows.insert(
+                    "git_commit",
+                    Map.of(
+                            "id",
+                            996610L,
+                            "repository_id",
+                            996607L,
+                            "sha",
+                            "6".repeat(40),
+                            "signature_signer_login",
+                            "signing-target"));
+            rows.insert(
+                    "git_commit",
+                    Map.of(
+                            "id",
+                            996611L,
+                            "repository_id",
+                            996601L,
+                            "sha",
+                            "5".repeat(40),
+                            "author_id",
+                            other.getId(),
+                            "signature_signer_login",
+                            third.getLogin()));
             rows.insert(
                     "pull_request_review_comment",
                     Map.of(
@@ -351,17 +407,25 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("signing-target"));
         assertThat(export.toString()).doesNotContain("signing-other");
         service.requestErasure(preview.request().getId(), adminId, true, false);
+        // The restriction empties the profile, and the sweep can do so before the erasure reads the commits.
+        jdbc.update("UPDATE \"user\" SET login = 'erased:' || id, name = NULL WHERE id = ?", target.getId());
         service.run(preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
 
         assertThat(jdbc.queryForList(
-                        "SELECT signature_signer_login FROM git_commit WHERE id IN (996602, 996603, 996606, 996608)",
+                        "SELECT signature_signer_login FROM git_commit WHERE id IN (996602, 996603, 996606, 996608, 996609)",
                         String.class))
                 .containsOnlyNulls()
-                .hasSize(4);
+                .hasSize(5);
         assertThat(jdbc.queryForObject("SELECT signature_signer_login FROM git_commit WHERE id=996604", String.class))
                 .isEqualTo("signing-other");
+        assertThat(jdbc.queryForObject("SELECT signature_signer_login FROM git_commit WHERE id=996610", String.class))
+                .as("the same login on another provider belongs to another person")
+                .isEqualTo("signing-target");
+        assertThat(jdbc.queryForObject("SELECT signature_signer_login FROM git_commit WHERE id=996611", String.class))
+                .as("the name of the erased person is the login of another person")
+                .isEqualTo("signing-third");
         assertThat(jdbc.queryForObject(
                         "SELECT author_id IS NULL AND body IS NULL AND diff_hunk=? FROM pull_request_review_comment"
                                 + " WHERE id=996605",

@@ -162,8 +162,7 @@ A person with an account is on the page only after they choose to show. Contribu
 account are counted but not named, unless the workspace administrator chooses to name them.
 For each person on the page, it shows the display name, login and avatar; the pull requests opened,
 merged and reviewed, the issues opened and the active weeks in a selected period; a Contributions
-total, a position number and links to the work. The data comes from the public repositories on
-[GitHub or GitLab]. The page never shows practices, practice results, feedback, Slack or Outline
+total and links to the work. The data comes from the public repositories on [GitHub or GitLab]. The page never shows practices, practice results, feedback, Slack or Outline
 content, or AI review content.
 
 Purpose: [purpose]. Legal basis: [legal basis]. The page is computed on each request and holds no
@@ -353,10 +352,9 @@ Legal basis: your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time i
 Withdrawing doesn't affect issues that are already public. You can make each of them private.
 ```
 
-### Public workspace hosts
+### Cookies of the web app
 
-With public workspace hosts on, each workspace also has a host name, such as `team.example.org`, which redirects to the instance host.
-Sign-in and its cookies stay on the instance host.
+Sign-in and its cookies are on the instance host.
 The web app asks for no cookie choice, because it sets no optional cookie.
 The theme is one cookie, `hephaestus-theme`, on the instance host only (`SameSite=Lax`, and `Secure` on HTTPS).
 No other host receives it, and the documentation site keeps its own choice in the browser's local storage.
@@ -365,13 +363,11 @@ It is a strictly necessary preference cookie that the reader sets, and it expire
 Releases before this one set it for the instance host and the hosts under it.
 The web app ends that cookie the next time it loads.
 
-A wildcard certificate through the DNS-01 challenge needs no proxy, and the DNS provider receives no request data.
-If a proxy or CDN serves the hosts, it is a recipient.
+If a proxy or CDN serves the instance host, it is a recipient.
 Name it in the notice.
 
 ```md
-A workspace can have its own address, such as [team.example.org], which redirects to [example.org].
-Sign-in and its cookies stay on [example.org]. [example.org] sets one
+Sign-in and its cookies are on [example.org]. [example.org] also sets one
 strictly necessary cookie, hephaestus-theme, that remembers your light or dark mode for one year after your last visit.
-[If a proxy or CDN serves these addresses: its provider, role and transfer basis.]
+[If a proxy or CDN serves this address: its provider, role and transfer basis.]
 ```

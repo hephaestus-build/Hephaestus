@@ -132,7 +132,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         var created = new Repository();
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         created.setNativeId(nativeId);
         created.setName(path.substring(path.lastIndexOf('/') + 1));
         created.setNameWithOwner(path);
@@ -144,7 +144,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private Issue issue(Repository repository, long nativeId, int number) {
         var created = new Issue();
-        created.setProvider(repository.getProvider());
+        created.setProviderId(repository.getProviderId());
         created.setNativeId(nativeId);
         created.setRepository(repository);
         created.setNumber(number);

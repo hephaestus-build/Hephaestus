@@ -153,22 +153,24 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	COMPOSITION_UNCONFIRMED:
 		"The observations are kept, but we could not confirm where the feedback went.",
 	PROVIDER_UNAVAILABLE: "The AI provider was unavailable or rate-limited for too long.",
-	EVIDENCE_TOO_LARGE: "The work’s evidence was larger than a review can hold.",
+	EVIDENCE_TOO_LARGE: "The work’s evidence was larger than a review can read.",
 	SOURCES_MOVED:
 		"Something its practices read changed before they started, so Hephaestus measures them again.",
 	NOT_RUN: "Hephaestus did not get to every practice, so it measures the rest again.",
 	AUTHORITY_CHANGED:
-		"Access to the workspace changed while it ran, so Hephaestus measures the rest again.",
+		"Something changed while it ran, so it stopped. A later review can measure the rest.",
+	PRACTICES_DISABLED:
+		"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
 	RESULT_WITHHELD: "Its candidate observations were withheld.",
 	READINESS_REFUSED: "Something the review needs was not ready.",
 	SUSPECT_LISTING: "The file listing changed too much to trust, so files were not removed.",
-	BUDGET: "The scan’s budget was used up.",
-	USAGE_UNVERIFIABLE: "We could not verify the cost of earlier model calls, so the scan stopped.",
-	DEADLINE: "The scan did not finish before its deadline.",
+	BUDGET: "The review’s budget was used up.",
+	USAGE_UNVERIFIABLE: "We could not verify the cost of earlier model calls, so the review stopped.",
+	DEADLINE: "The review did not finish before its deadline.",
 	CANCELLED: "It was cancelled.",
 	ENUMERATION_FAILED: "Listing the repository’s files failed.",
-	ENUMERATION_LIMIT: "The repository has more files than one scan can list.",
-	NO_SCAN_PRACTICES: "No practice is included in scans.",
+	ENUMERATION_LIMIT: "The repository has more files than one review can list.",
+	NO_SCAN_PRACTICES: "No practice is set up to review repositories.",
 	MODEL_CHANGED: "The assigned AI model changed while it ran.",
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
 	ERROR: "It stopped on an error.",
@@ -215,6 +217,7 @@ const CANDIDATE_REFUSALS = [
 	"unfinished_run_cited",
 	"citation_element_unresolved",
 	"met_on_incomplete_capture",
+	"problem_unconfirmed",
 ] as const;
 
 const CANDIDATE_REFUSAL_SENTENCE =
@@ -223,6 +226,8 @@ const CANDIDATE_REFUSAL_SENTENCE =
 const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	...REVIEW_STOP_REASON_SENTENCES,
 	...Object.fromEntries(CANDIDATE_REFUSALS.map((code) => [code, CANDIDATE_REFUSAL_SENTENCE])),
+	// On a personal review the server gives this in place of the refusal.
+	RESULT_WITHHELD: CANDIDATE_REFUSAL_SENTENCE,
 	BOT_AUTHOR: BOT_REVIEW_REFUSAL_SENTENCE,
 	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
 	ROLE_UNAVAILABLE:
@@ -236,6 +241,7 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 		"Not reviewed yet: the checks of this commit wait for a maintainer to approve their workflows.",
 	NO_CHECKS_REPORTED:
 		"Not reviewed: this practice needs the checks of this commit, and none were reported.",
+	PRACTICE_STOPPED: "Not reviewed: an admin stopped this practice before the review started.",
 	WORKSPACE_INACTIVE: "The workspace was not active when the candidate observation arrived.",
 	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:
@@ -280,7 +286,7 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		label: "Done",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "It recorded its observations.",
+		description: "Its review finished. Hephaestus recorded each observation or refused it.",
 	},
 	WITHHELD: {
 		label: "Withheld",

@@ -1,7 +1,6 @@
 /**
- * The support share: a person shares one conversation turn with one instance admin (ADR 0125 decision 9, ADR 0164).
- * It holds no copy of the person's words. It names the turn and the digest of the text that the person confirmed, and
- * every read renders the turn from its current rows. A deleted, erased or changed message is then never shown.
+ * The stored support shares, which nobody can open (ADR 0197). Only the retention of the rows
+ * is here. {@code ConversationPersonDataCatalog} exports and erases them.
  */
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.mentor.conversation.support;

@@ -177,6 +177,8 @@ async function scopedRead<Data>(
 export const submitKey = (workspaceSlug: string) =>
 	["submitConversationTurn", workspaceSlug] as const;
 
+export const voteKey = (workspaceSlug: string) => ["conversationVote", workspaceSlug] as const;
+
 /** Sends the page no longer shows that are still on their way, until their requests end. */
 const hiddenSends = new WeakSet();
 const watchedSends = new WeakSet<MutationCache>();
@@ -395,6 +397,16 @@ export function inOrder(queryClient: QueryClient, workspaceSlug: string, write: 
 		return;
 	}
 	hold(byWorkspace, workspaceSlug, previous.catch(() => undefined).then(write));
+}
+
+/** As {@link inOrder}, and settles once the write has run. */
+export async function writtenInOrder(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	write: () => void,
+) {
+	inOrder(queryClient, workspaceSlug, write);
+	await queueOf(queryClient).get(workspaceSlug);
 }
 
 /** As {@link inOrder}, for a write that starts a reread: the writes after it wait until it lands. */
@@ -646,7 +658,7 @@ export function applyEntry(
 	);
 }
 
-/** Patches one message wherever it is shown, before the server has answered the write. */
+/** Patches one message wherever it is shown. */
 export function patchShownEntry(
 	queryClient: QueryClient,
 	workspaceSlug: string,
@@ -690,15 +702,6 @@ export function applyVote(
 /** The pages of one scope: the main conversation, or one thread. */
 const scopeKey = (workspaceSlug: string, parentEntryId: string | undefined) =>
 	parentEntryId === undefined ? entriesKey(workspaceSlug) : threadKey(workspaceSlug, parentEntryId);
-
-/** Stops a read of a scope's pages in flight, so it cannot overwrite a patch made before the server answers. */
-export async function cancelScope(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	parentEntryId: string | undefined,
-) {
-	await queryClient.cancelQueries({ queryKey: scopeKey(workspaceSlug, parentEntryId) });
-}
 
 const isEnded = (status: ConversationTurn["status"] | undefined) =>
 	status === "DONE" || status === "FAILED" || status === "STOPPED";

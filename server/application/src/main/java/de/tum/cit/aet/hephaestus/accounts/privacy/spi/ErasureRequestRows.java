@@ -13,12 +13,22 @@ public interface ErasureRequestRows {
     List<PersonIdentity> erasedWithoutTeam();
 
     /**
-     * The frozen row keys, by store, of the ERASING or FAILED request that owns the restriction of this exact identity,
+     * The rows of an identity that belong to an unfinished request.
+     *
+     * @param everyRow whether the request has not selected the person's data again yet (#6793), also when it stopped
+     *     before. It then owns each row that a late write stores, because that selection must find and count it
+     * @param frozen the frozen row keys, by store
+     */
+    record Held(boolean everyRow, Map<String, Set<PersonDataSelection.RowKey>> frozen) {}
+
+    /**
+     * What the ERASING or FAILED request that owns the restriction of this exact identity holds: its frozen row keys,
      * for each store whose step has not recorded its receipt in that request yet: a completed step of these stores does
-     * not run again, so a row restored after it is no longer the request's to erase. Empty when no unfinished request
+     * not run again, so a row restored after it is no longer the request's to erase. Nothing when no unfinished request
      * owns it. Each equivalent provider row carries the restriction and its request,
      * so the exact identity also finds a request that named an alias. Call it inside the transaction that acts on the
-     * rows: it holds those requests' rows until that transaction ends, so a Resume cannot freeze another row meanwhile.
+     * rows: it holds those requests' rows until that transaction ends, so neither a Resume nor a pass can select another
+     * row meanwhile.
      */
-    Map<String, Set<PersonDataSelection.RowKey>> frozenRows(PersonIdentity identity);
+    Held held(PersonIdentity identity);
 }

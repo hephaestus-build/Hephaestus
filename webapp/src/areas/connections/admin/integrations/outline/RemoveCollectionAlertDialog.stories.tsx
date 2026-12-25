@@ -51,6 +51,7 @@ export const Open = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText(/all 42 mirrored documents/iu);
+		dialog.getByText(/erases the feedback on them and each answer that used them/iu);
 
 		await userEvent.click(dialog.getByRole("button", { name: /remove and erase/iu }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ collectionId: collection.collectionId });
@@ -63,6 +64,16 @@ export const SingleDoc = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText(/its 1 mirrored document/iu);
+	},
+});
+
+/** Deleted in Outline — there is nothing to mirror again, and its documents are cleared already. */
+export const DeletedInOutline = meta.story({
+	args: { collection: { ...collection, state: "DELETED", documentCount: 0 } },
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		dialog.getByText(/you cannot mirror it again/iu);
+		await expect(dialog.queryByText(/mirrored documents/iu)).not.toBeInTheDocument();
 	},
 });
 

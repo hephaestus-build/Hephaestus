@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class GitHubReaderRemovals {
 
-    private final RepositoryAccessNarrowing readers;
+    private final RepositorySyncScope readers;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
     private final RepositoryObservationStore observations;

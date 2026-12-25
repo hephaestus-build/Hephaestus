@@ -12,15 +12,17 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -106,6 +108,23 @@ class FileIssueAdapter implements ActionAdapter {
         return ActionVariants.one(Payload.class);
     }
 
+    /**
+     * A filed issue is public or carries a mention only by the reporter's choice, so each create asks for it, also one
+     * after a read that found no earlier issue. A withdrawn action routes a report that still waits for it again
+     * ({@link FilingService#ended}).
+     */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        var handOver = mapper.treeToValue(payload, Payload.class);
+        return filing.mayFile(handOver.feedbackId(), handOver.generation());
+    }
+
+    /** Product feedback belongs to the instance, not to a workspace. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.ADAPTER_DECIDES;
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         Payload payload = mapper.treeToValue(attempt.payload(), Payload.class);
@@ -124,19 +143,16 @@ class FileIssueAdapter implements ActionAdapter {
             }
             String type = issue.type();
             if (type != null && !issues.issueTypes(repository).contains(type)) type = null;
-            // An erasure, a purge or a newer hand-over may have taken the report since this action was enqueued.
-            if (!filing.current(payload.feedbackId(), payload.generation()))
-                return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-            // Rendered and addressed at the hand-over. Nothing is on GitHub here, so the report is routed again.
-            if (filing.publicChoiceWithdrawn(payload.feedbackId()))
-                return new ActionResult.Cancelled(ActionStopReason.ABSENT);
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             fenced = true;
             return done(issues.create(repository, issue.title(), issue.body(), type));
         } catch (ProductFeedbackIssues.Refused refused) {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
-            return new ActionResult.Defer(HELD_WAIT);
+            return new ActionResult.NotWritten(HELD_WAIT);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends. Before a write that spends no attempt.
+            throw limited;
         } catch (RuntimeException unclear) {
             // GitHub may hold the issue: the next attempt looks for it by its marker before it writes again.
             return fenced || attempt.writeStarted()
@@ -146,8 +162,8 @@ class FileIssueAdapter implements ActionAdapter {
     }
 
     /**
-     * Whether an earlier attempt may have reached GitHub. A {@link ActionResult.Defer} clears the write fence, also the
-     * one of an earlier attempt, so the fence alone does not answer this.
+     * Whether an earlier attempt may have reached GitHub. A row from an earlier release can have lost the fence of
+     * its earlier attempt while Silent Mode held a later one, so the fence alone does not answer this.
      */
     static boolean mayHaveWritten(ActionAttempt attempt) {
         return attempt.writeStarted() || attempt.attempt() > 1;
@@ -178,10 +194,11 @@ class FileIssueAdapter implements ActionAdapter {
         String marker = payload.feedbackId().toString();
         var filed = issues.findByMarker(payload.repository(), marker, payload.since());
         if (filed.isPresent()) return new CheckResult.Found(ref(filed.get(), null));
-        String privateName = destinations.current().getPrivateRepository();
-        if (payload.repository().isPrivate() || privateName == null) return new CheckResult.Absent();
+        var destination = destinations.current();
+        if (payload.repository().isPrivate() || destination.getPrivateRepository() == null)
+            return new CheckResult.Absent();
         // The app cannot reach the repository that may hold the moved issue, so its absence is not proved.
-        var moved = issues.repository(privateName).orElse(null);
+        var moved = destination.reachPrivateRepository(issues).orElse(null);
         if (moved == null) return new CheckResult.Unknown();
         return issues.findByMarker(moved, marker, payload.since())
                 .<CheckResult>map(issue -> new CheckResult.Found(ref(issue, moved)))

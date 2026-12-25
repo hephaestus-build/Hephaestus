@@ -39,8 +39,6 @@ public interface RepositorySyncScope {
     /** The workspace's monitors that the scope filter allows, read from the loaded workspace. */
     List<RepositoryToMonitor> allowedMonitors(Workspace workspace);
 
-    SyncCounts syncCounts();
-
     void recordSynced(Long monitorId, SyncedPart part, Instant syncedAt);
 
     void recordScopeSynced(Long workspaceId, SyncedPart part, Instant syncedAt);
@@ -94,8 +92,20 @@ public interface RepositorySyncScope {
 
     void recordRepositoryReaders(ReadersRead read, ReaderListing listing);
 
+    /**
+     * The provider reported that it removed the person with {@code readerNativeId} from the repositories with these
+     * native ids: as a collaborator, from a team or from the organization. Every monitor of them on {@code providerId}
+     * drops the person and moves its generation on, also when the mirror held no row for the person, so a listing
+     * that began before the removal cannot name the person again. The answer only narrows, so it applies whatever the
+     * order of answers.
+     */
     void recordReaderRemoved(long providerId, long readerNativeId, Collection<Long> repositoryNativeIds);
 
+    /**
+     * The provider removed access that some readers may have had to the repository with this native id, such as a
+     * team's, and the mirror cannot show whom it reached. Every monitor of it on {@code providerId} stops trusting its
+     * listing until the next one: a listing that began before the event cannot apply.
+     */
     void recordRepositoryReadersStale(long providerId, long repositoryNativeId);
 
     /** A part of a sync that stores when it last ran: the first six on a monitor, the other three on the workspace. */
@@ -120,7 +130,4 @@ public interface RepositorySyncScope {
         ISSUE,
         PULL_REQUEST,
     }
-
-    record SyncCounts(
-            int totalScopes, int skippedByStatus, int skippedByFilter, int activeAndAllowed, boolean filterActive) {}
 }

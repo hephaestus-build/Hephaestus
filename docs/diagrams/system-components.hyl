@@ -87,7 +87,7 @@ umlDiagram(showComponentKeyword = false) {
     webReviews dependsOn reviews with {
         over = start(0).line(apos(60, 110)).line(apos(475, 110)).line(end(0.75))
     }
-    handler = `Integration adapters`.provides("IntegrationMessageHandler", 0.5, dist = 45, namePos = [0, -42])
+    handler = `Integration adapters`.provides("ProviderEventHandler", 0.5, dist = 45, namePos = [0, -42])
     `Provider events`.requires(0, handler)
     adapters = `Integration adapters`.provides("ActionAdapter", 0.3077, dist = 60, namePos = [-85, 0])
     outboxAdapters = `Action outbox`.requires(0.75, dist = 25)

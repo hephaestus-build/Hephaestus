@@ -1,17 +1,20 @@
 # Move server packages
 
 Each Java class belongs to one of twelve owners or to the platform.
-This tooling moved the classes there. It now replays that move on the branches that started before it.
+This tooling moved the classes there. It also moves the folders inside an owner.
+It replays both moves on the branches that started before them.
 
 Use a clean worktree. Run `vp install --frozen-lockfile` at the repository root. The tooling needs only Node.
 
 ## Rebase a branch over the move
 
 Let `<target>` be the main that has the move. Let `<before>` be the commit before the move on the branch of the move.
-That branch renamed some classes first, so the main commit before the merge is not enough. This command prints it:
+Each branch prepares some classes by hand first, so the main commit before the merge is not enough.
+These commands print `<before>` for the move to the owners and for the folders of Connections:
 
 ```sh
 git log -1 --format=%P --grep "move every class to one of the twelve owners" origin/build/twelve-owners
+git log -1 --format=%P --grep "Connections has its planned folders" origin/refactor/connections-folders
 ```
 
 1. Rebase the branch onto the last commit before the move. Resolve each conflict here, where the old names still apply.
@@ -50,18 +53,26 @@ If the plan reports a `destination collision`, the branch does not contain `<bef
 Run `vp run move:plan`. To inspect another commit without a checkout, append its revision.
 The command writes its reports to `.context/verticals/` and replaces the earlier ones.
 
-| File               | Contents                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `paths.tsv`        | One row for each Java file that moves, with its source and destination.                                       |
-| `inventory.txt`    | Source locations that use names outside Java references, including possible persisted names.                  |
-| `publications.tsv` | Each changed event type and listener ID, with its old and new names.                                          |
-| `publications.xml` | Preview of the Liquibase change set and rollback. The file exists only if a publication name changes.         |
-| `blocked.txt`      | Names that need a decision before the move. A nonempty file stops the move. A rebase compares it per commit.  |
-| `proof.txt`        | Each change that the proof accepted, for the review.                                                          |
+| File               | Contents                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `paths.tsv`        | One row for each Java file that moves, with its source and destination.                                      |
+| `inventory.txt`    | Source locations that use names outside Java references, including possible persisted names.                 |
+| `publications.tsv` | Each changed event type and listener ID, with its old and new names.                                         |
+| `publications.xml` | Preview of the Liquibase change set and rollback. The file exists only if a publication name changes.        |
+| `blocked.txt`      | Names that need a decision before the move. A nonempty file stops the move. A rebase compares it per commit. |
+| `proof.txt`        | Each change that the proof accepted, for the review.                                                         |
 
 [homes.json](homes.json) gives the place of a package or a class. [mapping.json](mapping.json) gives the owner from the first move.
 Together they find the final place from any name that a class had before. A home of a class has precedence over a home of its package.
 A home in the tests has precedence over the home of the production package.
+A home can lead to a package that has a home of its own. The plan follows each step to the last one, so a later move
+adds only the homes for the names of today.
+The `interfaces` of homes.json name the interface that a folder publishes after the move, where two interfaces meet
+or the folder has a new name. A module then keeps one grant for it.
+The `names` of homes.json give a class at its last place, or a type inside it, a new name.
+If a type inside a class became a class of its own, give its full new address.
+The gate follows that address only if the class is there and the old class no longer declares the type.
+Only `gate:architecture-debt` reads them. The move tool moves a class and never renames it.
 A class without a home, a tie or a destination collision stops the plan.
 The migration classes in `src/migrations/java` keep their names, because applied changelogs name them.
 
@@ -75,7 +86,7 @@ Review the inventory on the **old** tree.
 
 - Before you rename an event type or listener ID, commit a [migration fragment](../../.migration/README.md)
   on the move branch. Start its heading with `#### 🔴 Stop every role` and name `event_publication` in the body.
-  An old server can write obsolete names after the migration runs. One fragment covers every move in the release.
+  An old server can write obsolete names after the migration runs. Each move has its own fragment. A host that follows `main` omits the Helm rollback only for a heading that it did not run yet.
   The plan, move and proof check the input commit. A feature rebase can still replay earlier commits.
 - Review the pairs in `publications.tsv`. The move adds one changelog under `db/changelog/next/` if a publication name changes.
   It updates exact event types and whole class names in listener IDs, including parameter types and nested classes.
@@ -92,9 +103,8 @@ Review the inventory on the **old** tree.
   Keep stored values readable. Never edit a released migration to change a reference.
 - Check class-derived metrics, logger keys in application and Helm YAML, Spring scans, AOT and reflection hints,
   ArchUnit patterns, Modulith dependencies, query literals and GitHub source links in the docs.
-  The architecture checks also follow relative class names in Spring test assignments and sets,
-  and relative method names in the after-commit repair inventory.
-  Only the declaring type moves. Nested class names, method names and context keys stay fixed.
+  The architecture checks also follow relative method names in the after-commit repair inventory.
+  Only the declaring type moves. Nested class names and method names stay fixed.
   A split package can have more than one destination. Resolve its consumers before retrying.
 - The move updates each qualified Java type in code, comments and Javadoc, including in `package-info.java`.
   It keeps labels and member names. The proof rejects a type at its old path.
@@ -123,6 +133,9 @@ It updates live source links in decisions. A recorded test duration follows its 
 The check reads source files. It cannot inspect deployed rows, external configuration or arbitrary runtime data flow.
 If a name can persist, establish a stable contract and test old values before moving the class.
 There is no command-line override. Correct an ambiguous home or add a focused test and a narrow rule for a proved use.
+If only a person can decide a name, add its line from `blocked.txt` to [settled-by-hand.json](settled-by-hand.json)
+with the decision before the move. Make the decided change in the commit after the move, and empty the file there.
+The plan stops on a decision that no open name needs.
 
 ## Identify registry listeners
 
@@ -179,14 +192,18 @@ Do not edit the list. Change the code:
 4. If your module may not depend on the owner, the owner implements an interface that your module publishes.
    [ADR 0188](../../docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) has the permitted dependencies.
 
+An entry of `published-types.txt` names a type that its own module publishes, not a use of it.
+Move the type to a subpackage without `@NamedInterface`, or remove the annotation from the type.
+An annotated type also publishes the types in its public methods and constructors, unless it sets `propagate = false`.
+If another module needs it, publish a record or an interface instead, as in step 3.
+
 A package move can expose a use that was within one module. The gate compares the list with the base commit and accepts the line if:
 
 - the change moves the caller or the used class to its home, and
 - the base source of the caller already uses that class, and
 - the line writes its count, and the count is not above the one that a list of the base has for the use.
 
-This applies to `hidden-types.txt`, `moved-entity-uses.txt`, `moved-repository-uses.txt`
-and the lists of table reads. For a table read without a previous entry, the base source must name the table in a string.
+This applies to `hidden-types.txt`, `moved-entity-uses.txt` and `moved-repository-uses.txt`.
 For an inferred type, the caller must move with the same code and equivalent imports.
 `moved-mentor-packages.txt` takes a package if each class below it was outside the Mentor on the base, or below a listed package.
 Each line still needs a reason.
@@ -201,8 +218,8 @@ When you close a module, remove its name from `open-modules.txt`.
 If the module still belongs to a cycle, move its name to `moved-cycle-modules.txt` in the same change.
 
 The gate rejects each new use in `hidden-types.txt`, even when you close a module.
-A new name of a listed type also changes its entry, so the gate refuses the rename.
-Remove the listed use first, or ask the maintainers.
+A new name of a listed type also changes its entry.
+Add the name to `names` in `homes.json`, so the gate follows the entry. Without that line the gate refuses the rename.
 
 ## Remove the tooling
 

@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import io.micrometer.common.util.StringUtils;
 import java.util.Objects;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -39,8 +39,9 @@ public class GitLabRepositorySelectionService {
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final ConnectionQueries connectionQueries;
-    private final ConnectionCommands connectionCommands;
+    private final SourceConnections sources;
+    private final ConnectionLocks locks;
+    private final ConfigAuditPort audit;
     private final TransactionTemplate transactionTemplate;
 
     public GitLabRepositorySelectionService(
@@ -48,15 +49,17 @@ public class GitLabRepositorySelectionService {
             WorkspaceLocks workspaceLocks,
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
-            ConnectionQueries connectionQueries,
-            ConnectionCommands connectionCommands,
+            SourceConnections sources,
+            ConnectionLocks locks,
+            ConfigAuditPort audit,
             TransactionTemplate transactionTemplate) {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
-        this.connectionQueries = connectionQueries;
-        this.connectionCommands = connectionCommands;
+        this.sources = sources;
+        this.locks = locks;
+        this.audit = audit;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -65,10 +68,7 @@ public class GitLabRepositorySelectionService {
     public RepositorySelection getGitLabRepositorySelection(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
         Long workspaceId = requireWorkspace(slug).getId();
-        if (connectionQueries
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .filter(connection -> connection.config() instanceof ConnectionConfig.GitLabConfig)
-                .isEmpty()) {
+        if (sources.findActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
             throw gitLabNotActive(slug);
         }
         return storedSelection(workspaceId);
@@ -76,21 +76,23 @@ public class GitLabRepositorySelectionService {
 
     /** Changes the selection under the same lifecycle lock as Add, Stop, and discovery. */
     public RepositorySelection updateGitLabRepositorySelection(
-            WorkspaceContext workspaceContext, RepositorySelection requested, long actorAccountId) {
+            WorkspaceContext workspaceContext, RepositorySelection requested) {
         String slug = requireSlug(workspaceContext);
         Long workspaceId = requireWorkspace(slug).getId();
         RepositorySelection selection = transactionTemplate.execute(status -> {
             var _ = workspaceLocks
                     .lock(workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-            Connection current = connectionCommands
-                    .holdActiveConnection(workspaceId, IntegrationKind.GITLAB)
-                    .filter(connection -> connection.getConfig() instanceof ConnectionConfig.GitLabConfig)
-                    .orElseThrow(() -> gitLabNotActive(slug));
+            var _ = locks.holdActive(workspaceId, IntegrationKind.GITLAB).orElseThrow(() -> gitLabNotActive(slug));
             RepositorySelection stored = storedSelection(workspaceId);
             if (stored == requested) return stored;
             workspaces.selectRepositories(workspaceId, requested);
-            recordChange(current, stored, requested, actorAccountId);
+            audit.record(ConfigAuditEntry.updated(
+                    ConfigAuditEntityType.PROJECT_SELECTION,
+                    workspaceId,
+                    workspaceId,
+                    new ProjectSelectionAuditSnapshot(stored),
+                    new ProjectSelectionAuditSnapshot(requested)));
             log.info(
                     "Changed GitLab project selection: workspaceId={}, from={}, to={}", workspaceId, stored, requested);
             return requested;
@@ -106,18 +108,6 @@ public class GitLabRepositorySelectionService {
                         .isPresent()
                 ? RepositorySelection.SELECTED
                 : RepositorySelection.ALL;
-    }
-
-    /** Written in the caller's transaction, under the connection's lifecycle lock, beside the change it records. */
-    private void recordChange(
-            Connection connection, RepositorySelection from, RepositorySelection to, long actorAccountId) {
-        connectionCommands.recordAdministrativeChange(
-                connection,
-                "PROJECT_SELECTION_CHANGED",
-                actorAccountId,
-                // The idempotency index treats an absent correlation id as one value, so each change carries its own.
-                UUID.randomUUID().toString(),
-                from + " → " + to);
     }
 
     private Workspace requireWorkspace(String slug) {

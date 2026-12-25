@@ -279,6 +279,25 @@ describe("a suspended workspace", () => {
 		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 	});
 
+	it("offers its owner nothing while Hephaestus deletes it", async () => {
+		serveSuspended();
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						displayName: "Acme",
+						status: "SUSPENDED",
+						deletionRequestedAt: new Date("2026-12-01T00:00:00Z"),
+					}),
+				]),
+			),
+		);
+		renderRouteAt("/w/acme/admin/settings");
+		await screen.findByText("Hephaestus is deleting Acme", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Delete workspace" })).toBeNull();
+	});
+
 	it("lets the owner of a closed workspace set its erasure date and keep it after all", async () => {
 		serveSuspended();
 		let eraseAfter: Date | undefined;
@@ -405,7 +424,7 @@ describe("the setup summary", () => {
 			body: [
 				{
 					purpose: "PRACTICE_REVIEW",
-					dataHandlingTier: "UNDECLARED",
+					dataHandlingTier: "IN_HOUSE",
 					enabled: true,
 					ready: true,
 					servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
@@ -444,7 +463,8 @@ describe("the setup summary", () => {
 				connectionId: 3,
 				kind: "GITHUB",
 				connectionState: "ACTIVE",
-				health: "PENDING",
+				health: "HEALTHY",
+				freshness: "NEVER",
 				backfillSupported: true,
 				resourceCounts: { total: 4, pending: 4, errored: 0, stale: 0 },
 			};
@@ -456,11 +476,11 @@ describe("the setup summary", () => {
 				{
 					kind: "GITHUB",
 					displayName: "GitHub",
-					connected: true,
-					connectable: true,
-					appInstallation: false,
+					nextAction: "SYNC",
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: 3,
+					connectionState: "ACTIVE",
 				},
 			]);
 
@@ -488,6 +508,7 @@ describe("the setup summary", () => {
 					...status,
 					health: "HEALTHY",
 					lastSuccessfulSyncAt: "2026-10-01T01:00:00Z",
+					freshness: "FRESH",
 					resourceCounts: { total: 4, pending: 0, errored: 0, stale: 0 },
 				},
 			};
@@ -1459,6 +1480,15 @@ describe("instance administrator workspace settings", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Resume workspace" }));
 		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
 		expect(resumed).toStrictEqual([{ status: "ACTIVE" }]);
+	});
+
+	it("offers nothing for a workspace that Hephaestus is deleting", async () => {
+		const target = serveTarget("SUSPENDED");
+		const deleting = { ...target, deletionRequestedAt: new Date("2026-12-01T00:00:00Z") };
+		server.use(http.get("*/workspaces/tutors", () => HttpResponse.json(deleting)));
+		renderRouteAt("/w/tutors/admin/settings");
+		await screen.findByText("Hephaestus is deleting Tutors", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 	});
 
 	it("keeps the publication settings Retry in place until both reads settle", async () => {

@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamReviewRequests;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmittedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -56,7 +55,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
@@ -68,8 +66,7 @@ import tools.jackson.databind.ObjectMapper;
  * the team (ADR 0175). The request and the read go through the same ports as the team's review page, whose own tests
  * hold every refusal: these cases hold what the host route adds, and that the refusals pass through.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
-class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
+class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegrationTest {
 
     private static final Instant JOINED = Instant.parse("2026-10-01T08:00:00Z");
     private static final Instant RECORDED = JOINED.plusSeconds(86_400);
@@ -835,7 +832,6 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         0,
                         scenario.account().getId(),
                         PracticeState.ACTIVE,
-                        null,
                         null))
                 .getId()));
         setups.offer(workspace(), teamProjectId, List.of(practice), UUID.randomUUID());

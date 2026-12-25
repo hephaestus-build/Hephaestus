@@ -404,7 +404,7 @@ await test("the schema refuses settings the chart does not own", () => {
 		["a negative server count", { server: { replicas: -1 } }],
 		["a fractional server count", { server: { replicas: 0.5 } }],
 		["the retired worker role", { worker: { replicas: 1 } }],
-		["an inline secret value", { secret: { name: "hephaestus", WEBHOOK_SECRET: "x" } }],
+		["an inline secret value", { secret: { name: "hephaestus", GITHUB_WEBHOOK_SECRET: "x" } }],
 		["an sslmode the chart does not offer", { postgresql: { external: { sslmode: "allow" } } }],
 		["network policy turned off", { networkPolicy: { enabled: false } }],
 		["no Gateway to attach to", { route: { parentRefs: [] } }],
@@ -481,11 +481,8 @@ await test("network policy is always rendered", () => {
 	assert.match(source("networkpolicy.yaml"), /^\{\{- \/\* Always rendered\./u);
 });
 
-/** The rules of one HTTPRoute document of the route template. */
-const rulesOf = (text: string) => text.split(/^ {4}- matches:$/mu).slice(1);
-
 await test("the route sends every path to the server whole, with no filter", () => {
-	const [route = "", workspaceRoute = ""] = source("route.yaml").split("---");
+	const route = source("route.yaml");
 	for (const forbidden of [
 		/^kind:\s*(?:Gateway|Ingress)\s*$/mu,
 		/RequestRedirect/u,
@@ -494,7 +491,7 @@ await test("the route sends every path to the server whole, with no filter", () 
 		assert.doesNotMatch(route, forbidden, String(forbidden));
 	}
 	assert.match(route, /fail "route\.parentRefs is required/u);
-	const rules = rulesOf(route);
+	const rules = route.split(/^ {4}- matches:$/mu).slice(1);
 	const rule = (type: string, value: string) => {
 		const found = rules.filter((text) =>
 			text.includes(`type: ${type}\n            value: ${value}\n`),
@@ -506,10 +503,8 @@ await test("the route sends every path to the server whole, with no filter", () 
 	assert.match(rule("PathPrefix", "/api"), /request: 0s\n\s*backendRequest: 0s/u);
 	// The provider webhooks fall under the root rule, so their paths reach the server whole.
 	assert.deepEqual(backendOf(rule("PathPrefix", "/")), ["server", "8080"]);
-	const workspaceRules = rulesOf(workspaceRoute);
-	assert.equal(workspaceRules.length, 1);
 	// The server answers every path and sends every header, HSTS included, so no rule has a filter.
-	for (const text of [...rules, ...workspaceRules]) {
+	for (const text of rules) {
 		assert.deepEqual(backendOf(text), ["server", "8080"]);
 		assert.doesNotMatch(text, /filters:|URLRewrite|ResponseHeaderModifier|hsts/u);
 	}

@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -15,14 +16,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +36,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
@@ -64,16 +65,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
     private RepositoryRepository repositoryRepository;
 
     @Mock
-    private GitLabTokenService tokenService;
-
-    @Mock
-    private GitLabRateLimitTracker rateLimitTracker;
-
-    @Mock
-    private WebClient.Builder webClientBuilder;
-
-    @Mock
-    private WebClient webClient;
+    private GitLabCalls gitlab;
 
     private GitLabIssueDependencySyncService service;
 
@@ -81,14 +73,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        when(webClientBuilder.build()).thenReturn(webClient);
-        service = new GitLabIssueDependencySyncService(
-                issueRepository,
-                repositoryRepository,
-                tokenService,
-                rateLimitTracker,
-                () -> webClientBuilder,
-                projectAdmission);
+        service = new GitLabIssueDependencySyncService(issueRepository, repositoryRepository, gitlab, projectAdmission);
     }
 
     private static Repository repositoryWithNativeId() {
@@ -111,10 +96,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();
         // No merge request processed, so the issue-links API call path is never entered.
-        verify(tokenService, never()).resolveServerUrl(anyLong());
-        verify(tokenService, never()).getAccessToken(anyLong());
-        verifyNoInteractions(rateLimitTracker);
-        verifyNoInteractions(webClient);
+        verifyNoInteractions(gitlab);
     }
 
     @Test
@@ -147,6 +129,91 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
     }
 
+    @Test
+    void shouldStopWhenGitLabMakesTheAddressWait() {
+        List<Issue> issues = issues(5);
+        AtomicInteger reads = new AtomicInteger();
+        GitLabIssueDependencySyncService reading = serviceAnswering(
+                issues,
+                request -> reads.incrementAndGet() == 3
+                        ? ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                                .header(HttpHeaders.RETRY_AFTER, "60")
+                                .build()
+                        : links("[]"));
+
+        SyncResult result = reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_RATE_LIMIT);
+        assertThat(reads).hasValue(3);
+    }
+
+    /** Each read asks three times during an outage, so a pass over every issue would wait for each of them. */
+    @Test
+    void shouldStopAfterTheSecondIssueWhenGitLabIsDown() {
+        AtomicInteger requests = new AtomicInteger();
+        GitLabIssueDependencySyncService reading = serviceAnswering(issues(1000), request -> {
+            requests.incrementAndGet();
+            return ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build();
+        });
+
+        SyncResult result = reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+        assertThat(requests).hasValue(2 * 3);
+    }
+
+    @Test
+    void shouldReadTheOtherIssuesWhenASingleOneAlwaysFails() {
+        AtomicInteger answered = new AtomicInteger();
+        GitLabIssueDependencySyncService reading = serviceAnswering(issues(10), request -> {
+            if (request.url().getPath().endsWith("/issues/3/links"))
+                return ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            answered.incrementAndGet();
+            return links("[]");
+        });
+
+        SyncResult result = reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
+        assertThat(answered).hasValue(9);
+    }
+
+    @Test
+    void shouldReadTheIssuesBehindTwoNeighboursThatAlwaysFailInALaterPass() {
+        Set<String> answered = new HashSet<>();
+        GitLabIssueDependencySyncService reading = serviceAnswering(issues(10), request -> {
+            String path = request.url().getPath();
+            if (path.matches(".*/issues/[34]/links"))
+                return ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            answered.add(path);
+            return links("[]");
+        });
+
+        for (int pass = 0; pass < 50; pass++) reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        assertThat(answered).hasSize(8);
+    }
+
+    @Test
+    void shouldStoreTheLinksOfEachIssueWithTheTokenOfItsOwnRead() {
+        var issues = issues(2);
+        var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
+        var first = new AtomicLong();
+        GitLabIssueDependencySyncService reading = serviceAnswering(issues, request -> {
+            if (renewed.get() == null) {
+                first.set(request.url().getPath().endsWith("/issues/1/links") ? 1001L : 1002L);
+                var start = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+                renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
+            }
+            return links("[]");
+        });
+
+        reading.syncDependenciesForRepository(SCOPE_ID, repository);
+
+        verify(issueRepository, never()).findByIdWithBlockedBy(first.get());
+        verify(issueRepository).findByIdWithBlockedBy(first.get() == 1001L ? 1002L : 1001L);
+    }
+
     private List<Issue> issues(int count) {
         return IntStream.rangeClosed(1, count)
                 .mapToObj(number -> {
@@ -163,15 +230,11 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
             List<Issue> issues, Function<ClientRequest, ClientResponse> answer) {
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         when(issueRepository.findAllIssuesByRepositoryId(REPO_ID)).thenReturn(issues);
-        when(issueRepository.findByIdWithBlockedBy(anyLong())).thenReturn(Optional.empty());
-        when(tokenService.resolveServerUrl(SCOPE_ID)).thenReturn("https://gitlab.example");
-        when(tokenService.getAccessToken(SCOPE_ID)).thenReturn("token");
         return new GitLabIssueDependencySyncService(
                 issueRepository,
                 repositoryRepository,
-                tokenService,
-                rateLimitTracker,
-                () -> WebClient.builder().exchangeFunction(request -> Mono.just(answer.apply(request))),
+                GitLabCallsFixture.answeredBy(
+                        SCOPE_ID, "https://gitlab.example", "token", request -> Mono.just(answer.apply(request))),
                 projectAdmission);
     }
 

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -95,7 +96,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
                 .when(exceptionClassifier.classifyWithDetails(any()))
                 .thenReturn(ClassificationResult.of(Category.UNKNOWN, "test error"));
         lenient().when(syncProperties.graphqlTimeout()).thenReturn(Duration.ofSeconds(30));
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(graphQlClient);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(graphQlClient);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(5000);
         lenient().when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false);
 
@@ -110,7 +111,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
                 exceptionClassifier,
                 graphQlSyncHelper,
                 repositoryRepository,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)));
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))));
     }
 
     // Helper methods

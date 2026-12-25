@@ -162,7 +162,7 @@ class TurnContextLoadsTest extends BaseUnitTest {
         beans.registerSingleton("loader", new Loader(temp));
         Map<String, byte[]> built = Map.of("inputs/context/user.json", "{}".getBytes(StandardCharsets.UTF_8));
         Map<String, String> archived =
-                entries(new ByteArrayInputStream(folder.documentsArchive(turn(), built, "now", true)));
+                entries(new ByteArrayInputStream(folder.documentsArchive(turn(), built, "now", true, true)));
         assertThat(archived).containsEntry("inputs/context/user.json", "{}");
         assertThat(archived.get("INDEX.md")).contains("inputs/context/user.json", "repos/");
         assertThat(archived.get("FIELDS.md")).isNotBlank();
@@ -172,7 +172,7 @@ class TurnContextLoadsTest extends BaseUnitTest {
     void shouldNotAskLoadersForARestrictedIndex() throws IOException {
         var loader = mock(ContextLoader.class);
         beans.registerSingleton("loader", loader);
-        var files = entries(new ByteArrayInputStream(folder.documentsArchive(turn(), Map.of(), "now", false)));
+        var files = entries(new ByteArrayInputStream(folder.documentsArchive(turn(), Map.of(), "now", false, false)));
         assertThat(files).containsOnlyKeys("INDEX.md", "FIELDS.md");
         assertThat(files.get("INDEX.md")).doesNotContain("load_context", "repos/");
         verifyNoInteractions(loader);

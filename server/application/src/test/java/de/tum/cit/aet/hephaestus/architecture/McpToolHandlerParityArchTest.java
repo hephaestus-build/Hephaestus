@@ -6,12 +6,14 @@ import de.tum.cit.aet.hephaestus.accounts.access.AdminAccess;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,6 +41,8 @@ class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
     private static final List<Class<? extends Annotation>> MUTATIONS =
             List.of(PostMapping.class, PutMapping.class, PatchMapping.class, DeleteMapping.class);
 
+    private static final Set<McpScope> ONLY_READ = EnumSet.of(McpScope.PRACTICES_READ, McpScope.PLANS_READ);
+
     private static final Set<String> AT_MOST_ADMIN =
             Set.of("@workspaceSecure.isMember()", "@workspaceSecure.isMemberWithoutElevation()", ADMIN);
 
@@ -53,7 +57,7 @@ class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
             Class<?> type = tool.reflect();
             McpToolFor target = type.getAnnotation(McpToolFor.class);
             if (target == null) {
-                problems.add(type.getSimpleName() + " declares no @McpToolFor");
+                problems.add(type.getSimpleName() + " declares no @McpToolFor, so it names no scope");
                 continue;
             }
             List<Method> handlers = Arrays.stream(target.controller().getDeclaredMethods())
@@ -88,12 +92,11 @@ class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * A tool that stands for a mutation carries the same audit decision as its handler and needs {@code practices:write};
-     * a tool that stands for a read carries neither (ADR 0110 decision 16, the {@code AuditByDefaultArchTest} rule for tools).
+     * A tool that stands for a mutation carries the same audit decision as its handler and names a scope that changes
+     * something (ADR 0110 decisions 14 and 16, the {@code AuditByDefaultArchTest} rule for tools). A tool that stands for
+     * a read can name such a scope too, as trial output does.
      * A POST handler that only takes a body and saves nothing is a read when its tool says so with {@code savesNothing};
      * the handler is then {@code @AuditExempt}, and the tool repeats that annotation.
-     * A read whose result only {@code practices:write} may read says so with {@code needsWriteScope}, and declares that
-     * it writes.
      */
     @Test
     void everyWriteToolCarriesTheAuditDecisionOfTheHandlerItStandsFor() throws Exception {
@@ -122,16 +125,9 @@ class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
                             || handler.isAnnotationPresent(AuditExempt.class)
                             || MUTATIONS.stream()
                                     .anyMatch(mapping -> AnnotatedElementUtils.hasAnnotation(handler, mapping)));
-            boolean writes = Arrays.stream(type.getDeclaredMethods())
-                    .anyMatch(method -> method.getName().equals("writes"));
-            if (target.needsWriteScope() && mutation) {
-                problems.add(type.getSimpleName() + " stands for a mutation, which needs the write scope anyway");
-            }
-            if ((mutation || target.needsWriteScope()) != writes) {
-                problems.add(type.getSimpleName()
-                        + (mutation || target.needsWriteScope()
-                                ? " needs the write scope but does not declare that it writes"
-                                : " declares that it writes but stands for a read"));
+            if (mutation && ONLY_READ.contains(target.scope())) {
+                problems.add(
+                        type.getSimpleName() + " changes something under " + target.scope() + ", which only reads");
             }
             if (!Objects.equals(handler.getAnnotation(Audited.class), call.getAnnotation(Audited.class))
                     || !Objects.equals(

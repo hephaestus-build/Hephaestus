@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -7,17 +9,16 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillSummary;
@@ -26,9 +27,9 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties.BackfillProperties;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties.FilterProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,7 +45,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
@@ -59,13 +59,10 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     }
 
     @Mock
-    private ConnectionQueries connectionQueries;
+    private SourceConnections sources;
 
     @Mock
-    private ScopedRateLimitTracker rateLimitTracker;
-
-    @Mock
-    private GitHubInstallationSuspensionTracker suspensionTracker;
+    private GitHubCalls gitHub;
 
     @Mock
     private WorkspaceRepositoryMonitors monitors;
@@ -77,25 +74,19 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     private ScmResourceCountReader countReader;
 
     private Workspace workspace;
-    private IntegrationRef ref;
+    private WorkspaceConnectionRef ref;
 
     @BeforeEach
     void setUp() {
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
-        ref = new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID));
+        ref = new WorkspaceConnectionRef(
+                IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID), CONNECTION_ID);
     }
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
         return new GitHubConnectionSyncStateProvider(
-                connectionQueries,
-                rateLimitTracker,
-                suspensionTracker,
-                properties,
-                monitors,
-                repositoryRepository,
-                countReader,
-                clock);
+                sources, gitHub, properties, monitors, repositoryRepository, countReader, clock);
     }
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties) {
@@ -112,21 +103,12 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
                 new FilterProperties(Set.of(), Set.of()));
     }
 
-    private Connection githubAppConnection() {
-        Connection connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                String.valueOf(INSTALLATION_ID),
-                new ConnectionConfig.GitHubAppConfig(INSTALLATION_ID, "acme", null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", CONNECTION_ID);
-        return connection;
+    private SourceConnection githubAppConnection() {
+        return gitHubApp(CONNECTION_ID, INSTALLATION_ID);
     }
 
-    private Connection githubPatConnection() {
-        Connection connection = new Connection(
-                workspace, IntegrationKind.GITHUB, "pat", new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", CONNECTION_ID);
-        return connection;
+    private SourceConnection githubPatConnection() {
+        return gitHubToken(CONNECTION_ID, "https://github.com");
     }
 
     @Nested
@@ -134,11 +116,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void appInstallationNotSuspended_webhookRegisteredTrueAndHealthy() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
-            when(suspensionTracker.isInstallationMarkedSuspended(INSTALLATION_ID))
-                    .thenReturn(false);
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -148,11 +126,8 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void appInstallationSuspended_vendorHealthDegraded() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
-            when(suspensionTracker.isInstallationMarkedSuspended(INSTALLATION_ID))
-                    .thenReturn(true);
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(Optional.of(gitHubApp(CONNECTION_ID, INSTALLATION_ID, new Health(false, true))));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -161,9 +136,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void patConnection_webhookRegisteredNull() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubPatConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubPatConnection()));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -172,13 +145,11 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
         }
 
         @Test
-        void rateLimitSnapshot_passedThroughFromTracker() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+        void rateLimitSnapshot_passedThroughFromTheClient() {
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
             RateLimitSnapshot snapshot =
                     new RateLimitSnapshot(5000, 4200, Instant.now().plusSeconds(1800), Instant.now(), null);
-            when(rateLimitTracker.snapshot(WORKSPACE_ID)).thenReturn(snapshot);
+            when(gitHub.limitOf(WORKSPACE_ID)).thenReturn(Optional.of(snapshot));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -187,9 +158,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void rateLimitNeverObserved_isNull() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -198,9 +167,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void nextScheduledSyncAt_isTheCronsNextRunAfterTheClock() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
             Clock clock = Clock.fixed(scheduled("2026-10-24T03:34"), ZoneOffset.UTC);
 
             Instant next = provider(schedulerProperties(false), clock)
@@ -212,9 +179,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void syncInterval_isTheCadenceOfTheConfiguredCron() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -226,9 +191,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void nextScheduledSyncAt_invalidCron_isNull() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
             SyncSchedulerProperties broken = new SyncSchedulerProperties(
                     true,
                     7,
@@ -243,9 +206,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void backfillDisabled_stateIsDisabled() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -254,9 +215,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void backfillEnabledNoMonitoredRepos_stateIsNotStarted() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
             when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of());
 
             ConnectionSyncDetails details = provider(schedulerProperties(true)).describe(ref, CONNECTION_ID);
@@ -268,9 +227,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void backfillEnabledAllComplete_stateIsCompleteAndPercentIsFull() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
             RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-a", 100L);
             rtm.setId(500L);
             rtm.setIssueBackfillHighWaterMark(100);
@@ -288,9 +245,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void backfillEnabledPartialProgress_stateIsInProgressWithCoarsePercent() {
-            when(connectionQueries.findReferenced(
-                            new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, null, CONNECTION_ID)))
-                    .thenAnswer(ignored -> Optional.of(viewFixture(githubAppConnection())));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
             RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-a", 100L);
             rtm.setId(500L);
             rtm.setIssueBackfillHighWaterMark(100);
@@ -480,15 +435,5 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             assertThat(resources.get(0).backfillPercent()).isEqualTo(75);
             assertThat(resources.get(0).backfillCompletedThrough()).isNull();
         }
-    }
-
-    private static ConnectionQueries.ConnectionView viewFixture(Connection connection) {
-        return new ConnectionQueries.ConnectionView(
-                connection.getId(),
-                connection.getKind(),
-                connection.getState(),
-                connection.getConfig(),
-                connection.getInstanceKey(),
-                connection.getDisplayName());
     }
 }

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -154,6 +155,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     @Autowired
     private MeterRegistry meters;
 
+    @Autowired
+    private ResultRetentionService retention;
+
     /** Slack's next answers to the deletes of Hephaestus's own replies; "deleted" when none is left. */
     private final Deque<SlackReplyDeletion.Outcome> slack = new ArrayDeque<>();
 
@@ -199,7 +203,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .isZero();
     }
 
-    /** The developer's own account deletion finishes; before, it answered 409 for good. */
+    /** The developer's own account deletion finishes, and waits for no instance admin. */
     @Test
     void shouldFinishTheDevelopersAccountDeletionWhenTheirAppAnswerStopped() {
         Asked asked = ask(main, ConversationTurn.Surface.APP);
@@ -208,7 +212,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         end(asked.turn(), ConversationTurn.Status.STOPPED, showing(feedback));
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         personData.eraseForAccount(developer);
 
         assertThat(accountRepository.findById(developer).orElseThrow().getStatus())
@@ -304,7 +308,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         String reply = "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question()
                 + SlackReplyDeletion.DM_UNRECORDED;
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         UUID request = accountDeletionRequest();
         finishErasure(request);
 
@@ -380,6 +384,31 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
+     * #5584: the feedback and its copy passed the retention, and the reply that showed them is still in a teammate's DM.
+     * Only the kept place names it, because an erasure finds the answers in the person's own DMs without a copy.
+     */
+    @Test
+    void shouldDeleteASlackReplyWhoseFeedbackRetentionDeletedBefore() {
+        long mate = teammate("D0RETAINED");
+        Asked asked = deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0RETAINED", developer);
+        retention.purgeWorkspace(workspace.getId(), Instant.now().plus(Duration.ofDays(1)));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM feedback_copy WHERE workspace_id=?", Long.class, workspace.getId()))
+                .isZero();
+
+        var preview = personData.preview(administrator, developer, List.of());
+        assertThat(preview.copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply("D0RETAINED", asked), CopyHandler.HEPHAESTUS));
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, administrator, false, false);
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply("D0RETAINED", asked));
+    }
+
+    /**
      * #5447 A1: a Slack answer in a teammate's DM showed feedback about the developer, and Slack confirmed the post. The
      * erasure names the reply in that DM, by the timestamp Slack confirmed.
      */
@@ -410,7 +439,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     void shouldFinishTheAccountDeletionAfterHephaestusDeletesTheDeliveredReply() {
         Asked asked = delivered(main);
 
-        assertThat(deletions.needsAdministrator(developer)).isFalse();
+        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         UUID request = accountDeletionRequest();
         personData.eraseForAccount(developer);
         assertThat(personData.get(request).request().getWaitingFor())
@@ -1104,6 +1133,54 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
+     * #6793: the developer's erasure deleted the answer that showed a teammate's feedback, so the teammate's settled
+     * copy names no Slack reply any more, and nothing can settle it. It keeps no Resume from starting.
+     */
+    @Test
+    void shouldResumeAfterANewCopyWhenAnotherErasureDeletedASettledAnswer() {
+        long mate = teammate("D0SHARED");
+        deliveredTo(main, CHANNEL, developer, mate);
+        Asked onItsWay = ended(conversations.findOrCreateMain(workspace.getId(), mate), "D0SHARED");
+        post(onItsWay, mate, Duration.ZERO);
+        UUID first = previewId();
+        UUID second =
+                personData.preview(administrator, mate, List.of()).request().getId();
+        personData.requestErasure(first, administrator, false, false);
+        personData.requestErasure(second, administrator, false, false);
+        finishErasure(first);
+        assertComplete(first);
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        personData.run(second);
+        var stopped = personData.get(second).request();
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(stopped.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
+
+        personData.requestErasure(second, administrator, false, true);
+        slack.add(new SlackReplyDeletion.Outcome.AlreadyGone());
+        finishErasure(second);
+
+        assertComplete(second);
+    }
+
+    /** #6793: such a copy does not stop an admission either, because no Resume could end that stop. */
+    @Test
+    void shouldAdmitAnErasureAfterAnotherErasureDeletedASettledAnswer() {
+        long mate = teammate("D0SHARED");
+        deliveredTo(main, CHANNEL, developer, mate);
+        UUID first = previewId();
+        personData.requestErasure(first, administrator, false, false);
+        finishErasure(first);
+        assertComplete(first);
+
+        UUID second =
+                personData.preview(administrator, mate, List.of()).request().getId();
+        personData.requestErasure(second, administrator, false, false);
+        finishErasure(second);
+
+        assertComplete(second);
+    }
+
+    /**
      * A lost attempt posted nothing, so its copy names no reply. The retry's reply is an answer in the developer's own
      * DM, which the erasure deletes (#5842).
      */
@@ -1330,6 +1407,49 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(deleted).isEmpty();
     }
 
+    /**
+     * #6793: the send ends without Slack's confirmation between the administrator's confirmation and the first pass. The
+     * second selection then freezes the line, so the reply step would not find it new. It stops the request before any
+     * store, for a DM without a line and for one whose confirmed line now counts another answer.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopBeforeTheFirstStepWhenASendEndsUnconfirmedAfterTheAdmission(boolean confirmedLine) {
+        @Nullable Asked earlier = null;
+        if (confirmedLine) {
+            earlier = ended(main, CHANNEL);
+            post(earlier, Duration.ofHours(2));
+            endPost(earlier, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        }
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, Duration.ZERO);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, confirmedLine);
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+
+        personData.run(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.request().getCompletedJson())
+                .as("no store has a receipt")
+                .isEqualTo("{}");
+        assertThat(stopped.copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(),
+                        earlier == null ? unconfirmedAnswers(onItsWay, 1) : unconfirmedAnswers(earlier, 2),
+                        CopyHandler.ADMINISTRATOR));
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .isInstanceOf(ResponseStatusException.class);
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
     /** #5842: a send that ended badly before the admission, found between the preview and it, needs a new preview. */
     @Test
     void shouldAskForANewPreviewWhenAnAnswerEndsUnconfirmedAfterIt() {
@@ -1385,6 +1505,28 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.run(request);
         assertComplete(request);
         assertThat(deleted).isEmpty();
+    }
+
+    /**
+     * The author deleted two questions whose answers Slack never confirmed. One removal still runs, so the answer may be
+     * in Slack. It is no send, so the erasure does not wait for it. Slack confirmed the other removal.
+     */
+    @Test
+    void shouldListAnUnconfirmedAnswerThatIsTakenBackUntilSlackConfirmsThatItIsGone() {
+        Asked removing = ended(main, CHANNEL);
+        action(removing, developer, Duration.ZERO, "GONE");
+        Asked gone = ended(main, CHANNEL);
+        action(gone, developer, Duration.ZERO, "GONE");
+        endPost(gone, "DONE", "COMPLETED");
+        UUID request = previewId();
+        assertThat(personData.get(request).copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(removing, 1), CopyHandler.ADMINISTRATOR));
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
     }
 
     /** #5842: the wait for a send has an end. A day after it was enqueued, the answer is listed as unconfirmed. */
@@ -1607,28 +1749,39 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** The outbox row of an answer whose send Slack has not answered yet, enqueued {@code age} ago. */
     private void post(Asked asked, Duration age) {
+        post(asked, developer, age);
+    }
+
+    private void post(Asked asked, long account, Duration age) {
+        action(asked, account, age, "PRESENT");
+    }
+
+    private void action(Asked asked, long account, Duration age, String wanted) {
         jdbc.update(
                 """
                 INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
                     subject_account_id,attempts,max_attempts,lease_epoch,leased_until,write_started_at,next_attempt_at,
-                    created_at,updated_at)
+                    created_at,updated_at, wanted, seen)
                 VALUES (uuidv7(),?,'SLACK_POST',?,?,'v0:'||gen_random_uuid(),'EXECUTING',
                     jsonb_build_object('entryId',?::text),?,1,8,1,now()+interval '1 hour',now(),now(),
-                    now()-make_interval(secs=>?),now())
+                    now()-make_interval(secs=>?),now(), ?, 'UNKNOWN')
                 """,
                 workspace.getId(),
                 postKey(asked),
                 postKey(asked),
                 asked.question().toString(),
-                developer,
-                age.toSeconds());
+                account,
+                age.toSeconds(),
+                wanted);
     }
 
     /** Ends the send of {@link #post} with Slack's answer. */
     private void endPost(Asked asked, String state, String reason) {
         assertThat(jdbc.update(
-                        "UPDATE agent_action SET state=?,stop_reason=?,payload=NULL,leased_until=NULL,ended_at=now()"
+                        "UPDATE agent_action SET state=?,seen = CASE ? WHEN 'DONE' THEN wanted WHEN 'UNCERTAIN' THEN 'UNKNOWN' ELSE seen END,"
+                                + "stop_reason=?,payload=NULL,leased_until=NULL,ended_at=now()"
                                 + " WHERE idempotency_key=? AND state='EXECUTING'",
+                        state,
                         state,
                         reason,
                         postKey(asked)))
@@ -1874,7 +2027,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** The developer deletes their account, and the request that waits for an administrator. */
     private UUID admitAccountDeletionThatWaitsForAnAdministrator() {
-        assertThat(deletions.needsAdministrator(developer)).isTrue();
+        client.delete()
+                .uri("/user")
+                .header("X-Confirm-Delete", Long.toString(developer))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + developer))
+                .exchange()
+                .expectStatus()
+                .isAccepted()
+                .expectBody(Void.class);
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?"
                         + " ORDER BY created_at DESC LIMIT 1",

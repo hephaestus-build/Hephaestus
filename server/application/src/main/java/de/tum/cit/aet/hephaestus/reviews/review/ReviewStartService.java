@@ -14,10 +14,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +45,7 @@ public class ReviewStartService implements ReviewStart {
     private final ReviewItemRepository memberships;
     private final ReviewPracticeRepository assignments;
     private final WorkspaceQueries workspaces;
+    private final PracticeReviewCoverageService coverage;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -114,33 +119,62 @@ public class ReviewStartService implements ReviewStart {
                 || review.getOrigin() != ReviewOrigin.EVENT
                 || review.isCancelRequested()) return null;
         var at = clock.instant();
-        // Admission withholds every practice of this review for the same reason after the run (ResultAdmissionPolicy).
         // An inactive workspace is left to admission, which names it.
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         if (!workspace.active()) return null;
-        if (workspace.reviewSettings().rolloutRevision() != review.getRolloutRevision()) {
-            closure.close(review, ReviewStatus.CANCELLED, ReviewStopReason.STALE_ROLLOUT_REVISION, at);
-            return ReviewStopReason.STALE_ROLLOUT_REVISION;
-        }
-        // Superseded: a newer review of the item measured each listed practice or can still measure it. The sources are
-        // not compared here: the run captures them again, so a change since the review was queued alone does not make
-        // it obsolete.
         var listed =
                 memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId).stream()
                         .filter(member -> member.getState() == ReviewItemState.LISTED)
                         .toList();
-        if (listed.isEmpty()
-                || !listed.stream()
-                        .allMatch(member -> reviews.existsNewerReviewTakingOverPractice(
-                                workspaceId, reviewId, member.getPracticeId()))) return null;
-        var stop = ReviewStopReason.REPLACED;
-        for (var member : listed)
-            member.withhold(stop.name(), "A newer review of the work replaces this practice.", at);
-        var taken = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
-        for (var assignment : assignments.lockAssignments(workspaceId, reviewId))
-            if (taken.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
-                assignment.withhold(stop.name());
+        if (listed.isEmpty()) return null;
+        // Out of scope: admission would withhold each listed practice for the same reason after the run. A review with
+        // one practice still in scope runs.
+        var scope = coverage.scope(workspace);
+        if (!coverage.admitsWork(workspaceId, scope, review.getItemId())
+                || listed.stream().allMatch(member -> namesPersonOutside(member, scope)))
+            return end(
+                    review,
+                    listed,
+                    ReviewStopReason.STALE_ROLLOUT_REVISION,
+                    ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,
+                    "The review scope changed before this review started, and it no longer covers this practice's work.",
+                    at);
+        // Superseded: a newer review of the item measured each listed practice or can still measure it. The sources are
+        // not compared here: the run captures them again, so a change since the review was queued alone does not make
+        // it obsolete.
+        if (!listed.stream()
+                .allMatch(member ->
+                        reviews.existsNewerReviewTakingOverPractice(workspaceId, reviewId, member.getPracticeId())))
+            return null;
+        return end(
+                review,
+                listed,
+                ReviewStopReason.REPLACED,
+                ReviewStopReason.REPLACED.name(),
+                "A newer review of the work replaces this practice.",
+                at);
+    }
+
+    private ReviewStopReason end(
+            Review review, List<ReviewItem> listed, ReviewStopReason stop, String reason, String message, Instant at) {
+        for (var member : listed) member.withhold(reason, message, at);
+        var withheld = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
+        for (var assignment : assignments.lockAssignments(review.getWorkspaceId(), review.getId()))
+            if (withheld.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
+                assignment.withhold(reason);
         closure.close(review, ReviewStatus.CANCELLED, stop, at);
         return stop;
+    }
+
+    private static boolean namesPersonOutside(ReviewItem member, WorkspaceReviewScope scope) {
+        var detail = member.getDetail();
+        if (detail == null) return false;
+        var developer = detail.path("developerId");
+        return developer.isIntegralNumber() && !scope.admitsPerson(developer.longValue());
+    }
+
+    @Override
+    public boolean waitsForSource(long workspaceId, long itemId) {
+        return items.find(workspaceId, itemId).filter(items::refusedForNow).isPresent();
     }
 }

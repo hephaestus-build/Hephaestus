@@ -19,13 +19,17 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
@@ -62,11 +66,14 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final Set<String> CONNECTION_LOCKS =
             Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
 
-    private static final Set<String> NAMESPACE_WAITS =
-            Set.of("holdBeforeConnection", "ensure", "registerIdentityProvider", "createIdentityProvider");
+    /** {@code tryShare} never waits, so it has no place in the order. */
+    private static final Set<String> GRANT_LOCKS = Set.of("hold", "holdActive", "share", "shareStored");
 
-    private static final Set<String> ACTIVATIONS =
-            Set.of("transition", "provisionPatConnection", "upsertGitHubAppConnection");
+    private static final Set<String> NAMESPACE_WAITS = Set.of("holdBeforeConnection", "ensure");
+
+    private static final Set<String> LIFECYCLE_ACTIVATIONS = Set.of("connect", "connectNew");
+
+    private static final Set<String> ACTIVATIONS = Set.of("toInstallation", "withInstallation", "withToken");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
@@ -172,26 +179,31 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     /** A callee that registers a provider instance, which ends its own fence hold, and then holds a person's key. */
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class KeyAfterARegistration {
-        private final SourceProviderNamespaces namespaces;
-        private final PersonDataWriteFence keys;
+        private final IdentityProviderLookup.Registration namespaces;
+        private final Removals removals;
 
-        KeyAfterARegistration(SourceProviderNamespaces namespaces, PersonDataWriteFence keys) {
+        KeyAfterARegistration(IdentityProviderLookup.Registration namespaces, Removals removals) {
             this.namespaces = namespaces;
-            this.keys = keys;
+            this.removals = removals;
         }
 
         boolean holdAKey(IdentityProviderType type, String serverUrl, long accountId) {
             namespaces.registerIdentityProvider(type, serverUrl);
-            return keys.holdForAccountWrite(accountId);
+            return removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class FenceAfterACalleesKey {
         private final KeyAfterARegistration callee;
-        private final SourceProviderNamespaces namespaces;
+        private final SourceProviderNamespaces sources;
+        private final IdentityProviderLookup.Registration namespaces;
 
-        FenceAfterACalleesKey(KeyAfterARegistration callee, SourceProviderNamespaces namespaces) {
+        FenceAfterACalleesKey(
+                KeyAfterARegistration callee,
+                SourceProviderNamespaces sources,
+                IdentityProviderLookup.Registration namespaces) {
+            this.sources = sources;
             this.callee = callee;
             this.namespaces = namespaces;
         }
@@ -202,7 +214,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         }
 
         void tookTheFenceFirst(IdentityProviderType type, String serverUrl, long accountId) {
-            namespaces.holdBeforeConnection();
+            sources.holdBeforeConnection();
             callee.holdAKey(type, serverUrl, accountId);
             namespaces.registerIdentityProvider(type, serverUrl);
         }
@@ -302,25 +314,29 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     /**
      * A wait for the copy fence, or an entry point that waits for it before it returns: a namespace registration, or a
-     * connection activation. The entry points are named because their wait sits two or three calls deep. A transition
-     * counts whatever its target state, because the rule cannot read the state.
+     * connection activation. The entry points are named because their wait sits two or three calls deep.
      */
     private static boolean copyFenceWait(JavaCodeUnitAccess<?> access) {
         JavaClass owner = access.getTargetOwner();
         String name = access.getName();
         return (owner.isAssignableTo(PersonDataCopyFence.class) && COPY_FENCE_WAITS.contains(name))
+                || owner.isAssignableTo(IdentityProviderLookup.Registration.class)
                 || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
-                || (owner.isEquivalentTo(ConnectionService.class) && ACTIVATIONS.contains(name));
+                || (owner.isEquivalentTo(ConnectionLifecycle.class) && LIFECYCLE_ACTIVATIONS.contains(name))
+                || ((owner.isAssignableTo(ConnectionProvisioning.class)
+                                || owner.isEquivalentTo(InstallationConnector.class))
+                        && ACTIVATIONS.contains(name));
     }
 
     /**
-     * A hold of a person's key: the write fence, or an entry point that holds keys before it returns. The entry points
-     * are named because their fence sits two or three calls deep, beyond the one call that the rules follow.
+     * A hold of a person's key: a {@code hold} of {@link Removals}, or an entry point that holds keys before it returns.
+     * The entry points are named because their fence sits two or three calls deep, beyond the one call that the rules
+     * follow.
      */
     private static boolean keyHold(JavaCodeUnitAccess<?> access) {
         JavaClass owner = access.getTargetOwner();
         String name = access.getName();
-        return owner.isAssignableTo(PersonDataWriteFence.class)
+        return (owner.isAssignableTo(Removals.class) && name.startsWith("hold"))
                 || owner.getName().equals(IDENTITY_KEY_LOCK)
                 || (owner.isAssignableTo(PeopleRegistry.class) && HOLDS_KEYS.contains(name))
                 || (owner.isEquivalentTo(ProviderSyncLocks.class) && name.startsWith("lock"));
@@ -330,6 +346,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static boolean workspaceLock(JavaCodeUnitAccess<?> access) {
         return rowLock(access, WorkspaceRepository.class)
                 || rowLock(access, WorkspaceSummaryQuery.class)
+                // It shares the workspace before the connection.
+                || (access.getTargetOwner().isAssignableTo(ConnectionLocks.class)
+                        && GRANT_LOCKS.contains(access.getName()))
                 || (access.getTargetOwner().isEquivalentTo(ProviderSyncLocks.class)
                         && access.getName().startsWith("lock"));
     }
@@ -354,6 +373,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 inner -> rowLock(inner, ConnectionRepository.class)
                         || (inner.getTargetOwner().isAssignableTo(ConnectionRepository.class)
                                 && CONNECTION_LOCKS.contains(inner.getName()))
+                        // A port between the caller and the grant would put the lock out of reach.
+                        || (inner.getTargetOwner().isAssignableTo(ConnectionLocks.class)
+                                && GRANT_LOCKS.contains(inner.getName()))
                         // It locks the connection two calls deep.
                         || (inner.getTargetOwner().isEquivalentTo(ProviderResourceRegistrations.class)
                                 && inner.getName().equals("prepareCredentialCompletion")));

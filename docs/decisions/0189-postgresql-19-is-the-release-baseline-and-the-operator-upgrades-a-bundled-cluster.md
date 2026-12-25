@@ -114,7 +114,9 @@ The upgrade of the bundled cluster:
   - A link that is killed after its commit does not run 19.
   - A return to 18 after a copy changes the 18 data, or a selected 18 alone leaves 19.
   - After a link, the restore of the final archive into a new 18 cluster loses data.
-  - The old release does not start on 18 after a way back, or finds indexes that another glibc built.
+  - After the restore into a new 18 cluster, the old release does not start.
+  - A return from a failed link upgrade, or after a copy, changes the dump, the configuration files or the passwords of the 18 cluster.
+  - After a way back, PostgreSQL 18 finds indexes that another glibc built.
   - A link upgrade of the seeded cluster takes more space on the volume than `upgrade-cluster.sh` requires.
     A larger cluster has more partitions and thus a larger catalog, so the operator's rehearsal measures it again.
 - The CI backup and restore drill (`scripts/postgres-backup-restore-test.ts`) fails when its target is not PostgreSQL 19.

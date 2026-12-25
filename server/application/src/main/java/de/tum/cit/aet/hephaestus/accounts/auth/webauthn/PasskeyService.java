@@ -84,7 +84,12 @@ public class PasskeyService {
 
             @NonNull List<PasskeyCredentialDTO> credentials) {}
 
-    public record PasskeyRecoveryCodesDTO(@NonNull List<String> codes) {}
+    public record PasskeyRecoveryCodesDTO(@NonNull List<String> codes) {
+        @Override
+        public String toString() {
+            return "PasskeyRecoveryCodesDTO[codes=***]";
+        }
+    }
 
     @Transactional(readOnly = true)
     public PasskeyStatusDTO status(Long accountId) {

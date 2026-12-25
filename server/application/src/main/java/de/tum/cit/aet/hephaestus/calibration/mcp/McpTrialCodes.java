@@ -44,6 +44,11 @@ final class McpTrialCodes {
                 + " work"),
         WORKSPACE_INACTIVE("The workspace is not active, so Hephaestus reviews no work in it. Start the trial again"
                 + " when the workspace is active"),
+        PRACTICE_STOPPED("An admin stopped the practice, so this review did not run it. A trial reviews a stopped"
+                + " practice too: start a new trial"),
+        PRACTICES_DISABLED(
+                "Practice reviews are off in the workspace, so the trial stopped. This says nothing about the"
+                        + " work. Start the trial again when they are on"),
         WAIT_FOR_CHECKS(
                 "The practice waits for the item's checks. Start the trial again when the checks have finished"),
         UNSUPPORTED_ITEM("The practice reads a source, or names a review event or role, that Hephaestus cannot use"
@@ -95,6 +100,7 @@ final class McpTrialCodes {
                 Step.CHANGED;
             case READINESS_REFUSED, EVIDENCE_TOO_LARGE -> Step.EVIDENCE;
             case BUDGET -> Step.BUDGET;
+            case PRACTICES_DISABLED -> Step.PRACTICES_DISABLED;
             case PERSON_DATA_ERASED -> Step.NOT_PERMITTED;
             case PERSON_ATTRIBUTION_UNKNOWN -> Step.NOT_PERMITTED;
             case TEAM_AI_NOT_PERMITTED -> Step.TEAM_AI;
@@ -127,7 +133,8 @@ final class McpTrialCodes {
                     UNDECLARED_SOURCE_CITED,
                     UNFINISHED_RUN_CITED,
                     CITATION_ELEMENT_UNRESOLVED,
-                    MET_ON_INCOMPLETE_CAPTURE -> Step.RESULT_REFUSED;
+                    MET_ON_INCOMPLETE_CAPTURE,
+                    PROBLEM_UNCONFIRMED -> Step.RESULT_REFUSED;
         };
     }
 
@@ -163,6 +170,7 @@ final class McpTrialCodes {
                     ReviewWithholdings.NO_CHECKS_REPORTED -> Step.WAIT_FOR_CHECKS;
             case ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED, ReviewWithholdings.ITEM_CAPABILITY_UNSUPPORTED ->
                 Step.UNSUPPORTED_ITEM;
+            case ReviewWithholdings.PRACTICE_STOPPED -> Step.PRACTICE_STOPPED;
             case ReviewWithholdings.VERSION_UNAVAILABLE -> Step.VERSION_GONE;
             case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE -> Step.TRY_AGAIN;
             default -> Step.OTHER;

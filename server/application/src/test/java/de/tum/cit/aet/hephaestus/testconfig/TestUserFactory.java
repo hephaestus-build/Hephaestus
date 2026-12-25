@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import java.util.Objects;
 
 public final class TestUserFactory {
 
@@ -28,7 +29,7 @@ public final class TestUserFactory {
 
     /** Creates an active identity during setup; disabled links are not reactivated. */
     public static void ensureAccountForUser(AccountRepository accounts, IdentityRepository identities, User actor) {
-        Long providerId = actor.getProvider().getId();
+        Long providerId = actor.getProviderId();
         assertNotNull(providerId);
         String subject = actor.getNativeId().toString();
         if (identities.findActiveByProviderSubject(providerId, subject, null).isPresent()) {
@@ -60,7 +61,7 @@ public final class TestUserFactory {
 
     public static User createUser(long id, String login, IdentityProvider provider) {
         User user = createUser(id, login);
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         return user;
     }
 }

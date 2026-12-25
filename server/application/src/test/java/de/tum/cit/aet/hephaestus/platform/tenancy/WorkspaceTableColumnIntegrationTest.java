@@ -31,6 +31,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",
+            // A person's earlier support share: it belongs to the person and its one recipient (ADR 0197).
+            "support_share",
             // The Spring Modulith event registry: the library owns its shape, and completed events are deleted.
             "event_publication");
 
@@ -68,7 +70,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "auth_event",
                     "an account's audit trail; workspace_id only names the workspace of an event that has one"),
             Map.entry(
-                    "github_installation_request",
+                    "github_installation",
                     "an instance-level installation request; workspace_id only names the workspace an adoption"
                             + " created"),
             Map.entry(
@@ -80,6 +82,10 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "an account-owned row under row-level security; workspace_id names the workspace mount or the"
                             + " binding's workspace, so its purge and its Slack disconnect erase the row, and is NULL"
                             + " for the person's own place"),
+            Map.entry(
+                    "personal_goal",
+                    "an account-owned row under row-level security; workspace_id only names the workspace whose private"
+                            + " answers may use the goal, and is NULL when none may"),
             Map.entry(
                     "support_share",
                     "a person's share with one instance admin; workspace_id only names the workspace of the shared"

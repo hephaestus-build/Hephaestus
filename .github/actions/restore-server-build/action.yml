@@ -1,31 +1,54 @@
 name: "Restore the built server"
-description: "Restore the package job's JARs, compiled tests and resources without recompilation."
+description: >-
+  Restore the package job's JARs, main classes and resources without recompilation, and for a job that runs Gradle
+  suites also the compiled tests. `start` downloads them in the background, so that the download overlaps the job's
+  setup; `wait` blocks until it is done and validates them.
 inputs:
-  artifact:
-    description: "Name of the server artifact uploaded by the package job"
+  phase:
+    description: "`start` right after checkout, then `wait` before the first step that needs the build"
     required: true
+  artifact:
+    description: "Name of the server artifact uploaded by the package job. `start` only"
+    required: false
+    default: ""
+  test-classes:
+    description: "Name of the artifact with the compiled tests, for a job that runs Gradle suites. Give it to `start` and to `wait`"
+    required: false
+    default: ""
 outputs:
   executable-jar:
-    description: "Absolute path of the executable application JAR"
+    description: "Absolute path of the executable application JAR. `wait` only"
     value: ${{ steps.locate.outputs.executable-jar }}
 runs:
   using: "composite"
   steps:
     - uses: ./.github/actions/download-artifact-retry
       with:
+        phase: ${{ inputs.phase }}
         name: ${{ inputs.artifact }}
         path: server
+    # The archive of one uploaded directory holds the directory's content, not its path.
+    - if: inputs.test-classes != ''
+      uses: ./.github/actions/download-artifact-retry
+      with:
+        phase: ${{ inputs.phase }}
+        name: ${{ inputs.test-classes }}
+        path: server/application/build/classes/java/test
     - name: Validate the artifact and locate the executable JAR
       id: locate
+      if: inputs.phase != 'start'
       shell: bash
       working-directory: server
+      env:
+        TEST_CLASSES: ${{ inputs.test-classes }}
       run: |
         set -euo pipefail
         test -d application/build/classes/java/main
-        test -d application/build/classes/java/test
+        [ -z "$TEST_CLASSES" ] || test -d application/build/classes/java/test
         test -d application/build/resources/main
         test -d application/build/resources/test
         mapfile -t jars < <(find application/build/libs -maxdepth 1 -name 'hephaestus-application-*.jar')
         mapfile -t clients < <(find generated-clients/build/libs -maxdepth 1 -name 'hephaestus-generated-clients-*.jar')
-        (( ${#jars[@]} == 1 )) && (( ${#clients[@]} == 1 ))
+        (( ${#jars[@]} == 1 ))
+        (( ${#clients[@]} == 1 ))
         echo "executable-jar=$PWD/${jars[0]}" >> "$GITHUB_OUTPUT"

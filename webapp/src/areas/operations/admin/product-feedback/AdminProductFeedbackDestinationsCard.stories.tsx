@@ -52,6 +52,9 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Ready")).toHaveLength(2);
 		await expect(canvas.getByText("12 of 50")).toBeVisible();
+		await expect(
+			canvas.queryByRole("checkbox", { name: "Use this different repository" }),
+		).toBeNull();
 		await userEvent.click(canvas.getByRole("switch", { name: "Pause" }));
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Ask everyone to choose again" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Save destinations" }));
@@ -62,6 +65,7 @@ export const Default = meta.story({
 			dailyDraftLimit: 50,
 			paused: true,
 			newNoticeVersion: true,
+			acceptAnotherRepository: false,
 		});
 	},
 });
@@ -96,9 +100,45 @@ export const ChecksFailing = meta.story({
 		await expect(canvas.getByText("Not reachable")).toBeVisible();
 		const field = canvas.getByRole("textbox", { name: "Private repository" });
 		await userEvent.clear(field);
-		await userEvent.type(field, "not a repository");
+		await userEvent.click(field);
+		await userEvent.paste("not a repository");
 		await expect(canvas.getByText("Enter the repository as owner/name.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Save destinations" })).toBeDisabled();
+	},
+});
+
+/** The saved name now leads to a different repository. A save keeps the saved one until the admin accepts the other. */
+export const PrivateRepositoryNameTaken = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			destinations: { ...configured, privateCheck: "ANOTHER_REPOSITORY" },
+			models,
+			pending: false,
+			onSave,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Different repository")).toBeVisible();
+		await userEvent.click(canvas.getByRole("switch", { name: "Pause" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save destinations" }));
+		await expect(onSave).toHaveBeenLastCalledWith(
+			expect.objectContaining({ paused: true, acceptAnotherRepository: false }),
+		);
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Use this different repository" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save destinations" }));
+		await expect(onSave).toHaveBeenLastCalledWith(
+			expect.objectContaining({ acceptAnotherRepository: true }),
+		);
+		const field = canvas.getByRole("textbox", { name: "Private repository" });
+		await userEvent.type(field, "-renamed");
+		await expect(
+			canvas.queryByRole("checkbox", { name: "Use this different repository" }),
+		).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Save destinations" }));
+		await expect(onSave).toHaveBeenLastCalledWith(
+			expect.objectContaining({ acceptAnotherRepository: false }),
+		);
 	},
 });
 

@@ -21,12 +21,28 @@ public final class ScmOrigin {
 
     /** The origin of {@code url}, or empty when it is blank, malformed, or has no comparable scheme and host. */
     public static Optional<String> of(@Nullable String url) {
+        return parse(url, false);
+    }
+
+    /** At registration a server URL must name only an origin, with an optional trailing slash. */
+    public static Optional<String> serverUrl(@Nullable String url) {
+        return parse(url, true);
+    }
+
+    private static Optional<String> parse(@Nullable String url, boolean requireRoot) {
         if (url == null || url.isBlank()) {
             return Optional.empty();
         }
         try {
             URI uri = new URI(url.trim());
             if (uri.getScheme() == null || uri.getHost() == null) {
+                return Optional.empty();
+            }
+            if (requireRoot
+                    && (uri.getRawUserInfo() != null
+                            || uri.getRawQuery() != null
+                            || uri.getRawFragment() != null
+                            || !("".equals(uri.getRawPath()) || "/".equals(uri.getRawPath())))) {
                 return Optional.empty();
             }
             String scheme = uri.getScheme().toLowerCase(Locale.ROOT);

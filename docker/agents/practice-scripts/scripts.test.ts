@@ -76,6 +76,62 @@ void describe("engaging-with-inline-review-comments", () => {
 		);
 		assert.match((result.directions ?? []).join(" "), /2 more with uncertain authorship/u);
 	});
+
+	void it("counts left-out comments apart and does not say that no one else commented", async () => {
+		const leftOut = { body: "A message that Hephaestus may not read." };
+		const result = await runBundled("engaging-with-inline-review-comments", {
+			item: { author: "author" },
+			context: {
+				"comments.json": [leftOut],
+				"general_comments.json": { comments: [leftOut, { author: "author", body: "Done." }] },
+				"review_threads.json": { threads: [], reviewDecisions: [{ state: "APPROVED" }] },
+			},
+		});
+		assert.equal(result.facts?.leftOutComments, 2);
+		assert.equal(result.facts.reviewerComments, 0);
+		assert.deepEqual(result.leads, []);
+		const directions = (result.directions ?? []).join(" ");
+		assert.match(directions, /2 comment\(s\) may not be read/u);
+		assert.doesNotMatch(directions, /by anyone other than/u);
+	});
+});
+
+void describe("defers-review-asks-into-tracked-work", () => {
+	void it("lists the asks on merged work without the size of the change", async () => {
+		const result = await runBundled("defers-review-asks-into-tracked-work", {
+			item: {
+				author: "author",
+				is_merged: true,
+				additions: undefined,
+				deletions: undefined,
+				changed_files: undefined,
+			},
+			context: {
+				"comments.json": [],
+				"general_comments.json": {
+					comments: [{ id: 5, author: "reviewer", body: "Please add a test for the empty list." }],
+				},
+				"review_threads.json": { threads: [], reviewDecisions: [] },
+			},
+		});
+		assert.equal(result.facts?.asks, 1);
+	});
+
+	void it("does not say that no ask exists when a comment is left out", async () => {
+		const result = await runBundled("defers-review-asks-into-tracked-work", {
+			item: { author: "author", is_merged: true },
+			context: {
+				"comments.json": [{ body: "A message that Hephaestus may not read." }],
+				"general_comments.json": { comments: [] },
+				"review_threads.json": { threads: [], reviewDecisions: [] },
+			},
+		});
+		assert.equal(result.facts?.asks, 0);
+		assert.equal(result.facts.leftOutComments, 1);
+		const directions = (result.directions ?? []).join(" ");
+		assert.match(directions, /does not establish that no ask exists/u);
+		assert.doesNotMatch(directions, /the applicability did not arise/u);
+	});
 });
 
 void describe("ships-tests-with-the-change", () => {
@@ -436,6 +492,77 @@ void it("linked acceptance criteria require the captured workItems record", asyn
 	});
 	assert.equal(result.facts?.linkedIssueCount, 1);
 	assert.equal(result.facts.linkedIssueBodyPresent, 0);
+});
+
+const directionsOf = (result: { directions?: readonly string[] }) =>
+	(result.directions ?? []).join("\n");
+
+void describe("a linked issue that Hephaestus may not read", () => {
+	const marker = "A message that Hephaestus may not read.";
+	const leftOut = { number: 12, how: "mentions", title: marker, state: "OPEN", body: marker };
+	const readable = {
+		number: 13,
+		how: "mentions",
+		title: "Readable",
+		state: "OPEN",
+		body: "Plain words",
+		url: "https://example.invalid/issues/13",
+	};
+	const linked = (...workItems: (typeof leftOut & Record<string, unknown>)[]) => ({
+		"linked_work_items.json": { workItems },
+		...Object.fromEntries(
+			workItems.map(({ number, body }) => [`linked_work_items/${String(number)}.md`, body]),
+		),
+	});
+
+	void it("is no issue without an outcome", async () => {
+		const slug = "merge-confirms-the-linked-issue-outcome";
+		const inputs = event("scm.pull_request.merged");
+		const alone = await runBundled(slug, { inputs, context: linked(leftOut) });
+		assert.match(alone.leads?.[0]?.label ?? "", /whether it states an outcome is unknown/u);
+		assert.equal(alone.leads?.[0]?.facts?.taskItems, undefined);
+		assert.equal(alone.facts?.leftOutLinkedIssues, 1);
+		assert.match(directionsOf(alone), /their text was left out/u);
+		assert.doesNotMatch(directionsOf(alone), /carries a task list|there is no stated outcome/u);
+
+		const beside = await runBundled(slug, { inputs, context: linked(leftOut, readable) });
+		assert.match(
+			directionsOf(beside),
+			/No captured linked issue that may be read carries a task list/u,
+		);
+
+		// A sub-issue count is no word of the author, so it still shows an outcome to confirm.
+		const counted = { ...leftOut, subIssuesTotal: 2, subIssuesCompleted: 1 };
+		const parent = await runBundled(slug, { inputs, context: linked(counted) });
+		assert.equal(parent.facts?.checkableItems, 1);
+		assert.equal(parent.leads?.[0]?.facts?.subIssuesTotal, 2);
+	});
+
+	void it("is no issue without acceptance criteria", async () => {
+		const slug = "honours-linked-issue-acceptance-criteria";
+		const alone = await runBundled(slug, { context: linked(leftOut) });
+		assert.equal(alone.facts?.linkedIssueCount, 1);
+		assert.equal(alone.facts.leftOutLinkedIssues, 1);
+		assert.equal(alone.facts.linkedIssueBodyPresent, undefined);
+		assert.equal(alone.facts.acceptanceCriteriaBlockPresent, undefined);
+		assert.match(directionsOf(alone), /their text was left out/u);
+		assert.doesNotMatch(directionsOf(alone), /bodyPresent|no issue body|no quotable/u);
+
+		const beside = await runBundled(slug, { context: linked(leftOut, readable) });
+		assert.equal(beside.facts?.linkedIssueBodyPresent, 1);
+		assert.equal(beside.facts.acceptanceCriteriaBlockPresent, undefined);
+		assert.match(directionsOf(beside), /facts of the issue\(s\) that may be read/u);
+	});
+
+	void it("is linked, and its title and address are unknown", async () => {
+		const result = await runBundled("links-the-change-to-its-issue", { context: linked(leftOut) });
+		const lead = result.leads?.find((candidate) => candidate.facts?.number === 12);
+		assert.match(lead?.label ?? "", /address and contents are unknown/u);
+		assert.equal(lead?.facts?.title, undefined);
+		assert.equal(lead?.facts?.textLeftOut, true);
+		assert.equal(result.facts?.linkedWorkItems, 1);
+		assert.match(directionsOf(result), /their title, text and address were left out/u);
+	});
 });
 
 void it("a logger under a long repository path stays within the review direction bound", async () => {
@@ -948,6 +1075,25 @@ void describe("migrated workspace practice scripts", () => {
 		assert.equal(untitled.facts?.descriptionWords, 8);
 		assert.equal(untitled.facts.bodyRepeatsTitle, undefined);
 		assert.match(untitled.directions?.[0] ?? "", /unknown rather than empty: title\./u);
+	});
+
+	void it("says that an unknown number of changed files is not known", async () => {
+		const context = { "commits.json": { commits: [commit("Add CSV export", 1)] } };
+		const described = await runBundled("describes-the-change-beyond-the-template", {
+			item: { title: "Add CSV export", body: "Adds the export.", changed_files: undefined },
+			context,
+		});
+		const titled = await runBundled("titles-commits-and-requests-by-their-change", {
+			item: { title: "Add CSV export", changed_files: undefined },
+			context,
+		});
+		for (const result of [described, titled]) {
+			assert.equal(result.facts?.changedFiles, undefined);
+			assert.match(
+				result.directions?.join(" ") ?? "",
+				/The number of changed files is not known\. Read the size of the change from the diff\./u,
+			);
+		}
 	});
 
 	void it("reads commit subjects when the title was not captured", async () => {

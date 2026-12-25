@@ -69,7 +69,7 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
     private Repository persistRepository(String nameWithOwner) {
         Repository created = new Repository();
         created.setNativeId(nextNativeId());
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         created.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         created.setNameWithOwner(nameWithOwner);
         created.setHtmlUrl("https://gitlab.example.com/" + nameWithOwner);
@@ -96,7 +96,7 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
         issueRepository.save(deleted);
         PullRequest mr = new PullRequest();
         mr.setNativeId(nextNativeId());
-        mr.setProvider(provider);
+        mr.setProviderId(Objects.requireNonNull(provider.getId()));
         mr.setNumber(6);
         mr.setTitle("MR !6");
         mr.setState(Issue.State.MERGED);
@@ -156,7 +156,7 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
         persistIssue(30, Issue.State.OPEN, null);
         PullRequest mr = new PullRequest();
         mr.setNativeId(nextNativeId());
-        mr.setProvider(provider);
+        mr.setProviderId(Objects.requireNonNull(provider.getId()));
         mr.setNumber(7);
         mr.setTitle("MR !7");
         mr.setState(Issue.State.OPEN);
@@ -180,7 +180,7 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
         Issue closing = persistIssue(repository, 10, Issue.State.OPEN, null);
         PullRequest mr = new PullRequest();
         mr.setNativeId(nextNativeId());
-        mr.setProvider(provider);
+        mr.setProviderId(Objects.requireNonNull(provider.getId()));
         mr.setNumber(8);
         mr.setTitle("MR !8");
         mr.setState(Issue.State.OPEN);
@@ -206,7 +206,7 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
     private Issue persistIssue(Repository owner, int number, Issue.State state, @Nullable Issue parent) {
         Issue issue = new Issue();
         issue.setNativeId(nextNativeId());
-        issue.setProvider(provider);
+        issue.setProviderId(Objects.requireNonNull(provider.getId()));
         issue.setNumber(number);
         issue.setTitle("Issue #" + number);
         issue.setState(state);

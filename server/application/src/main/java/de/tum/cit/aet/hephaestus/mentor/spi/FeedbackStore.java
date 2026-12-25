@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.time.Instant;
@@ -20,8 +19,8 @@ public interface FeedbackStore {
         }
     }
 
-    /** The plan's response cutoff and the practice-page occurrences it could use at preparation. */
-    record PageAnswerWindow(Instant asOf, Set<UUID> occurrenceIds) {
+    /** The practice-page occurrences that a composition could use: the ones that its person had not answered. */
+    record PageAnswerWindow(Set<UUID> occurrenceIds) {
         public PageAnswerWindow {
             occurrenceIds = Set.copyOf(occurrenceIds);
         }
@@ -44,8 +43,6 @@ public interface FeedbackStore {
 
     /** Checks a complete package without creating feedback, copies or delivery work. Publication checks it again. */
     void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window);
-
-    FeedbackDecisionOutcome decide(long workspaceId, UUID feedbackId, long actorId, FeedbackDecisionInput input);
 
     void retry(long workspaceId, UUID feedbackId, long actorId);
 

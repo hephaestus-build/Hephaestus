@@ -1,7 +1,5 @@
 import { useId, useState } from "react";
-import type { ConnectionDetail } from "@/api/types.gen";
 
-import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { asDate, formatCalendarDate } from "@/lib/dates";
 
@@ -13,17 +11,24 @@ import { problemDetailOf } from "@/lib/problem-detail";
 
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 
-/** Takes focus when GitLab is disconnected: this card is where it connects again. */
-export const SCM_TOKEN_HEADING_ID = "scm-token-heading";
+/** Takes focus when the tool is disconnected: the card where it connects again, or what the page shows until the data is erased. */
+export const SCM_CONNECTION_HEADING_ID = "scm-connection-heading";
+
+const RECONNECT_DESCRIPTION = {
+	GITHUB: (account: string) =>
+		`Reconnect this workspace to the GitHub account ${account} with a new token. Then add each repository to monitor again, and Hephaestus syncs its work again.`,
+	GITLAB: (group: string) =>
+		`Reconnect this workspace to the GitLab group ${group} with a new token. Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.`,
+};
 
 interface WorkspaceScmTokenSettingsProps {
 	providerLabel: string;
-	reconnect?: boolean;
+	/** The account or group that a disconnected workspace connects to again. Absent while it is connected. */
+	reconnectAccount?: string;
 	pending: boolean;
 	error: unknown;
 	tokenExpiresAt?: Date | string | null;
 	tokenExpiryCheckedAt?: Date | null;
-	attentionProblem?: ConnectionDetail["attentionProblem"] | null;
 	isLoadingTokenMetadata?: boolean;
 	tokenMetadataError?: unknown;
 	onSave: (token: string) => Promise<boolean>;
@@ -31,22 +36,24 @@ interface WorkspaceScmTokenSettingsProps {
 
 export function WorkspaceScmTokenSettings({
 	providerLabel,
-	reconnect = false,
+	reconnectAccount,
 	pending,
 	error,
 	onSave,
 	tokenExpiresAt,
 	tokenExpiryCheckedAt,
-	attentionProblem,
 	isLoadingTokenMetadata = false,
 	tokenMetadataError,
 }: WorkspaceScmTokenSettingsProps) {
 	const id = useId();
+	const reconnect = reconnectAccount !== undefined;
 	let buttonLabel = pending ? "Replacing token…" : "Replace token";
 	if (reconnect) {
 		buttonLabel = pending ? "Reconnecting…" : `Reconnect ${providerLabel}`;
 	}
 	const isGitLab = providerLabel === "GitLab";
+	// GitLab also takes a group or project access token, so only GitHub’s is always a personal one.
+	const tokenName = isGitLab ? "access token" : "personal access token";
 	const expiresAt = asDate(tokenExpiresAt);
 	// Only GitLab records a checked expiry, so a missing date proves "no expiry" for GitLab alone.
 	let expiryDescription = isGitLab
@@ -75,44 +82,22 @@ export function WorkspaceScmTokenSettings({
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading id={SCM_TOKEN_HEADING_ID} tabIndex={-1}>
-					Personal access token
+				<WorkspaceIntegrationCardHeading id={SCM_CONNECTION_HEADING_ID} tabIndex={-1}>
+					{isGitLab ? "Access token" : "Personal access token"}
 				</WorkspaceIntegrationCardHeading>
 				<CardDescription>
 					{reconnect
-						? `Reconnect this workspace to the same ${providerLabel} group with a new token. Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.`
+						? RECONNECT_DESCRIPTION[isGitLab ? "GITLAB" : "GITHUB"](reconnectAccount)
 						: `Replace the token used for this workspace’s ${providerLabel} connection. Existing repositories and synced work are kept.`}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				{!reconnect && (
-					<div className="flex flex-col gap-3">
-						{isLoadingTokenMetadata ? (
-							<Skeleton className="h-4 w-52" />
-						) : (
-							<p className="text-sm text-muted-foreground">{expiryDescription}</p>
-						)}
-						{attentionProblem === "CREDENTIAL_REVOKED" && (
-							<Alert variant="destructive">
-								<AlertTitle>{providerLabel} no longer accepts this token</AlertTitle>
-								<AlertDescription>
-									Replace the token below to restore sync. Existing repositories and synced work are
-									kept.
-								</AlertDescription>
-							</Alert>
-						)}
-						<AlertRegion>
-							{isGitLab && attentionProblem === "CREDENTIAL_EXPIRING" && (
-								<Alert>
-									<AlertTitle>The GitLab token is about to expire</AlertTitle>
-									<AlertDescription>
-										Hephaestus could not rotate it. Replace it below to keep sync working.
-									</AlertDescription>
-								</Alert>
-							)}
-						</AlertRegion>
-					</div>
-				)}
+				{!reconnect &&
+					(isLoadingTokenMetadata ? (
+						<Skeleton className="h-4 w-52" />
+					) : (
+						<p className="text-sm text-muted-foreground">{expiryDescription}</p>
+					))}
 				<form
 					className="space-y-4"
 					onSubmit={(event) => {
@@ -121,7 +106,7 @@ export function WorkspaceScmTokenSettings({
 					}}
 				>
 					<Field invalid={error != null}>
-						<FieldLabel>New personal access token</FieldLabel>
+						<FieldLabel>New {tokenName}</FieldLabel>
 						<Input
 							id={id}
 							type="password"
@@ -132,15 +117,17 @@ export function WorkspaceScmTokenSettings({
 							required
 						/>
 						<FieldDescription>
-							Use a token that can reach the same repositories and has the permissions that your
-							integration needs. Hephaestus never shows the current token.
+							Use a token of the same {providerLabel} account that can reach the same repositories
+							and has the permissions that your integration needs. With another account, Hephaestus
+							may be unable to change or remove comments that it already posted. Hephaestus never
+							shows the current token.
 						</FieldDescription>
 						{error != null && (
 							<FieldError match>
 								{problemDetailOf(
 									error,
 									reconnect
-										? "We could not reconnect GitLab. Try again."
+										? `We could not reconnect ${providerLabel}. Try again.`
 										: "We could not replace the token. Try again.",
 								)}
 							</FieldError>

@@ -37,12 +37,13 @@ const meta = preview.meta({
 export const Released = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /turn on silent mode/iu }));
-		await userEvent.type(
-			await screen.findByLabelText(/why are you silencing/iu),
-			"Investigating incident #42",
-		);
+		await userEvent.click(await screen.findByLabelText(/why are you silencing/iu));
+		await userEvent.paste("Investigating incident #42");
 		await userEvent.click(screen.getByRole("button", { name: /^turn on silent mode$/iu }));
-		await expect(args.onEngage).toHaveBeenCalledWith("Investigating incident #42");
+		await expect(args.onEngage).toHaveBeenCalledWith(
+			"Investigating incident #42",
+			expect.any(Function),
+		);
 	},
 });
 
@@ -67,9 +68,30 @@ export const Pending = meta.story({
 	args: { settings: engaged, pending: true },
 });
 
+/** The latest read failed. The card shows the last known state, and silent mode can only be turned on. */
 export const ReleaseUnavailable = meta.story({
 	args: { settings: engaged, releaseDisabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /turn off silent mode/iu })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: /turn on silent mode/iu })).toBeEnabled();
+	},
+});
+
+/** The first read has not answered. The brake does not wait for it. */
+export const Reading = meta.story({
+	args: { settings: undefined, reading: true, releaseDisabled: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Checking…")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /turn on silent mode/iu })).toBeEnabled();
+	},
+});
+
+/** The settings could not be read at all. Silent mode can still be turned on. */
+export const StateUnknown = meta.story({
+	args: { settings: undefined, releaseDisabled: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Unknown")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /turn on silent mode/iu })).toBeEnabled();
+		await expect(canvas.queryByRole("button", { name: /turn off silent mode/iu })).toBeNull();
 	},
 });

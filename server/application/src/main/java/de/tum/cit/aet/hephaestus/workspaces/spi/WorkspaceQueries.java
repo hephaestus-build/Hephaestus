@@ -26,18 +26,22 @@ public interface WorkspaceQueries {
 
     Optional<PublishedWorkspace> publicActivityWorkspace(String slug);
 
-    Optional<OrganizationScope> organizationScope(long workspaceId);
+    /** The organization whose teams and members the workspace shows. */
+    Optional<Long> organizationId(long workspaceId);
 
     record PublishedWorkspace(
             long id, String displayName, boolean contributorsWithoutAccount, boolean allowSearchEngines) {}
 
-    record OrganizationScope(
-            @Nullable Long organizationId, @Nullable String accountLogin) {}
-
+    /**
+     * The two monthly budgets of a workspace. A budget is an amount, or no limit when its amount is null and an origin
+     * says who chose it. With neither, nobody chose yet.
+     */
     record LlmBudgets(
             long workspaceId,
             @Nullable BigDecimal instanceBudgetUsd,
-            @Nullable BigDecimal ownProviderBudgetUsd) {}
+            @Nullable LlmBudgetOrigin instanceUnlimitedOrigin,
+            @Nullable BigDecimal ownProviderBudgetUsd,
+            @Nullable LlmBudgetOrigin ownProviderUnlimitedOrigin) {}
 
     record ReviewWorkspace(
             WorkspaceContext context,

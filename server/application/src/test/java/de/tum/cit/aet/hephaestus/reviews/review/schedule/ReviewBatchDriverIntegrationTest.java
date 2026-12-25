@@ -11,6 +11,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -21,9 +25,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopesFixtures;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -42,6 +47,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.ObjectMapper;
 
 class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -86,6 +92,21 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    LlmConnectionRepository llmConnections;
+
+    @Autowired
+    LlmModelRepository llmModels;
+
+    @Autowired
+    LlmModelResolver llmModelResolver;
+
+    @Autowired
+    WorkspaceModelAssignmentRepository modelAssignments;
+
+    @Autowired
+    ObjectMapper mapper;
+
     final RunModelRoutes models = mock(RunModelRoutes.class);
     final ReviewBatchSubmitter submitter = mock(ReviewBatchSubmitter.class);
 
@@ -95,6 +116,9 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
+        // The driver and the submitter ask separately for a ready model, and only the driver's answer is a mock.
+        AdmittedReviewJobFixtures.snapshot(
+                scenario.workspace(), llmConnections, llmModels, modelAssignments, llmModelResolver, mapper);
     }
 
     @ParameterizedTest

@@ -5,9 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -21,7 +24,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
-import java.util.Set;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
@@ -58,11 +61,10 @@ public class ReviewLookupData {
     @Transactional
     public void connectOutline(Workspace workspace) {
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
-                "https://docs.example.test",
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+                new OutlineConfig("https://docs.example.test", "https://docs.example.test"));
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 
@@ -90,11 +92,11 @@ public class ReviewLookupData {
     private void connect(Workspace workspace, IdentityProviderType type) {
         String server = server(type);
         var kind = IntegrationKind.valueOf(type.name());
-        ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubPatConfig(null, server, Set.of())
-                : new ConnectionConfig.GitLabConfig(server, 42L, null, Set.of(), null);
-        var connection = new Connection(workspace, kind, server, config);
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        ConnectionConfig config =
+                type == IdentityProviderType.GITHUB ? new GitHubPatConfig(server) : new GitLabConfig(server, 42L, null);
+        var connection = new Connection(workspace.getId(), kind, config);
+
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 
@@ -107,7 +109,7 @@ public class ReviewLookupData {
                 .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setName("project");
         repository.setNameWithOwner(workspace.getWorkspaceSlug() + "/project");
@@ -129,7 +131,7 @@ public class ReviewLookupData {
             pull.setHeadRefName("topic");
             work = pull;
         } else work = new Issue();
-        work.setProvider(provider);
+        work.setProviderId(Objects.requireNonNull(provider.getId()));
         work.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         work.setRepository(repository);
         work.setNumber(5);

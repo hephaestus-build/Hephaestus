@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.user;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -13,19 +15,26 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ScmIdentityLookupAdapter implements ScmIdentityLookup {
     private final UserRepository users;
+    private final IdentityProviderLookup providers;
 
     @Override
-    public Optional<ActorProfile> actor(long actorId) {
-        return users.findById(actorId)
-                .map(user -> new ActorProfile(
-                        user.getId(),
-                        Objects.requireNonNull(user.getProvider().getId(), "Persisted SCM provider requires an id"),
-                        user.getProvider().getType().name(),
-                        user.getProvider().getServerUrl(),
-                        Long.toString(user.getNativeId()),
-                        user.getLogin(),
-                        user.getName() == null ? user.getLogin() : user.getName(),
-                        user.getType() == User.Type.USER));
+    public Map<Long, ActorProfile> actors(Collection<Long> actorIds) {
+        if (actorIds.isEmpty()) return Map.of();
+        var rows = users.findAllById(actorIds);
+        var instances =
+                providers.requireByIds(rows.stream().map(User::getProviderId).collect(Collectors.toSet()));
+        return rows.stream().collect(Collectors.toUnmodifiableMap(User::getId, user -> {
+            var provider = Objects.requireNonNull(instances.get(user.getProviderId()));
+            return new ActorProfile(
+                    user.getId(),
+                    user.getProviderId(),
+                    provider.type().name(),
+                    provider.serverUrl(),
+                    Long.toString(user.getNativeId()),
+                    user.getLogin(),
+                    user.getName() == null ? user.getLogin() : user.getName(),
+                    user.getType() == User.Type.USER);
+        }));
     }
 
     @Override

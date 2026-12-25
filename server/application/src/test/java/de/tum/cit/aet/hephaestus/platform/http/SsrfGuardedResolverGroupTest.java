@@ -88,9 +88,11 @@ class SsrfGuardedResolverGroupTest extends BaseUnitTest {
     @Test
     void blockedReasonRejectsUnresolvedAndInternal() throws Exception {
         assertThat(SsrfGuardedResolverGroup.blockedReason(InetSocketAddress.createUnresolved("x", 1)))
-                .isNotNull();
+                .isInstanceOf(UnknownHostException.class)
+                .hasNoCause();
         assertThat(SsrfGuardedResolverGroup.blockedReason(new InetSocketAddress(InetAddress.getLoopbackAddress(), 1)))
-                .isNotNull();
+                .isInstanceOf(UnknownHostException.class)
+                .hasCauseInstanceOf(BlockedAddressException.class);
         assertThat(SsrfGuardedResolverGroup.blockedReason(new InetSocketAddress(InetAddress.getByName("1.1.1.1"), 1)))
                 .isNull();
     }

@@ -36,6 +36,7 @@ public enum FeedbackStopReason {
     FEEDBACK_ON_REQUEST,
     WORKSPACE_DISABLED,
     WORKSPACE_DELIVERY_PAUSED,
+    /** History only: some review setting changed after the review started. No code writes it, and old rows keep it. */
     STALE_ROLLOUT_REVISION,
     OUTSIDE_CURRENT_SCOPE,
     /** History only: Approve first ended, so nothing writes it. Stored rows keep it. */
@@ -76,7 +77,16 @@ public enum FeedbackStopReason {
      * The quiet edit was not sent: its lineage's oldest revision passed the retention cutoff after the edit was decided
      * (ADR 0184 rule 5). The next review posts new feedback instead.
      */
-    LINEAGE_CLOSED;
+    LINEAGE_CLOSED,
+    /**
+     * Another account than the workspace's current one wrote the comment, so Hephaestus did not change it. After a
+     * withdrawal, a copy that is still posted carries this reason.
+     */
+    WRITTEN_BY_ANOTHER_ACCOUNT,
+    /**
+     * An admin stopped the practice. Feedback of a review from before the stop stays unsent, also after a resume.
+     */
+    PRACTICE_STOPPED;
 
     /** The reasons that say that the work closed, merged or moved to a new version, so a copy on it is out of date. */
     public static final Set<FeedbackStopReason> WORK_MOVED_ON = Collections.unmodifiableSet(EnumSet.of(
@@ -90,10 +100,10 @@ public enum FeedbackStopReason {
 
     /**
      * The withholdings of a copy on the work that its person may learn of, although {@link FeedbackState#WITHHELD} is
-     * not {@link FeedbackState#VISIBLE_TO_DEVELOPER}: system outcomes that the person's own command repairs, not a
-     * decision of an admin or a policy. The person's card of the copy shows them; every other reason stays hidden.
+     * not {@link FeedbackState#VISIBLE_TO_DEVELOPER}: outcomes of the system, not a decision of an admin or a
+     * policy. The person's card of the copy shows them; every other reason stays hidden.
      */
-    public static final Set<FeedbackStopReason> PERSON_ACTIONABLE = Collections.unmodifiableSet(EnumSet.of(
+    public static final Set<FeedbackStopReason> SHOWN_TO_PERSON = Collections.unmodifiableSet(EnumSet.of(
             DEADLINE_PASSED, NOT_COMPOSED, COMPOSER_WITHHELD, PUBLIC_HISTORY_CHANGED, PUBLIC_DELIVERY_UNRESOLVED));
 
     /**

@@ -51,6 +51,10 @@ class ReviewRecorder {
         // an audience it would be recorded as a person's review.
         if (pinned.item().kind().isTeamWork() && request.audience() != ReviewAudience.TEAM)
             throw new IllegalStateException("A review of a team's item needs the team as its audience.");
+        // Captured work belongs to one member: only that member's own private review reads it.
+        if (pinned.item().kind().isCapturedWork()
+                && (request.audience() != ReviewAudience.PERSONAL || request.requestedById() == null))
+            throw new IllegalStateException("A review of a member's captured work needs that member as its reader.");
         var now = clock.instant();
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();
@@ -69,9 +73,9 @@ class ReviewRecorder {
                 .origin(request.origin())
                 .setupId(request.setupId())
                 .lineageSetupId(request.setupId())
-                // A team's item is reviewed at a version that the team submitted, which every team reader keys on.
+                // Submitted work is reviewed at a version that a person sent, which every reader of it keys on.
                 .versionKind(
-                        pinned.item().kind().isTeamWork()
+                        pinned.item().kind().isSubmittedWork()
                                 ? ReviewVersionKind.SUBMITTED_VERSION
                                 : ReviewVersionKind.of(request.kind()))
                 .audience(

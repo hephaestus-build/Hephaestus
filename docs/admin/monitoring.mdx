@@ -130,13 +130,25 @@ Before you turn it on:
 
    Replace `<key>` with the key of your paging service, and `<id>` with the check ID that your dead-man service gives you.
 
+   If your mail relay accepts your server without a login, remove `auth_username` and `auth_password_file`.
+   If you have no paging service, send `critical` alerts by email too, and give their route a shorter `repeat_interval`.
+
+   If you have no dead-man service, send `HephaestusWatchdog` by email with a `repeat_interval` of `24h`.
+   A day without this email then means that the monitoring does not work.
+   This is weaker than a dead-man check: a person must notice that the email is missing.
+
+   Test the file with `amtool check-config alertmanager.yml`.
+   This checks the syntax. It does not contact a receiver.
+
 2. Put it in a Secret in the release's namespace, with any password file beside it:
    `kubectl create secret generic hephaestus-alertmanager --from-file=alertmanager.yml --from-file=smtp-password`.
+   Without a password file, leave out `--from-file=smtp-password`.
 3. Set `observability.stack.alertmanager.configSecret` to the Secret's name.
 4. Set `networkPolicy.kubernetesApi`. VictoriaMetrics finds the Pods through the Kubernetes API, with a Role in the release's namespace.
 
 Alertmanager reaches its receivers on ports 443, 465 and 587 of `networkPolicy.externalEgress`.
 Silences live only until Alertmanager restarts.
+Alertmanager reads the Secret when it starts. After you change the Secret, restart the Alertmanager Deployment of the release with `kubectl rollout restart`.
 
 The stack needs no host path and no cluster-wide access, so it does not run the node and cluster exporters.
 It can scrape a node-exporter that runs outside the release: see [Scrape node-exporter](#scrape-node-exporter).
@@ -319,8 +331,8 @@ An `increase` rule needs at least two samples.
 It cannot recover an event that occurred before its first sample.
 Scraping does not replace warning and error logs.
 
-The poison counter counts the events that became dead letters.
-The dead letters themselves stay in the provider event inbox until you replay them or their retention ends.
+`integration_inbox_failed_events_total` counts the events that became failed events.
+The events themselves stay in the provider event inbox until you replay them or their retention ends.
 See [Webhook ingestion operations](./webhook-ingestion-operations.mdx#what-to-alert-on).
 
 Prometheus evaluates rules.
@@ -388,7 +400,7 @@ The rule group `hephaestus-postgresql` alerts on these metrics:
 | `HephaestusPostgresExporterMissing` | The PostgreSQL exporter has had no scrape target (`up` absent) for 5 minutes. Rendered only with `postgresql.metrics.enabled` |
 | `HephaestusDatabaseDeadlocks` | PostgreSQL broke a deadlock in the last 15 minutes |
 | `HephaestusDatabaseTransactionOpenLong` | A transaction has been open for more than 5 minutes, for 5 minutes |
-| `HephaestusDatabaseDeadRowsHigh` | A table has more than 10,000 dead rows and more than 20 % of its live rows, for an hour |
+| `HephaestusDatabaseDeadRowsHigh` | A table has more than 10,000 dead rows and more than 20 % of its live rows, for an hour. A table counts only after a vacuum or an analyze since the start of its counters, because PostgreSQL loses them in a crash. |
 | `HephaestusDatabaseTransactionIdAgeHigh` | The oldest unfrozen transaction ID of a database is more than 1 billion old, for 15 minutes. It is critical. |
 | `HephaestusPostgresConnectionsHigh` | The sessions of one PostgreSQL instance are more than 90 % of the connections that ordinary roles can use, for 15 minutes. These are `max_connections` minus `superuser_reserved_connections` and, from PostgreSQL 16, `reserved_connections`. The chart's connection budget sums the pool maximums at the peak of a rolling update ([Sizing](./sizing#database-connections)). Pools rarely fill, so a level above 90 % for 15 minutes usually means a client outside that budget. |
 
@@ -439,7 +451,7 @@ For model connections, they include the provider type and the limits.
 
 The role reads no free text, feedback, evidence, message, name, URL, model ID, cost or credential.
 It reads nothing about conversations, private or not.
-Six functions in the schema `diagnosis` give it narrow views of other tables:
+The following functions in the schema `diagnosis` give it narrow views of other tables.
 
 | Function | Returns |
 | --- | --- |
@@ -447,6 +459,7 @@ Six functions in the schema `diagnosis` give it narrow views of other tables:
 | `diagnosis.review_job_limits(since)` | For each review job submitted since `since`, its session limit and time limit |
 | `diagnosis.review_job_script_run_calls(since)` | For each practice script run that finished since `since`, its calls by kind and its review-session counts |
 | `diagnosis.review_job_llm_calls(since)` | For each model call of a review job or its practice scripts since `since`: its source type, token counts, times, failure kind and HTTP status. It also returns the job, run and practice that made the call. It never returns a call of a conversation or a mentor attempt. |
+| `diagnosis.review_composition_times()` | One row for the first public acceptance of each review and one for each job that prepared private feedback. Each row gives the workspace and review IDs. A job row also gives the job ID and the preparation times for the practice page and conversation. The function returns no digest or content. |
 | `diagnosis.review_composition_basis_sizes()` | For each composition basis: whether it is sealed, its stored size, and the encoded size of each class of file. It returns no path or content. A call reads every basis, so set a longer `statement_timeout` first. |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
 
@@ -680,8 +693,8 @@ A message that a release before this one stored has no trace context, so its han
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_message_lag_seconds` | Histogram | `kind` | How long an event waited in its stream before its first handling. A retry has no sample |
-| `integration_message_process_duration_seconds` | Histogram | `kind`, `outcome` | How long the handling of one delivery took. `outcome` is `completed`, `failed`, `dropped`, `timed_out`, or `retried`. `retried` is expected inbox fence contention |
+| `integration_event_lag_seconds` | Histogram | `kind` | How long an event waited in its stream before its first handling. A retry has no sample |
+| `integration_event_process_duration_seconds` | Histogram | `kind`, `outcome` | How long the handling of one delivery took. `outcome` is `completed`, `skipped`, `failed`, `dropped`, `timed_out`, or `retried`. `retried` is expected inbox fence contention |
 
 Framework HTTP spans describe the transport. Prompts, tool results, request bodies,
 headers and tokens used for authentication are not span attributes.

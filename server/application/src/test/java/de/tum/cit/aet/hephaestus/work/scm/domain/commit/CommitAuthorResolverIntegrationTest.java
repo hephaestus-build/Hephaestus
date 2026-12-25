@@ -45,7 +45,8 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
     void shouldResolveAStoredEmailWhateverItsCase() {
         long user = user(gitlab, "login" + mark, "Some Name", mark + "@example.com");
 
-        assertThat(resolver.resolveByEmail(mark.toUpperCase(Locale.ROOT) + "@example.com", gitlab))
+        assertThat(resolver.resolveByEmail(
+                        mark.toUpperCase(Locale.ROOT) + "@example.com", gitlab, IdentityProviderType.GITLAB))
                 .isEqualTo(user);
     }
 
@@ -53,7 +54,7 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
     void shouldResolveNobodyWhenTheEmailOnlyMatchesAsAPattern() {
         user(gitlab, "login" + mark, "Some Name", mark + "@example.com");
 
-        assertThat(resolver.resolveByEmail(mark.substring(0, 8) + "%@example.com", gitlab))
+        assertThat(resolver.resolveByEmail(mark.substring(0, 8) + "%@example.com", gitlab, IdentityProviderType.GITLAB))
                 .isNull();
     }
 
@@ -63,21 +64,24 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
         user(gitlab, "first" + mark, "First", email);
         user(gitlab, "second" + mark, "Second", email);
 
-        assertThat(resolver.resolveByEmail(email, gitlab)).isNull();
+        assertThat(resolver.resolveByEmail(email, gitlab, IdentityProviderType.GITLAB))
+                .isNull();
     }
 
     @Test
     void shouldResolveNobodyWhenTheEmailBelongsToAUserOfAnotherProvider() {
         user(github, "login" + mark, "Some Name", mark + "@example.com");
 
-        assertThat(resolver.resolveByEmail(mark + "@example.com", gitlab)).isNull();
+        assertThat(resolver.resolveByEmail(mark + "@example.com", gitlab, IdentityProviderType.GITLAB))
+                .isNull();
     }
 
     @Test
     void shouldResolveAGitHubNoreplyAddressByItsAccountId() {
         long user = user(github, "login" + mark, "Some Name", null);
 
-        assertThat(resolver.resolveByEmail(nativeIdOf(user) + "+renamed@users.noreply.github.com", github))
+        assertThat(resolver.resolveByEmail(
+                        nativeIdOf(user) + "+renamed@users.noreply.github.com", github, IdentityProviderType.GITHUB))
                 .isEqualTo(user);
     }
 
@@ -86,7 +90,9 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
         long user = user(github, "login" + mark, "Some Name", null);
 
         assertThat(resolver.resolveByEmail(
-                        (nativeIdOf(user) + 1) + "+login" + mark + "@users.noreply.github.com", github))
+                        (nativeIdOf(user) + 1) + "+login" + mark + "@users.noreply.github.com",
+                        github,
+                        IdentityProviderType.GITHUB))
                 .isNull();
     }
 
@@ -94,7 +100,8 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
     void shouldResolveNobodyWhenANoreplyAddressHoldsNoAccountId() {
         user(github, "login" + mark, "Some Name", null);
 
-        assertThat(resolver.resolveByEmail("login" + mark + "@users.noreply.github.com", github))
+        assertThat(resolver.resolveByEmail(
+                        "login" + mark + "@users.noreply.github.com", github, IdentityProviderType.GITHUB))
                 .isNull();
     }
 
@@ -102,7 +109,8 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
     void shouldResolveNobodyWhenAGitHubNoreplyAddressIsOnGitLab() {
         long user = user(gitlab, "login" + mark, "Some Name", null);
 
-        assertThat(resolver.resolveByEmail(nativeIdOf(user) + "+login@users.noreply.github.com", gitlab))
+        assertThat(resolver.resolveByEmail(
+                        nativeIdOf(user) + "+login@users.noreply.github.com", gitlab, IdentityProviderType.GITLAB))
                 .isNull();
     }
 
@@ -110,7 +118,7 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
     void shouldResolveNobodyWhenOnlyTheLocalPartEqualsALogin() {
         user(gitlab, "login" + mark, "Some Name", null);
 
-        assertThat(resolver.resolveByEmail("login" + mark + "@elsewhere.example", gitlab))
+        assertThat(resolver.resolveByEmail("login" + mark + "@elsewhere.example", gitlab, IdentityProviderType.GITLAB))
                 .isNull();
     }
 
@@ -118,7 +126,8 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
     void shouldResolveNobodyWhenOnlyTheLocalPartEqualsADisplayName() {
         user(gitlab, "login" + mark, "Ada" + mark + " Lovelace", null);
 
-        assertThat(resolver.resolveByEmail("ada" + mark + ".lovelace@elsewhere.example", gitlab))
+        assertThat(resolver.resolveByEmail(
+                        "ada" + mark + ".lovelace@elsewhere.example", gitlab, IdentityProviderType.GITLAB))
                 .isNull();
     }
 
@@ -144,7 +153,7 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProvider(providers.findById(providerId).orElseThrow());
+        user.setProviderId(providerId);
         return Objects.requireNonNull(users.save(user).getId());
     }
 }

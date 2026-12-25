@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -13,10 +14,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -26,7 +26,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -55,7 +54,7 @@ public class GitLabCommitBackfillService {
 
     private final SyncTargetProvider syncTargetProvider;
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitLabTokenService tokenService;
+    private final GitLabRepositoryFetch repositoryFetch;
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
     private final CommitContributorRepository contributorRepository;
@@ -63,7 +62,7 @@ public class GitLabCommitBackfillService {
 
     public GitLabCommitBackfillService(
             GitRepositoryManager gitRepositoryManager,
-            GitLabTokenService tokenService,
+            GitLabRepositoryFetch repositoryFetch,
             CommitRepository commitRepository,
             CommitDetailsPersister persister,
             CommitContributorRepository contributorRepository,
@@ -73,7 +72,7 @@ public class GitLabCommitBackfillService {
         this.admission = admission;
         this.syncTargetProvider = syncTargetProvider;
         this.gitRepositoryManager = gitRepositoryManager;
-        this.tokenService = tokenService;
+        this.repositoryFetch = repositoryFetch;
         this.commitRepository = commitRepository;
         this.persister = persister;
         this.contributorRepository = contributorRepository;
@@ -86,6 +85,7 @@ public class GitLabCommitBackfillService {
      *
      * @return sync result with the count of commits captured; an error result with count 0 when
      *     local Git checkout is disabled
+     * @throws RepositoryFetchException if GitLab gave no Git objects
      */
     public SyncResult backfillCommits(Long scopeId, Repository repository) {
         return admission
@@ -113,29 +113,27 @@ public class GitLabCommitBackfillService {
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         String repoName = sanitizeForLog(repository.getNameWithOwner());
         try {
-            String serverUrl = tokenService.resolveServerUrl(scopeId);
-            String token = tokenService.getAccessToken(scopeId);
-            String cloneUrl = GitCloneUrl.require(serverUrl, repository.getNameWithOwner());
-            gitRepositoryManager.ensureRepository(key, cloneUrl, token);
+            String serverUrl = repositoryFetch.fetch(key, repository.getNameWithOwner());
 
-            Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+            Long providerId = repository.getProviderId();
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.GRAPHQL_SYNC,
                     IdentityProviderType.GITLAB,
                     sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId),
+                    email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
                         persistParents(repoId, details);
                         upsertContributors(commit.getId(), details, authorId, committerId, providerId);
-                    });
+                    },
+                    null);
             Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
             gitRepositoryManager.forEachMissingCommit(
                     key,
                     shas -> commitRepository.findGitDetailsCapturedShas(repoId, shas),
                     info -> outcomes.merge(
                             admission
-                                    .write(read, () -> persister.persist(info, repository, origin))
+                                    .write(read, () -> persister.persist(info, repository, origin, EventAttempt.none()))
                                     .orElse(Outcome.FAILED),
                             1,
                             Integer::sum));
@@ -146,6 +144,8 @@ public class GitLabCommitBackfillService {
                     outcomes.getOrDefault(Outcome.FAILED, 0));
             int captured = outcomes.getOrDefault(Outcome.CAPTURED, 0);
             return admission.current(read) ? SyncResult.completed(captured) : SyncResult.completed(0);
+        } catch (RepositoryFetchException e) {
+            throw e;
         } catch (GitRepositoryManager.GitOperationException e) {
             log.error(
                     "Commit backfill failed (git operation): repoId={}, repoName={}, error={}",
@@ -209,7 +209,7 @@ public class GitLabCommitBackfillService {
         List<CoAuthor> coAuthors = parseCoAuthors(info.messageBody(), info.authorEmail());
         for (int i = 0; i < coAuthors.size(); i++) {
             CoAuthor ca = coAuthors.get(i);
-            Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), providerId);
+            Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), providerId, IdentityProviderType.GITLAB);
             contributorRepository.upsertContributor(
                     commitId, coAuthorUserId, CommitContributor.Role.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
         }

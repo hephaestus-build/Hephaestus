@@ -1,20 +1,41 @@
 name: CI / Visual review
 
-# Reviewer evidence for a pull request that changes the web app: the published Storybook, a visual diff
-# of the affected stories against the base branch, the sticky preview comment and the
-# `Preview / Storybook` status. It approves nothing, and CI Status Gate does not wait for it.
+# Reviewer evidence that a person requests with the `visual-review` label: the published Storybook, a
+# visual diff of the affected stories against the base branch, the sticky preview comment and the
+# `Preview / Storybook` status. It approves nothing, and no gate waits for it.
 # docs/contributor/ci-cd.mdx § Visual review.
 on:
-  workflow_call:
-    secrets:
-      CHROMATIC_PROJECT_TOKEN:
-        required: true
+  pull_request:
+    types: [labeled]
 
 permissions: {}
 
+# A later request ends the earlier one with its scan. A run for another label is a lane of its own.
+concurrency:
+  group: visual-review-${{ github.event.label.name == 'visual-review' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # The review publishes a build of this commit, so the scan of the same commit passes first.
+  Security:
+    uses: ./.github/workflows/ci-security-scan.yml
+    # A fork's pull request has no secrets, and a bot's branch gets no credentialed upload.
+    if: >-
+      github.event.label.name == 'visual-review' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/')
+    permissions:
+      contents: read
+      security-events: write
+      packages: read
+    with:
+      # As CI/CD judges a pull request: by the advisories that its commit pins.
+      advisory-database: pinned
+
+  # A skipped or failed scan skips this job.
   visual-review:
     name: Visual review
+    needs: [Security]
     # The browser image and its fonts render the same on every run of this runner image.
     runs-on: ubuntu-24.04
     timeout-minutes: 30

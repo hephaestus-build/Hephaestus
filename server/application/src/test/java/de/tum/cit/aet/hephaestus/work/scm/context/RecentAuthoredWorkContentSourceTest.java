@@ -4,18 +4,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -51,7 +58,8 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     @Test
     void shouldPublishMergedPullRequestResourcesUsingItsSourceId() {
         when(work.actors(1L, 2L))
-                .thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(200L), Set.of())));
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Set.of())));
         PullRequest merged = new PullRequest();
         merged.setId(4009553323L);
         merged.setNumber(9);
@@ -72,6 +80,12 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
         String resource = payload.get("pullRequests").get(0).get("resource").asString();
         assertThat(resource).isEqualTo("inputs/context/merge_readiness/4009553323.json");
         assertThat(MergeReadinessContentSource.pullRequestIdOf(resource)).contains(4009553323L);
+        assertThat(payload.get("pullRequests").get(0).has("additions")).isFalse();
+        assertThat(payload.get("pullRequests").get(0).has("deletions")).isFalse();
+        merged.setReadWholeAt(Instant.parse("2026-10-14T10:00:00Z"));
+        JsonNode read = source.buildPayload(1L, 2L).get("pullRequests").get(0);
+        assertThat(read.get("additions").asInt()).isZero();
+        assertThat(read.get("deletions").asInt()).isZero();
         String issueResource = payload.get("issues").get(0).get("resource").asString();
         assertThat(issueResource).isEqualTo("inputs/context/issue/77.json");
         assertThat(IssueDetailSource.issueIdOf(issueResource)).contains(77L);
@@ -80,11 +94,18 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
         assertThat(payload.get("issues").get(0).get("reviewsResource").asString())
                 .isEqualTo("inputs/context/review_attempts/issue/77.json");
         assertThat(payload.has("status")).isFalse();
+        var sources = mock(ConversationContextRequest.Sources.class);
+        source.contribute(
+                new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null, Access.FULL, sources), new HashMap<>());
+        verify(sources).scmItem(4009553323L, RecentAuthoredWorkContentSource.OUTPUT_KEY);
+        verify(sources).scmItem(77L, RecentAuthoredWorkContentSource.OUTPUT_KEY);
     }
 
     @Test
     void shouldSayTheListIsUnknownWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(), Set.of())));
+        when(work.actors(1L, 2L))
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 

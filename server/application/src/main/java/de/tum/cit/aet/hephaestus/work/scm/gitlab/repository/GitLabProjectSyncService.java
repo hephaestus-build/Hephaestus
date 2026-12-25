@@ -3,33 +3,32 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractEntityId;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,7 +37,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.JsonNode;
 
@@ -64,10 +62,11 @@ public class GitLabProjectSyncService {
     private final GitLabExceptionClassifier exceptionClassifier;
     private final GitLabProjectProcessor projectProcessor;
     private final GitLabGroupProcessor groupProcessor;
-    private final GitLabProperties gitLabProperties;
-    private final SourceProviderNamespaces providerNamespaces;
+    private final GitLabInstance gitLabInstance;
+    private final GitLabSyncProperties gitLabProperties;
+    private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
-    private final WebClient publicClient;
+    private final GitLabCalls gitlab;
     private final RepositoryObservationStore observations;
 
     public GitLabProjectSyncService(
@@ -75,11 +74,12 @@ public class GitLabProjectSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabProjectProcessor projectProcessor,
             GitLabGroupProcessor groupProcessor,
-            GitLabProperties gitLabProperties,
-            SourceProviderNamespaces providerNamespaces,
+            GitLabInstance gitLabInstance,
+            GitLabSyncProperties gitLabProperties,
+            IdentityProviderLookup identityProviders,
             GitLabExceptionClassifier exceptionClassifier,
             GitLabProjectAdmission admission,
-            GitLabWebClients webClients,
+            GitLabCalls gitlab,
             RepositoryObservationStore observations) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -87,23 +87,18 @@ public class GitLabProjectSyncService {
         this.admission = admission;
         this.projectProcessor = projectProcessor;
         this.groupProcessor = groupProcessor;
+        this.gitLabInstance = gitLabInstance;
         this.gitLabProperties = gitLabProperties;
-        this.providerNamespaces = providerNamespaces;
-        this.publicClient = webClients.builder().build();
+        this.identityProviders = identityProviders;
+        this.gitlab = gitlab;
         this.observations = observations;
     }
 
-    /**
-     * Resolves the GitLab provider entity from the database.
-     *
-     * @return the GitLab provider
-     * @throws IllegalStateException if no GitLab provider is found
-     */
-    private IdentityProvider resolveProvider() {
-        return providerNamespaces
-                .findForMirror(IdentityProviderType.GITLAB, gitLabProperties.defaultServerUrl())
-                .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for type=GITLAB, serverUrl="
-                        + gitLabProperties.defaultServerUrl()));
+    private long resolveProviderId() {
+        return identityProviders
+                .findId(IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl())
+                .orElseThrow(() -> new IllegalStateException(
+                        "IdentityProvider not found for type=GITLAB, serverUrl=" + gitLabInstance.defaultServerUrl()));
     }
 
     /**
@@ -122,14 +117,12 @@ public class GitLabProjectSyncService {
             return Optional.empty();
         }
         try {
-            IdentityProvider provider = resolveProvider();
-            var read = admission
-                    .captureConnection(scopeId, Objects.requireNonNull(provider.getId()))
-                    .orElse(null);
+            long providerId = resolveProviderId();
+            var read = admission.captureConnection(scopeId, providerId).orElse(null);
             if (read == null) return Optional.empty();
             var metadata = admission.beginRepositoryReads(read);
             ClientGraphQlResponse response = query(
-                    () -> graphQlClientProvider.forScope(scopeId),
+                    graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout()),
                     GET_PROJECT_DOCUMENT,
                     "fullPath",
                     projectFullPath,
@@ -140,14 +133,13 @@ public class GitLabProjectSyncService {
                             read,
                             extractEntityId(project.id()),
                             Objects.requireNonNull(project.fullPath()),
-                            provider.getServerUrl(),
+                            gitLabInstance.defaultServerUrl(),
                             () -> persistProject(
-                                            project, provider, metadata.forRepository(extractEntityId(project.id())))
+                                            project, providerId, metadata.forRepository(extractEntityId(project.id())))
                                     .orElse(null)));
         } catch (GitLabSyncException e) {
             return Optional.empty();
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error(
                     "Failed to sync project: scopeId={}, projectPath={}", scopeId, sanitizeForLog(projectFullPath), e);
             return Optional.empty();
@@ -159,19 +151,18 @@ public class GitLabProjectSyncService {
      * GitLab reports no such project, and a response GitLab could not give throws, so a caller can retry.
      */
     public Optional<GitLabProjectResponse> fetchProject(Long scopeId, String projectFullPath) {
-        return fetchProject(() -> graphQlClientProvider.forScope(scopeId), projectFullPath);
+        return fetchProject(
+                graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout()), projectFullPath);
     }
 
     /**
-     * As {@link #fetchProject(Long, String)}, with a token and server URL the caller read together from one stored
-     * connection, so the token is only ever sent to the server it was stored with.
+     * As {@link #fetchProject(Long, String)}, with the access of the connection that the caller checked.
      */
-    public Optional<GitLabProjectResponse> fetchProject(
-            Long scopeId, String token, String serverUrl, String projectFullPath) {
-        return fetchProject(() -> graphQlClientProvider.forScope(scopeId, token, serverUrl), projectFullPath);
+    public Optional<GitLabProjectResponse> fetchProject(GitLabCalls.Access access, String projectFullPath) {
+        return fetchProject(access.graphQl(gitLabProperties.graphqlTimeout()), projectFullPath);
     }
 
-    private Optional<GitLabProjectResponse> fetchProject(Supplier<HttpGraphQlClient> client, String projectFullPath) {
+    private Optional<GitLabProjectResponse> fetchProject(HttpGraphQlClient client, String projectFullPath) {
         ClientGraphQlResponse response = query(
                 client,
                 GET_PROJECT_DOCUMENT,
@@ -189,7 +180,7 @@ public class GitLabProjectSyncService {
     public Optional<GitLabProjectResponse> fetchProjectById(Long scopeId, long nativeId) {
         String globalId = PROJECT_GLOBAL_ID_PREFIX + nativeId;
         ClientGraphQlResponse response = query(
-                () -> graphQlClientProvider.forScope(scopeId),
+                graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout()),
                 GET_PROJECTS_BY_IDS_DOCUMENT,
                 "ids",
                 List.of(globalId),
@@ -205,18 +196,13 @@ public class GitLabProjectSyncService {
 
     /** Checks whether the configured instance reports a project-specific miss without a workspace credential. */
     public boolean isPublicProjectMissing(long nativeId) {
-        String origin = ScmOrigin.of(gitLabProperties.defaultServerUrl()).orElseThrow();
+        String origin = ScmOrigin.of(gitLabInstance.defaultServerUrl()).orElseThrow();
         try {
-            publicClient
-                    .get()
-                    .uri(origin + "/api/v4/projects/{id}", nativeId)
-                    .retrieve()
-                    .toBodilessEntity()
-                    .block(gitLabProperties.graphqlTimeout());
+            gitlab.withoutToken(origin).read(gitLabProperties.graphqlTimeout(), Void.class, "/projects/{id}", nativeId);
             return false;
         } catch (WebClientResponseException e) {
             var reply = ProviderReply.classify(ProviderReply.signalOf(e), Instant.now());
-            if (reply instanceof ProviderReply.AuthLost) return false;
+            if (reply instanceof ProviderReply.AuthLost || reply instanceof ProviderReply.Forbidden) return false;
             if (!(reply instanceof ProviderReply.NotFound)) throw e;
             MediaType type = e.getHeaders().getContentType();
             if (type == null || !MediaType.APPLICATION_JSON.isCompatibleWith(type)) return false;
@@ -231,10 +217,12 @@ public class GitLabProjectSyncService {
     public void recheckPublicAccess(ProjectRead read, ReadersRead metadata) {
         if (metadata.credential() == null
                 || !Objects.equals(metadata.syncTargetId(), read.monitorId())
-                || !providerNamespaces.isMirrorProvider(
-                        read.connection().providerId(),
-                        IdentityProviderType.GITLAB,
-                        ScmOrigin.of(gitLabProperties.defaultServerUrl()).orElseThrow())
+                || identityProviders
+                        .findId(
+                                IdentityProviderType.GITLAB,
+                                ScmOrigin.of(gitLabInstance.defaultServerUrl()).orElseThrow())
+                        .filter(id -> id == read.connection().providerId())
+                        .isEmpty()
                 || !observations.isPublic(read.repositoryId())) return;
         Instant checkedAt = observations.databaseTime();
         try {
@@ -257,16 +245,15 @@ public class GitLabProjectSyncService {
 
     /** Stores {@code project} and its group as GitLab reported them, in the caller's transaction when there is one. */
     public Optional<Repository> persistProject(GitLabProjectResponse project, ReadersRead read) {
-        return persistProject(project, resolveProvider(), read);
+        return persistProject(project, resolveProviderId(), read);
     }
 
     /** Keeps a fetched project on the caller's provider, including self-hosted GitLab instances. */
-    public Optional<Repository> persistProject(
-            GitLabProjectResponse project, IdentityProvider provider, ReadersRead read) {
+    public Optional<Repository> persistProject(GitLabProjectResponse project, long providerId, ReadersRead read) {
         Long organization = null;
         GitLabGroupResponse groupData = project.group();
         if (groupData != null) {
-            organization = groupProcessor.processId(groupData, Objects.requireNonNull(provider.getId()));
+            organization = groupProcessor.processId(groupData, providerId);
             if (organization == null) {
                 log.warn(
                         "Skipped project sync: reason=groupProcessingFailed, projectPath={}",
@@ -274,7 +261,7 @@ public class GitLabProjectSyncService {
                 return Optional.empty();
             }
         }
-        Result result = projectProcessor.processGraphQlResponse(project, organization, provider, read);
+        Result result = projectProcessor.processGraphQlResponse(project, organization, providerId, read);
         Repository repository = result != null && result.applied() ? result.repository() : null;
         if (repository != null) {
             log.info(
@@ -290,25 +277,10 @@ public class GitLabProjectSyncService {
      * read as an absent project.
      */
     private ClientGraphQlResponse query(
-            Supplier<HttpGraphQlClient> client,
-            String document,
-            String name,
-            Object value,
-            String context,
-            boolean complete) {
-        graphQlClientProvider.acquirePermission();
-        ClientGraphQlResponse response;
-        try {
-            response = ScmGraphQlRead.execute(
-                    client.get().documentName(document).variable(name, value), gitLabProperties.graphqlTimeout());
-        } catch (RuntimeException e) {
-            var category = exceptionClassifier.classifyWithDetails(e).category();
-            if (category == GitLabExceptionClassifier.Category.NOT_FOUND
-                    || category == GitLabExceptionClassifier.Category.AUTH_ERROR) {
-                throw new RepositoryNotFoundOnGitProviderException(context, e);
-            }
-            throw e;
-        }
+            HttpGraphQlClient client, String document, String name, Object value, String context, boolean complete) {
+        // An HTTP error answers the whole request, so it says nothing about this project.
+        ClientGraphQlResponse response =
+                ScmGraphQlRead.execute(client.documentName(document).variable(name, value));
         var handled = complete && response != null && !response.getErrors().isEmpty()
                 ? new GitLabGraphQlResponseHandler.HandleResult(
                         GitLabGraphQlResponseHandler.HandleResult.Action.ABORT,
@@ -318,7 +290,7 @@ public class GitLabProjectSyncService {
         if (response != null
                 && classification != null
                 && (classification.category() == GitLabExceptionClassifier.Category.NOT_FOUND
-                        || classification.category() == GitLabExceptionClassifier.Category.AUTH_ERROR)) {
+                        || classification.category() == GitLabExceptionClassifier.Category.FORBIDDEN)) {
             boolean single = GET_PROJECT_DOCUMENT.equals(document);
             Object projectData =
                     response.field(single ? "project" : "projects.nodes").getValue();
@@ -332,18 +304,15 @@ public class GitLabProjectSyncService {
                                                 || path.equals(List.of("projects", "nodes")));
                     }),
                     Instant.now());
-            if ((refusal instanceof ProviderReply.NotFound || refusal instanceof ProviderReply.AuthLost)
+            if ((refusal instanceof ProviderReply.NotFound || refusal instanceof ProviderReply.Forbidden)
                     && (projectData == null || (projectData instanceof List<?> projects && projects.isEmpty()))) {
                 throw new RepositoryNotFoundOnGitProviderException(context);
             }
         }
         if (handled.action() != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE
                 || (complete && !Objects.requireNonNull(response).getErrors().isEmpty())) {
-            GitLabSyncException failure = new GitLabSyncException("Invalid GraphQL response");
-            graphQlClientProvider.recordFailure(failure);
-            throw failure;
+            throw new GitLabSyncException("Invalid GraphQL response");
         }
-        graphQlClientProvider.recordSuccess();
         return Objects.requireNonNull(response);
     }
 }

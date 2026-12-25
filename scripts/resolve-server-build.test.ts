@@ -4,8 +4,7 @@ import { test } from "node:test";
 
 import { isMap, isSeq, parseDocument } from "yaml";
 
-import { canonicalCiJobName } from "./lib/ci-job-name.ts";
-
+import { jobRuns } from "./ci-contract-support.ts";
 import {
 	imageAttestations,
 	imageManifestJob,
@@ -16,20 +15,21 @@ import {
 const repository = "hephaestus-build/Hephaestus";
 const commit = "a".repeat(40);
 const requiredJobs = [
-	"App Server: Package",
-	"Build / App Server: Generated artifacts",
-	"Build / App Server: Database",
-	"Build / App Server: PostgreSQL drills",
-	"Build / Webapp: E2E",
-	"Docker / Images / Build linux/amd64 images",
-	"Docker / Images / Build linux/arm64 images",
-	"Test / App Server: Unit",
-	"Test / App Server: Architecture",
-	"Test / App Server: Integration (review)",
+	"Server package",
+	"Server test classes",
+	"Build / Generated API",
+	"Build / Database migrations",
+	"Build / PostgreSQL drills",
+	"Browser tests / Webapp",
+	"Images / linux/amd64",
+	"Images / linux/arm64",
+	"Server tests / Unit",
+	"Server tests / Architecture",
+	"Server tests / Integration (review)",
 	...["1", "2", "3", "4", "5", "6", "7", "8"].map(
-		(shard) => `Test / App Server: Integration (${shard})`,
+		(shard) => `Server tests / Integration (${shard} of 8)`,
 	),
-	"Security / Dependencies, secrets, and policy",
+	"Security / Dependencies, secrets and policy",
 	"CI Status Gate",
 ];
 /** A successful manifest job whose attestation steps for `attested` succeeded. */
@@ -86,38 +86,33 @@ await test("selects the immutable artifact of an exact-commit successful release
 	assert.deepEqual(await resolve(), { runId: 101, artifactId: 202 });
 });
 
-await test("current static names and historical caller names preserve exact-commit reuse", async () => {
+await test("the workflows name each server test and image job that a reused run must have passed", async () => {
 	const ci = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const suites = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
-	const images = parseDocument(
-		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-	);
+	const images = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 	const jobs = suites.get("jobs");
 	assert.ok(isMap(jobs));
+	// Only a pull request selects affected classes, so a merge group skips that job. If the resolver
+	// required it, no merge-queue build could be reused.
+	const affected = "server-integration-affected";
+	assert.ok(jobs.has(affected));
 	const current = jobs.items
-		.filter(({ key }) => !String(key).startsWith("fail-fast-"))
+		.filter(({ key }) => !String(key).startsWith("fail-fast-") && String(key) !== affected)
 		.map(({ value }) => {
 			assert.ok(isMap(value));
 			return `${String(ci.getIn(["jobs", "Test", "name"]))} / ${String(value.get("name"))}`;
 		});
 	for (const arch of ["amd64", "arm64"]) {
 		current.push(
-			`Images / ${String(images.getIn(["jobs", arch === "amd64" ? "build" : "build-arm64", "name"]))}`,
+			`${String(ci.getIn(["jobs", "Image-build", "name"]))} / ${String(images.getIn(["jobs", arch === "amd64" ? "build" : "build-arm64", "name"]))}`,
 		);
 	}
-	const legacy = requiredJobs.filter(
-		(name) => name.startsWith("Test /") || name.startsWith("Docker / Images / Build"),
+	assert.deepEqual(
+		current.toSorted(),
+		requiredJobs
+			.filter((name) => name.startsWith("Server tests /") || name.startsWith("Images / linux/"))
+			.toSorted(),
 	);
-	assert.deepEqual(current.toSorted(), legacy.map(canonicalCiJobName).toSorted());
-	const data = fixture();
-	data.jobs = data.jobs.map((job) => ({ ...job, name: canonicalCiJobName(job.name) }));
-	assert.deepEqual(await resolve(data), { runId: 101, artifactId: 202 });
-	for (const bad of [
-		"Test (2) / App Server: Integration (1)",
-		"Docker / Images (linux/arm64) / Build linux/amd64 images",
-	]) {
-		assert.equal(canonicalCiJobName(bad), bad);
-	}
 });
 
 await test("reuses an ordinary merge group without the release-only evidence job", async () => {
@@ -159,17 +154,16 @@ await test("every required artifact, test, security and final verdict must succe
 	}
 });
 
-await test("a run from an earlier integration shard layout cannot approve reuse", async () => {
+await test("a run with another integration shard layout cannot approve reuse", async () => {
 	for (const shards of [
-		["providers-and-startup", "application"],
-		["providers", "runtime-and-startup", "application"],
-		["providers", "runtime-and-startup", "practices-and-agent", "application", "review"],
+		["review"],
+		["review", ...["1", "2", "3", "4", "5", "6", "7"].map((shard) => `${shard} of 7`)],
 	]) {
 		const data = fixture();
 		data.jobs = [
-			...data.jobs.filter((job) => !job.name.startsWith("Test / App Server: Integration (")),
+			...data.jobs.filter((job) => !job.name.startsWith("Server tests / Integration (")),
 			...shards.map((shard) => ({
-				name: `Test / App Server: Integration (${shard})`,
+				name: `Server tests / Integration (${shard})`,
 				conclusion: "success",
 			})),
 		];
@@ -250,6 +244,29 @@ await test("main reuses immutable verified artifacts without bypassing validatio
 	assert.equal(upload.get("uses"), "./.github/actions/upload-artifact-retry");
 	assert.equal(upload.hasIn(["with", "required"]), false);
 	assert.equal(upload.getIn(["with", "name"]), `\${{ env.SERVER_BUILD_ARTIFACT }}`);
+});
+
+await test("a push takes no test classes from the merge group, and compiles them only for a version bump", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+	const source = JSON.stringify(workflow.getIn(["jobs", "server-test-classes"]));
+	assert.doesNotMatch(source, /resolve-server-build|download-artifact|steps\.reuse/u);
+	// Every selection that a server change makes. The suites run on a push only for a version bump.
+	const outputs = {
+		should_skip: "false",
+		"server-tests": "true",
+		"queue-tier": "false",
+		"queue-images-complete": "false",
+	};
+	for (const bump of ["true", "false"]) {
+		const runs = (name: string) =>
+			jobRuns(workflow, name, "push", {
+				"detect-changes": { result: "success", outputs: { ...outputs, "version-bump": bump } },
+				"server-package": { result: "success" },
+				"server-test-classes": { result: bump === "true" ? "success" : "skipped" },
+			});
+		assert.equal(runs("server-test-classes"), bump === "true");
+		assert.equal(runs("Test"), bump === "true");
+	}
 });
 
 await test("a push reuses the images of the successful queue run of its exact commit", async () => {
@@ -340,26 +357,38 @@ await test("the image builds receive the queue run a default-branch push resolve
 		workflow.getIn(["jobs", "Docker", "with", "reuse-run"]),
 		`\${{ needs.detect-changes.outputs.queue-run }}`,
 	);
-	assert.equal(
-		workflow.getIn(["jobs", "Docker", "with", "reuse-images"]),
-		`\${{ needs.detect-changes.outputs.queue-images }}`,
-	);
-	const docker = parseDocument(
+	const build = parseDocument(
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 	);
-	assert.equal(docker.getIn(["on", "workflow_call", "inputs", "reuse-run", "default"]), "");
-	assert.equal(docker.getIn(["on", "workflow_call", "inputs", "reuse-images", "default"]), "[]");
-	const build = docker;
-	assert.equal(workflow.getIn(["jobs", "Docker", "name"]), "Images");
-	assert.equal(imageManifestJob, `Images / ${String(build.getIn(["jobs", "merge", "name"]))}`);
+	const images = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+	assert.equal(build.getIn(["on", "workflow_call", "inputs", "reuse-run", "default"]), "");
+	// The build leaves out exactly the images that the publication takes from the queue run.
+	for (const [caller, called] of [
+		["Image-build", images],
+		["Docker", build],
+	] as const) {
+		assert.equal(
+			workflow.getIn(["jobs", caller, "with", "reuse-images"]),
+			`\${{ needs.detect-changes.outputs.queue-images }}`,
+			caller,
+		);
+		assert.equal(called.getIn(["on", "workflow_call", "inputs", "reuse-images", "default"]), "[]");
+	}
+	assert.equal(
+		imageManifestJob,
+		`${String(workflow.getIn(["jobs", "Docker", "name"]))} / ${String(build.getIn(["jobs", "merge", "name"]))}`,
+	);
 	// One image list: the attestation steps the lookup reads are the images the workflow can select,
 	// so `complete` cannot call a run complete that left out an image CI builds. Each listed image has
 	// its input, its digest output and its attestation step.
 	const names: unknown = JSON.parse(String(build.getIn(["env", "IMAGE_NAMES"])));
 	assert.ok(Array.isArray(names));
 	assert.deepEqual(Object.keys(imageAttestations), names);
+	assert.equal(images.getIn(["env", "IMAGE_NAMES"]), build.getIn(["env", "IMAGE_NAMES"]));
 	for (const name of names.map(String)) {
-		assert.equal(build.getIn(["on", "workflow_call", "inputs", name, "type"]), "boolean", name);
+		for (const called of [images, build]) {
+			assert.equal(called.getIn(["on", "workflow_call", "inputs", name, "type"]), "boolean", name);
+		}
 		assert.equal(
 			build.getIn(["on", "workflow_call", "outputs", `${name}-digest`, "value"]),
 			`\${{ jobs.merge.outputs.${name}-digest }}`,

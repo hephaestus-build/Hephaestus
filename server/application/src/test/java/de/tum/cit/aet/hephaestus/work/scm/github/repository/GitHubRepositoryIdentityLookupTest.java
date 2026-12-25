@@ -1,46 +1,34 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.connections.graphql.FragmentMergingDocumentSource;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
-import java.time.Clock;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
@@ -52,27 +40,24 @@ import reactor.core.publisher.Mono;
 
 class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 41L;
-    private static final String TOKEN = "synthetic-token-stored-with-the-connection";
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
-    private final ConnectionRepository connections = mock(ConnectionRepository.class);
-    private final CredentialReader credentials = mock(CredentialReader.class);
+    private final SourceConnections connections = mock(SourceConnections.class);
     private final GitHubSyncProperties properties = mock(GitHubSyncProperties.class);
-    private final Connection connection = mock(Connection.class);
     private final AtomicInteger requests = new AtomicInteger();
 
     private GitHubRepositoryIdentityLookup lookup(@Nullable String serverUrl, String answer) {
         // Shared by every case; a refused case never reaches some of them.
+        var connection = gitHubToken(7L, serverUrl == null ? "https://github.com" : serverUrl);
+        lenient().when(connections.findForRequests(WORKSPACE_ID)).thenReturn(Optional.of(connection));
         lenient()
-                .when(connection.getConfig())
-                .thenReturn(new ConnectionConfig.GitHubPatConfig("shared-org", serverUrl, Set.of()));
-        lenient()
-                .when(connections.findActive(WORKSPACE_ID, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(connection));
-        lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken(TOKEN, null)));
+                .when(connections.hasToken(WORKSPACE_ID, IntegrationKind.GITHUB))
+                .thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
-        lenient().when(clients.withToken(TOKEN)).thenReturn(client(answer));
-        return new GitHubRepositoryIdentityLookup(clients, connectionService(), properties);
+        lenient()
+                .when(clients.forConnection(eq(WORKSPACE_ID), eq(connection.fencingToken()), any()))
+                .thenReturn(client(answer));
+        return new GitHubRepositoryIdentityLookup(clients, connections, properties);
     }
 
     @Test
@@ -85,23 +70,8 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
         assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
                 .contains(new RepositoryIdentity(2_147_483_647L, "Shared-Org/Private-Repository"));
         assertThat(requests).hasValue(1);
-        // One read of the connection supplies the token; the scope is not resolved again, and no REST seeding runs.
-        verify(connections, times(1)).findActive(WORKSPACE_ID, IntegrationKind.GITHUB);
-        verify(credentials, times(1)).credentialsOf(connection);
-        verify(clients).withToken(TOKEN);
-        verify(clients, never()).forScope(anyLong());
-    }
-
-    @Test
-    void shouldVerifyABootstrapRepositoryWithItsFrozenTokenBeforeAWorkspaceExists() {
-        var lookup = lookup(null, """
-                {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
-                """);
-        assertThat(lookup.resolve(TOKEN, "shared-org/private-repository"))
-                .contains(new RepositoryIdentity(9101L, "shared-org/private-repository"));
-        assertThat(requests).hasValue(1);
-        verify(connections, never()).findActive(anyLong(), any());
-        verify(credentials, never()).credentialsOf(any());
+        // Only the connection whose server was checked is asked, so the scope is not resolved again.
+        verify(clients, never()).forScope(anyLong(), any());
     }
 
     @ParameterizedTest
@@ -136,17 +106,15 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNeitherReadNorSendATokenStoredForAnotherServer() {
+    void shouldRejectTheDestinationForAnotherServer() {
         var lookup = lookup("https://github.enterprise.example.test", """
                 {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
                 """);
 
         assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
                 .isEmpty();
-        verify(credentials, never()).credentialsOf(any());
-        verify(clients, never()).withToken(anyString());
-        verify(clients, never()).forScope(anyLong());
-        assertThat(requests).hasValue(0);
+        verify(connections, never()).hasToken(anyLong(), any());
+        verifyNoInteractions(clients);
     }
 
     @Test
@@ -154,12 +122,21 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
         var lookup = lookup(null, """
                 {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
                 """);
-        lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.empty());
+        when(connections.hasToken(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(false);
 
         assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
                 .isEmpty();
-        verify(clients, never()).withToken(anyString());
-        assertThat(requests).hasValue(0);
+        verifyNoInteractions(clients);
+    }
+
+    @Test
+    void shouldAskNothingForAWorkspaceThatGitHubGrantsItsRepositoriesThroughAnApp() {
+        var lookup = lookup(null, "{}");
+        when(connections.findForRequests(WORKSPACE_ID)).thenReturn(Optional.of(gitHubApp(7L, 5L)));
+
+        assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
+                .isEmpty();
+        verifyNoInteractions(clients);
     }
 
     @Test
@@ -169,8 +146,8 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                 """);
 
         assertThat(lookup.resolve(WORKSPACE_ID, "shared-org")).isEmpty();
-        verify(connections, never()).findActive(anyLong(), any());
-        verify(clients, never()).withToken(anyString());
+        verifyNoInteractions(connections);
+        verifyNoInteractions(clients);
     }
 
     private HttpGraphQlClient client(String answer) {
@@ -191,21 +168,5 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                                 new ClassPathResource(GitHubGraphQlFragments.ACTOR_FRAGMENTS_RESOURCE),
                                 new ClassPathResource(GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))))
                 .build();
-    }
-
-    private ConnectionService connectionService() {
-        return new ConnectionService(
-                connections,
-                mock(ConnectionAuditRepository.class),
-                mock(CredentialBundleConverter.class),
-                mock(ApplicationEventPublisher.class),
-                mock(SyncJobService.class),
-                credentials,
-                mock(SourceProviderNamespaces.class),
-                Clock.systemUTC(),
-                mock(ProviderResourceRepairs.class),
-                mock(ProviderResourceRegistrations.class),
-                new ActiveScmConnections(connections, credentials),
-                (kind, refs) -> {});
     }
 }

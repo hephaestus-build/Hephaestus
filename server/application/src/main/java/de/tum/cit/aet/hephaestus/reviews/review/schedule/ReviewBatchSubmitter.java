@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.math.BigDecimal;
 import java.util.List;
@@ -61,19 +61,19 @@ public class ReviewBatchSubmitter {
                 case BUDGET_UNAVAILABLE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
                 case WORKSPACE_INACTIVE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.WORKSPACE_UNAVAILABLE);
                 case MODEL_UNAVAILABLE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND);
-                // The work or the practices changed while the request read the work: the next tick tries again.
-                case SCAN_ACTIVE, VERSION_CHANGED, PRACTICES_CHANGED -> new SubmissionOutcome.Deferred();
+                // The work or the practices changed while the request read the work, or an erasure ran: the next tick
+                // tries
+                // again.
+                case SCAN_ACTIVE, VERSION_CHANGED, PRACTICES_CHANGED, ERASURE_RUNNING ->
+                    new SubmissionOutcome.Deferred();
                 case SOURCE_UNAVAILABLE -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.SOURCE_UNAVAILABLE);
                 case REQUEST_CONFLICT -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REQUEST_CONFLICT);
                 case REF_UNSUPPORTED -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REF_UNSUPPORTED);
                 case ITEM_INELIGIBLE -> new SubmissionOutcome.Skipped(ineligibleReason(refusal.eventReason()));
-                // One person's AI choice leaves out that person's work. The batch goes on with the next item. The
-                // choice is private, so the batch counts it as work that no practice could review.
-                case MEMBER_AI_DECLINED -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.NO_ACTIVE_PRACTICE);
                 case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
                 case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                     throw new IllegalStateException("A batch review has no review setup", refusal);
-                case REQUESTER_QUOTA_EXHAUSTED ->
+                case MEMBER_AI_DECLINED, REQUESTER_QUOTA_EXHAUSTED ->
                     throw new IllegalStateException("A batch review has no requester", refusal);
             };
         }
@@ -89,6 +89,7 @@ public class ReviewBatchSubmitter {
             case NO_ACTIVE_PRACTICE, MEMBER_AI_DECLINED -> ReviewBatchSkipReason.NO_ACTIVE_PRACTICE;
             case OUT_OF_REVIEW_SCOPE -> ReviewBatchSkipReason.OUT_OF_REVIEW_SCOPE;
             case PRACTICES_DISABLED -> ReviewBatchSkipReason.PRACTICES_DISABLED;
+            case COMMITS_UNREADABLE -> ReviewBatchSkipReason.SOURCE_UNAVAILABLE;
             case null, default -> ReviewBatchSkipReason.ITEM_INELIGIBLE;
         };
     }

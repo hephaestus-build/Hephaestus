@@ -21,7 +21,7 @@ async function stepsIn(file: string, location: string[]): Promise<YAMLMap[]> {
 const identityCommit = (login: string | null) => ({
 	commit: {
 		abbreviatedOid: "abcdef0",
-		message: "fix(ci): check policy",
+		message: "ci: check policy",
 		authors: {
 			nodes: [
 				{
@@ -62,12 +62,12 @@ void test("title preflight loads without dependencies and validates the current 
 	const script = policy?.getIn(["with", "script"]);
 	assert.equal(typeof script, "string");
 	const cases = [
-		["fix(ci): recover from a registry blip", true],
+		["fix(connections): recover from a registry blip", true],
 		["fix: document !: syntax", true],
 		[`fix: ${"a".repeat(95)}`, true],
 		[`fix: ${"a".repeat(96)}`, false],
 		["fix!: breaking change", false],
-		["fix(ci)!: breaking change", false],
+		["fix(connections)!: breaking change", false],
 		["fix: first line\nsecond line", false],
 		["fix: first line\rsecond line", false],
 	] as const;
@@ -319,7 +319,7 @@ void test("attribution checks current metadata and the complete commit list beyo
 	assert.equal(typeof script, "string");
 	const directory = await mkdtemp(path.join(tmpdir(), "pr-attribution-"));
 	t.after(async () => rm(directory, { recursive: true, force: true }));
-	const clean = "fix(ci): check pull requests";
+	const clean = "ci: check pull requests";
 	const toolTrailer = "Claude-Session: https://claude.ai/code/session_abc";
 	const modelCoauthor = "Co-Authored-By: Codex <tool@example.com>";
 	for (const [title, body, messages, valid] of [

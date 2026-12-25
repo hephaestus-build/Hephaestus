@@ -1,0 +1,82 @@
+{
+	"contracts": [
+		{
+			"module": "Practices",
+			"contract": "PracticeVersions",
+			"kind": "call",
+			"calls": [
+				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
+				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
+				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
+			]
+		},
+		{
+			"module": "Work",
+			"contract": "Evidence",
+			"kind": "call",
+			"calls": [
+				"place(workspaceId: long, itemId: long, version: String, baseVersion: String?): Optional<Evidence.Place>",
+				"work(workspaceId: long, itemId: long): Optional<Evidence.Work>"
+			]
+		}
+	],
+	"values": [
+		{
+			"module": "Practices",
+			"value": "PresentPractice",
+			"parts": [
+				"id: long",
+				"slug: String",
+				"position: int",
+				"group: PresentPractice.Group?",
+				"inUse: boolean",
+				"feedbackMode: String?",
+				"current: VersionFacts"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "PresentPractice.Group",
+			"parts": ["slug: String", "name: String", "position: int"]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionFacts",
+			"parts": [
+				"id: long",
+				"practiceId: long",
+				"practiceSlug: String",
+				"number: int",
+				"title: String?",
+				"reviewDigest: String",
+				"about: String?",
+				"whyItMatters: String?",
+				"whatGoodLooksLike: String?"
+			]
+		},
+		{
+			"module": "Work",
+			"value": "Evidence.Place",
+			"parts": [
+				"provider: String",
+				"serverUrl: String",
+				"subject: String",
+				"nativeId: long",
+				"base: String?",
+				"head: String?"
+			]
+		},
+		{
+			"module": "Work",
+			"value": "Evidence.Work",
+			"parts": [
+				"target: String",
+				"serverUrl: String",
+				"path: String",
+				"itemId: long",
+				"authorActorId: Long?",
+				"createdAt: Instant?"
+			]
+		}
+	]
+}

@@ -15,12 +15,12 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
@@ -78,7 +78,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -425,18 +424,16 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         identity.setProviderUserKey(Long.toString(authorNativeId));
         identities.saveAndFlush(identity);
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
-                null,
-                new ConnectionConfig.GitLabConfig(
-                        ScriptedGitLabNotes.SERVER, random.nextLong(1, Long.MAX_VALUE), null, Set.of(), null));
+                new GitLabConfig(ScriptedGitLabNotes.SERVER, random.nextLong(1, Long.MAX_VALUE), null));
         connection.setCredentials(new BearerToken("contract-token-" + authorNativeId, null), credentials);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var now = Instant.now();
         var repository = new Repository();
         repository.setNativeId(random.nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("work-" + authorNativeId);
         repository.setNameWithOwner("contract-group/work-" + authorNativeId);
         repository.setHtmlUrl(ScriptedGitLabNotes.SERVER + "/" + repository.getNameWithOwner());
@@ -452,7 +449,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         int iid = random.nextInt(1_000, Integer.MAX_VALUE);
         var pull = new PullRequest();
         pull.setNativeId(random.nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
+        pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setRepository(repository);
         pull.setNumber(iid);
         pull.setTitle("Retry the invoice export");

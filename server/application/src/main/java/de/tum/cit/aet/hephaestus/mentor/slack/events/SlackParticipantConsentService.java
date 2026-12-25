@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -31,22 +31,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class SlackParticipantConsentService {
 
     private final SlackParticipantConsentRepository participantConsentRepository;
+    private final SlackParticipantConsentGate gate;
 
     private final PrivacyJournal journal;
     private final SlackPersonErasureService erasure;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final SlackConversationIdentityResolver identities;
 
     public SlackParticipantConsentService(
             SlackParticipantConsentRepository participantConsentRepository,
+            SlackParticipantConsentGate gate,
             PrivacyJournal journal,
             SlackPersonErasureService erasure,
-            PersonDataWriteFence writeFence,
+            Removals removals,
             SlackConversationIdentityResolver identities) {
         this.participantConsentRepository = participantConsentRepository;
+        this.gate = gate;
         this.journal = journal;
         this.erasure = erasure;
-        this.writeFence = writeFence;
+        this.removals = removals;
         this.identities = identities;
     }
 
@@ -150,8 +153,8 @@ public class SlackParticipantConsentService {
     }
 
     @Transactional(readOnly = true)
-    public boolean isCurrentWithdrawal(long workspaceId, String userId, Instant decidedAt) {
-        return !participantConsentRepository.isPersonProcessingSuppressed(workspaceId, userId)
+    public boolean isCurrentWithdrawal(long workspaceId, String slackTeamId, String userId, Instant decidedAt) {
+        return !gate.isErased(slackTeamId, userId)
                 && participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndDecidedAtAndIngestionOptedOutTrue(
                         workspaceId, userId, decidedAt);
     }
@@ -162,7 +165,7 @@ public class SlackParticipantConsentService {
         }
         // Ingestion takes the same decision lock before it can resolve and write a native identity.
         participantConsentRepository.lockDecision(workspaceId, slackUserId);
-        if (!writeFence.holdForWrite(List.of(identities.nativeSubject(teamId, slackUserId)))) return false;
+        if (!removals.holdForWrite(List.of(identities.nativeSubject(teamId, slackUserId)))) return false;
         return participantConsentRepository.decide(workspaceId, slackUserId, optedOut, decidedAt) > 0;
     }
 }

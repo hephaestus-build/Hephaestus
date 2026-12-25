@@ -91,8 +91,8 @@ public class ProxyAccounting {
      * A call whose upper bound did not fit under its payer's monthly cap ({@link ProxyBudgetGate#holdRefusal}), counted
      * under the purse that its row would have counted under, which can differ from the route's.
      */
-    public void budgetHeld(@Nullable UsageFundingSource purse) {
-        budgetBlocked(true, UsageFundingSource.capTag(purse));
+    void budgetHeld(UsageFundingSource purse, @Nullable Long workspaceId) {
+        budgetBlocked(true, workspaceId == null ? "installation" : UsageFundingSource.capTag(purse));
     }
 
     // The admission points count their refusals at a cap in the same counter, under their own surface.

@@ -366,11 +366,14 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     /**
      * One pass over the runs that have not ended, for the run gauges ({@link AgentRunSampler}). The counts take every
      * open run. A run is due when {@link AgentRunRepository#CLAIMABLE} offers it without a hold in force, so a run that no claim may take, such
-     * as one of a suspended workspace, never reads as a stalled queue.
+     * as one of a suspended workspace, never reads as a stalled queue. A run whose source hold ran out waits for
+     * capacity until its next question, so it reads as due and without that hold.
      */
     @WorkspaceAgnostic("The runs of the whole instance; the gauges name no workspace")
     @Query(value = TURN_STIMULI + """
-            SELECT o.kind AS "kind", o.band AS "band", o.state AS "state", o.hold_reason AS "holdReason",
+            SELECT o.kind AS "kind", o.band AS "band", o.state AS "state",
+                   CASE WHEN o.hold_reason = 'SOURCE' AND due.id IS NOT NULL THEN NULL ELSE o.hold_reason END
+                       AS "holdReason",
                    count(*) AS "runs",
                    count(due.id) AS "due",
                    COALESCE(floor(EXTRACT(EPOCH FROM clock_timestamp() - min(o.available_at)
@@ -379,11 +382,11 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
               FROM agent_run o
               LEFT JOIN (SELECT r.id AS id
             """ + CLAIMABLE + """
-                          AND (r.hold_reason IS NULL
+                          AND (r.hold_reason IS NULL OR r.hold_reason = 'SOURCE'
                                OR (r.hold_reason = 'MODEL_POOL' AND r.deferred_until <= clock_timestamp()))
                         ) due ON due.id = o.id
              WHERE o.state <> 'ENDED'
-             GROUP BY o.kind, o.band, o.state, o.hold_reason
+             GROUP BY 1, 2, 3, 4
             """, nativeQuery = true)
     List<OpenRow> open(@Param("time") AgentRunTiming.Reading time);
 

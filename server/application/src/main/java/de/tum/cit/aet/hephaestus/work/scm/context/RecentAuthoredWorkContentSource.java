@@ -58,6 +58,7 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
+        ScmContextJson.nameItems(request.sources(), payload, "sourceId", OUTPUT_KEY);
         try {
             files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {
@@ -106,8 +107,10 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
             node.put("isDraft", pr.isDraft());
             putDates(node, pr);
             putInstant(node, "mergedAt", pr.getMergedAt());
-            node.put("additions", pr.getAdditions());
-            node.put("deletions", pr.getDeletions());
+            if (pr.countsKnown()) {
+                node.put("additions", pr.getAdditions());
+                node.put("deletions", pr.getDeletions());
+            }
             if (pr.getHeadRefName() != null) {
                 node.put("branch", pr.getHeadRefName());
             }

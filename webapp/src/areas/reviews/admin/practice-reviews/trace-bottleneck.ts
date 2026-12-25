@@ -32,7 +32,7 @@ import {
 	reachedDeveloper,
 } from "./lineage-chain";
 import type { TraceStage } from "./lineage-story";
-import type { TraceNode } from "./review-trace";
+import { chainReview, type TraceNode } from "./review-trace";
 
 export type TraceSpanKind = "asked" | "queue" | "preparation" | "execution" | "run" | "delivery";
 
@@ -124,8 +124,7 @@ export function traceReview(
 			itemVersion: detail.itemVersion ?? undefined,
 		};
 	}
-	const rootReviewId = records.root?.review?.id ?? records.root?.result?.reviewId;
-	return records.reviews.find((review) => review.id === rootReviewId) ?? records.reviews[0];
+	return chainReview(records);
 }
 
 function reviewFeedback(records: LineageRecords, review: ReviewRef | undefined): LineageFeedback[] {
@@ -569,12 +568,22 @@ export function traceBottleneck(
 ): TraceBottleneck {
 	const records = lineageRecords(lineage);
 	const review = traceReview(records, detail);
+	if (review === undefined && records.reviews.length > 1) {
+		return {
+			kind: "none",
+			stage: "review",
+			title: "Several reviews",
+			text: "Open one to see where its time went.",
+			tone: "outline",
+			icon: CircleSlashIcon,
+		};
+	}
 	if (review === undefined) {
 		return {
 			kind: "none",
 			stage: "review",
 			title: "Not known",
-			text: "The record of this review is gone, so the trace cannot tell where time went.",
+			text: "This trace lists no review, so it cannot tell where time went.",
 			tone: "outline",
 			icon: CircleSlashIcon,
 		};

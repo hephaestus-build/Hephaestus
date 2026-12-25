@@ -23,18 +23,16 @@ class GitHubInstallationUniquenessDatabaseTest {
     private static final TestDatabase DATABASE =
             PostgreSQLTestContainer.createDatabase("github_installation_uniqueness");
 
-    /** 994001 holds installation 500, 994002 holds 600 and 994003 suspended 700. 994004 once held 800 and left it. */
+    /** 994001 holds installation 500 and 994002 holds 600. 994004 once held 800 and left it. */
     private static final String SEED = """
             INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
             VALUES (994001, 'owner-org', 'ORG', 'Owner', 'owner-org', 'ACTIVE'),
                    (994002, 'first-org', 'ORG', 'First', 'first-org', 'ACTIVE'),
-                   (994003, 'other-org', 'ORG', 'Other', 'other-org', 'ACTIVE'),
                    (994004, 'second-org', 'ORG', 'Second', 'second-org', 'ACTIVE');
-            INSERT INTO connection (id, workspace_id, kind, instance_key, state, config)
-            VALUES (994101, 994001, 'GITHUB', '500', 'ACTIVE', '{"type":"GITHUB_APP","installationId":500,"enabledStreams":[]}'),
-                   (994102, 994002, 'GITHUB', '600', 'ACTIVE', '{"type":"GITHUB_APP","installationId":600,"enabledStreams":[]}'),
-                   (994103, 994003, 'GITHUB', '700', 'SUSPENDED', '{"type":"GITHUB_APP","installationId":700,"enabledStreams":[]}'),
-                   (994104, 994004, 'GITHUB', '800', 'UNINSTALLED', '{"type":"GITHUB_APP","installationId":800,"enabledStreams":[]}');
+            INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin, github_installation_id, config)
+            VALUES (994101, 994001, 'GITHUB', '500', 'ACTIVE', 'https://github.com', 'https://github.com', 500, '{"mode":"GITHUB_APP"}'),
+                   (994102, 994002, 'GITHUB', '600', 'ACTIVE', 'https://github.com', 'https://github.com', 600, '{"mode":"GITHUB_APP"}'),
+                   (994104, 994004, 'GITHUB', '800', 'DISCONNECTED', 'https://github.com', 'https://github.com', 800, '{"mode":"GITHUB_APP"}');
             """;
 
     @BeforeAll
@@ -53,28 +51,22 @@ class GitHubInstallationUniquenessDatabaseTest {
     }
 
     @Test
-    void shouldRefuseASecondWorkspaceForAnInstallationWhoseHolderSuspendedIt() {
-        assertThatThrownBy(() -> inRolledBackTransaction(workspace(994201) + gitHubApp(994201, "700", "PENDING")))
-                .hasMessageContaining(INDEX);
-    }
-
-    @Test
     void shouldAllowAnInstallationToBeHeldAgainOnceItsHolderDisconnected() {
         assertThatCode(() -> inRolledBackTransaction(workspace(994201)
                         + gitHubApp(994201, "800", "ACTIVE")
                         + workspace(994202)
-                        + gitHubApp(994202, "600", "UNINSTALLED")))
+                        + gitHubApp(994202, "600", "DISCONNECTED")))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void shouldLeaveTokenConnectionsOutOfTheIndex() {
-        String pat = "', 'ACTIVE', '{\"type\":\"GITHUB_PAT\",\"enabledStreams\":[]}');";
+        String pat = "', 'ACTIVE', 'https://github.com', 'https://github.com', '{\"mode\":\"GITHUB_PAT\"}');";
         assertThatCode(() -> inRolledBackTransaction(workspace(994201)
                         + workspace(994202)
-                        + "INSERT INTO connection (workspace_id, kind, instance_key, state, config)"
+                        + "INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, config)"
                         + " VALUES (994201, 'GITHUB', 'pat" + pat
-                        + "INSERT INTO connection (workspace_id, kind, instance_key, state, config)"
+                        + "INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, config)"
                         + " VALUES (994202, 'GITHUB', 'pat" + pat))
                 .doesNotThrowAnyException();
     }
@@ -97,9 +89,10 @@ class GitHubInstallationUniquenessDatabaseTest {
     }
 
     private static String gitHubApp(long workspaceId, String installationId, String state) {
-        return "INSERT INTO connection (workspace_id, kind, instance_key, state, config) VALUES (" + workspaceId
-                + ", 'GITHUB', '" + installationId + "', '" + state + "', '{\"type\":\"GITHUB_APP\",\"installationId\":"
-                + installationId + ",\"enabledStreams\":[]}');";
+        return "INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, github_installation_id, config)"
+                + " VALUES (" + workspaceId + ", 'GITHUB', '" + installationId + "', '" + state
+                + "', 'https://github.com', 'https://github.com', " + installationId
+                + ", '{\"mode\":\"GITHUB_APP\"}');";
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {

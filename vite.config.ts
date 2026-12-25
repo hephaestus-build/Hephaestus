@@ -6,10 +6,11 @@ import { asStringArray } from "./scripts/lib/json.ts";
 import {
 	agentStaticGates,
 	appStaticGates,
-	PUSH_CHECK_ENV,
 	changesetGates,
 	docsStaticGates,
 	extensionGates,
+	formatGlobs,
+	oxlintTargets,
 	serverStaticGates,
 	webappGates,
 } from "./scripts/lib/push-gates.ts";
@@ -71,26 +72,20 @@ const group = (dependsOn: readonly string[]) => ({
 	cache: false as const,
 });
 
-const webappSources = "'webapp/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
-const extensionSources = "'extension/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
-const agentSources =
-	"'server/application/src/{main,test}/resources/agent/**/*.ts' 'server/application/src/main/resources/practices/scripts/**/*.ts' 'docker/agents/{practice-scripts,pi}/**/*.ts' 'scripts/**/*.ts' 'figma-plugin/**/*.{ts,json}'";
-const loadSources = "'load-tests/**/*.js'";
-const docsSources = "'docs/**/*.{js,jsx,ts,tsx,json,jsonc,css,astro}'";
+const quoted = (globs: readonly string[]) => globs.map((glob) => `'${glob}'`).join(" ");
+const webappSources = quoted(formatGlobs.webapp);
+const extensionSources = quoted(formatGlobs.extension);
+const agentSources = quoted(formatGlobs.agents);
+const loadSources = quoted(formatGlobs.load);
+const docsSources = quoted(formatGlobs.docs);
 // Two passes: a negation applies to the whole invocation, so `!*/**` would also drop the nested set.
-const rootConfigSources = "'*.{json,jsonc,ts,code-workspace}' '!*/**'";
-const nestedConfigSources = "'{.changeset,.vscode,scripts,.vale}/*.{cjs,json}'";
-// The chart's plain JSON and YAML, and the platform files beside it. `.oxfmtrc.json` ignores the
-// chart's templates: they are Go templates, not YAML, and Helm rendering judges them.
-const chartConfigSources = "'deploy/{chart,platform}/**/*.{json,yaml}'";
-const alertRuleSources = "'deploy/chart/hephaestus/files/*.yml'";
+const rootConfigSources = `${quoted(formatGlobs.rootConfig)} '!*/**'`;
+const nestedConfigSources = quoted(formatGlobs.nestedConfig);
+const chartConfigSources = quoted(formatGlobs.chartConfig);
+const alertRuleSources = quoted(formatGlobs.alertRules);
 // `as const` keeps the command a literal type, so `cached` can still read what it runs.
 const configFormatCommand = (mode: "--check" | "--write") =>
 	`vp fmt ${mode} ${rootConfigSources} && vp fmt ${mode} ${nestedConfigSources} && vp fmt ${mode} ${chartConfigSources} && vp fmt ${mode} ${alertRuleSources}` as const;
-// Every tree the root config governs: `webapp/` and `docs/` carry their own configs and gates, and
-// `security/semgrep/` holds fixtures that are wrong on purpose.
-const oxlintTargets =
-	"server docker scripts figma-plugin load-tests .changeset .github commitlint.config.ts vite.config.ts";
 // Decided when the config loads; a command never uses shell expansion.
 const oxlintFormat = process.env.GITHUB_ACTIONS === "true" ? "-f github " : "";
 
@@ -115,19 +110,24 @@ const docsLintInputs = [
 ];
 
 const gradlew = "node scripts/run-gradlew.ts";
-// Each native test file can start subprocesses. Bound file workers independently of task concurrency.
-const nodeTestConcurrency = process.env[PUSH_CHECK_ENV] === "true" ? 1 : 2;
+// server/gradle.properties allows two workers, for a contributor's machine. A GitHub runner has four cores.
+const serverGateWorkers = process.env.GITHUB_ACTIONS === "true" ? " --max-workers=4" : "";
 // CI splits the two longest native suites, `test:tooling` and `test:agents`, across jobs with Node's
 // own file sharding (ci-cd.mdx § Parallelism and concurrency). Unset, each suite runs whole.
 const nodeTestShard = process.env.HEPHAESTUS_NODE_TEST_SHARD ?? "";
 if (nodeTestShard !== "" && !/^[1-9]\d*\/[1-9]\d*$/u.test(nodeTestShard)) {
 	throw new Error(`HEPHAESTUS_NODE_TEST_SHARD must be <index>/<total>, not '${nodeTestShard}'`);
 }
+// Each native test file can start subprocesses. Bound file workers independently of task concurrency:
+// the suites run beside each other locally, and one after the other in a CI shard.
+const nodeTestConcurrency = nodeTestShard === "" ? 2 : 4;
 const nodeTestFiles = `--test-concurrency=${nodeTestConcurrency}${nodeTestShard === "" ? "" : ` --test-shard=${nodeTestShard}`}`;
-// The web app's unit tests take the same shard with Vitest's own sharding, and the story plays theirs. Each shard writes a blob
-// report without the coverage floors; ci:webapp-test-report merges them and checks the floors on the
-// whole suite (docs/contributor/testing.mdx § Web app coverage).
+// The web app's unit tests take the same shard with Vitest's own sharding. Each shard writes a blob report
+// without the coverage floors; ci:webapp-test-report merges them and checks the floors on the whole
+// suite (docs/contributor/testing.mdx § Web app coverage).
 const webappTestShard = nodeTestShard === "" ? "1/1" : nodeTestShard;
+// The story tests take it too. The last shard also runs the check that is no story.
+const [shardIndex, shardTotal] = webappTestShard.split("/");
 const noCoverageFloors = ["statements", "branches", "functions", "lines"]
 	.map((metric) => `--coverage.thresholds.${metric}=0`)
 	.join(" ");
@@ -145,9 +145,11 @@ const policyGates = [
 	"gate:contracts",
 	"gate:env",
 	"gate:quarantine",
+	"gate:test-faults",
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
+	"gate:promise-inputs",
 	"gate:architecture-debt",
 	"gate:configuration-reference",
 	"gate:shell",
@@ -162,6 +164,8 @@ const docsGates = [
 	"gate:adr-confirmation",
 ];
 const loadGates = ["gate:load-format"];
+// A change to any tree can break these.
+const repositoryGates = ["gate:adr-confirmation", "gate:no-legacy", "gate:docs-addresses"];
 const checkTasks = [
 	...policyGates,
 	...serverGates,
@@ -201,11 +205,6 @@ export default defineConfig({
 			]),
 			"check:affected": run("node scripts/check-affected.ts"),
 			"check:push": run("node scripts/check-push.ts"),
-			// `--continue` runs every task that a failure does not block, so one run reports each independent
-			// failure (format, PMD, architecture). Any failure still fails the task and the push.
-			"check:push:server": run(
-				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest :application:architectureTest --quiet --continue`,
-			),
 
 			// Formatting
 			format: group([
@@ -227,7 +226,7 @@ export default defineConfig({
 				"gate:config-format",
 			]),
 			"format:java": run(`${gradlew} :spotlessApply :application:spotlessApply --quiet`),
-			// `format` starts Gradle only for a change that touches a file Spotless formats.
+			// `format` starts Gradle only where scripts/format-java-changed.ts needs Spotless.
 			"format:java:changed": run("node scripts/format-java-changed.ts"),
 			"format:java:check": run(`${gradlew} :spotlessCheck :application:spotlessCheck --quiet`),
 			"format:webapp": run(`vp fmt --write ${webappSources}`),
@@ -266,7 +265,7 @@ export default defineConfig({
 			"lint:extension": run("vp -C extension lint ."),
 			"lint:extension:fix": run("vp -C extension lint --fix ."),
 			"lint:agents": group(["gate:agents-lint"]),
-			"lint:agents:fix": run(`vp exec oxlint --fix ${oxlintTargets}`),
+			"lint:agents:fix": run(`vp exec oxlint --fix ${oxlintTargets.join(" ")}`),
 			// The SPA and the extension have no separate `tsc` leg: the root config turns `typeAware` and
 			// `typeCheck` on, so the lint half of each tree's gate is also its type check.
 			"typecheck:webapp": group(["gate:webapp"]),
@@ -302,6 +301,10 @@ export default defineConfig({
 			"gate:quarantine": run(
 				"node --test scripts/check-quarantine.test.ts && node scripts/check-quarantine.ts",
 			),
+			"gate:test-faults": run(
+				"node --test scripts/check-test-faults.test.ts && node scripts/check-test-faults.ts",
+			),
+			"report:test-faults": run("node scripts/check-test-faults.ts --report"),
 			"gate:no-legacy": run(
 				"node --test scripts/check-no-legacy.test.ts && node scripts/check-no-legacy.ts",
 			),
@@ -322,7 +325,7 @@ export default defineConfig({
 				"node scripts/check-java-nullness.ts && node --test scripts/check-java-nullness.test.ts",
 			),
 			"gate:server": run(
-				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue`,
+				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue${serverGateWorkers}`,
 			),
 			// After `gate:server`: one Gradle build per checkout. `pmdTest` compiled the tests there, so
 			// this reports what that compile found.
@@ -344,11 +347,14 @@ export default defineConfig({
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
 			),
+			"gate:promise-inputs": run(
+				"node --test scripts/check-promise-inputs.test.ts && node scripts/check-promise-inputs.ts",
+			),
 			"gate:api-operation-classification": run(
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-module-borders.test.ts && node scripts/check-module-borders.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -385,8 +391,10 @@ export default defineConfig({
 			"verification:webapp-tests": group(["test:webapp"]),
 			"test:webapp": run("vp run --filter webapp test"),
 			"test:webapp:stories": run([
-				"vp run --filter webapp test:storybook",
-				"vp -C webapp exec node check-code-editor-runtime.ts",
+				`vp run --filter webapp test:storybook --shard=${webappTestShard}`,
+				...(shardIndex === shardTotal
+					? ["vp -C webapp exec node check-code-editor-runtime.ts"]
+					: []),
 			]),
 			"build:webapp": run("vp -C webapp build"),
 			// Vite reads its port and the server's from `server/.env`, which `dev:env` gives this worktree.
@@ -417,7 +425,7 @@ export default defineConfig({
 
 			"gate:agents-format": cached(`vp fmt --check ${agentSources}`),
 			"gate:config-format": cached(configFormatCommand("--check")),
-			"gate:agents-lint": run(`vp exec oxlint ${oxlintFormat}${oxlintTargets}`),
+			"gate:agents-lint": run(`vp exec oxlint ${oxlintFormat}${oxlintTargets.join(" ")}`),
 			"gate:agents-typecheck": tsc("tsconfig.node.json"),
 			"gate:scripts-typecheck": tsc("scripts/tsconfig.json"),
 			"gate:figma-plugin-typecheck": tsc("figma-plugin/tsconfig.json"),
@@ -500,7 +508,11 @@ export default defineConfig({
 				...serverGates.filter(
 					(gate) => gate !== "gate:openapi-lint" && gate !== "gate:api-operation-classification",
 				),
-				"gate:adr-confirmation",
+				...repositoryGates,
+				"gate:api-pagination",
+				"gate:promise-inputs",
+				"gate:architecture-debt",
+				"gate:test-faults",
 				"gate:owned-code",
 				"gate:server-test-analysis",
 				"gate:contracts",
@@ -519,11 +531,18 @@ export default defineConfig({
 					...docsGates,
 					...loadGates,
 					"gate:load-syntax",
-					"gate:alerts",
 				],
 			}),
+			// The alert rule cases need Docker and the Prometheus image, so a change runs them only when it reaches them.
+			"ci:tooling-and-alerts": group(["ci:tooling", "gate:alerts"]),
 			"ci:tooling-tests": group(["gate:tooling-tests", "gate:agent-tests"]),
-			"ci:webapp:static": group([...webappGates, "gate:adr-confirmation", "gate:owned-code"]),
+			"ci:webapp:static": group([
+				...webappGates,
+				...repositoryGates,
+				"gate:prose",
+				"gate:owned-code",
+				"gate:test-faults",
+			]),
 			"ci:webapp-tests": run(
 				`vp -C webapp test --run --project app --coverage ${noCoverageFloors} --maxWorkers=4 --shard=${webappTestShard} --reporter=default --reporter=blob --outputFile.blob=./test-results/blobs/blob-${webappTestShard.replace("/", "-of-")}.json`,
 			),
@@ -538,15 +557,13 @@ export default defineConfig({
 			"ci:webapp": run(["vp run ci:webapp:static", "vp run verification:webapp-build"]),
 			"ci:extension:static": group([
 				...extensionGates,
-				"gate:adr-confirmation",
+				...repositoryGates,
 				"gate:owned-code",
 				"verification:extension-tests",
 			]),
 			"ci:extension": run(["vp run ci:extension:static", "vp run verification:extension-build"]),
-			// One quarter of the built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
-			"ci:webapp-story-plays": run(
-				`node scripts/check-story-plays.ts webapp/storybook-static --shard ${webappTestShard}`,
-			),
+			// The built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
+			"ci:webapp-story-plays": run("node scripts/check-story-plays.ts webapp/storybook-static"),
 			"ci:windows": group(checkTasks.filter((gate) => !linuxOnly.has(gate))),
 
 			// Scoped selections for check:affected
@@ -566,18 +583,21 @@ export default defineConfig({
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
-			// The pagination policy reads only server/openapi.yaml, which selects this scope.
+			// The pagination policy and the promise inputs read only server/openapi.yaml, which selects this scope.
 			"affected:server": group([
 				...serverGates,
 				"gate:adr-confirmation",
 				"gate:api-pagination",
+				"gate:promise-inputs",
 				"gate:architecture-debt",
+				"gate:test-faults",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
 			"affected:webapp": group([
 				...webappGates,
 				"gate:prose",
+				"gate:test-faults",
 				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",

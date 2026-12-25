@@ -7,9 +7,13 @@ on:
   workflow_call:
     inputs:
       commit:
-        description: The candidate commit whose images the Docker jobs published under its tag
+        description: The candidate commit, whose tag names each image that `built-images` does not
         type: string
         required: true
+      built-images:
+        description: Digests that this run's build pushed, a JSON object keyed by image name
+        type: string
+        default: ""
   # CI/CD calls it for a change to the chart or the drill (ci-cd.mdx § Release checks on the change).
   workflow_dispatch:
     inputs:
@@ -18,6 +22,10 @@ on:
         required: false
 
 permissions: {}
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -32,7 +40,7 @@ jobs:
       contents: read
       packages: read
     env:
-      # The candidate's images, which the caller's Docker job published under its commit.
+      # Names the candidate's images that the caller did not build.
       COMMIT: ${{ inputs.commit || github.sha }}
       # The candidate's chart, scripts and CI files: the tree that the images were built from. A pull request
       # builds them from its merge commit `github.sha`, and its head commit only tags them. Every other
@@ -41,17 +49,25 @@ jobs:
       NODE_IMAGE: docker.io/rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with: &full-history
           ref: ${{ env.CHECKOUT }}
           # The release tags select the previous release, and its checkout comes from the same history.
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-helm
       - uses: ./.github/actions/setup-kubernetes-tools
       - name: Resolve the candidate's images
+        env:
+          BUILT_IMAGES: ${{ inputs.built-images }}
         run: node scripts/resolve-release-images.ts "$COMMIT" release-images.tsv
       - name: Free disk space for the cluster
         run: node scripts/prepare-kubernetes-runner.ts

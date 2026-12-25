@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmConnectionAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmModelAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmSettingsAudit;
+import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -66,6 +67,24 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     }
 
     @Override
+    public void modelPriceCompleted(Long modelId, Long priceId, boolean cacheRead, boolean cacheWrite) {
+        var change = details(
+                "modelId",
+                modelId,
+                "priceId",
+                priceId,
+                "action",
+                "complete",
+                "cacheRead",
+                cacheRead,
+                "cacheWrite",
+                cacheWrite);
+        boolean recorded =
+                event(AuthEvent.EventType.LLM_MODEL_PRICE_CHANGED, change).recordNowInCurrentTransaction();
+        if (!recorded) throw new ConfigAuditUnavailableException("Could not record the model price repair.");
+    }
+
+    @Override
     public void modelSharingChanged(Long modelId, String visibility, int workspaceCount) {
         record(
                 AuthEvent.EventType.LLM_MODEL_SHARING_CHANGED,
@@ -99,8 +118,17 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     }
 
     @Override
-    public void callPoolChanged(Long poolId, String slug, String change) {
-        record(AuthEvent.EventType.LLM_SETTINGS_CHANGED, details("callPoolId", poolId, "slug", slug, "change", change));
+    public void newWorkspaceBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited) {
+        // In the caller's transaction, for the reason given on personalAiChanged.
+        boolean staged = event(
+                        AuthEvent.EventType.LLM_SETTINGS_CHANGED,
+                        details(
+                                "newWorkspaceMonthlyBudgetUsd", monthlyBudgetUsd,
+                                "newWorkspaceBudgetUnlimited", unlimited))
+                .recordInCurrentTransaction();
+        if (!staged) {
+            throw new IllegalStateException("The audit event of a new-workspace budget change could not be recorded");
+        }
     }
 
     private void record(AuthEvent.EventType type, Map<String, Object> details) {

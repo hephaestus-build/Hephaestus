@@ -4,11 +4,14 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -67,6 +70,11 @@ public class ConversationTurnController {
     public record ResultLink(@NotNull UUID resultId) {}
 
     @PostMapping("/link-result")
+    @ApiResponse(responseCode = "200", description = "The answer may link the result", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "422",
+            description = "The answer may not link this result",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public ResultLink linkResult(SandboxRun run, @Valid @RequestBody ResultLink request) {
         return turns.write(run, false, turn -> {
@@ -87,6 +95,11 @@ public class ConversationTurnController {
     public record ProblemLink(@NotNull UUID problemId) {}
 
     @PostMapping("/link-problem")
+    @ApiResponse(responseCode = "200", description = "The answer may link the problem", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "422",
+            description = "The answer may not link this problem",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public ProblemLink linkProblem(SandboxRun run, @Valid @RequestBody ProblemLink request) {
         return turns.write(run, false, turn -> {
@@ -110,6 +123,14 @@ public class ConversationTurnController {
     public record FeedbackShow(@NotNull UUID feedbackId) {}
 
     @PostMapping("/show-feedback")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The answer may show the words of the feedback",
+            useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "422",
+            description = "The answer may not show this feedback",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public FeedbackShow showFeedback(SandboxRun run, @Valid @RequestBody FeedbackShow request) {
         return turns.write(run, false, turn -> {
@@ -135,7 +156,10 @@ public class ConversationTurnController {
      */
     public record SearchRequest(
             @Nullable @Size(max = 500) String query,
-            @Nullable String branch,
+
+            @Schema(allowableValues = {"main", "this", "all"}) @Nullable
+            String branch,
+
             @Nullable Instant before,
             @Nullable Instant after,
             @Nullable Integer limit) {}
@@ -143,26 +167,31 @@ public class ConversationTurnController {
     public record SearchResponse(List<ConversationTurnContexts.SearchHit> hits) {}
 
     @PostMapping("/search")
+    @ApiResponse(responseCode = "200", description = "What the search found", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "422",
+            description = "The branch is not main, this or all",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public SearchResponse search(SandboxRun run, @Valid @RequestBody SearchRequest request) {
         return turns.write(run, false, turn -> {
             String branch = request.branch();
-            ConversationEntryService.SearchScope scope;
+            ConversationSearch.SearchScope scope;
             try {
                 scope = branch == null
-                        ? ConversationEntryService.SearchScope.ALL
-                        : ConversationEntryService.SearchScope.valueOf(branch.toUpperCase(Locale.ROOT));
+                        ? ConversationSearch.SearchScope.ALL
+                        : ConversationSearch.SearchScope.valueOf(branch.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException unknown) {
                 throw new ResponseStatusException(
                         HttpStatus.UNPROCESSABLE_CONTENT, "branch is one of main, this or all", unknown);
             }
             Integer limit = request.limit();
-            var query = new ConversationEntryService.SearchQuery(
+            var query = new ConversationSearch.SearchQuery(
                     request.query(),
                     scope,
                     request.before(),
                     request.after(),
-                    limit == null ? ConversationEntryService.MAX_SEARCH_HITS : limit);
+                    limit == null ? ConversationSearch.MAX_SEARCH_HITS : limit);
             return ConversationToolCalls.logged(
                     turn, "search_conversation", () -> new SearchResponse(contexts.search(turn, query)), found -> "ok");
         });
@@ -174,6 +203,7 @@ public class ConversationTurnController {
      * @param first whether it is the attempt's first, which times the attempt's first token
      */
     @PostMapping("/partial")
+    @ApiResponse(responseCode = "204", description = "The readers get the partial answer", content = @Content)
     public ResponseEntity<Void> partial(
             SandboxRun run,
             @RequestParam(defaultValue = "false") boolean first,
@@ -236,6 +266,7 @@ public class ConversationTurnController {
             @Nullable JsonNode lastPartial) {}
 
     @PostMapping("/end")
+    @ApiResponse(responseCode = "204", description = "The attempt ended", content = @Content)
     public ResponseEntity<Void> end(SandboxRun run, @Valid @RequestBody EndRequest request) {
         return turns.write(run, true, turn -> {
             List<JsonNode> entries = validated(request.entries());

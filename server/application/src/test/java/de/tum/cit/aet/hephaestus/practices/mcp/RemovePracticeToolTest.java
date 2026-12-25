@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -32,8 +33,8 @@ class RemovePracticeToolTest {
     void shouldNameHowToStopAPracticeThatHasReviewHistory() {
         WorkspaceContextHolder.setContext(new WorkspaceContext(10L, "workspace", "Workspace", null, null, Set.of()));
         PracticeService practices = mock(PracticeService.class);
-        doThrow(new ResponseStatusException(
-                        HttpStatus.CONFLICT, "This practice has recorded review history and cannot be deleted."))
+        doThrow(ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
+                        "This practice has recorded review history and cannot be deleted.", null))
                 .when(practices)
                 .deletePractice(any(), eq("reviewed-before"));
         var tool = new RemovePracticeTool(practices, JsonMapper.builder().build());
@@ -41,8 +42,8 @@ class RemovePracticeToolTest {
         assertThatThrownBy(() -> tool.call(Map.of("slug", "reviewed-before")))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(refused.getReason())
-                            .contains("review history", "Stop it", "update_practice", "set_practice_feedback_mode");
+                    assertThat(refused.getReason()).contains("review history", "Stop it", "set_practice_state");
+                    assertThat(refused.getBody().getType()).isEqualTo(ProblemType.PRACTICE_HAS_REVIEW_HISTORY.uri());
                 });
     }
 }

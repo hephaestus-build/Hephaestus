@@ -8,21 +8,35 @@ import { daysAfter, minutesBefore } from "@/stories/story-clock";
 
 import { InstancePersonDataPage } from "./InstancePersonDataPage";
 
+const storeNames = [
+	"conversation",
+	"feedback",
+	"outline_document",
+	"practice_result",
+	"slack_message",
+	"user",
+	"user_preferences",
+];
+
+/** Every store of an erasure: the named ones are done, and the others have the given state. */
+function stores(
+	open: PersonDataRequest["stores"][number]["state"],
+	done: string[] = [],
+): PersonDataRequest["stores"] {
+	return storeNames.map((name) => ({ name, state: done.includes(name) ? "DONE" : open }));
+}
+
 const request = {
 	id: "11111111-1111-1111-1111-111111111111",
 	state: "PREVIEW",
 	expiresAt: daysAfter(2),
-	counts: {
-		practice_result: 4,
-		feedback: 2,
-		conversation: 1,
-		slack_message: 6,
-		user: 1,
-		user_preferences: 0,
-		outline_document: 0,
+	dataFound: true,
+	stores: stores("NOT_DONE"),
+	scope: {
+		accountId: 42,
+		accountName: "Ada Lovelace",
+		identities: [{ providerId: 1, subject: "314", login: "ada" }],
 	},
-	scope: { accountId: 42, identities: [{ providerId: 1, subject: "314" }] },
-	completed: {},
 	externalDeliveries: [],
 } satisfies PersonDataRequest;
 
@@ -119,19 +133,59 @@ export const ServerError = meta.story({
 export const Preview = meta.story({
 	args: { state: ready },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/14 rows in 5 of 7 stores/u)).toBeVisible();
-		await expect(canvas.getByText(/GITLAB · https:\/\/gitlab\.example\.com: user/u)).toBeVisible();
-		await expect(canvas.getByRole("cell", { name: "slack_message" })).toBeVisible();
-		await expect(canvas.queryByRole("cell", { name: "user_preferences" })).toBeNull();
+		await expect(canvas.getByText(/An erasure covers 7 stores\./u)).toBeVisible();
+		const identities = within(canvas.getByRole("region", { name: "Identities" }));
+		await expect(identities.getByText(/^Account/u)).toHaveTextContent("Account 42: Ada Lovelace");
+		await expect(
+			canvas.getByText(/GITLAB · https:\/\/gitlab\.example\.com: user/u),
+		).toHaveTextContent("user 314, login ada");
+		await expect(canvas.queryByRole("cell", { name: "slack_message" })).toBeNull();
 
-		await userEvent.click(canvas.getByRole("button", { name: "2 stores hold no rows" }));
-		await expect(canvas.getByText("user_preferences")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
+		await expect(canvas.getByRole("cell", { name: "slack_message" })).toBeVisible();
+		await expect(canvas.queryByRole("columnheader", { name: "State" })).toBeNull();
 
 		await userEvent.click(canvas.getByRole("button", { name: "Erase data…" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getByText("Ada Lovelace")).toBeVisible();
+		await expect(dialog.getByText("ada (GITLAB · https://gitlab.example.com)")).toBeVisible();
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
 		await expect(onErase).toHaveBeenCalledWith("none");
+	},
+});
+
+/** Hephaestus holds data for the ID but knows no login, so the admin compares the ID with the request. */
+export const UnknownPerson = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: { ...request, scope: { identities: [{ providerId: 1, subject: "314" }] } },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/GITLAB · https:\/\/gitlab\.example\.com: user/u),
+		).toHaveTextContent("user 314, login not known");
+		await expect(canvas.getByText(/compare those IDs with the ones in the request/u)).toBeVisible();
+	},
+});
+
+/** The identity has a typing error, so the preview matches nobody. */
+export const NoDataFound = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				dataFound: false,
+				scope: { identities: [{ providerId: 1, subject: "341" }] },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No data found")).toBeVisible();
+		await expect(canvas.getByText("341")).toBeVisible();
 	},
 });
 
@@ -168,7 +222,7 @@ export const ProviderCopies = meta.story({
 });
 
 const unresolvedCopy =
-	"Feedback copy 0b1c2d3e-0000-4000-8000-000000000002 of feedback 0b1c2d3e-0000-4000-8000-000000000003: unresolved provider write. Open that feedback and select Check delivery.";
+	"Feedback copy 0b1c2d3e-0000-4000-8000-000000000002 of feedback 0b1c2d3e-0000-4000-8000-000000000003: unresolved provider write. Hephaestus checks it after the erasure starts.";
 
 /** The erasure waits for a copy whose provider write is unresolved: its step is the delivery check, not a removal. */
 export const UnresolvedProviderWrite = meta.story({
@@ -178,6 +232,7 @@ export const UnresolvedProviderWrite = meta.story({
 			request: {
 				...request,
 				state: "FAILED",
+				stores: stores("NOT_CONFIRMED"),
 				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
 				externalDeliveries: [
 					{
@@ -197,8 +252,49 @@ export const UnresolvedProviderWrite = meta.story({
 				/If a line says that a provider write is unresolved, remove nothing for it yet\./u,
 			),
 		).toBeVisible();
-		await expect(canvas.getByText("Check delivery", { selector: "strong" })).toBeVisible();
+		await expect(
+			canvas.getByText(/Hephaestus checks it after you start the erasure\./u),
+		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
+	},
+});
+
+/** Hephaestus tried to check these copies and got no answer, so the administrator looks and decides. */
+export const UncheckedCopies = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "FAILED",
+				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
+				externalDeliveries: [
+					{
+						workspaceId: 7,
+						locator:
+							"feedback-copy:22222222-2222-2222-2222-222222222222?on=https://github.com/acme/api/pull/12",
+						handler: "ADMINISTRATOR",
+					},
+					{
+						workspaceId: 7,
+						locator: "feedback-copy:33333333-3333-3333-3333-333333333333",
+						handler: "ADMINISTRATOR",
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(/A comment from it may still be there\./u)).toHaveLength(2);
+		await expect(
+			canvas.getByRole("link", { name: /^https:\/\/github\.com\/acme\/api\/pull\/12/u }),
+		).toHaveAttribute("href", "https://github.com/acme/api/pull/12");
+		await expect(canvas.getByText("33333333-3333-3333-3333-333333333333")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Resume erasure…" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(
+			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+		).toBeVisible();
 	},
 });
 
@@ -232,6 +328,25 @@ export const HephaestusDeletesReplies = meta.story({
 	},
 });
 
+/** The erasure waits for changes that were being saved when it started. */
+export const WaitingForEarlierChanges = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: { ...request, state: "ERASING", waitingFor: "OPEN_WRITES" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Waiting for earlier changes to finish", {
+				selector: "[data-slot=card-title]",
+			}),
+		).toBeVisible();
+		await expect(canvas.queryByText(/Slack can take/u)).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
+	},
+});
+
 /** The erasure waits for Slack to answer its deletes. */
 export const WaitingForSlack = meta.story({
 	args: {
@@ -241,7 +356,7 @@ export const WaitingForSlack = meta.story({
 				...request,
 				state: "ERASING",
 				waitingFor: "SLACK_REPLY_DELETION",
-				completed: { practice_result: 4 },
+				stores: stores("NOT_DONE", ["practice_result"]),
 				externalDeliveries: [{ workspaceId: 7, locator: reply, handler: "HEPHAESTUS" }],
 			},
 		},
@@ -266,7 +381,7 @@ export const WaitingForMentorPosts = meta.story({
 				...request,
 				state: "ERASING",
 				waitingFor: "MENTOR_RETRACT",
-				completed: { practice_result: 4 },
+				stores: stores("NOT_DONE", ["practice_result"]),
 				externalDeliveries: [
 					{ workspaceId: 7, locator: "slack:T1/D1/1700000001.000200", handler: "HEPHAESTUS" },
 				],
@@ -292,7 +407,7 @@ export const ReplyNotDeleted = meta.story({
 				...request,
 				state: "FAILED",
 				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
-				completed: { practice_result: 4 },
+				stores: stores("NOT_CONFIRMED", ["practice_result"]),
 				externalDeliveries: [{ workspaceId: 7, locator: reply, handler: "DELETE_FAILED" }],
 			},
 		},
@@ -315,6 +430,7 @@ export const UnconfirmedAnswers = meta.story({
 			request: {
 				...request,
 				state: "FAILED",
+				stores: stores("NOT_CONFIRMED"),
 				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
 				externalDeliveries: [
 					{
@@ -360,7 +476,7 @@ export const ActionRejected = meta.story({
 		await expectAlertUpdate(canvas, /The preview scope changed/u, async () =>
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
-		await expect(canvas.getByRole("cell", { name: "practice_result" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Show 7 stores" })).toBeVisible();
 	},
 });
 
@@ -379,16 +495,24 @@ export const Running = meta.story({
 	args: {
 		state: {
 			...ready,
-			request: { ...request, state: "ERASING", completed: { feedback: 2, practice_result: 4 } },
+			request: {
+				...request,
+				state: "ERASING",
+				stores: stores("NOT_DONE", ["feedback", "practice_result"]),
+			},
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: "Erased" })).toBeVisible();
+		await expect(canvas.getByText(/Done in 2 of 7 stores\./u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
+		await expect(canvas.getByRole("row", { name: "feedback Done" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "user Not done yet" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},
 });
 
+/** The erasure stopped after it deleted the account, so the answer has no name and no login. */
 export const Failed = meta.story({
 	args: {
 		state: {
@@ -396,13 +520,19 @@ export const Failed = meta.story({
 			request: {
 				...request,
 				state: "FAILED",
-				completed: { feedback: 2 },
+				stores: stores("NOT_CONFIRMED", ["feedback"]),
 				failureCode: "STORE_ERASURE_FAILED",
+				scope: { accountId: 42, identities: [{ providerId: 1, subject: "314" }] },
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/STORE_ERASURE_FAILED/u)).toBeVisible();
+		await expect(canvas.getByText(/name not known/u)).toHaveTextContent(
+			"Account 42: name not known",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
+		await expect(canvas.getByRole("row", { name: "user Not confirmed" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
 	},
 });
@@ -415,7 +545,7 @@ export const FailedForAnIncompleteSelection = meta.story({
 			request: {
 				...request,
 				state: "FAILED",
-				completed: { feedback: 2 },
+				stores: stores("NOT_CONFIRMED", ["feedback"]),
 				failureCode: "SELECTION_INCOMPLETE",
 			},
 		},
@@ -434,20 +564,13 @@ export const Complete = meta.story({
 				...request,
 				state: "COMPLETE",
 				scope: undefined,
-				completed: {
-					practice_result: 4,
-					feedback: 2,
-					conversation: 1,
-					slack_message: 6,
-					user: 1,
-					user_preferences: 0,
-					outline_document: 0,
-				},
+				stores: stores("DONE"),
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Erasure complete")).toBeVisible();
+		await expect(canvas.getByText(/Done in 7 of 7 stores\./u)).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: "Identities" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
 	},
@@ -528,7 +651,9 @@ export const SlackIdentity = meta.story({
 	args: {
 		selection: {
 			accountId: "",
-			identities: [{ inputId: "slack", providerId: "2", subject: "U12345", teamId: "T12345" }],
+			identities: [
+				{ inputId: "slack", providerId: "2", subject: "U12345", providerTeamId: "T12345" },
+			],
 		},
 	},
 	play: async ({ canvas }) => {

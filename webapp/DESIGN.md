@@ -75,6 +75,20 @@ The existing system is the starting point:
 
 These owners define the values. A CLI fallback preset or an external design reference does not replace them.
 
+### Hephaestus, the figure
+
+Hephaestus is one figure: a calm flame with two eyes. Do not draw it again and do not give it another color, face or pose.
+
+| Place | Component |
+| --- | --- |
+| The product name, an answer, a menu entry, a notice | `HephaestusMark`, 14 to 64 pixels. It is still. |
+| Hephaestus works on an answer | `HephaestusMark` with `state="working"`. It moves for about three seconds and rests again. |
+| A public page introduces Hephaestus | `HephaestusFlame`, one time on the page. The page gives a button that pauses it. |
+| An admin table, an admin setting, a chart | No figure. A kind of model takes a Lucide icon. |
+
+The figure brings its own color, so it stands on `background`, `card` or `muted` in both color modes.
+Its orange is not an accent. Links, highlights and focus keep the brand blue.
+
 ### Layers
 
 Each layer uses only the layers above it.
@@ -228,14 +242,14 @@ Thus, they add no specificity.
 `dark:data-checked:bg-primary`, `hover:not-data-checked:bg-muted/50`.
 
 **A `*.module.css` is only for what a utility cannot express.**
-The modules cover `HephaestusMark`, the landing scene, the fade of a streaming answer and `ToastHost.module.css`.
+The modules cover `HephaestusMark`, the frame of `HephaestusFlame`, the landing scene, the fade of a streaming answer and `ToastHost.module.css`.
 Each holds one or more of these:
 
 - `@keyframes`.
 - A generated `::before`.
 - A `clip-path`.
 - A grid whose descendants override their `grid-row` or `grid-column` at a breakpoint.
-- `HephaestusMark`'s size, which a container's `[&_svg]:size-4` would outrank as a utility.
+- The frame around `HephaestusFlame`, which its drawing code shares.
 - Toast stack positions and exit motion, calculated from the UI SDK layout and swipe variables.
 
 Anything that a utility can express stays a utility.
@@ -542,7 +556,8 @@ A confirmed request keeps the reader's focus on the page:
 
 - While the request runs, its control takes `pending`, not `disabled`. Chrome moves focus off a disabled button, to the page. `hephaestus/confirm-keeps-focus` refuses an `AlertDialogAction` that puts its request in `disabled`.
 - When a dialog closes after its trigger left, UI SDK returns focus to the trigger's neighbour.
-- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/components/common/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next.
+- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/components/common/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next. Reset in `FilterToolbar` sends focus to the toolbar.
+- A drawer level can remove the row that opened it. Then `removedFocusId` of `DetailDrawerStack` names the heading that takes focus.
 
 A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:
 

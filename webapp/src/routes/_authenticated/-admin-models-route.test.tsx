@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, afterEach, describe, expect, it } from "vitest";
 
-import type { LlmConnection, LlmModel, PersonalAiSettings } from "@/api/types.gen";
+import type {
+	LlmConnection,
+	LlmModel,
+	NewWorkspaceBudget,
+	PersonalAiSettings,
+} from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
@@ -30,6 +35,9 @@ function mockPage(connections: LlmConnection[] = [], models: LlmModel[] = []) {
 			HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 		),
 		http.get("*/admin/llm/personal", () => HttpResponse.json(PERSONAL)),
+		http.get("*/admin/llm/new-workspace-budget", () =>
+			HttpResponse.json({ choice: "NOT_CHOSEN" } satisfies NewWorkspaceBudget),
+		),
 	);
 }
 
@@ -100,6 +108,27 @@ async function confirmTurnOff(name: string) {
 	const dialog = await screen.findByRole("alertdialog");
 	fireEvent.click(within(dialog).getByRole("button", { name: "Turn off connection" }));
 	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+}
+
+/** Answers the writes in turn with `answers`, the defaults that they choose. */
+function recordWrites(answers: NewWorkspaceBudget[] = []) {
+	const writes: unknown[] = [];
+	server.use(
+		http.put("*/admin/llm/new-workspace-budget", async ({ request }) => {
+			writes.push(await request.json());
+			return HttpResponse.json(answers[writes.length - 1]);
+		}),
+		http.delete("*/admin/llm/new-workspace-budget", () => {
+			writes.push("DELETE");
+			return HttpResponse.json({ choice: "NOT_CHOSEN" } satisfies NewWorkspaceBudget);
+		}),
+	);
+	return writes;
+}
+
+async function openDialog(action: string) {
+	fireEvent.click(await screen.findByRole("button", { name: action }, ROUTE_RENDER_WAIT));
+	return within(await screen.findByRole("dialog"));
 }
 
 describe("instance AI models route", () => {
@@ -181,6 +210,28 @@ describe("instance AI models route", () => {
 				within(screen.getByRole("row", { name: /Main model/u })).queryByText("Connection off"),
 			).not.toBeNull(),
 		);
+	});
+
+	it("no longer says that the key is refused after a model test succeeds", async () => {
+		let provider: LlmConnection = {
+			...connection(1, "Main provider"),
+			keyRefusedAt: new Date("2026-07-02T00:00:00Z"),
+		};
+		mockPage([], [model(11, 1, "Main model")]);
+		server.use(
+			http.get("*/admin/llm/connections", () => HttpResponse.json([provider])),
+			http.put("*/admin/llm/models/11/capabilities", () => {
+				provider = { ...provider, keyRefusedAt: undefined };
+				return HttpResponse.json({ forcedToolChoice: true });
+			}),
+		);
+		await renderModelsRoute();
+		await screen.findByText(/First refused/u, undefined, ROUTE_RENDER_WAIT);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Edit Main model" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Test tool choice" }));
+
+		await waitFor(() => expect(screen.queryByText(/First refused/u)).toBeNull());
 	});
 
 	it("keeps each connection's toggle pending independently when two run at once", async () => {
@@ -270,6 +321,95 @@ describe("instance AI models route", () => {
 					.disabled,
 			).toBe(false),
 		);
+	});
+
+	it("fills the missing cache rate of a past price", async () => {
+		const past = {
+			id: 31,
+			pricingMode: "PRICED",
+			per1mInputUsd: 3,
+			per1mOutputUsd: 15,
+			per1mCacheReadUsd: 0.3,
+			currency: "USD",
+			effectiveFrom: "2026-05-01T10:00:00Z",
+			effectiveTo: "2026-07-01T10:00:00Z",
+		};
+		let incomplete = [past];
+		const saved: unknown[] = [];
+		mockPage([connection(1, "Shared OpenAI")], [model(7, 1, "GPT Test")]);
+		server.use(
+			http.get("*/admin/llm/models/7/prices/incomplete", () =>
+				HttpResponse.json({
+					content: incomplete,
+					page: 0,
+					size: 100,
+					totalElements: incomplete.length,
+					totalPages: incomplete.length,
+				}),
+			),
+			http.put("*/admin/llm/models/7/prices/31/cache-rates", async ({ request }) => {
+				saved.push(await request.json());
+				incomplete = [];
+				return HttpResponse.json({ ...past, per1mCacheWriteUsd: 3.75 });
+			}),
+		);
+
+		await renderModelsRoute();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Cache rates for GPT Test" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Missing cache rates of GPT Test" });
+		const rate = await within(dialog).findByLabelText("Cache write (USD)");
+		expect(within(dialog).queryByLabelText("Cache read (USD)")).toBeNull();
+		fireEvent.change(rate, { target: { value: "3.75" } });
+		fireEvent.click(within(dialog).getByRole("button", { name: "Save rates" }));
+
+		await within(dialog).findByText("No price of this model lacks a cache rate.");
+		expect(saved).toStrictEqual([{ per1mCacheWriteUsd: 3.75 }]);
+	});
+
+	it("reads the prices again at each opening of the cache rates", async () => {
+		let incomplete: object[] = [];
+		mockPage([connection(1, "Shared OpenAI")], [model(7, 1, "GPT Test")]);
+		server.use(
+			http.get("*/admin/llm/models/7/prices/incomplete", () =>
+				HttpResponse.json({
+					content: incomplete,
+					page: 0,
+					size: 100,
+					totalElements: incomplete.length,
+					totalPages: incomplete.length,
+				}),
+			),
+		);
+
+		await renderModelsRoute();
+		// The app keeps a read for a while; without this, the test client reads again by itself.
+		queryClient?.setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } });
+		const open = await screen.findByRole(
+			"button",
+			{ name: "Cache rates for GPT Test" },
+			ROUTE_RENDER_WAIT,
+		);
+		fireEvent.click(open);
+		const first = await screen.findByRole("dialog");
+		await within(first).findByText("No price of this model lacks a cache rate.");
+		fireEvent.click(within(first).getByRole("button", { name: "Close" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+		incomplete = [
+			{
+				id: 32,
+				pricingMode: "PRICED",
+				per1mInputUsd: 3,
+				per1mOutputUsd: 15,
+				currency: "USD",
+				effectiveFrom: "2026-07-01T10:00:00Z",
+			},
+		];
+		fireEvent.click(open);
+		const second = await screen.findByRole("dialog");
+		await within(second).findByLabelText("Cache read (USD)");
 	});
 
 	it("asks for a fresh sign-in and says the refused connection was not saved", async () => {
@@ -702,6 +842,68 @@ describe("instance AI models route", () => {
 		} finally {
 			slowToggle.resolve();
 		}
+	});
+
+	describe("budget for new workspaces", () => {
+		it("sends an amount, then No limit as unlimited, and shows what was saved", async () => {
+			mockPage();
+			const writes = recordWrites([
+				{ choice: "LIMIT", monthlyBudgetUsd: 40 },
+				{ choice: "NO_LIMIT" },
+			]);
+			await renderModelsRoute();
+
+			const dialog = await openDialog("Set default");
+			fireEvent.change(dialog.getByLabelText(/Monthly budget/iu), { target: { value: "40" } });
+			fireEvent.click(dialog.getByRole("button", { name: "Save default" }));
+			await screen.findByText("$40 each month");
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+			const again = await openDialog("Change default");
+			fireEvent.click(again.getByRole("button", { name: "No limit" }));
+			await screen.findByText("A new workspace starts with no limit on shared models.");
+
+			expect(writes).toStrictEqual([{ monthlyBudgetUsd: 40 }, { unlimited: true }]);
+		});
+
+		it("clears the default with a DELETE and offers to set it again", async () => {
+			mockPage();
+			server.use(
+				http.get("*/admin/llm/new-workspace-budget", () =>
+					HttpResponse.json({ choice: "LIMIT", monthlyBudgetUsd: 40 } satisfies NewWorkspaceBudget),
+				),
+			);
+			const writes = recordWrites();
+			await renderModelsRoute();
+
+			fireEvent.click(
+				await screen.findByRole("button", { name: "Clear default" }, ROUTE_RENDER_WAIT),
+			);
+
+			await screen.findByRole("button", { name: "Set default" });
+			screen.getByText("Not set");
+			expect(writes).toStrictEqual(["DELETE"]);
+		});
+
+		it("keeps a refused amount in the dialog and says why", async () => {
+			mockPage();
+			server.use(
+				http.put("*/admin/llm/new-workspace-budget", () =>
+					HttpResponse.json(
+						{ status: 400, detail: "Monthly budget must not exceed 99999999.99." },
+						{ status: 400, headers: { "Content-Type": "application/problem+json" } },
+					),
+				),
+			);
+			await renderModelsRoute();
+
+			const dialog = await openDialog("Set default");
+			fireEvent.change(dialog.getByLabelText(/Monthly budget/iu), { target: { value: "40" } });
+			fireEvent.click(dialog.getByRole("button", { name: "Save default" }));
+
+			await dialog.findByText("Monthly budget must not exceed 99999999.99.");
+			screen.getByText("Not set");
+		});
 	});
 
 	describe("questions outside a workspace", () => {

@@ -26,7 +26,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     @Test
     void shouldStartWithAnEmptyBacklogForEveryKindAndOpenState() {
         for (ActionKind kind : ActionKind.values()) {
-            for (String state : List.of("PROPOSED", "ADMITTED", "EXECUTING"))
+            for (String state : List.of("ADMITTED", "EXECUTING"))
                 assertThat(backlog(kind, state)).isZero();
             assertThat(oldestDue(kind)).isZero();
         }
@@ -46,6 +46,20 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
                         .counter()
                         .count())
                 .isEqualTo(1);
+    }
+
+    @Test
+    void shouldPublishTheOldestOpenAgeOfAKindAcrossItsStates() {
+        when(repository.backlog(decodable))
+                .thenReturn(List.of(row("EMAIL", "ADMITTED", 1, 0, 200000), row("EMAIL", "EXECUTING", 1, 0, 30)));
+
+        sampler.sample();
+
+        assertThat(meters.get(CoreMetrics.ACTION_OLDEST_OPEN_SECONDS)
+                        .tag("kind", "EMAIL")
+                        .gauge()
+                        .value())
+                .isEqualTo(200000);
     }
 
     @Test
@@ -93,6 +107,11 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     }
 
     private static AgentActionRepository.BacklogRow row(String kind, String state, long actions, long oldestDue) {
+        return row(kind, state, actions, oldestDue, oldestDue);
+    }
+
+    private static AgentActionRepository.BacklogRow row(
+            String kind, String state, long actions, long oldestDue, long oldestOpen) {
         return new AgentActionRepository.BacklogRow() {
             @Override
             public String getKind() {
@@ -112,6 +131,11 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
             @Override
             public long getOldestDueSeconds() {
                 return oldestDue;
+            }
+
+            @Override
+            public long getOldestOpenSeconds() {
+                return oldestOpen;
             }
         };
     }

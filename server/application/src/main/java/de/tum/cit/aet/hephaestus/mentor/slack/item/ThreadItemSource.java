@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -22,9 +22,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Pageable;
@@ -47,14 +48,15 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class ThreadItemSource implements ItemSource, ItemSourceAccess {
+public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
     private final SlackThreadRepository threads;
     private final SlackMessageRepository messages;
     private final SlackThreadProjector projection;
     private final ThreadCaptureSource capture;
     private final GitProviderRegistry providers;
     private final ObjectMapper mapper;
-    private final ConnectionService connections;
+    private final SlackConnections connections;
+    private final ConnectionQueries activeConnections;
 
     public ThreadItemSource(
             SlackThreadRepository threads,
@@ -63,7 +65,8 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
             ThreadCaptureSource capture,
             GitProviderRegistry providers,
             ObjectMapper mapper,
-            ConnectionService connections) {
+            SlackConnections connections,
+            ConnectionQueries activeConnections) {
         this.threads = threads;
         this.messages = messages;
         this.projection = projection;
@@ -71,6 +74,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         this.providers = providers;
         this.mapper = mapper;
         this.connections = connections;
+        this.activeConnections = activeConnections;
     }
 
     @Override
@@ -91,9 +95,9 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
     }
 
     /**
-     * A consented thread on an active connection, every live turn of it readable. Processing reads its readability
-     * through the AI read guard; a human recorded standing counts the same turns without the authors' AI choice and
-     * reads no message body.
+     * A consented thread on an active connection, every live turn of it visible. Processing also needs a turn whose
+     * author allows AI, and leaves out the words of the others. A human recorded standing does not ask the authors' AI
+     * choice and reads no message body.
      */
     private boolean permitted(ItemRef item, SourceReadAudience audience) {
         if (!supports(item)) return false;
@@ -105,13 +109,17 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                         ? projection.threadReadability(
                                         item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs())
                                 == ThreadProjection.ThreadReadability.READABLE
-                        : humanReadable(item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs()))
+                        : humanReadable(item.workspaceId(), thread))
                 .isPresent();
     }
 
-    private boolean humanReadable(long workspaceId, String channelId, String threadTs) {
+    /** The caller found the active connection to the thread's team. */
+    private boolean humanReadable(long workspaceId, SlackThreadRepository.SettledCandidateRow thread) {
+        String channelId = thread.getSlackChannelId();
+        String threadTs = thread.getSlackThreadTs();
         long live = messages.countLiveTurns(workspaceId, channelId, threadTs);
-        return live > 0 && messages.countHumanStandingReadableTurns(workspaceId, channelId, threadTs) == live;
+        return live > 0
+                && messages.countVisibleTurns(workspaceId, thread.getSlackTeamId(), channelId, threadTs) == live;
     }
 
     @Override
@@ -146,29 +154,18 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
     }
 
     /**
-     * A thread with no live message is removed. A paused channel or a participant whose consent ended withholds it. A
-     * disconnected workspace cannot see it, and neither can this server once it no longer stores the thread or its
-     * words: revoking a channel's consent, retention and erasure delete them, but the thread may still be in Slack.
+     * A thread with no live message is removed. A paused channel, a participant who opted out or was erased, or an AI
+     * choice that leaves no message to read withholds it. A disconnected workspace cannot see it, and neither can this
+     * server once it no longer stores the thread or its words: revoking a channel's consent, retention and erasure
+     * delete them, but the thread may still be in Slack.
      */
     private ItemSnapshot currentSnapshot(ItemRef item) {
-        Long sourceId = item.sourceId();
-        if (!supports(item) || sourceId == null) throw invisible();
-        var stored = threads.findByWorkspaceIdAndId(item.workspaceId(), sourceId)
-                .orElseThrow(
-                        () -> new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is no longer stored"));
-        // Erasing the person who wrote every message clears the thread's last message: its stored words are gone.
-        if (stored.getLastTs() == null)
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread has no stored messages left");
-        var thread = threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
-                .orElseThrow(() -> new ItemCaptureException(
-                        ItemCaptureCode.CONSENT_WITHHELD, "The channel's consent is not active"));
-        var active = connectionFor(item.workspaceId(), thread).orElseThrow(ThreadItemSource::invisible);
+        var stored = connected(item);
+        var thread = stored.thread();
         switch (projection.threadReadability(
                 item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs())) {
-            case NOT_FOUND -> throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Thread was removed");
-            case CONSENT_NOT_ACTIVE ->
-                throw new ItemCaptureException(
-                        ItemCaptureCode.CONSENT_WITHHELD, "A participant's consent is not active");
+            case NOT_FOUND -> throw removed();
+            case CONSENT_NOT_ACTIVE -> throw participantsRefuse();
             // The turn's current words come back with the next sync. Without them it reads as an empty reply.
             case WORDS_ERASED ->
                 throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "A turn's words are not stored yet");
@@ -180,9 +177,14 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                 projection.threadPayload(item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs());
         var roles = messages
                 .findThreadMessages(
-                        item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs(), Pageable.unpaged())
+                        item.workspaceId(),
+                        thread.getSlackTeamId(),
+                        thread.getSlackChannelId(),
+                        thread.getSlackThreadTs(),
+                        Pageable.unpaged())
                 .stream()
-                .filter(row -> row.authorAccountId() != null && row.authorSlackUserId() != null)
+                // A turn without text: its author chose No AI and gets no review.
+                .filter(row -> row.text() != null && row.authorAccountId() != null && row.authorSlackUserId() != null)
                 .map(row -> new RoleHolder(
                         AboutRole.AUTHOR,
                         new PersonIdentity(
@@ -194,7 +196,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         return new ItemSnapshot(
                 item,
                 ThreadEvents.version(mapper.writeValueAsBytes(payload), thread.getLastTs()),
-                new IntegrationRef(IntegrationKind.SLACK, item.workspaceId(), active.getInstanceKey(), active.getId()),
+                stored.connection(),
                 Map.of(),
                 roles,
                 new ItemLabel(
@@ -208,14 +210,94 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                         IntegrationKind.SLACK));
     }
 
+    private record Connected(SlackThreadRepository.SettledCandidateRow thread, WorkspaceConnectionRef connection) {}
+
+    /** The stored thread of a consented channel, with its active connection. It asks nothing about the participants. */
+    private Connected connected(ItemRef item) {
+        Long sourceId = item.sourceId();
+        if (!supports(item) || sourceId == null) throw invisible();
+        var stored = threads.findByWorkspaceIdAndId(item.workspaceId(), sourceId)
+                .orElseThrow(
+                        () -> new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is no longer stored"));
+        // Erasing the person who wrote every message clears the thread's last message: its stored words are gone.
+        if (stored.getLastTs() == null)
+            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread has no stored messages left");
+        var thread = threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
+                .orElseThrow(() -> new ItemCaptureException(
+                        ItemCaptureCode.CONSENT_WITHHELD, "The channel's consent is not active"));
+        var active = connectionFor(item.workspaceId(), thread).orElseThrow(() -> unusable(item.workspaceId()));
+        return new Connected(thread, active);
+    }
+
+    /** A thread has no state of its own. One with no live message is removed, whatever its participants chose. */
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
+    public Map<String, String> currentState(ItemRef item) {
+        var thread = connected(item).thread();
+        if (messages.countLiveTurns(item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs()) == 0)
+            throw removed();
+        return Map.of();
+    }
+
+    private static ItemCaptureException removed() {
+        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Thread was removed");
+    }
+
+    /** A thread that nobody else wrote in is withheld, as one whose writers all chose No AI. */
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasOtherWriters(ItemSnapshot pinned, Set<PersonIdentity> writers) {
+        var item = pinned.item();
+        var thread = threads.findConsentedCandidateRow(item.workspaceId(), Objects.requireNonNull(item.sourceId()))
+                .orElseThrow(ThreadItemSource::participantsRefuse);
+        var refusing = writers.stream().map(PersonIdentity::subject).collect(Collectors.toSet());
+        if (messages
+                .findThreadMessages(
+                        item.workspaceId(),
+                        thread.getSlackTeamId(),
+                        thread.getSlackChannelId(),
+                        thread.getSlackThreadTs(),
+                        Pageable.unpaged())
+                .stream()
+                .allMatch(row -> refusing.contains(row.authorSlackUserId()))) throw participantsRefuse();
+        return true;
+    }
+
+    private static ItemCaptureException participantsRefuse() {
+        return new ItemCaptureException(
+                ItemCaptureCode.CONSENT_WITHHELD, "The consent of the thread's participants does not allow it");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean refusedForNow(ItemRef item) {
+        Long sourceId = item.sourceId();
+        return supports(item)
+                && sourceId != null
+                && connections.refusesToken(item.workspaceId())
+                && threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
+                        .isPresent();
+    }
+
+    /** A refused token can be accepted again, so the review waits. A connection that ended shows the thread no more. */
+    private ItemCaptureException unusable(long workspaceId) {
+        return connections.refusesToken(workspaceId)
+                ? new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack refuses the token")
+                : invisible();
+    }
+
     private static ItemCaptureException invisible() {
         return new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is not available");
     }
 
-    private Optional<Connection> connectionFor(long workspaceId, SlackThreadRepository.SettledCandidateRow thread) {
-        return connections.findActiveConnections(workspaceId, IntegrationKind.SLACK).stream()
-                .filter(connection -> Objects.equals(thread.getSlackTeamId(), connection.getInstanceKey()))
-                .findFirst();
+    private Optional<WorkspaceConnectionRef> connectionFor(
+            long workspaceId, SlackThreadRepository.SettledCandidateRow thread) {
+        var teamId = thread.getSlackTeamId();
+        if (teamId.isBlank()) return Optional.empty();
+        var matches = activeConnections.findActiveRefs(workspaceId, IntegrationKind.SLACK).stream()
+                .filter(connection -> teamId.equals(connection.providerAccountId()))
+                .toList();
+        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
 
     @Override

@@ -1,7 +1,7 @@
 import { CircleCheckIcon, OctagonXIcon } from "lucide-react";
 import type { SubmitEvent } from "react";
 
-import type { GitLabPreflightRequest } from "@/api/types.gen";
+import type { GitLabTokenValidationRequest } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,22 +12,22 @@ import {
 	PasswordInputControl,
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
-import { firstNonBlank } from "@/lib/text";
+import { problemDetailOf, problemKindOf, problemStatusOf } from "@/lib/problem-detail";
 
 import { useWizard } from "./wizard-context";
 
 export interface ConnectGitLabStepProps {
 	/** A check of the token is under way. */
 	validating?: boolean;
-	/** Why the last check of the current token got no answer, in words for the reader. */
-	checkFailure?: string;
+	/** Why the last check of the current token did not accept it, as the request threw it. */
+	checkError?: unknown;
 	/** Checks the token against the instance. The wizard state receives the answer. */
-	onValidate: (request: GitLabPreflightRequest) => void;
+	onValidate: (request: GitLabTokenValidationRequest) => void;
 }
 
 export function ConnectGitLabStep({
 	validating = false,
-	checkFailure,
+	checkError,
 	onValidate,
 }: ConnectGitLabStepProps) {
 	const { state, dispatch } = useWizard();
@@ -37,10 +37,10 @@ export function ConnectGitLabStep({
 		if (validating) {
 			return;
 		}
-		const personalAccessToken = state.personalAccessToken.trim();
+		const accessToken = state.accessToken.trim();
 		// Persist the trimmed token so downstream steps use normalized data
-		dispatch({ type: "SET_PAT", value: personalAccessToken });
-		onValidate({ personalAccessToken, serverUrl: state.serverUrl });
+		dispatch({ type: "SET_PAT", value: accessToken });
+		onValidate({ accessToken, serverUrl: state.serverUrl });
 	};
 
 	return (
@@ -57,7 +57,7 @@ export function ConnectGitLabStep({
 				<Field>
 					<FieldLabel>Access token</FieldLabel>
 					<PasswordInput
-						value={state.personalAccessToken}
+						value={state.accessToken}
 						onValueChange={(value) => dispatch({ type: "SET_PAT", value })}
 						autoComplete="off"
 						required
@@ -88,33 +88,31 @@ export function ConnectGitLabStep({
 			</form>
 
 			<AlertRegion>
-				{state.preflightResult?.valid === true && (
+				{state.tokenValidationResult && (
 					<Alert>
 						<CircleCheckIcon aria-hidden="true" className="text-success" />
 						<AlertTitle>Token valid</AlertTitle>
 						<AlertDescription>
-							Authenticated as <strong>{state.preflightResult.username}</strong>
+							Authenticated as <strong>{state.tokenValidationResult.username}</strong>
 						</AlertDescription>
 					</Alert>
 				)}
 			</AlertRegion>
 
-			{state.preflightResult && !state.preflightResult.valid && (
+			{checkError !== undefined && (
 				<Alert variant="destructive">
 					<OctagonXIcon aria-hidden="true" />
-					<AlertTitle>Token validation failed</AlertTitle>
+					<AlertTitle>
+						{problemKindOf(problemStatusOf(checkError)) === "rejected"
+							? "Token not accepted"
+							: "We could not check that token"}
+					</AlertTitle>
 					<AlertDescription>
-						{firstNonBlank(state.preflightResult.error) ??
-							"We could not validate that token. Check it, then try again."}
+						{problemDetailOf(
+							checkError,
+							"The GitLab instance did not answer. Try again in a moment.",
+						)}
 					</AlertDescription>
-				</Alert>
-			)}
-
-			{checkFailure !== undefined && (
-				<Alert variant="destructive">
-					<OctagonXIcon aria-hidden="true" />
-					<AlertTitle>We could not check that token</AlertTitle>
-					<AlertDescription>{checkFailure}</AlertDescription>
 				</Alert>
 			)}
 		</div>

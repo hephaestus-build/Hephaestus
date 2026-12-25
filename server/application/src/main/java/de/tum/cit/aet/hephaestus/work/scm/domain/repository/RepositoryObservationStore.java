@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository;
 
+import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Observations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.PublicProofs;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import jakarta.persistence.EntityManager;
@@ -11,7 +13,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.LongSupplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,15 +72,23 @@ public class RepositoryObservationStore implements Observations {
     public record Result(boolean applied, @Nullable Repository repository) {}
 
     private final RepositoryObservationQueries queries;
+    private final PublicProofs publicProofs;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
     private final ObjectMapper mapper;
+    private final ApplicationEventPublisher events;
 
-    RepositoryObservationStore(RepositoryObservationQueries queries, ObjectMapper mapper) {
+    RepositoryObservationStore(
+            RepositoryObservationQueries queries,
+            PublicProofs publicProofs,
+            ObjectMapper mapper,
+            ApplicationEventPublisher events) {
         this.queries = queries;
+        this.publicProofs = publicProofs;
         this.mapper = mapper;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -168,20 +181,26 @@ public class RepositoryObservationStore implements Observations {
     /** Narrows a known mirror after a public check that the caller verified under the connection lifecycle lock. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void restrictPublicAccess(long providerId, long repositoryId, Instant checkedAt) {
-        queries.restrictPublicAccess(providerId, repositoryId, checkedAt);
+        queries.nativeIdOf(repositoryId)
+                .ifPresent(nativeId -> endingPublicTurns(
+                        providerId, nativeId, () -> queries.restrictPublicAccess(providerId, repositoryId, checkedAt)));
     }
 
     private Result apply(ReadersRead read, Observation observation) {
         if (read.credential() == null && read.scopeId() != 0) return new Result(false, null);
         var entities = Objects.requireNonNull(entityManager);
         entities.flush();
-        long id = queries.applyObservation(
+        LongSupplier write = () -> queries.applyObservation(
                 read,
                 observation.kind().name(),
                 observation.visibility() == null
                         ? null
                         : observation.visibility().name(),
                 observation.patch() == null ? null : mapper.writeValueAsString(observation.patch()));
+        long id = switch (observation.kind()) {
+            case PRIVATE, NOT_FOUND -> endingPublicTurns(read.providerId(), read.repositoryNativeId(), write);
+            case PUBLIC, METADATA -> write.getAsLong();
+        };
         if (id <= 0) return new Result(id == 0, null);
         var repository = entities.find(Repository.class, id);
         // A caller may already have loaded this mirror in the same accumulation transaction.
@@ -190,5 +209,17 @@ public class RepositoryObservationStore implements Observations {
             if (observation.deleteMirror()) entities.remove(repository);
         }
         return new Result(true, repository);
+    }
+
+    /** Ends the running turns of each workspace for which this write ends the proof that the repository is public. */
+    private long endingPublicTurns(long providerId, long nativeId, LongSupplier write) {
+        var before = publicProofs.workspacesWithPublicProof(providerId, nativeId);
+        long result = write.getAsLong();
+        if (before.isEmpty()) return result;
+        var after = Set.copyOf(publicProofs.workspacesWithPublicProof(providerId, nativeId));
+        before.stream()
+                .filter(workspaceId -> !after.contains(workspaceId))
+                .forEach(workspaceId -> events.publishEvent(new AgentContextChangedEvent(workspaceId)));
+        return result;
     }
 }

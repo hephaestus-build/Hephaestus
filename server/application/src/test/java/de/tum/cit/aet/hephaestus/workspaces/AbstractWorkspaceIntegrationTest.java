@@ -12,24 +12,30 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
-import de.tum.cit.aet.hephaestus.connections.connection.identity.GitLabWorkspaceInstance;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
-import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContext;
@@ -51,7 +57,10 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     protected GitHubInstallationLifecycle installationLifecycle;
 
     @Autowired
-    protected GitHubInstallationProvisioning installationProvisioning;
+    private GitHubInstallationBinding installations;
+
+    @Autowired
+    private WorkspaceRepository installedWorkspaces;
 
     @Autowired
     protected MembershipService workspaceMembershipService;
@@ -66,19 +75,22 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private IdentityRepository fixtureIdentities;
 
     @Autowired
+    private WorkspaceRepository fixtureWorkspaces;
+
+    @Autowired
     private GitProviderRegistry fixtureActors;
 
     @Autowired
     private ConnectionRepository activityConnections;
 
     @Autowired
-    private ConnectionService activityConnectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
-    private PatWorkspaceService patWorkspaces;
+    private WorkspaceCreationService workspaceCreation;
 
     @Autowired
-    private GitLabWorkspaceInstance gitLabWorkspaces;
+    private ConfiguredGitLabInstance gitLabWorkspaces;
 
     private final AtomicLong userIdGenerator = new AtomicLong(50_000);
 
@@ -87,31 +99,36 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         databaseTestUtils.cleanDatabase();
     }
 
+    /** The workspace of an installation that GitHub reports on all repositories of the account. */
+    protected Workspace installationReported(
+            long installationId,
+            long accountId,
+            String login,
+            WorkspaceSetup.AccountType accountType,
+            @Nullable String avatarUrl) {
+        var installation = new WorkspaceSetup.InstallationData(
+                installationId, accountId, login, accountType, avatarUrl, List.of());
+        var reported = installations.report(installation, RepositorySelection.ALL);
+        return installedWorkspaces
+                .findById(Objects.requireNonNull(reported.workspaceId()))
+                .orElseThrow();
+    }
+
     protected void connectActivitySource(Workspace workspace, IdentityProvider provider) {
         ConnectionConfig config = switch (provider.getType()) {
-            case GITHUB ->
-                new ConnectionConfig.GitHubAppConfig(
-                        workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl(), Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null);
+            case GITHUB -> new GitHubAppConfig(workspace.getId(), provider.getServerUrl());
+            case GITLAB -> new GitLabConfig(provider.getServerUrl(), 42L, null);
             default -> throw new IllegalArgumentException("Activity source must be GitHub or GitLab");
         };
         IntegrationKind kind =
                 provider.getType() == IdentityProviderType.GITLAB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
-        Connection connection = activityConnections.saveAndFlush(
-                new Connection(workspace, kind, Long.toString(workspace.getId()), config));
-        activityConnectionService.transition(
-                connection,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "activity-fixture",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+        Connection connection = activityConnections.saveAndFlush(new Connection(workspace.getId(), kind, config));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
     protected GitProviderRegistry.ActorProfile actor(User user) {
-        return fixtureActors.actor(Objects.requireNonNull(user.getId())).orElseThrow();
+        long id = Objects.requireNonNull(user.getId());
+        return Objects.requireNonNull(fixtureActors.actors(List.of(id)).get(id));
     }
 
     protected IdentityProvider ensureGitHubProvider() {
@@ -130,9 +147,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected Account persistInstanceAdmin(String displayName) {
-        Account account = new Account(displayName);
-        account.setAppRole(Account.AppRole.APP_ADMIN);
-        return accountRepository.save(account);
+        return accountRepository.save(AccountFixtures.instanceAdmin(displayName));
     }
 
     protected User persistUser(String login) {
@@ -140,7 +155,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         User user = new User();
         long nativeId = userIdGenerator.incrementAndGet();
         user.setNativeId(nativeId);
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setLogin(login);
         user.setName("User " + login);
         user.setAvatarUrl("https://example.com/" + login + ".png");
@@ -155,12 +170,20 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         return user;
     }
 
+    /**
+     * A workspace without a connection and without practices, as a test that brings its own needs it. The ways in which
+     * a workspace is created in production also copy the practice catalog into it. Each budget has no limit
+     * ({@link WorkspaceTestFixtures#withBudgetsChosen}). A test of the unchosen state calls {@code workspaceService}.
+     */
     protected Workspace createWorkspace(
             String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        return workspaceService.createWorkspace(slug, displayName, accountLogin, accountType, owner.getId());
+        Workspace workspace = fixtureWorkspaces.saveAndFlush(WorkspaceTestFixtures.withBudgetsChosen(
+                Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
+        workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
+        return workspace;
     }
 
     /**
@@ -188,7 +211,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return patWorkspaces.createWorkspace(request).row();
+            return fixtureWorkspaces.save(
+                    WorkspaceTestFixtures.withBudgetsChosen(workspaceCreation.create(request, false)));
         } finally {
             SecurityContextHolder.setContext(previous);
         }
@@ -203,6 +227,15 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     protected long accountId(User user) {
         return workspaceMembershipService.accountIdForUser(Objects.requireNonNull(user.getId()));
+    }
+
+    /** The account that {@link #createWorkspace} made the owner. */
+    protected long ownerOf(Workspace workspace) {
+        return workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()).stream()
+                .filter(member -> member.getRole() == Membership.WorkspaceRole.OWNER)
+                .map(member -> Objects.requireNonNull(member.getAccountId()))
+                .findFirst()
+                .orElseThrow();
     }
 
     protected Membership ensureMembership(Workspace workspace, User user, Membership.WorkspaceRole role) {

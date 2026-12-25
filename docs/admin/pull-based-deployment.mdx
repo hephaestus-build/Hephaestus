@@ -35,10 +35,6 @@ A change to the site values applies the target again, also on a frozen channel (
 A frozen promotion that does not ask for it also replaces a request for that target that the host has not applied yet.
 
 `applied.json` records the last-applied request as `channelIdentity`.
-A record without `channelIdentity` was written by an earlier release.
-For such a record, only its accepted commit counts as the applied request.
-The first unchanged run records the identity.
-If another environment was promoted first, the host applies its own request once more.
 
 ## The channel
 
@@ -328,7 +324,23 @@ The apply omits `--rollback-on-failure` when the target adds a migration guide e
 The previous workloads cannot use the database after such an entry.
 The journal then names each new entry.
 
-A host that follows commits does not wait for stopped writers, because it takes each entry when the change merges.
+When a commit adds a **Stop every role** entry, a host that follows commits stops its own servers first.
+It applies `server.stopped=true` and `migration.enabled=false` with the installed chart, waits until each server Pod is gone, then applies the commit.
+Hephaestus is not available from that stop until the new server is ready.
+
+If the upgrade then fails, no server of the earlier commit starts again.
+The next tick applies the target without a stop, because the target can be the repair.
+That new server can then run beside a server of the failed commit.
+
+If Helm refuses the commit before it makes a revision, no migration ran, and the servers stay stopped.
+Correct the site values, or promote a repaired commit.
+You can also promote the earlier commit again, with **allow-rollback** and without **freeze**. With **freeze**, its servers do not start.
+
+For each other commit, the host starts the new server beside the old one.
+The host knows only the entries in the migration guide and in the `.migration` fragments.
+If a change needs a stop and has no entry, the old server can write data that the new release cannot read.
+Use such a host only for data that you can lose or repair.
+
 After a failure, its next tick tries the upgrade again.
 After an interrupted upgrade, or if `main` reverts the entry, [recover the host](#recover-a-host-that-follows-commits).
 
@@ -354,6 +366,13 @@ On a host that follows releases, two kinds of change are a [stopped upgrade](./u
 - A change of major release.
 - A release that adds a migration guide entry that starts with **Stop every role**. An entry of a release that you skip counts too.
 
+[Before 1.0.0, every upgrade is stopped](./upgrade#choose-a-rolling-or-a-stopped-upgrade).
+If the target adds no such entry, the reconciler does not check that the server is stopped.
+Pause the timer and do the steps below for that release too.
+For such a release, the reconciler keeps the automatic rollback: a failed upgrade returns to the newest revision that Helm deployed.
+Thus, before you start the timer for phase 2, check that `helm history` shows the stopped revision of phase 1 as `deployed`.
+If phase 1 timed out, repeat it after every old Pod is gone.
+
 If the installed release has such an entry and the target does not, the reconciler refuses the target.
 This is true after a failed upgrade too. [Recover the stopped cutover](#recover-a-stopped-cutover) first.
 
@@ -375,8 +394,8 @@ For other installations, verify the database backup.
 Record the server count.
 
 Stop the source release as phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) describes.
-Use the verified source chart and your site values with `server.stopped=true`, or with `server.replicas=0` on a source chart without `server.stopped`.
-Wait until every source role Pod, sandbox Pod and sandbox Job is gone.
+Use the verified source chart and your site values with `server.stopped=true`.
+Wait until every source role Pod and sandbox Pod is gone.
 Record the stopped phase-1 Helm revision from `helm history "$release" --namespace "$namespace"`.
 
 Take the final restore point while the source is stopped.
@@ -420,7 +439,7 @@ If a stopped cutover fails or remains pending:
 Set `release` to the affected Helm release.
 Set `namespace` to its namespace.
 
-1. Stop the timer: `sudo systemctl stop hephaestus-reconcile.timer`.
+1. Stop the timer, also for the next boot: `sudo systemctl disable --now hephaestus-reconcile.timer`.
 2. Wait for the active reconciler service to finish.
    Then use the first of these cases that applies:
 
@@ -428,6 +447,17 @@ Set `namespace` to its namespace.
      Save the PostgreSQL log and, if a migration Job exists, its evidence as step 3 describes.
      Follow [Return to PostgreSQL 18](./upgrade#return-to-postgresql-18) with the source release.
      Leave its server stopped, and continue with step 7 here.
+
+     If a server started on PostgreSQL 19, that procedure includes a recovery.
+     Do its section **Recover after a return to PostgreSQL 18** through step 4.
+     Do step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the recovery point that step 5 of **Recover after a return to PostgreSQL 18** names.
+     Keep the timer stopped, skip step 7 here, and do step 8 as after a backup recovery.
+
+     Do these steps last:
+
+     - If `applied.json` names the target and you recovered on an older release, restore `applied-before-cutover.json` to `applied.json`.
+       If you leave the record of the target there, the host can refuse the recovered release.
+     - Do steps 10 and 11 of [If migration fails](./upgrade#if-migration-fails) with the release that you recovered on.
    - If an [index rebuild](./upgrade#index-rebuild) failed, replace steps 3 to 5.
      Do steps 1 to 5 of [If the index rebuild fails](./upgrade#if-the-index-rebuild-fails) with the phase-1 revision.
      Then continue with step 6 here.
@@ -442,29 +472,35 @@ Set `namespace` to its namespace.
    Run `helm rollback "$release" "$phase_1_revision" --namespace "$namespace" --wait`.
    That revision runs the source release with every role stopped.
 6. If you took a final logical archive, [restore that archive on the host](./upgrade#restore-the-final-logical-archive).
-   Otherwise, restore the final backup with steps 1 to 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
-   Step 1 limits the public address.
-   Steps 6 and 7 migrate the restored database with every server stopped, and then reapply the erasures.
-   Write the manifest of step 7 also when no erasure followed the backup.
-   For that recovery path, put the egress values of step 3 in `/etc/hephaestus/chart.yaml`.
-   Use the verified source chart and the values of the phase-1 revision for either path.
+
+   Otherwise, restore the final backup with [Recover the live installation](./backup-restore#recover-the-live-installation).
+   Use the verified source chart and the values of the phase-1 revision.
+   Put the egress values of its step 3 in `/etc/hephaestus/chart.yaml`.
+
+   - **The source release is later than `v1.0.0-rc.31`:** do its steps 1 to 7.
+     Write the manifest of step 7 also when no erasure followed the backup.
+   - **The source release is `v1.0.0-rc.31` or earlier:** do its steps 1 to 6.
+     The source release cannot do step 7.
+     It is not necessary here, because step 4 proved that no server ran and no erasure followed the backup.
 7. Run the [read-only erasure check](./upgrade#check-for-erasure-requests) on the selected database before you reopen access.
    To retry the target, keep the restored source release stopped.
    If `applied.json` already names the target, restore `applied-before-cutover.json` to `applied.json`.
    Check that the channel names the target.
-   Resume the timer.
+   Resume the timer: `sudo systemctl enable --now hephaestus-reconcile.timer`.
 
    To return to the source release, first restore `applied-before-cutover.json` to `applied.json` if the completed target already has an applied record.
    Set the source server count in your site values.
-   Clear `server.stopped` if the source chart has that option.
+   Clear `server.stopped`.
    Then do steps 10 and 11 of [If migration fails](./upgrade#if-migration-fails).
 
    Verify readiness after the source starts.
-   Verify authenticated reads.
-   On the backup recovery path, do this from a recovery operator's address, because the limit of the public address still holds.
+   For a logical archive, verify authenticated reads.
+   For a backup, wait until step 9 of the restore procedure to verify authenticated reads.
 8. If you used the backup recovery path, stop the timer again when the selected release runs.
-   The public address stays limited until step 9 of that procedure reapplies the suspensions, revocations and withdrawals.
+   Use the command of step 1.
+   Keep the public address limited to recovery operators through step 9 of the restore procedure.
    Do steps 8 to 14 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the verified chart of that release.
+   If you omitted its step 7, skip the steps that [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release) names.
    Keep `/etc/hephaestus/chart.yaml` in step with the values of each step, because the next tick applies that file.
 
 ### Recover a host that follows commits
@@ -478,8 +514,7 @@ Use these steps when the journal tells you to follow this section. It does so in
 :::caution[CAUTION: Do not return to an earlier revision]
 `helm rollback` to an earlier revision starts the previous release again.
 The interrupted upgrade can already have changed the database, and the previous release cannot use it then.
-This host has no revision with stopped servers to return to.
-The only safe target is the interrupted revision itself.
+The procedure applies the interrupted revision again, so no earlier server starts.
 :::
 
 Set `release` to the Helm release name.
@@ -507,7 +542,10 @@ Set `channel` to the `HEPHAESTUS_CHANNEL` of the host.
    - **Go forward.** Promote a commit that has the entry. If `main` reverted the change, merge it again first.
      After a failed index rebuild, that commit must also repair the cause.
    - **Return to the earlier commit.** This needs a backup from before the interrupted upgrade.
-     Restore it with [Recover the live installation](./backup-restore#recover-the-live-installation) and the chart of the earlier commit.
+     Use the chart of the earlier commit.
+     If `v1.0.0-rc.31` contains that commit, first read the conditions in [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release).
+     If one of them is not true, do not return. Go forward instead.
+     Restore the backup with [Recover the live installation](./backup-restore#recover-the-live-installation).
      Then promote that commit with **allow-rollback** and **freeze**, and go to step 7.
      Without **freeze**, the next successful build of `main` applies the change to the restored database again.
      Clear **freeze** only when `main` has a repair or a revert.
@@ -602,7 +640,7 @@ On such a host, the database restarts in these cases:
 - The host applies the first commit of a later day.
   That day's security updates arrive within a day of the push that built them.
 - The host has no usable image record.
-  This includes a missing applied commit, missing lock, or checkout unable to resolve the two commits.
+  This includes a missing lock, or a checkout that cannot resolve the two commits.
 - You promote with **refresh-database-image**.
   That takes the commit's image once.
   The next automatic promotion carries it forward again.
@@ -677,12 +715,11 @@ A run that only adopts the applied release's tooling leaves them unchanged:
 hephaestus_deploy_info{channel="staging",release="v1.2.3",channel_commit="…"} 1
 hephaestus_deploy_reconcile_success 1
 hephaestus_deploy_reconcile_timestamp_seconds …
-hephaestus_deploy_tooling_pending 0
 hephaestus_deploy_last_success_timestamp_seconds …
 ```
 
 The group `hephaestus-pull-deploy` of the shipped [alert rules](./alert-rules) alerts on these metrics.
-It covers a failing reconciler, a reconciler that finishes no run, absent metrics, and tooling that no apply recorded.
+It covers a failing reconciler, a reconciler that finishes no run, and absent metrics.
 `hephaestus_deploy_last_success_timestamp_seconds` records the last successful **apply**. An
 unchanged channel does not advance it, so its age is not a reconciliation-liveness check.
 

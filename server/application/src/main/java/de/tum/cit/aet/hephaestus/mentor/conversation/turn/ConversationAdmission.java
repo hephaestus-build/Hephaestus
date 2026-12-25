@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
@@ -13,12 +14,14 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetExhaustedException;
+import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmUnpricedUsageBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -35,7 +38,7 @@ public class ConversationAdmission {
 
     private final RunModelRoutes routes;
     private final MemberAiPreferences memberAiPreferences;
-    private final PersonProcessingSuppression personSuppression;
+    private final Removals removals;
     private final RunModelStarts models;
     private final RunModelBudgets budgets;
     private final MeterRegistry meters;
@@ -56,12 +59,15 @@ public class ConversationAdmission {
      * @throws ConversationRefusedException when Hephaestus declines the account
      * @throws LlmBudgetExhaustedException when the model's budget is used up
      * @throws LlmUnpricedUsageBlockedException when the budget policy blocks an unpriced model
+     * @throws LlmBudgetNotChosenException when nobody chose the budget that pays for a paid model
      */
     public ConversationLlmConfig admit(long workspaceId, long accountId) {
-        ConversationLlmConfig config = ConversationLlmConfig.fromAdmission(models.admit(route(workspaceId, accountId)));
+        ModelRoute route = route(workspaceId, accountId);
+        AdmittedRunModel admitted = models.admit(route);
+        ConversationLlmConfig config = ConversationLlmConfig.fromAdmission(admitted);
         UsageFundingSource funding =
                 Objects.requireNonNull(config.connectionScope(), "Conversation model must have a funding source");
-        LlmBudgetBlockReason blocked = budgets.verdict(workspaceId, funding);
+        LlmBudgetBlockReason blocked = budgets.verdict(workspaceId, route.admittedAs(admitted));
         if (blocked == LlmBudgetBlockReason.EXHAUSTED) {
             meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
                     .increment();
@@ -72,11 +78,16 @@ public class ConversationAdmission {
                     .increment();
             throw new LlmUnpricedUsageBlockedException(funding);
         }
+        if (blocked == LlmBudgetBlockReason.NOT_CHOSEN) {
+            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
+                    .increment();
+            throw new LlmBudgetNotChosenException(funding);
+        }
         return config;
     }
 
     private ModelRoute route(long workspaceId, long accountId) {
-        if (personSuppression.isAccountSuppressed(accountId)) {
+        if (removals.removedAccounts(Set.of(accountId)).contains(accountId)) {
             throw new ConversationRefusedException(ConversationRefusal.PERSON_ERASED);
         }
         return routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)

@@ -118,7 +118,6 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ admitted_at
         TIMESTAMPTZ completed_at
-        TIMESTAMPTZ public_review_at
         JSONB report
         JSONB inventory_receipt
         UUID request_key UK
@@ -222,6 +221,8 @@ erDiagram
         VARCHAR(255) subject "NOT NULL"
         VARCHAR(255) team_id
         BIGINT workspace_id FK "NOT NULL"
+        BOOLEAN only_named "NOT NULL"
+        BOOLEAN made_change
     }
 
     ReviewJob {
@@ -239,9 +240,6 @@ erDiagram
         INTEGER exit_code
         TEXT error_message
         VARCHAR(32) cancellation_reason
-        TIMESTAMPTZ conversation_prepared_at
-        TIMESTAMPTZ practice_page_prepared_at
-        VARCHAR(64) public_review_digest
         INTEGER admission_attempt
         VARCHAR(64) admission_digest
         TIMESTAMPTZ started_at
@@ -255,6 +253,9 @@ erDiagram
         BIGINT call_pool_id
         VARCHAR(16) feedback_producer
         VARCHAR(32) feedback_producer_reason
+        VARCHAR(32) outcome
+        VARCHAR(20) measured_status
+        TEXT measured_error
     }
 
     ReviewJobScriptRun {
@@ -270,6 +271,7 @@ erDiagram
         TIMESTAMPTZ finished_at "NOT NULL"
         VARCHAR(500) error
         INTEGER duration_ms
+        TIMESTAMPTZ started_at
     }
 
     ReviewPractice {

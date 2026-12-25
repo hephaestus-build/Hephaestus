@@ -8,13 +8,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,8 @@ class GitLabUserServiceTest extends BaseUnitTest {
         var service = new GitLabUserService(
                 mock(UserRepository.class),
                 erased,
-                mock(GitLabProperties.class),
+                mock(GitLabInstance.class),
+                mock(GitLabSyncProperties.class),
                 mock(ObjectProvider.class),
                 mock(ObjectProvider.class));
 
@@ -56,7 +58,12 @@ class GitLabUserServiceTest extends BaseUnitTest {
         var users = mock(UserRepository.class);
         @SuppressWarnings("unchecked")
         var service = new GitLabUserService(
-                users, erased, mock(GitLabProperties.class), mock(ObjectProvider.class), mock(ObjectProvider.class));
+                users,
+                erased,
+                mock(GitLabInstance.class),
+                mock(GitLabSyncProperties.class),
+                mock(ObjectProvider.class),
+                mock(ObjectProvider.class));
 
         assertThat(service.findOrCreateUser(
                         GitLabUserLookup.of("gid://gitlab/User/90001", "author", null, null, null, false), PROVIDER_ID))

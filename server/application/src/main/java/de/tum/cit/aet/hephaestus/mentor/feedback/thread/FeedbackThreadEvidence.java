@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemStandings;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -23,10 +21,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class FeedbackThreadEvidence {
-    private final ReviewRepository reviews;
-    private final ProblemLineageRepository lineage;
-    private final ProblemStandings standings;
-    private final ResultRepository results;
+    private final FeedbackReviews reviews;
+    private final ThreadEvidence results;
     private final ObjectMapper mapper;
 
     /** What the lineage says about a note's problems now. */
@@ -47,8 +43,8 @@ class FeedbackThreadEvidence {
      * when the support is missing or rests on a result without a problem: such a note never resolves.
      */
     List<UUID> cited(long workspaceId, UUID reviewId, UUID feedbackId, int position) {
-        var node = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .map(review -> review.getChecks().path("feedbackComposition").path(feedbackId.toString()))
+        var node = reviews.trace(workspaceId, reviewId)
+                .map(review -> review.composition(feedbackId))
                 .orElse(null);
         if (node == null || !node.isObject()) return List.of();
         FeedbackCompositionTrace trace;
@@ -78,21 +74,21 @@ class FeedbackThreadEvidence {
      */
     boolean proved(long workspaceId, UUID resultId, UUID feedbackId, List<UUID> cited) {
         return !cited.isEmpty()
-                && results.findBasisOfFeedback(workspaceId, feedbackId).stream()
-                        .noneMatch(result -> result.getId().equals(resultId))
-                && lineage.namesAny(workspaceId, resultId, cited);
+                && results.basis(workspaceId, feedbackId).stream()
+                        .noneMatch(result -> result.id().equals(resultId))
+                && results.namesAny(workspaceId, resultId, cited);
     }
 
     Standing standing(long workspaceId, List<UUID> cited) {
         if (cited.isEmpty()) return new Standing(Verdict.UNKNOWN, Set.of());
-        var rows = standings.findStanding(workspaceId, cited);
+        var rows = results.standing(workspaceId, cited);
         var deciding = new HashSet<UUID>();
         var gone = new HashSet<UUID>();
         boolean present = false;
         for (var row : rows) {
-            if (row.getUnchained()) continue;
-            deciding.add(row.getResultId());
-            if (ProblemBaselineState.ABSENT.name().equals(row.getComparison())) gone.add(row.getProblemId());
+            if (row.unchained()) continue;
+            deciding.add(row.resultId());
+            if (ProblemBaselineState.ABSENT.name().equals(row.comparison())) gone.add(row.problemId());
             else present = true;
         }
         var verdict = present ? Verdict.PRESENT : gone.containsAll(cited) ? Verdict.GONE : Verdict.UNKNOWN;

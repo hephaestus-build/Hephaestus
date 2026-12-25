@@ -1,10 +1,16 @@
 package de.tum.cit.aet.hephaestus.platform.cache;
 
 import com.github.benmanes.caffeine.cache.AsyncCache;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Loads a Caffeine entry whose load blocks, such as a database read, a Git read or an HTTP call. Caffeine runs a
@@ -20,6 +26,16 @@ public final class CacheLoads {
 
     /** The cached value of {@code key}, or one that {@code load} returns now on this thread. */
     public static <K, V> V get(AsyncCache<K, V> cache, K key, Function<K, V> load) {
+        return get(cache, key, load, null);
+    }
+
+    /**
+     * As {@link #get(AsyncCache, Object, Function)}, for a caller that has no time after {@code end}. It waits for the
+     * load of another caller only until then. Its own {@code load} must end in time itself.
+     *
+     * @throws IllegalStateException with a {@link TimeoutException} as its cause, if the load of another caller takes longer
+     */
+    public static <K, V> V get(AsyncCache<K, V> cache, K key, Function<K, V> load, @Nullable Instant end) {
         var loading = new CompletableFuture<V>();
         var installed = new AtomicBoolean();
         CompletableFuture<V> value = cache.get(key, (unusedKey, unusedExecutor) -> {
@@ -37,10 +53,16 @@ public final class CacheLoads {
             }
         }
         try {
-            return value.join();
-        } catch (CompletionException failed) {
+            if (end == null) return value.join();
+            return value.get(Math.max(0, Duration.between(Instant.now(), end).toMillis()), TimeUnit.MILLISECONDS);
+        } catch (CompletionException | ExecutionException failed) {
             cache.asMap().remove(key, value);
-            return get(cache, key, load);
+            return get(cache, key, load, end);
+        } catch (TimeoutException late) {
+            throw new IllegalStateException("The load of another caller takes too long", late);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while another caller loads", interrupted);
         }
     }
 }

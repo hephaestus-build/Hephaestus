@@ -116,6 +116,28 @@ export const RetryPending = meta.story({
 	},
 });
 
+/** On a page where more than one read can fail, the name of each Retry says what it loads again. */
+export const NamedRetry = meta.story({
+	args: { error: { status: 503 }, retrySubject: "sync history" },
+	play: async ({ args, canvas }) => {
+		const retry = canvas.getByRole("button", { name: "Retry (sync history)" });
+		await expect(retry).toHaveTextContent(/^Retry$/u);
+		await userEvent.click(retry);
+		await expect(args.onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+/** The name follows the visible label while the read runs again. */
+export const NamedRetryPending = meta.story({
+	args: { error: { status: 503 }, retrySubject: "sync history", pending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying… (sync history)" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /** A detail that already says to try again is shown alone, with no second instruction after it. */
 export const ServerFaultWithOwnInstruction = meta.story({
 	args: {
@@ -227,10 +249,15 @@ export const RateLimited = meta.story({
 	},
 });
 
+/** Retry keeps the focus of the press that met the limit, and it refuses another press. */
 export const RetryDisabled = meta.story({
 	args: { error: { status: 429 }, retryDisabled: true, onRetry: fn() },
 	play: async ({ args, canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Retry" })).toBeDisabled();
+		const retry = canvas.getByRole("button", { name: "Retry" });
+		await expect(retry).toHaveAttribute("aria-disabled", "true");
+		retry.focus();
+		await expect(retry).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
 		await expect(args.onRetry).not.toHaveBeenCalled();
 	},
 });

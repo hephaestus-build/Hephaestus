@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,6 +58,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -75,6 +75,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -248,8 +250,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var omitted = negativeResult();
         var shownJob = UUID.randomUUID();
         var omittedJob = UUID.randomUUID();
-        when(authorize(kept).sourceJobIds()).thenReturn(List.of(shownJob));
-        when(authorize(omitted).sourceJobIds()).thenReturn(List.of(omittedJob));
+        authorize(kept, shownJob);
+        authorize(omitted, omittedJob);
         omitted.end(ResultEndReason.REPLACED, AT);
         results.saveAndFlush(omitted);
         var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
@@ -467,6 +469,23 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .toList();
     }
 
+    /**
+     * A card that waited unread for months counts from the day that the person read it. One that was prepared and read
+     * before the start does not count, and neither does an old card that is still unread.
+     */
+    @Test
+    void shouldReadAnOldPrivatePieceThatWasDeliveredSinceTheStart() {
+        var since = AT.plus(Duration.ofDays(90));
+        var readLately = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, since);
+        piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, since.minusSeconds(1));
+        piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, since);
+
+        assertThat(history.privateForDeveloper(workspace.getId(), developerId, since, 10))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(readLately.getId());
+    }
+
     @Test
     void shouldKeepPrivateHistoryWithItsDeveloperAndWorkspace() {
         var privatePiece = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
@@ -483,6 +502,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .extracting(entry -> entry.feedbackId())
                 .containsExactly(publicPiece.getId());
         assertThat(history.deliveredOnWork(workspace.getId(), itemId, otherId, UUID.randomUUID(), 10))
+                .isEmpty();
+        assertThat(history.privateForDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(privatePiece.getId());
+        assertThat(history.privateForDeveloper(workspace.getId(), otherId, AT.minusSeconds(1), 10))
                 .isEmpty();
         assertThat(history.forDeveloper(workspace.getId(), otherId, AT.minusSeconds(1), 10))
                 .isEmpty();
@@ -615,13 +639,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(unavailable.body()).isNull();
         assertThat(unavailable.state()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(unavailable.deliveredAt()).isEqualTo(AT);
-        var retained = mock(ResultHistoryEntry.class);
-        when(retained.copyAuthorityComplete()).thenReturn(true);
-        when(retained.resultId()).thenReturn(proof.getId());
-        when(retained.practiceSlug()).thenReturn("regression-tests");
-        when(retained.sourceJobIds()).thenReturn(List.of());
-        when(retained.copiedIdentities()).thenReturn(List.of());
-        when(retained.repositoryIds()).thenReturn(List.of());
+        var retained = readable(proof, "regression-tests");
         when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Optional.of(retained));
         assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
@@ -725,18 +743,9 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         bind(shown, proof);
         authorize(proof);
         UUID problemId = UUID.randomUUID();
-        var result = mock(ResultHistoryEntry.class);
-        var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
-        when(result.copyAuthorityComplete()).thenReturn(true);
-        when(result.developerAccountId()).thenReturn(developerId);
-        when(result.item()).thenReturn(item);
-        when(result.origin()).thenReturn(ReviewOrigin.REQUEST);
-        when(result.practiceSlug()).thenReturn("describe-why");
-        when(result.itemId()).thenReturn(itemId);
-        when(result.storedWorkVersion()).thenReturn(ResultHistoryEntry.StoredWorkVersion.UNKNOWN);
         when(permission.findOfProblem(
                         workspace.getId(), problemId, developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Optional.of(result));
+                .thenReturn(Optional.of(readable(proof, "describe-why")));
         var main = conversations.findOrCreateMain(workspace.getId(), developerId);
         var asked = turns.submit(
                 workspace.getId(),
@@ -839,7 +848,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         // Each read checks each source again: once the developer can read them again, their words come back.
         when(permission.findOfProblem(
                         workspace.getId(), problemId, developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Optional.of(result));
+                .thenReturn(Optional.of(readable(proof, "describe-why")));
         when(visibility.withdrawn(workspace.getId(), shown.getId())).thenReturn(false);
         when(visibility.withdrawnAt(eq(workspace.getId()), argThat(ids -> ids.contains(shown.getId()))))
                 .thenReturn(Map.of());
@@ -876,6 +885,23 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(entry.deliveredAt()).isNull();
         assertThat(entry.copyAuthorityComplete()).isTrue();
         assertThat(entry.practiceSlugs()).containsExactly("regression-tests");
+    }
+
+    /** A conversation finds the developer's answer to a point by these IDs, so an empty list raises the point again. */
+    @ParameterizedTest
+    @EnumSource(names = {"ON_WORK", "CONVERSATION"})
+    void shouldNameEveryProblemOfAResultThatThePieceNamesAsAWhole(FeedbackDestination destination) {
+        var proof = negativeResult();
+        var row = destination == FeedbackDestination.ON_WORK
+                ? piece(destination, FeedbackState.DELIVERED, AT)
+                : piece(destination, FeedbackState.READY, null);
+        bind(row, proof);
+        authorize(proof);
+
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1))
+                .singleElement()
+                .extracting(FeedbackHistoryEntry::problemIds)
+                .isEqualTo(List.of(problemOf(proof)));
     }
 
     @Test
@@ -1414,6 +1440,12 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .isEqualTo("Try a focused test.")
                 .isNotEqualTo(row.getBody());
         assertThat(entry.threadId()).isEqualTo(shown.conversation());
+        assertThat(entry.shownByTurnAt())
+                .as("the turn that showed the words, not the delivery")
+                .isEqualTo(Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT created_at FROM conversation_turn WHERE id=?", Timestamp.class, shown.turn()))
+                        .toInstant())
+                .isNotEqualTo(entry.deliveredAt());
         assertThat(entry.publicHistory()).isNull();
 
         long other =
@@ -1499,9 +1531,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         authorize(proof);
         answers().unbound(row, "Words that the upgrade kept on the receipt.", null);
 
-        assertThat(ownHistory(row).body())
+        var migrated = ownHistory(row);
+        assertThat(migrated.body())
                 .as("the copy is the only home of a migrated receipt's words")
                 .isEqualTo("Words that the upgrade kept on the receipt.");
+        assertThat(migrated.shownByTurnAt()).isNull();
     }
 
     @Test
@@ -1585,7 +1619,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .build());
     }
 
-    private ResultHistoryEntry authorize(Result proof) {
+    private void authorize(Result proof, UUID... sourceJobs) {
         var custody = new HistoryCustody(true, false, List.of(), List.of(), List.of());
         when(publicPermission.custody(argThat(row -> row != null && row.id().equals(proof.getId()))))
                 .thenReturn(custody);
@@ -1594,15 +1628,49 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
             when(publicPermission.authorized(
                             argThat(row -> row != null && row.id().equals(proof.getId())), eq(custody), eq(purpose)))
                     .thenReturn(true);
-        var retained = mock(ResultHistoryEntry.class);
-        when(retained.copyAuthorityComplete()).thenReturn(true);
-        when(retained.resultId()).thenReturn(proof.getId());
-        when(retained.practiceSlug()).thenReturn("regression-tests");
+        var retained = readable(proof, "regression-tests", sourceJobs);
         when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Optional.of(retained));
         when(permission.find(
                         workspace.getId(), proof.getId(), developerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Optional.of(retained));
-        return retained;
+    }
+
+    /** {@code proof} as the developer may read it, from {@code sourceJobs}. */
+    private ResultHistoryEntry readable(Result proof, String practiceSlug, UUID... sourceJobs) {
+        return new ResultHistoryEntry(
+                proof.getId(),
+                proof.getReviewId(),
+                proof.getPracticeId(),
+                practiceSlug,
+                null,
+                1,
+                itemId,
+                "scm.pull_request",
+                Objects.requireNonNull(proof.getItemVersion()),
+                developerId,
+                proof.getOutcome(),
+                null,
+                null,
+                AT,
+                null,
+                null,
+                null,
+                ResultHistoryEntry.StoredWorkVersion.UNKNOWN,
+                List.of(),
+                List.of(),
+                List.of(),
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
+                ReviewOrigin.REQUEST,
+                null,
+                null,
+                null,
+                null,
+                null,
+                (short) 1,
+                List.of(sourceJobs),
+                List.of(),
+                List.of(),
+                true);
     }
 }

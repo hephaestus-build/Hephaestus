@@ -1,20 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
@@ -36,7 +33,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,11 +49,10 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     private final OrganizationRepository organizationRepository;
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceActorSelector actorSelector;
-    private final ConnectionCommands connections;
+    private final ConnectionLocks locks;
+    private final SourceConnections sources;
     private final GitProviderRegistry providers;
-    private final UserRepository users;
-    // PeopleRegistryService exists in the server role only, so the lookup reads it when it needs it.
-    private final ObjectProvider<PeopleRegistry> people;
+    private final OtherLinks otherLinks;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -71,10 +66,10 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             OrganizationRepository organizationRepository,
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceActorSelector actorSelector,
-            ConnectionCommands connections,
+            ConnectionLocks locks,
+            SourceConnections sources,
             GitProviderRegistry providers,
-            UserRepository users,
-            ObjectProvider<PeopleRegistry> people) {
+            OtherLinks otherLinks) {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.workspaceMembershipService = workspaceMembershipService;
@@ -83,10 +78,10 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         this.organizationRepository = organizationRepository;
         this.teamMembershipRepository = teamMembershipRepository;
         this.actorSelector = actorSelector;
-        this.connections = connections;
+        this.locks = locks;
+        this.sources = sources;
         this.providers = providers;
-        this.users = users;
-        this.people = people;
+        this.otherLinks = otherLinks;
     }
 
     /**
@@ -112,10 +107,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         }
         Workspace workspace = sync.workspace();
         long workspaceId = workspace.getId();
-        Optional<ConnectionConfig> locked = connections
-                .holdActiveConnection(workspaceId, IntegrationKind.GITLAB)
-                .map(Connection::getConfig);
-        if (locked.isEmpty()) {
+        if (locks.holdActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
             return false;
         }
         // Read what the lock now guards, not what this transaction loaded before it.
@@ -126,9 +118,8 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                 ? null
                 : organizationRepository
                         .findById(linked)
-                        .filter(organization ->
-                                Objects.equals(organization.getProvider().getId(), providerId)
-                                        && organization.getLogin().equalsIgnoreCase(root))
+                        .filter(organization -> Objects.equals(organization.getProviderId(), providerId)
+                                && organization.getLogin().equalsIgnoreCase(root))
                         .orElse(null);
         boolean ownsGroup = linked == null ? root.equalsIgnoreCase(workspace.getAccountLogin()) : linkedGroup != null;
         Long linkedGroupId = linkedGroup != null ? linkedGroup.getNativeId() : null;
@@ -137,7 +128,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         boolean sameSource = groupId == null || linkedGroupId == null || groupId.equals(linkedGroupId);
         Long knownGroupId = groupId != null ? groupId : linkedGroupId;
         Long connectedGroupId =
-                locked.get() instanceof ConnectionConfig.GitLabConfig config ? config.gitlabGroupId() : null;
+                sources.findActive(workspaceId).map(SourceConnection::groupId).orElse(null);
         boolean sameGroup = sameSource
                 && (connectedGroupId == null || knownGroupId == null || connectedGroupId.equals(knownGroupId));
         return ownsGroup
@@ -152,11 +143,19 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                         .isPresent();
     }
 
+    /** A whole roster decides who belongs to the workspace only while the workspace is connected to its provider. */
+    private boolean holdConnection(long workspaceId, Organization organization) {
+        IdentityProviderType provider =
+                IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId()));
+        return locks.holdActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(provider)))
+                .isPresent();
+    }
+
     private boolean mayApplyGroupGrants(ProviderSync sync, Organization organization) {
         return mayApplyGroupGrants(
                 sync,
-                organization.getProvider().getType(),
-                Objects.requireNonNull(organization.getProvider().getId()),
+                IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId())),
+                organization.getProviderId(),
                 organization.getLogin(),
                 organization.getNativeId());
     }
@@ -184,25 +183,30 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             return;
         }
 
-        Workspace workspace = workspaceOpt.get();
-        Optional<ProviderSync> sync = syncLocks.lockUsers(workspace.getId(), grantedUsers(event.organizationId()));
-        if (sync.isEmpty() || !mayApplyGroupGrants(sync.get(), organization.get())) {
-            log.debug("Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}", workspace.getId());
+        long workspaceId = workspaceOpt.get().getId();
+        Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, grantedUsers(event.organizationId()));
+        if (sync.isEmpty()
+                || !holdConnection(workspaceId, organization.get())
+                || !mayApplyGroupGrants(sync.get(), organization.get())) {
+            log.debug("Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}", workspaceId);
             return;
         }
 
         try {
-            int synced = reconcileWorkspaceMembers(sync.get(), event.organizationId(), event.rosterComplete());
+            int synced = event.rosterComplete()
+                    ? reconcileWorkspaceMembers(sync.get(), event.organizationId())
+                    : workspaceMembershipService.ensureMemberships(
+                            sync.get(), grantedUsers(event.organizationId()), event.listedUserIds());
             log.info(
                     "Synced workspace members after scheduled org sync: workspaceId={},"
                             + " organizationId={}, memberCount={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.organizationId(),
                     synced);
         } catch (Exception e) {
             log.error(
                     "Failed to sync workspace members after scheduled sync: workspaceId={}, organizationId={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.organizationId(),
                     e);
         }
@@ -272,29 +276,11 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
      * the full roster sync counts it.
      */
     private boolean anotherLinkListed(Organization organization, long userId) {
-        var actor = providers.actor(userId).filter(GitProviderRegistry.ActorProfile::human);
-        if (actor.isEmpty()) return false;
-        long providerId = actor.get().providerId();
-        String subject = actor.get().providerUserKey();
-        List<Long> nativeIds = people.getObject().linkedSubjects(new PersonIdentity(providerId, subject, null)).stream()
-                .filter(other -> !other.equals(subject))
-                .flatMap(other -> exactNativeId(other).stream())
-                .toList();
-        if (nativeIds.isEmpty()) return false;
-        List<Long> others = users.findHumanIdsByProviderIdAndNativeIds(providerId, nativeIds);
+        List<Long> others = otherLinks.find(userId);
+        if (others.isEmpty()) return false;
         if (others.stream().anyMatch(other -> rosterRole(organization, other).isPresent())) return true;
         Set<Long> teamMembers = teamMembers(organization);
         return others.stream().anyMatch(teamMembers::contains);
-    }
-
-    /** The native id that the subject names exactly; another spelling of the same number names another key. */
-    private static Optional<Long> exactNativeId(String subject) {
-        try {
-            long id = Long.parseLong(subject);
-            return Long.toString(id).equals(subject) ? Optional.of(id) : Optional.empty();
-        } catch (NumberFormatException notANativeId) {
-            return Optional.empty();
-        }
     }
 
     private Membership.@Nullable WorkspaceRole currentGrant(Organization organization, Long userId) {
@@ -309,17 +295,13 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     }
 
     private Set<Long> teamMembers(Organization organization) {
-        return teamMembershipRepository.findDistinctUserIdsOfTeams(
-                organization.getLogin(),
-                Objects.requireNonNull(organization.getProvider().getId()));
+        return teamMembershipRepository.findDistinctUserIdsOfTeams(organization.getId());
     }
 
     // Disconnected or re-bound organization events cannot grant workspace membership.
     private Optional<Workspace> findWorkspace(Long organizationId, String organizationLogin) {
-        Optional<Long> organizationProvider = organizationRepository
-                .findById(organizationId)
-                .map(organization ->
-                        Objects.requireNonNull(organization.getProvider().getId()));
+        Optional<Long> organizationProvider =
+                organizationRepository.findById(organizationId).map(organization -> organization.getProviderId());
         if (organizationProvider.isEmpty()) {
             return Optional.empty();
         }
@@ -339,24 +321,16 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
      * Sets the workspace's members to what the provider currently grants: the organization roster's
      * roles, and MEMBER for anyone only a team of the organization lists, since a team grants no
      * administration. No role is carried over from the workspace itself except OWNER, which is kept
-     * for anyone who holds it. The caller has taken {@link #mayApplyGroupGrants} in this transaction.
+     * for anyone who holds it. Only a sync that read the whole roster calls it: whoever an incomplete one omits can still
+     * be a member. The caller has taken {@link #mayApplyGroupGrants} in this transaction.
      *
      * @param sync the sync's hold on the workspace and on the people of {@link #grantedUsers}, read before it
      * @param organizationId the organization ID to sync members from
-     * @param rosterComplete whether an empty roster is a real answer; otherwise it is taken as a
-     *     shortfall and nobody is removed
      * @return the number of members synced
      */
-    int reconcileWorkspaceMembers(ProviderSync sync, Long organizationId, boolean rosterComplete) {
+    int reconcileWorkspaceMembers(ProviderSync sync, Long organizationId) {
         List<OrganizationMembership> orgMemberships =
                 organizationMembershipRepository.findByOrganizationId(organizationId);
-        if (orgMemberships.isEmpty() && !rosterComplete) {
-            log.debug(
-                    "Skipped workspace member sync: reason=noOrgMembersFound, workspaceId={}," + " organizationId={}",
-                    sync.workspace().getId(),
-                    organizationId);
-            return 0;
-        }
         Map<Long, Membership.WorkspaceRole> desiredRoles = desiredRoles(organizationId, orgMemberships);
         // An owner stays owner whether or not the provider still lists them.
         workspaceMembershipService.syncWorkspaceMembers(sync, desiredRoles);
@@ -376,13 +350,9 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         for (OrganizationMembership orgMembership : orgMemberships) {
             desiredRoles.put(orgMembership.getUserId(), mapOrgRoleToWorkspaceRole(orgMembership.getRole()));
         }
-        organizationRepository.findById(organizationId).ifPresent(organization -> {
-            for (Long userId : teamMembershipRepository.findDistinctUserIdsOfTeams(
-                    organization.getLogin(),
-                    Objects.requireNonNull(organization.getProvider().getId()))) {
-                desiredRoles.putIfAbsent(userId, Membership.WorkspaceRole.MEMBER);
-            }
-        });
+        for (Long userId : teamMembershipRepository.findDistinctUserIdsOfTeams(organizationId)) {
+            desiredRoles.putIfAbsent(userId, Membership.WorkspaceRole.MEMBER);
+        }
         return desiredRoles;
     }
 

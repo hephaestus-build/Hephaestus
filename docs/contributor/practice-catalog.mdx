@@ -34,10 +34,23 @@ The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns appli
 ## Workspace practice edits
 
 The web app saves an admin's edits directly.
-An MCP client creates a draft and needs a finished trial of that version to put it in use.
+An MCP client creates a draft and puts it in use in a second step.
+No trial is mandatory, because a mandatory trial invites empty runs.
+The app and the MCP client say if the practice was tried, and if a trial gave an answer.
+Both read `PracticeTrials.tried`: a trial counts for each version of its practice with the same [review digest](#review-identity), and only an accepted answer ends the warning.
+
 For a practice in use, the client saves changes to the review criteria, the name or `guidance.whyItMatters` beside the current version.
 The admin can save that definition as a new current version.
 [ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) lists the fields and the exceptions.
+
+## Stop and resume
+
+An admin stops a practice in use with **Stop practice**, `PATCH .../practices/{practiceSlug}/state`, or the MCP tool `set_practice_state`.
+The state is a fact of the workspace, not of the definition.
+Thus, a stop writes no version, and the review digest, the results, the feedback mode and the group stay.
+
+A practice in use never becomes a draft again.
+The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns what a stop does to reviews.
 
 ## Workspace adoption lifecycle
 
@@ -68,6 +81,7 @@ The review digest includes the name, `guidance.whyItMatters`, applicability, Abo
 The agent reads the name and the reason with the criteria.
 The digest excludes the rest of the guidance, reviewOn, lineNotes and group organization.
 A scheduling change changes the full definition but not what the same evidence establishes.
+The digest covers the source contract that the reads pin. [Compatible earlier versions](./item-source-contract.mdx#compatible-earlier-versions) says when a new version keeps that pin.
 
 The digest of a definition with questions starts with `v8:`. It includes each key and text in order, without the space around the text.
 The digest of any other definition starts with `v7:`.
@@ -75,7 +89,19 @@ The digest of any other definition starts with `v7:`.
 The database generates the digest from its canonical JSONB projection.
 Known-field presence distinguishes an unknown historical role from explicit About null.
 Java and TypeScript do not maintain separate canonical digest implementations.
-Reuse also requires the exact practice version and frozen model-slot method.
+Reuse requires the same review digest and the frozen model-slot method. It does not require the same practice version.
+
+## Reading a practice from another module
+
+`PracticeVersions` in `practices.contract` gives practices to other modules as plain values.
+`versions` answers for the version that a result was checked with.
+`practices` answers for the practice as it is now, with its current version.
+Choose the call by the text that the reader must show.
+The feedback on the practice page shows the present name and guidance.
+Whether a result is about the author of the work comes from the checked version.
+
+`practices` includes drafts. A reader that must not show a draft checks `inUse`.
+An ID that is unknown, or that belongs to another workspace, is missing from the answer.
 
 ## Practice identity
 

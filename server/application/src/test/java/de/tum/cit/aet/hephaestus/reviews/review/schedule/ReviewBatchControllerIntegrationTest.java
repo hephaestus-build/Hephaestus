@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -515,7 +515,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("Use the scan API to review a repository.");
+                .isEqualTo("Request a repository review to review a repository.");
         assertThat(batches.findByWorkspaceId(scenario.workspace().getId(), PageRequest.ofSize(1)))
                 .isEmpty();
     }

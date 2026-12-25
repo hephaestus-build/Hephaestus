@@ -20,6 +20,8 @@ export const LABELS = {
 		"A linked issue with no task list, no outcome heading and a sub-issue count of zero.",
 	"no-task-list-or-outcome-heading":
 		"A linked issue with no task list, no outcome heading, and no count that shows it has no sub-issues.",
+	"text-left-out":
+		"A linked issue that Hephaestus may not read, so whether it states an outcome is unknown.",
 };
 type OutcomeKind = keyof typeof LABELS;
 
@@ -76,6 +78,9 @@ export default definePracticeScript({
 			if (subIssues === undefined || (item.subIssuesSource === "children" && subIssues === 0)) {
 				kind = checkable ? kind : "no-task-list-or-outcome-heading";
 			}
+			if (item.leftOut === true && !checkable) {
+				kind = "text-left-out";
+			}
 			if (checkable) {
 				untickedItems += items.length - ticked;
 			}
@@ -89,10 +94,14 @@ export default definePracticeScript({
 				facts: {
 					number: item.number,
 					how,
-					taskItems: items.length,
-					ticked,
-					unticked: items.length - ticked,
-					outcomeHeading: heading,
+					...(item.leftOut === true
+						? {}
+						: {
+								taskItems: items.length,
+								ticked,
+								unticked: items.length - ticked,
+								outcomeHeading: heading,
+							}),
 					...(subIssues === undefined ? {} : { subIssuesTotal: subIssues }),
 					...(rollup.completed === undefined ? {} : { subIssuesCompleted: rollup.completed }),
 					subIssuesSource: item.subIssuesSource ?? "",
@@ -101,22 +110,30 @@ export default definePracticeScript({
 			});
 		}
 		const candidates = leads.filter((lead) => lead.label === LABELS["checkable-outcome"]);
+		const leftOut = linked.filter((item) => item.leftOut === true).length;
 		const directions: string[] = [];
 		if (captured === null) {
 			directions.push(
 				"linked_work_items.json was not captured: a collection gap, not a change without a linked issue.",
 			);
+		} else if (linked.length === 0) {
+			directions.push("The capture holds no linked issue; there is no stated outcome to confirm.");
 		} else if (candidates.length === 0) {
-			directions.push(
-				linked.length === 0
-					? "The capture holds no linked issue; there is no stated outcome to confirm."
-					: "No captured linked issue carries a task list, an acceptance or Definition-of-Done heading or a positive captured sub-issue count; a rollup the provider does not report says nothing about sub-issues.",
-			);
+			if (linked.length > leftOut) {
+				directions.push(
+					`No captured linked issue${leftOut > 0 ? " that may be read" : ""} carries a task list, an acceptance or Definition-of-Done heading or a positive captured sub-issue count; a rollup the provider does not report says nothing about sub-issues.`,
+				);
+			}
 		} else {
 			directions.push(
 				`${String(candidates.length)} captured linked issue(s) state a checkable outcome. Each is a candidate: the criteria decide which of them this change implements, from the provider's closing link and the author's own words; a mention alone asks nothing of it.`,
 				"For an issue it implements, assess confirmation in the captured record: its items ticked as captured, or the description or a closing comment naming which items are done and where the rest moves.",
 				"Work delivered in the diff but neither ticked nor named is unconfirmed. A confirmation captured after the merge counts; when it was written is unknown unless independently dated evidence establishes it.",
+			);
+		}
+		if (leftOut > 0) {
+			directions.push(
+				`${String(leftOut)} linked issue(s) may not be read: their text was left out of the capture. Whether they state an outcome, a task list or acceptance criteria is unknown; do not say that they have none.`,
 			);
 		}
 		if (leads.some((lead) => lead.facts?.subIssuesSource === "children")) {
@@ -140,6 +157,7 @@ export default definePracticeScript({
 				linkedItems: linked.length,
 				checkableItems: candidates.length,
 				untickedItems,
+				...(leftOut > 0 ? { leftOutLinkedIssues: leftOut } : {}),
 			},
 			directions,
 		});

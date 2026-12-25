@@ -325,7 +325,7 @@ class ConversationEntryViews {
         // The answer's basis id is the id of the attempt that wrote it, so the attempt's basis edges are its sources.
         bases.keySet().retainAll(anchors.keySet());
         Map<UUID, List<AnswerSources.Source>> read =
-                sources.of(conversation.getAccountId(), Set.copyOf(bases.values()));
+                sources.of(workspaceId, conversation.getAccountId(), Set.copyOf(bases.values()));
         // Each page checks the attachments again, as the conversation's owner may read them now.
         Map<UUID, List<ConversationAnchors.Anchor>> stored = new HashMap<>();
         for (ConversationTurn turn : answered) {

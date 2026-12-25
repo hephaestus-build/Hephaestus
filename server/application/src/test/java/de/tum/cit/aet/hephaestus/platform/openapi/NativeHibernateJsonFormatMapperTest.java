@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.persistence.HibernateJacksonFormatMapperConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -13,7 +15,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.spi.JavaTypeRegistry;
 import org.hibernate.type.format.jackson.Jackson3JsonFormatMapper;
@@ -22,6 +23,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.jsontype.NamedType;
 import tools.jackson.databind.module.SimpleModule;
 
 class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
@@ -30,7 +32,10 @@ class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
         var configured = JsonMapper.builder()
                 .findAndAddModules()
                 .addModule(new SimpleModule("native-json-fixture")
-                        .setMixInAnnotation(ConnectionConfig.GitLabTokenMetadata.class, MetadataMixin.class))
+                        .setMixInAnnotation(ConnectionConfig.TokenMetadata.class, MetadataMixin.class)
+                        .registerSubtypes(
+                                new NamedType(GitHubPatConfig.class, "GITHUB_PAT"),
+                                new NamedType(GitLabConfig.class, "GITLAB")))
                 .build();
         var properties = new HashMap<String, Object>();
         new HibernateJacksonFormatMapperConfig(configured).customize(properties);
@@ -41,14 +46,12 @@ class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
         Map<String, List<ConnectionConfig>> original = Map.of(
                 "providers",
                 List.of(
-                        new ConnectionConfig.GitHubPatConfig("acme", null, Set.of("repos")),
-                        new ConnectionConfig.GitLabConfig(
+                        new GitHubPatConfig(null),
+                        new GitLabConfig(
                                 "https://typed.example",
                                 42L,
-                                null,
-                                Set.of("merge_requests"),
-                                new ConnectionConfig.GitLabTokenMetadata(
-                                        null, Instant.parse("2026-10-01T12:00:00Z")))));
+                                new ConnectionConfig.TokenMetadata(
+                                        null, Instant.parse("2026-10-01T12:00:00Z"), null))));
         String json = mapper.toString(original, type);
         assertThat(configured
                         .readTree(json)

@@ -97,6 +97,13 @@ public class PullRequest extends Issue {
     private int changedFiles;
 
     /**
+     * When every count was last read from the provider at once. Null until then, and again after an event moved the
+     * head or the target without the counts of the new diff.
+     */
+    @Column(name = "read_whole_at")
+    private @Nullable Instant readWholeAt;
+
+    /**
      * Whether the last read of this work from the provider reached the end of its threads, reviews and comments: false
      * when it did not, null when no such read happened. Only the repository writes this flag, so no stale entity can
      * overwrite it. Unstored notes limit evidence separately from read progress.
@@ -134,12 +141,12 @@ public class PullRequest extends Issue {
     /**
      * The name of the source branch (e.g., "feature/my-feature").
      */
-    private String headRefName;
+    private @Nullable String headRefName;
 
     /**
      * The name of the target branch (e.g., "main").
      */
-    private String baseRefName;
+    private @Nullable String baseRefName;
 
     /**
      * The SHA of the head commit (40 characters).
@@ -151,7 +158,7 @@ public class PullRequest extends Issue {
      * The SHA of the base commit (40 characters).
      */
     @Column(length = 40)
-    private String baseRefOid;
+    private @Nullable String baseRefOid;
 
     /**
      * The SHA of the merge commit produced when this pull request was merged.
@@ -269,6 +276,28 @@ public class PullRequest extends Issue {
     @OneToMany(mappedBy = "pullRequest", cascade = CascadeType.REMOVE, orphanRemoval = true)
     @ToString.Exclude
     private Set<PullRequestReviewThread> reviewThreads = new HashSet<>();
+
+    /** Whether the work is merged. The provider dates only a merge, so a merge time is one also without the flag. */
+    public boolean isMerged() {
+        return isMerged || mergedAt != null;
+    }
+
+    /**
+     * Whether {@link #isMerged} is an answer. A GitHub comment can store a closed pull request. Its payload has
+     * no head, and Hephaestus does not read a merge from it. Every payload that names a head also tells whether the work
+     * is merged.
+     */
+    public boolean mergeKnown() {
+        return isMerged() || getState() == State.OPEN || headRefOid != null;
+    }
+
+    /**
+     * Whether the commits, additions, deletions and changed files are the provider's. If not, they are zero, and no
+     * reader may state them. A row from before {@link #readWholeAt} existed has none, and its commits decide.
+     */
+    public boolean countsKnown() {
+        return readWholeAt != null || commits > 0;
+    }
 
     @Override
     public boolean isPullRequest() {

@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.operations.webvitals;
 
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Navigation;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Vital;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.WebVitalsReportDTO;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Navigation;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Vital;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.WebVitalsReportDTO;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -37,6 +40,7 @@ public class WebVitalsController {
         this.metrics = metrics;
     }
 
+    @RateLimited(RateLimit.BROWSER_REPORTS)
     @PostMapping
     @Operation(summary = "Record the measurements of one page visit", operationId = "reportWebVitals")
     @ApiResponse(responseCode = "204", description = "Measurements recorded")

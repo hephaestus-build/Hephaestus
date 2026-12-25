@@ -1,37 +1,28 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.withProviderAccountId;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntSupplier;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.mockito.quality.Strictness;
 
 /** Reuse the native provider scripts. Only the current connection may publish the reviewed package. */
 public interface InlineFeedbackContract {
@@ -43,7 +34,6 @@ public interface InlineFeedbackContract {
             OnWorkPackage publication,
             String repository,
             String origin,
-            ConnectionConfig config,
             IntSupplier publishedNotes) {}
 
     Scenario inlineScenario(ScmFeedbackTargetResolver targets);
@@ -52,7 +42,13 @@ public interface InlineFeedbackContract {
     default void shouldExplainAnUnreadableReviewedRevision() {
         var scenario = inlineScenario(ScmFeedbackFixtures.resolver());
         var target = scenario.target();
-        var invalid = new FeedbackTarget(target.item(), target.integration(), new ItemVersion("invalid", "base"));
+        var place = target.reachable();
+        var invalid = new FeedbackTarget(
+                target.item(),
+                target.integration(),
+                new ItemVersion("invalid", "base"),
+                null,
+                new FeedbackTarget.Place(place.serverUrl(), place.subject(), place.nativeId(), "base", null));
         var publication = scenario.publication();
 
         assertThat(scenario.writer().postPackage(invalid, publication, (ids, done) -> true))
@@ -93,33 +89,23 @@ public interface InlineFeedbackContract {
 
     @Test
     default void shouldConfirmTheLineNoteAndRefuseTheSameTargetAfterReinstallation() {
-        var connections = mock(ConnectionService.class);
-        var repositories = mock(RepositoryRepository.class);
-        var pulls = mock(PullRequestRepository.class);
-        var scenario = inlineScenario(new ScmFeedbackTargetResolver(
-                mock(ScmItemAccess.class),
-                mock(IssueRepository.class),
-                pulls,
-                mock(PullRequestReviewRepository.class),
-                repositories,
-                connections));
+        var connections = mock(
+                SourceConnections.class,
+                withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
+        var scenario = inlineScenario(new ScmFeedbackTargetResolver(connections));
         assertThat(scenario.writer().kind()).isEqualTo(kind());
         var item = scenario.target().item();
         long workspace = item.workspaceId();
+        var place = scenario.target().reachable();
         var target = new FeedbackTarget(
                 item,
-                new IntegrationRef(kind(), workspace, "T1", 11L),
-                scenario.target().version());
-        var repo = TestEntities.repository(23L, scenario.repository());
-        repo.setProvider(new IdentityProvider(IdentityProviderType.from(kind()), scenario.origin()));
-        long source = Objects.requireNonNull(item.sourceId());
-        var pull = TestEntities.pullRequest(source, 42, "Change");
-        pull.setRepository(repo);
-        pull.setNativeId(42L);
-        when(pulls.findByIdWithAuthorAndRepository(source)).thenReturn(Optional.of(pull));
-        when(repositories.isMonitored(workspace, 23L)).thenReturn(true);
-        var original = active(workspace, scenario.config(), 11L);
-        when(connections.findActive(workspace, kind())).thenReturn(Optional.of(original));
+                new WorkspaceConnectionRef(kind(), workspace, "T1", 11L),
+                scenario.target().version(),
+                null,
+                new FeedbackTarget.Place(
+                        scenario.origin(), place.subject(), place.nativeId(), place.base(), place.head()));
+        when(connections.findActive(workspace))
+                .thenReturn(Optional.of(withProviderAccountId(token(kind(), 11L, scenario.origin()), "T1")));
 
         var publication = scenario.publication();
         assertThat(publication.notes()).anyMatch(note -> note.anchor().endLine() != null);
@@ -131,19 +117,12 @@ public interface InlineFeedbackContract {
         int published = scenario.publishedNotes().getAsInt();
         assertThat(published).isPositive();
 
-        var replacement = active(workspace, scenario.config(), 12L);
-        when(connections.findActive(workspace, kind())).thenReturn(Optional.of(replacement));
+        when(connections.findActive(workspace))
+                .thenReturn(Optional.of(withProviderAccountId(token(kind(), 12L, scenario.origin()), "T1")));
         var refused = scenario.writer().postPackage(target, publication, (ids, done) -> {
             throw new AssertionError("A replacement connection reached the write fence");
         });
         assertThat(refused).isEqualTo(publication.notSent(CopyNotSentReason.TARGET_UNAVAILABLE));
         assertThat(scenario.publishedNotes().getAsInt()).isEqualTo(published);
-    }
-
-    private Connection active(long workspace, ConnectionConfig config, long id) {
-        var connection = new Connection(TestEntities.workspace(workspace), kind(), "T1", config);
-        ReflectionTestUtils.setField(connection, "id", id);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        return connection;
     }
 }

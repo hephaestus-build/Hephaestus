@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
@@ -8,12 +9,14 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The admission of a sealed review, read by ids and given as values, for a reader that composes feedback from the
@@ -26,6 +29,7 @@ import org.springframework.stereotype.Component;
 public class SealedAdmissions {
     private final ReviewJobRepository jobs;
     private final ReviewJobAssignments assignments;
+    private final AttemptCopyReceipts receipts;
 
     /** The job that sealed the review, while it still holds the admission that {@code admissionDigest} names. */
     public Optional<Sealed> find(UUID jobId, long workspaceId, UUID reviewId, String admissionDigest) {
@@ -57,6 +61,21 @@ public class SealedAdmissions {
     /** The attempt whose results the job admitted, while the job still holds the seal's admission. */
     public Optional<Integer> admittedAttempt(UUID jobId, long workspaceId, UUID reviewId, String admissionDigest) {
         return jobs.admittedAttempt(jobId, workspaceId, reviewId, admissionDigest);
+    }
+
+    /**
+     * Whether somebody who wrote what the review's sealed captures hold refuses AI now
+     * ({@link AttemptCopyReceipts#writerRefusesAi}). It is asked before each call to a model that reads the results.
+     */
+    public boolean writerRefusesAi(long workspaceId, UUID reviewId) {
+        return jobs.findAdmitted(reviewId, workspaceId).stream()
+                .anyMatch(job -> receipts.writerRefusesAi(
+                        job.id(), workspaceId, Objects.requireNonNull(job.admissionAttempt())));
+    }
+
+    /** The model that the job froze, as AI Models stored it, or empty when the workspace has no such job. */
+    public Optional<JsonNode> frozenModel(UUID jobId, long workspaceId) {
+        return jobs.findByIdAndWorkspaceId(jobId, workspaceId).map(ReviewJob::getConfigSnapshot);
     }
 
     /** The current database time, including time spent waiting for a row lock in the caller's transaction. */

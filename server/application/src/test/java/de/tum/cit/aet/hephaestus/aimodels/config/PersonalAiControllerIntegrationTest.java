@@ -79,7 +79,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     void setUpTheInstance() {
         assignments.deleteAll();
         assignments.save(new PersonalModelAssignment(DataHandlingTier.CLOUD, cloudModel(), Instant.now()));
-        // The test cleanup truncates the seeded singleton, so the test writes the whole row.
+        // The test cleanup deletes the seeded singleton, so the test writes the whole row.
         jdbc.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
                 + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET"
                 + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5");
@@ -275,8 +275,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldRefuseBothWritesOfAProcessingRestrictedPersonButKeepTheWithdrawal() {
         choose("CLOUD", false);
-        databaseTestUtils.erase(
-                Objects.requireNonNull(person.getProvider().getId()), String.valueOf(person.getNativeId()), "");
+        databaseTestUtils.erase(person.getProviderId(), String.valueOf(person.getNativeId()), "");
 
         confirmRefused("CLOUD", HttpStatus.FORBIDDEN);
         assertThat(scopeAt()).isNull();
@@ -347,7 +346,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         client.put()
                 .uri("/user/ai-choice")
                 .headers(headers -> headers.setBearerAuth(PERSON))
-                .bodyValue(Map.of("choice", choice))
+                .bodyValue(Map.of("choice", choice, "wordingVersion", "2026-12-23"))
                 .exchange()
                 .expectStatus()
                 .isOk()

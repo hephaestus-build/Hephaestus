@@ -2,13 +2,12 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -33,12 +32,6 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
         IntegrationManifest manifest = manifest();
         assertThat(manifest.kind())
                 .as("every manifest names the integration it describes")
-                .isNotNull();
-        assertThat(manifest.displayName())
-                .as("display name is shown to operators")
-                .isNotBlank();
-        assertThat(manifest.declaredCapabilities())
-                .as("capabilities may be empty but never null")
                 .isNotNull();
         assertThat(manifest.reviewContribution())
                 .as("a contribution of none() is a declaration; null is an omission")
@@ -70,12 +63,12 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                 .flatMap(Set::stream)
                 .collect(Collectors.toUnmodifiableSet());
 
-        if (manifest.declaredCapabilities().contains(Capability.FEEDBACK_DELIVERY)) {
+        if (manifest.capabilities().declared().contains(Capability.FEEDBACK_DELIVERY)) {
             assertThat(lanes)
                     .as("%s declares FEEDBACK_DELIVERY but names no item it would deliver" + " to", manifest.kind())
                     .containsAnyOf(CopyCapability.SUMMARY, CopyCapability.CONVERSATION);
         }
-        if (manifest.declaredCapabilities().contains(Capability.INLINE_FEEDBACK)) {
+        if (manifest.capabilities().declared().contains(Capability.INLINE_FEEDBACK)) {
             assertThat(lanes)
                     .as("%s declares INLINE_FEEDBACK but names no item it would anchor them" + " to", manifest.kind())
                     .contains(CopyCapability.LINE_NOTE);
@@ -90,9 +83,9 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                 producers.addAll(event.producedBy());
             }
         }
-        List<IntegrationMessageHandler> handlers =
-                producers.stream().map(FixtureIntegration::handler).toList();
-        return new ReviewContractValidator(
-                new ItemDescriptorRegistry(descriptors), new IntegrationMessageHandlerRegistry(handlers));
+        List<ProviderEventHandler<?>> handlers = producers.stream()
+                .<ProviderEventHandler<?>>map(FixtureIntegration::handler)
+                .toList();
+        return new ReviewContractValidator(new ItemDescriptorRegistry(descriptors), handlers);
     }
 }

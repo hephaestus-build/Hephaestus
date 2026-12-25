@@ -5,10 +5,10 @@ import {
 	CircleDollarSign,
 	FlaskConical,
 	Gauge,
+	Inbox,
 	MessageSquareText,
 	KeyRound,
 	LibraryBig,
-	LifeBuoy,
 	ScrollText,
 	ShieldCheck,
 	Settings2,
@@ -34,10 +34,10 @@ const ADMIN_NAV_GROUPS = [
 		label: "Access",
 		items: [
 			{
-				to: "/admin/provider-removals",
-				label: "Provider removals",
+				to: "/admin/provider-resource-cleanup",
+				label: "Provider resource cleanup",
 				icon: ShieldCheck,
-				tooltip: "Review unresolved provider removals",
+				tooltip: "Review unfinished provider resource cleanup",
 			},
 			{ to: "/admin/users", label: "Users", icon: Users, tooltip: "Manage accounts" },
 			{
@@ -45,12 +45,6 @@ const ADMIN_NAV_GROUPS = [
 				label: "Person data",
 				icon: ShieldCheck,
 				tooltip: "Access and erasure requests",
-			},
-			{
-				to: "/admin/support-shares",
-				label: "Support shares",
-				icon: LifeBuoy,
-				tooltip: "Questions people shared with you",
 			},
 			{
 				to: "/admin/research",
@@ -120,6 +114,12 @@ const ADMIN_NAV_GROUPS = [
 				label: ADMIN_NAV_LABELS.audit,
 				icon: ScrollText,
 				tooltip: "Who did what, and when",
+			},
+			{
+				to: "/admin/failed-events",
+				label: "Failed events",
+				icon: Inbox,
+				tooltip: "Installation events that no workspace owns",
 			},
 			{
 				to: "/admin/settings",

@@ -46,8 +46,8 @@ A rule that main does not satisfy yet says "1.0 target".
    Enforced by: `ExternalVendorImportAllowlistTest#noExternalVendorImporter`, `PracticeReviewModuleBoundaryTest#shouldKeepDomainAndProviderTypesOutOfCoreProducts`, `IntegrationSpiBoundariesTest#agentDoesNotReadProviderEnumConstants`.
 5. **The ArchUnit rules are the boundary, not Modulith closure.** `integration.core`, `integration.scm`, `scm.github`, `scm.gitlab` and `slack` are `Type.OPEN`. Spring Modulith still refuses cycles and checks named interfaces.
    Enforced by: `ModulithVerificationTest#modulesAreCycleFreeAndRespectNamedInterfaces` and rules 2 to 4.
-6. **A manifest declares what an adapter can do, and boot checks it.** Every kind has a credential provider and a lifecycle listener. Each declared capability needs its beans, or boot fails. Every shipped manifest has a contract test.
-   Enforced by: `IntegrationFrameworkBootstrapTest#declaredCapabilityWithoutItsBeanFailsLoud`, `IntegrationManifestConformanceCoverageTest#everyShippedManifestHasAContractTest`.
+6. **A manifest declares what an adapter can do, and boot checks it.** Every kind has a credential provider and a lifecycle listener. Each declared capability needs its beans, or boot fails. A bean that carries out a capability that its manifest does not declare also fails the build and the boot. The manifest gives a reason for each capability that it lacks. Every shipped manifest has a contract test.
+   Enforced by: `DeclaredCapabilitiesTest#shouldDeclareExactlyTheCapabilitiesThatTheCodeImplements`, `DeclaredWebhookRoutesIntegrationTest#shouldMapAPathForExactlyTheIntegrationsThatDeclareIncomingEvents`, `IntegrationFrameworkBootstrapTest#declaredCapabilityWithoutItsBeanFailsLoud` and `#shouldRefuseAnImplementationThatItsAdapterDoesNotDeclare`, `IntegrationManifestConformanceCoverageTest#everyShippedManifestHasAContractTest`.
 7. **A connection row is the only record of which provider a workspace uses.** Its credentials are encrypted as [ADR 0014](0014-per-row-aes-gcm-aad-binding.md) decides.
 8. **A workspace connects through its adapter's `ConnectionStrategy`.** GitHub and Slack redirect to the provider with a signed, single-use state, as [ADR 0010](0010-outbound-oauth-state-handrolled.md) decides. GitLab and Outline take a token that the admin pastes. GitHub treats `installation_id` as a claim. The connect needs the `code`, and it proves that the authorizing person may use the installation.
    Enforced by: `GitHubConnectionStrategyTest#shouldRefuseAForgedInstallationIdThatCarriesNoAuthorization` and `#shouldRefuseAnOrganizationInstallationWhenTheAuthorizingPersonIsOnlyAMember`, `HmacOAuthStateServiceTest#tamperedStateRejected`.
@@ -63,7 +63,7 @@ A rule that main does not satisfy yet says "1.0 target".
 14. **Each Outline webhook route has its own derived signing secret.** A route id is 128 random bits. The secret is an HMAC-SHA256 of the route id under the routing secret, with a label of its own. Hephaestus stores no Outline signing secret. Verification reads the exact bytes in constant time, with a 300-second window. A route of the previous key stays valid while the key rotates.
     Enforced by: `OutlineRouteCredentialTest#shouldDeriveTheSecretFromTheRoutingSecretWhenTheUrlIsKnown` and `#shouldKeepThePreviousKeysRoutesVerifiableWhenTheKeyRotates`, `OutlineWebhookSignatureVerifierTest#verify_rejectsATamperedBody` and `#verify_rejectsAReplayedStaleTimestamp`.
 15. **The routing secret is a random key of at least 256 bits.** Each route secret is only as strong as this key.
-    Not enforced. `WebhookProperties.Routing` checks only a length of 32 characters. No pull request adds an entropy check.
+    Not enforced. `WebhookRoutingProperties` checks only a length of 32 characters. No pull request adds an entropy check.
 16. **Outline retention follows upstream, not a clock.** A document stays while it exists upstream. A size cap for each workspace evicts the bodies that were fetched least recently. A tombstone stays 30 days by default. ADR 0094 owns tombstones and erasure.
     Enforced by: `OutlineDocumentSyncServiceTest#syncPendingCollections_enforcesTheSizeCapAfterThePass`.
 17. **A document author has no opt-out.** The admin's connection, the registered collections and the connection audit are the consent and the disclosure. Person erasure still reaches documents ([ADR 0094](0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md)).
@@ -134,3 +134,9 @@ To the list in rule 1 it adds `submission` and one package for each capture tool
 `figma` and `apollon`.
 These packages have no provider connection.
 `IntegrationStructuralRulesTest#integrationTopLevelHasOnlyExpectedSubpackages` names them, and `PracticeReviewModuleBoundaryTest#shouldKeepDomainAndProviderTypesOutOfCoreProducts` keeps product modules from importing them.
+
+## Update — 2026-12-22: boot no longer requires a credential provider
+
+Rule 6 required a credential provider for every kind. No shared code asked one for a credential: each adapter reads its own.
+The interface is removed. Boot requires the beans of each declared capability.
+So the exception for Figma in [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md) decision 3 is not needed.

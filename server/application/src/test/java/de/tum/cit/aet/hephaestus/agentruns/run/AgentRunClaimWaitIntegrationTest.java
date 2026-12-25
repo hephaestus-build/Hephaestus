@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -37,6 +38,9 @@ class AgentRunClaimWaitIntegrationTest extends BaseIntegrationTest {
     private AuthorityGenerations generations;
 
     @Autowired
+    private Members members;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -52,7 +56,7 @@ class AgentRunClaimWaitIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        runs = new AgentRuns(repository, bean.capacity(), meters, generations, timing, List.of());
+        runs = new AgentRuns(repository, bean.capacity(), meters, generations, members, timing, List.of());
         workspace = workspaces
                 .save(TestEntities.activeWorkspace("claim-wait-" + UUID.randomUUID()))
                 .getId();

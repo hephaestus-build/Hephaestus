@@ -18,6 +18,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnTransformer;
 import org.jspecify.annotations.Nullable;
 
 /** Transient identifying scope; completed audit receipts contain no subject identity or content. */
@@ -56,7 +57,32 @@ public class PersonDataRequest {
     @Column(name = "failure_code", length = 48)
     private @Nullable String failureCode;
 
-    /** What an erasing request waits for outside Hephaestus; empty when it does not wait. */
+    /**
+     * The transaction id that the first pass recorded after the admission. The steps start once every transaction up to
+     * it has ended ({@link PersonDataOpenWrites}). It names a transaction of this database cluster only.
+     */
+    @Column(name = "open_writes_bound", columnDefinition = "xid8")
+    @ColumnTransformer(write = "?::xid8")
+    private @Nullable String openWritesBound;
+
+    /**
+     * The database time when a pass selected the person's data again, after the writes that were open at the admission
+     * ended. Empty until then, and the steps do not start before.
+     */
+    @Column(name = "selected_again_at")
+    private @Nullable Instant selectedAgainAt;
+
+    /**
+     * The copies outside Hephaestus that the request listed for the administrator at the admission, or at a Resume
+     * before {@link #selectedAgainAt}, as JSON. A confirmation covers only these. A Resume refuses for any other one
+     * and records it here for the next confirmation, and the second selection stops for it ({@link
+     * ListedCopies#unrecorded}). Empty once that selection ran, and in a request that an earlier release admitted. It
+     * locates the person's words, so no completed request keeps it.
+     */
+    @Column(name = "listed_copies_json", columnDefinition = "text")
+    private @Nullable String listedCopiesJson;
+
+    /** What an erasing request waits for; empty when it does not wait. */
     @Enumerated(EnumType.STRING)
     @Column(name = "waiting_for", length = 32)
     private @Nullable WaitingFor waitingFor;
@@ -105,6 +131,8 @@ public class PersonDataRequest {
         moveTo(State.ERASING);
         this.administratorAccountId = administratorAccountId;
         this.failureCode = null;
+        // A wait that has not ended starts again. A restore can bring a bound of another cluster, which never ends.
+        if (selectedAgainAt == null) openWritesBound = null;
         stopWaiting();
     }
 
@@ -148,17 +176,20 @@ public class PersonDataRequest {
         this.completedAt = completedAt;
         this.scopeJson = null;
         this.selectionsJson = null;
+        this.listedCopiesJson = null;
         this.failureCode = null;
         stopWaiting();
     }
 
-    /** Work outside Hephaestus that an erasing request waits for. */
+    /** Work outside the erasure that an erasing request waits for. */
     @Schema(name = "PersonDataWaitingFor")
     public enum WaitingFor {
         /** Slack has not answered every delete of Hephaestus's own replies yet. */
         SLACK_REPLY_DELETION,
         /** The mentor has not finished removing each of the person's own Slack posts yet. */
-        MENTOR_RETRACT
+        MENTOR_RETRACT,
+        /** A transaction that was writing when the erasure was admitted has not ended yet. */
+        OPEN_WRITES
     }
 
     private void moveTo(State next) {

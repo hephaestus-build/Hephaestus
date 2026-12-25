@@ -9,6 +9,7 @@ public final class CoreMetrics {
     public static final String ACTION_ENDED = "action.ended";
     public static final String ACTION_BACKLOG = "action.backlog";
     public static final String ACTION_OLDEST_DUE_SECONDS = "action.oldest_due_seconds";
+    public static final String ACTION_OLDEST_OPEN_SECONDS = "action.oldest_open_seconds";
     public static final String ACTION_BACKLOG_SAMPLER_FAILURES = "action.backlog.sampler.failures";
     public static final String ACTION_WORK_COPY_BLOCKED_LANES = "action.work_copy_blocked_lanes";
     public static final String ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS = "action.work_copy_oldest_blocked_seconds";
@@ -28,6 +29,9 @@ public final class CoreMetrics {
     public static final String DATABASE_SIZE = "database.size.bytes";
     public static final String DATABASE_VOLUME_CAPACITY = "database.volume.capacity.bytes";
     public static final String DATABASE_SIZE_SAMPLER_FAILURES = "database.size.sampler.failures";
+    /** When a server last read the stored rows behind a gauge. The alert rules of Connections read this name. */
+    public static final String INTEGRATION_GAUGE_READ_TIMESTAMP = "integration.gauge.read.timestamp";
+
     public static final String MAINTENANCE_BARRIER_RAISED = "maintenance.barrier.raised";
     public static final String MCP_TOOL_CALLS = "mcp.tool.calls";
     public static final String PERSON_DATA_ERASURE_FAILURES = "person.data.erasure.failures";
@@ -35,7 +39,7 @@ public final class CoreMetrics {
     public static final String PERSON_DATA_ERASURE_DEFERRALS = "person.data.erasure.deferrals";
     /** Deletes of Hephaestus's own Slack replies for an erasure, by {@code outcome} and {@code code}. */
     public static final String PERSON_DATA_SLACK_REPLY_DELETES = "person.data.slack.reply.deletes";
-    /** Erasing requests that wait for Slack to answer their deletes. */
+    /** Erasing requests that wait for open writes to end, or for Slack to answer their deletes. */
     public static final String PERSON_DATA_ERASURE_WAITING = "person.data.erasure.waiting";
     /** The age of the oldest wait, in seconds; 0 when no request waits. */
     public static final String PERSON_DATA_ERASURE_WAITING_OLDEST = "person.data.erasure.waiting.oldest.seconds";
@@ -56,6 +60,7 @@ public final class CoreMetrics {
     public static final String PRIVACY_JOB_COMPLETED = "privacy.job.completed";
     public static final String PRIVACY_JOURNAL_BACKUP_HORIZON_UNAVAILABLE =
             "privacy.journal.backup.horizon.unavailable";
+    public static final String PRACTICE_REVIEW_REFUSED = "practice.review.refused";
     public static final String TENANCY_PARSE_FAILURE_TOTAL = "tenancy.parse_failure.total";
     public static final String TENANCY_VIOLATION_TOTAL = "tenancy.violation.total";
     public static final String WEB_VITAL_DURATION = "web.vital.duration";

@@ -48,6 +48,7 @@ import {
 import { assessmentCacheExtension } from "./pi-assessment-cache.ts";
 import { CHANGE_ROOT, pinnedCheckout, readChange, safeRepositoryPath } from "./pi-change.ts";
 import { type DiagnosticValue, diagnose, errorKind, ms } from "./pi-diagnostics.ts";
+import { callsNeeded, indexDiff, readCalls, SCOPE_TOOL } from "./pi-diff-scope.ts";
 import { errorText, HostCheckError, type VerificationStep } from "./pi-error-text.ts";
 import { waitForGateway } from "./pi-gateway-wait.ts";
 import {
@@ -57,6 +58,7 @@ import {
 	roomForSession,
 	SessionPace,
 } from "./pi-session-pace.ts";
+import { rangeLines } from "./work/practice-scripts/lib/core/read-ranges.ts";
 
 import {
 	type DeclaredSources,
@@ -170,6 +172,8 @@ import {
 	REPAIR_LIMIT,
 	type SessionReads,
 	insideRoot,
+	scanAbsenceQuestion,
+	uncheckedPart,
 	unreadCheckoutClaim,
 } from "./pi-session-reads.ts";
 import { openRunSession } from "./pi-session.ts";
@@ -190,6 +194,7 @@ import {
 	type Problem,
 	type Citation,
 	type Coverage,
+	DIFF_PATCH,
 	type PracticeInputs,
 	isDecimalId,
 	type ReadReceipt,
@@ -385,27 +390,58 @@ interface Validated {
 
 /** The evidence check refused a result for evidence that this session has not read yet; a read can answer it. */
 class UnreadEvidenceError extends RefusalError {
-	constructor(message: string) {
+	readonly unreadScopeLines: number;
+
+	constructor(message: string, unreadScopeLines = 0) {
 		super(message);
 		this.name = "UnreadEvidenceError";
+		this.unreadScopeLines = unreadScopeLines;
 	}
 }
+
+/** Refuses a problem that states a part of the work that the review did not read, not a defect that it confirmed. */
+function validateConfirmedProblems(problems: readonly Problem[], briefOnly: boolean): void {
+	for (const problem of problems) {
+		const clause = uncheckedPart(problem);
+		if (clause !== undefined) {
+			throw new Error(
+				`the problem "${problem.summary}" says "${clause}": that is a part of the work this review did not read, not a defect it confirmed. ${briefOnly ? ANSWER_ONLY_A_SHOWN_DEFECT : CONFIRM_THE_PROBLEM}`,
+			);
+		}
+	}
+}
+
+/** What a session does with a problem that states a part it did not read. */
+const CONFIRM_THE_PROBLEM = `Read that part and confirm a defect, then send the problem again with what you read; or retract the problem. What the review did not read goes in the result's evidence.openQuestions, never in a problem. If the words describe what the code does, say so, for example "the handler never verifies the signature". When this review must record its result and confirmed no other problem, submit ${NO_RESULT}.`;
+
+/** The same for a question session, which can neither read nor end without an answer. */
+const ANSWER_ONLY_A_SHOWN_DEFECT =
+	"Answer no only for a defect that the brief shows; otherwise answer open and name the part in nextStep.";
+
+/**
+ * How a correction leaves out a claim about the whole checkout that no search backs. Naming another source would keep the
+ * claim where no marker finds it, and nothing compares the corrected outcome with the first one.
+ */
+const WITHOUT_THE_SEARCH =
+	"Without that search, also remove what only it could show, whatever source you name. Keep the outcome only if the cited lines carry it; otherwise submit COULD_NOT_DETERMINE.";
 
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
-		"The capture left part of the work out or is partial, so no MET can speak for all of it or say that something is absent from it. Either keep the MET, remove the words that speak for the whole (every, each, all, only, no, none), also from any statement of what the review did not examine, and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
+		"The capture left part of the work out or is partial, so no result can speak for all of it or say that something is absent from it. Either keep the outcome, remove the words that speak for the whole (every, each, all, only, no, none), also from any statement of what the review did not examine, and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
 	citation_element_unresolved:
-		"Cite within one element: the refusal names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
-	quote_unverified: "Quote the cited lines exactly as they read.",
+		"Cite within one element, in every citation that the refusal names: it also names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
+	quote_unverified:
+		"Quote the cited lines exactly as they read, in every citation that the refusal names.",
 	duty_quote_unverified:
 		"Quote exact words of the practice's criteria where the refusal names them, as the criteria above read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
-	absence_not_searched:
-		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
+	consulted_source_unread: `This session has no search of the whole checkout to the end that counts. Call the grep tool, not grep in bash, on the root of the checkout, with ignoreCase, without a glob, and with single words of what the result says is absent, joined by |. If the search is cut, raise limit or use a longer word. Then submit the result again. Or submit it without the claim about the rest of the repository, and name as consulted only the sources that you searched. ${WITHOUT_THE_SEARCH}`,
+	absence_not_searched: `Search again with single words: call the grep tool on the root of the checkout, with ignoreCase, without a glob, and with words that the claim holds, joined by |. A pattern with a space, a slash, a dot or a bracket does not count, and a claim that lists several things needs a searched word for each. For a claim that names a whole category, do not search again: reword it to say that no file in the repository contains the words that you searched for and did not find, as in "no file in the repository contains the words persisted, contract or auth". Then submit the result again; or submit it without the absence claim. ${WITHOUT_THE_SEARCH}`,
 	absence_hits_unexplained: "Say in the result what the matches of the search are.",
+	problem_unconfirmed: CONFIRM_THE_PROBLEM,
 	absence_unbounded:
-		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board (images were not read)". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
+		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board, without its images". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
 /** The asks that differ for a question session, which cannot search and gives an answer, not a result. */
@@ -413,10 +449,13 @@ const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	...CORRECTION_ASKS,
 	met_on_incomplete_capture:
 		"The capture left part of the work out or is partial, so no answer can speak for all of it or say that something is absent from it. Either remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited lines show; or answer open, and name the left-out content in nextStep.",
+	consulted_source_unread:
+		"You cannot search the repository. Claim only what the brief shows, or answer open.",
 	absence_not_searched:
 		"You cannot search the repository. Claim only what the brief shows, or answer open.",
 	absence_hits_unexplained:
 		"You cannot search the repository. Claim only what the brief shows, or answer open.",
+	problem_unconfirmed: ANSWER_ONLY_A_SHOWN_DEFECT,
 	absence_unbounded:
 		"The capture did not read the content that the refusal names, so do not say that the work lacks something which that content could hold. Claim only what the cited lines show; or answer open, and name that content in nextStep.",
 };
@@ -448,11 +487,13 @@ function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: b
 	} else if (!scan) {
 		repair = reads.repair(targets);
 	}
+	const retry = coverage.scope
+		? "Read every required range before submitting MET again."
+		: "Submit a MET result again only after every named source is read to its last line.";
 	return (
 		`a MET result needs complete coverage of its required and cited sources: ${omissions.map((omission) => `${omission.what}: ${omission.count}`).join("; ")}. ` +
 		`${repair || "Read the captured sources needed by the criterion to their last line."} ` +
-		"Submit a MET result again only after every named source is read to its last line. " +
-		"A required source that remains unavailable produces no result."
+		`${retry} A required source that remains unavailable produces no result.`
 	);
 }
 
@@ -528,7 +569,7 @@ function validateDutyQuotes(
 	const [first] = inexact;
 	if (first !== undefined) {
 		throw new Error(
-			`duty_quote_unverified: ${inexact.map(({ field }) => field).join(", ")}: the practice's criteria do not hold this text. Copy exact words of the criteria, in their order and with their punctuation, from one line. Corrected field example: ${JSON.stringify({ basis: { ...first.basis, criterionQuote: "<the criteria's exact words>" } })}. If no words of the criteria ask for what the work lacks, remove the problem.`,
+			`duty_quote_unverified: ${inexact.map(({ field }) => field).join(", ")}: the practice's criteria do not hold this text. Copy exact words of the criteria, in their order and with their punctuation. Corrected field example: ${JSON.stringify({ basis: { ...first.basis, criterionQuote: "<the criteria's exact words>" } })}. If no words of the criteria ask for what the work lacks, remove the problem.`,
 		);
 	}
 }
@@ -563,12 +604,13 @@ type Recorded =
 			filled: string[];
 	  })
 	| { kind: "duplicate"; slug: string }
+	| { kind: "too-large"; slug: string }
 	| {
 			kind: "refused";
 			slug: string;
 			reason: string;
 			unfinished?: UnfinishedCheck;
-			/** Admission's correction: the result is the draft all the same. */
+			/** A correction by admission or of a scan's claim: the result is the draft all the same. */
 			admission?: true;
 	  };
 
@@ -608,6 +650,7 @@ export interface ActiveReview {
 	domainReads: Receipts;
 	/** The tool that every call of this review's session must use; a question session answers only with its tool. */
 	forcedTool?: string;
+	scopeRefused?: boolean;
 }
 
 interface SubmitResultDetails {
@@ -971,6 +1014,7 @@ async function runReview(): Promise<void> {
 		completeSourceKinds,
 		partialSourceKinds,
 		unreadOnlySourceKinds,
+		sourceExtents,
 		sourceFileSources,
 		derivedFileSources,
 		citationCapabilities,
@@ -1100,6 +1144,7 @@ async function runReview(): Promise<void> {
 	let sessionFailure: { error: unknown } | undefined;
 	const runtimeReasons: Partial<Record<NonNullable<ProgramOutcome["stopReason"]>, string>> = {
 		budget: "BUDGET",
+		"too-large": "EVIDENCE_TOO_LARGE",
 		deadline: "DEADLINE",
 		cancelled: "CANCELLED",
 		unavailable: "EXECUTION_INCOMPLETE",
@@ -1207,14 +1252,14 @@ async function runReview(): Promise<void> {
 		writeFileSync(REVIEW_STATE_PATH, JSON.stringify(admissionRequest(), null, 2));
 	}
 
-	/**
-	 * A practice that its start withheld because its sources changed has its answer: the server recorded why. A run
-	 * whose every practice was withheld at its start therefore ends with its empty result, not as a failed run.
-	 */
+	// The server can seal a run with only deliberate withholdings, even when no practice returned a result.
 	function everyPracticeWithheld(): boolean {
 		return (
 			practiceIndex.length > 0 &&
-			practiceIndex.every((practice) => skippedPractices.has(practice.slug))
+			practiceIndex.every(
+				({ slug }) =>
+					skippedPractices.has(slug) || executions.get(slug)?.stopReason === "too-large",
+			)
 		);
 	}
 
@@ -1379,6 +1424,7 @@ async function runReview(): Promise<void> {
 	}
 
 	function validateProblemClaims(problems: readonly Problem[], slug: string): void {
+		validateConfirmedProblems(problems, questionsOf(slug) !== undefined);
 		const submission = { problems };
 		validateDomainBasis(submission, assignedInputs.get(slug));
 		const criteria = criteriaFileOf(slug);
@@ -1527,6 +1573,7 @@ async function runReview(): Promise<void> {
 					briefOnly
 						? `the answer cites a file that the brief does not show whole. ${CITE_THE_BRIEF}`
 						: incompleteCoverageText(coverage, reads, scan),
+					coverage.scope ? rangeLines(reads.remaining(DIFF_PATCH) ?? []) : 0,
 				);
 			}
 			throw new Error(`${parsed.reasonCode}: ${parsed.message}`);
@@ -1961,7 +2008,8 @@ async function runReview(): Promise<void> {
 	}
 
 	const refusals = new Map<string, number>();
-	// Practices already asked about a claim that the checkout lacks something, once for each reason; admission withholds a repeat.
+	// Practices already asked about a claim that the checkout lacks something, once for each reason. Admission withholds
+	// a repeat in an item review, and decides nothing on it in a scan.
 	const askedAboutCheckout = new Set<string>();
 	// Per practice, across its review sessions: the execution report carries these.
 	const reviewSessions = new Map<
@@ -2070,6 +2118,7 @@ async function runReview(): Promise<void> {
 					}
 					return [proof?.stagedPath ?? sourcePath];
 				});
+				review.reads.requireCitedChanges(citations);
 				return review.reads.coverage(review.reader, review.domainReads, citedPaths);
 			},
 			review.reads,
@@ -2149,6 +2198,14 @@ async function runReview(): Promise<void> {
 				hostCheckFailures.set(slug, unfinished.reason);
 				return { kind: "refused", slug, reason: error.message, unfinished };
 			}
+			if (error instanceof UnreadEvidenceError && error.unreadScopeLines > 0) {
+				const turn = sessionState().currentTurn;
+				const left = turn === null ? 0 : turn.budget.modelCalls - turn.calls;
+				if (review.scopeRefused === true || readCalls(error.unreadScopeLines) + 1 > left) {
+					return { kind: "too-large", slug };
+				}
+				review.scopeRefused = true;
+			}
 			countRefusal(slug);
 			const reason = errorText(error);
 			// A later source read can settle coverage without changing the submitted result.
@@ -2173,11 +2230,11 @@ async function runReview(): Promise<void> {
 		if (previous !== null && isDeepStrictEqual(previous, candidate)) {
 			return { kind: "duplicate", slug };
 		}
-		const correction = await correctionFor(slug, candidate);
+		const correction = (await correctionFor(slug, candidate)) ?? scanCorrection(slug, candidate);
 		review.draft = candidate;
 		if (correction !== null) {
 			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
-			// records its refusal. The correction is admission's, not the runner's: it spends no refusal allowance and
+			// decides on it. The correction is no refusal of the runner: it spends no refusal allowance and
 			// caches no answer, so the same result sent again reaches staging.
 			return { kind: "refused", slug, reason: correction, admission: true };
 		}
@@ -2187,6 +2244,19 @@ async function runReview(): Promise<void> {
 			negative: candidate.outcome === "NOT_MET",
 			filled: notes,
 		};
+	}
+
+	/** Asks a scan once about a claim that its reads cannot show. The result is kept, whatever the session answers. */
+	function scanCorrection(slug: string, candidate: Candidate): string | null {
+		if (assignedInputs.get(slug)?.scope.kind !== "SCAN" || askedAboutCheckout.has(slug)) {
+			return null;
+		}
+		const question = scanAbsenceQuestion(candidate);
+		if (question === undefined) {
+			return null;
+		}
+		askedAboutCheckout.add(slug);
+		return question;
 	}
 
 	/** The practices whose kept result admission answered a check for: each gets at most one correction. */
@@ -2332,9 +2402,10 @@ async function runReview(): Promise<void> {
 	async function endWithoutResult(
 		review: ActiveReview,
 		toolCallId: string,
+		ending: "budget" | "too-large" = "budget",
 	): Promise<AgentToolResult<SubmitResultDetails>> {
 		const { slug } = review;
-		if (sessionState().currentTurn?.askedToRecord !== true) {
+		if (ending === "budget" && sessionState().currentTurn?.askedToRecord !== true) {
 			const reason = `${NO_RESULT} is only for a review that has no work left for reading. Read what the criterion depends on, then submit the outcome that it supports`;
 			countRefusal(slug);
 			logRefusal(slug, reason);
@@ -2347,8 +2418,8 @@ async function runReview(): Promise<void> {
 			logRefusal(slug, reason);
 			return refusal(toolCallId, `${slug}: refused — ${reason}.`);
 		}
-		blockedPractices.set(slug, "budget");
-		diagnose("practice.not_reached", { practice: practiceAt(slug), reason: "budget" });
+		blockedPractices.set(slug, ending);
+		diagnose("practice.not_reached", { practice: practiceAt(slug), reason: ending });
 		return {
 			content: [{ type: "text", text: `${slug}: the review ends without a result.` }],
 			details: { inserted: 0, revised: 0, duplicates: 0, refused: 0 },
@@ -2373,6 +2444,9 @@ async function runReview(): Promise<void> {
 				return endWithoutResult(review, toolCallId);
 			}
 			const outcome = await record(params);
+			if (outcome.kind === "too-large") {
+				return endWithoutResult(review, toolCallId, "too-large");
+			}
 			const stored = outcome.kind === "stored" || outcome.kind === "revised" ? 1 : 0;
 			if (outcome.kind === "refused") {
 				logRefusal(outcome.slug, outcome.reason, outcome.unfinished);
@@ -3335,6 +3409,11 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		const allSlugs = loadPracticeSlugs();
 		practiceCoverageLedger = new PracticeCoverageLedger(PRACTICE_COVERAGE_PATH, allSlugs);
 		persistRecordedNotes();
+		const patch = nodePath.resolve(CWD, DIFF_PATCH);
+		const diff =
+			availableSourceKinds.has(DIFF_SOURCE) && existsSync(patch)
+				? indexDiff(readFileSync(patch, "utf8"))
+				: undefined;
 		// One brief for each declared set and kind of session: practices that share both share its bytes.
 		const briefs = new Map<string, ReturnType<typeof buildBrief>>();
 		function briefOf(slug: string): ReturnType<typeof buildBrief> {
@@ -3353,8 +3432,13 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				},
 				{
 					declared,
+					scopeDiff:
+						!asksQuestions &&
+						diff !== undefined &&
+						callsNeeded(diff.lines) > PER_PRACTICE_WORK.modelCalls,
 					fileKinds: sourceFileSources,
 					available: availableSourceKinds,
+					extents: sourceExtents,
 					...(asksQuestions ? { briefOnly: { partialKinds: partialSourceKinds } } : {}),
 				},
 			);
@@ -3419,10 +3503,14 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				declaredSourcesExtension(declaredSourcesOf(practice), CWD),
 				(pi: ToolCallHook) => {
 					pi.on("tool_call", (event) => {
-						const reason = refusedWhileRecording(
-							event.toolName,
-							scope.activeReview?.recordOnly === true,
-						);
+						const choosing = scope.activeReview?.forcedTool === SCOPE_TOOL;
+						const reason =
+							choosing && event.toolName !== SCOPE_TOOL
+								? "Call scope_review first. No other tool can run until the host accepts the scope."
+								: refusedWhileRecording(
+										event.toolName,
+										!choosing && scope.activeReview?.recordOnly === true,
+									);
 						if (reason !== undefined) {
 							// The host refused this read; nothing about its source failed.
 							scope.activeReview?.reads.forget(event.toolCallId);
@@ -3617,6 +3705,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				proxy: { url: LLM_PROXY_URL, token: LLM_PROXY_TOKEN, claim: LLM_PROXY_CLAIM },
 				practiceIndex,
 				evidenceSources,
+				diff,
 				sourceFileSources,
 				completeSourceKinds,
 				capturedTexts,

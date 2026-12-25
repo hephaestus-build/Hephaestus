@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut;
@@ -10,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import jakarta.annotation.PostConstruct;
 import java.util.List;
@@ -57,7 +58,7 @@ public class GitLabDataSyncScheduler {
     private final SyncTargetProvider syncTargetProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final Executor monitoringExecutor;
-    private final ConnectionQueries connectionQueries;
+    private final SourceConnections sources;
     private final SyncJobService syncJobService;
     private final GitLabScopeSync scopeSync;
 
@@ -65,13 +66,13 @@ public class GitLabDataSyncScheduler {
             SyncTargetProvider syncTargetProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             @Qualifier("monitoringExecutor") Executor monitoringExecutor,
-            ConnectionQueries connectionQueries,
+            SourceConnections sources,
             SyncJobService syncJobService,
             GitLabScopeSync scopeSync) {
         this.syncTargetProvider = syncTargetProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitoringExecutor = monitoringExecutor;
-        this.connectionQueries = connectionQueries;
+        this.sources = sources;
         this.syncJobService = syncJobService;
         this.scopeSync = scopeSync;
     }
@@ -120,8 +121,7 @@ public class GitLabDataSyncScheduler {
      * than racing it; the manual job's own completion will bring watermarks current.
      */
     private void syncScopeWithJobRecording(SyncSession session) {
-        Optional<ConnectionQueries.ConnectionSnapshot> connection =
-                connectionQueries.findActive(session.scopeId(), IntegrationKind.GITLAB);
+        Optional<SourceConnection> connection = sources.findActive(session.scopeId(), IntegrationKind.GITLAB);
         if (connection.isEmpty()) {
             log.info("Skipped scheduled GitLab sync, no active connection: scopeId={}", session.scopeId());
             return;
@@ -131,7 +131,7 @@ public class GitLabDataSyncScheduler {
             syncJobService.run(
                     new SyncJobRequest(
                             session.scopeId(),
-                            connection.get().id(),
+                            connection.get().connectionId(),
                             IntegrationKind.GITLAB,
                             SyncJobType.RECONCILIATION,
                             SyncJobTrigger.SCHEDULED,
@@ -141,7 +141,7 @@ public class GitLabDataSyncScheduler {
             log.info(
                     "Skipped scheduled GitLab sync, already an active sync job: scopeId={}, connectionId={}",
                     session.scopeId(),
-                    connection.get().id());
+                    connection.get().connectionId());
         }
     }
 }

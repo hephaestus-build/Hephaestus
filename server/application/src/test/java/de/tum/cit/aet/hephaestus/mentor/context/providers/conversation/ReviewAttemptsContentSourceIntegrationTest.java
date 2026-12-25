@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
@@ -60,7 +60,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 import java.util.stream.Stream;
@@ -153,12 +152,9 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     private void wireScmWork() {
         var workspace = scenario.workspace();
         long nativeId = Objects.requireNonNull(scenario.item().getSourceId());
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                Long.toString(workspace.getId()),
-                new ConnectionConfig.GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(workspace.getId(), null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -166,7 +162,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         var repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("retained-work");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/retained-work");
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -180,7 +176,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         monitors.saveAndFlush(monitor);
         var pull = new PullRequest();
         pull.setNativeId(nativeId);
-        pull.setProvider(provider);
+        pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setRepository(repository);
         pull.setNumber(1);
         pull.setTitle("Retained reviewed work");
@@ -425,12 +421,17 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheDevelopersAttemptsInAFixedNumberOfStatementsHoweverManyRunsTheWorkspaceRetains() {
         long colleague = Objects.requireNonNull(data.member(workspace()).getId());
+        var rows = new TeamReviewRows(jdbc);
+        var readers = rows.team(workspace(), developerId);
         Runnable runs = () -> {
             for (int run = 0; run < 3; run++) {
                 var own = retainedReview(null);
                 retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
                 var theirs = retainedReview(null, json.createObjectNode().put("developerId", colleague));
                 retainedRun(UUID.randomUUID(), theirs.reviewId(), List.of(theirs));
+                var teams = retainedReview(null);
+                retainedRun(UUID.randomUUID(), teams.reviewId(), List.of(teams));
+                rows.readBy(teams.reviewId(), readers);
             }
         };
         runs.run();
@@ -531,6 +532,52 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                     .doesNotContain(teamJob.toString())
                     .doesNotContain(team.reviewId().toString());
         }
+        assertThat(itemPath(colleague).path("status").asString())
+                .as("the item's only runs are not the colleague's, and the read is complete, so it says so")
+                .isEqualTo("NOT_FOUND");
+    }
+
+    /** The reviewed item's own resource, as the developer's conversation reads it. */
+    private JsonNode itemPath(long developer) {
+        var item = scenario.item();
+        return attempts.read(
+                        workspace(),
+                        developer,
+                        ReviewAttemptsContentSource.resourceOf(
+                                item.getKind(), Objects.requireNonNull(item.getSourceId())),
+                        ConversationContextRequest.Sources.NONE)
+                .orElseThrow();
+    }
+
+    /** The source reads the newest 200 runs. As many newer runs of a team review leave a person's older run in it. */
+    @Test
+    void shouldStillListAPersonsRunAfterMoreTeamRunsThanItReads() {
+        var own = retainedReview(null);
+        var ownJob = retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
+        var team = retainedReview(null);
+        for (int run = 0; run < 200; run++) retainedRun(UUID.randomUUID(), team.reviewId(), List.of(team));
+        var rows = new TeamReviewRows(jdbc);
+        rows.readBy(team.reviewId(), rows.team(workspace(), developerId));
+
+        var overview = attempts.overview(workspace(), developerId);
+
+        assertThat(overview.path("attempts"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("jobId").asString()).isEqualTo(ownJob.toString()));
+        assertThat(overview.path("coverage").path("listingComplete").asBoolean())
+                .isTrue();
+    }
+
+    /** Only a team review's run is left out in silence: another run that names nobody may be anyone's own. */
+    @Test
+    void shouldSayTheListIsIncompleteForAnOperationalRunThatItCannotAttribute() {
+        var operational = retainedReview(null);
+        retainedRun(UUID.randomUUID(), operational.reviewId(), List.of());
+        new TeamReviewRows(jdbc).audience(operational.reviewId(), ReviewAudience.OPERATIONAL, null);
+
+        var coverage = attempts.overview(workspace(), developerId).path("coverage");
+
+        assertThat(coverage.path("attributionComplete").asBoolean()).isFalse();
     }
 
     @Test

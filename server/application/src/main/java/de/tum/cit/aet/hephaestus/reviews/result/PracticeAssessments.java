@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Instant;
@@ -59,7 +59,7 @@ public class PracticeAssessments implements AssessmentPort {
                 .toList();
         var readable =
                 own.stream().filter(ResultHistoryEntry::copyAuthorityComplete).toList();
-        var work = labels.labels(
+        var work = labels.modelLabels(
                 workspaceId, readable.stream().map(ResultHistoryEntry::item).toList());
         return new ObservationHistory(
                 readable.stream()
@@ -148,7 +148,7 @@ public class PracticeAssessments implements AssessmentPort {
                 .map(value -> project(
                         workspaceId,
                         value,
-                        labels.labels(workspaceId, List.of(value.item())).get(value.itemId())));
+                        labels.modelLabels(workspaceId, List.of(value.item())).get(value.itemId())));
     }
 
     private static boolean ownObservation(ResultHistoryEntry entry, long workspaceId, long accountId) {

@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -32,16 +34,17 @@ import org.springframework.transaction.annotation.Transactional;
  * Replay uses the recorded cutoff for copying tool results and the recorded decision on the answers, and reads no Slack
  * API.
  *
- * <p>Both lock the channel row, then hold the context fence of the workspace before they select. So a turn's write in
- * flight commits first and its tool results fall under the cutoff, and a later write finds its sandbox revoked
- * ({@code docs/contributor/transactions.mdx} § Lock in one order).
+ * <p>Both lock the workspace and the channel row ({@link SlackChannelLocks}), then hold the context fence of the
+ * workspace before they select. So a turn's write in flight commits first and its tool results fall under the cutoff, and
+ * a later write finds its sandbox revoked ({@code docs/contributor/transactions.mdx} § Lock in one order).
  */
 @Component
 @ConditionalOnServerRole
 public class SlackChannelErasure {
     private static final Logger log = LoggerFactory.getLogger(SlackChannelErasure.class);
 
-    private final ProviderEventStore providerEvents;
+    private final SlackChannelLocks locks;
+    private final StoredEvents providerEvents;
     private final SlackThreadRepository threads;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository consentEvents;
@@ -54,7 +57,8 @@ public class SlackChannelErasure {
     private final PrivacyJournal journal;
 
     public SlackChannelErasure(
-            ProviderEventStore providerEvents,
+            SlackChannelLocks locks,
+            StoredEvents providerEvents,
             SlackThreadRepository threads,
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentEventRepository consentEvents,
@@ -64,6 +68,7 @@ public class SlackChannelErasure {
             ConversationContextFence contextFence,
             ApplicationEventPublisher events,
             PrivacyJournal journal) {
+        this.locks = locks;
         this.journal = journal;
         this.contextFence = contextFence;
         this.events = events;
@@ -78,14 +83,14 @@ public class SlackChannelErasure {
 
     @Transactional
     public void erase(long workspaceId, String channelId, Instant erasedAt) {
-        channels.findForUpdate(workspaceId, channelId);
+        locks.hold(workspaceId, channelId);
         fence(workspaceId);
         // Slack's deletion time can precede an activation that Hephaestus recorded before the event arrived.
-        boolean collected = collected(workspaceId, channelId, null);
+        Instant collectedSince = collectedSince(workspaceId, channelId, null);
         eraseChannelRows(workspaceId, channelId);
         // Slack may deliver a deletion after its event time, while the channel content is still available.
         Instant copiesErasedThrough = conversationEntries
-                .redactCopyingToolResults(workspaceId, null, collected)
+                .redactCopyingToolResults(workspaceId, null, collectedSince)
                 .filter(createdAt -> createdAt.isAfter(erasedAt))
                 .orElse(erasedAt);
         journal.record(
@@ -95,7 +100,7 @@ public class SlackChannelErasure {
                         "channelId", new NativeId(channelId),
                         "erasedAt", erasedAt,
                         "copiesErasedThrough", copiesErasedThrough,
-                        "collected", collected));
+                        "collected", collectedSince != null));
         // A recovery manifest lists each channel erasure after its recovery point, with its cutoffs.
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "slack.channel_erased")
@@ -103,7 +108,7 @@ public class SlackChannelErasure {
                 .addKeyValue("slack.channel.id", channelId)
                 .addKeyValue("slack.channel.erased_at", erasedAt)
                 .addKeyValue("slack.channel.copies_erased_through", copiesErasedThrough)
-                .addKeyValue("slack.channel.collected", collected)
+                .addKeyValue("slack.channel.collected", collectedSince != null)
                 .log("A Slack channel was erased"));
     }
 
@@ -118,7 +123,7 @@ public class SlackChannelErasure {
             Instant erasedAt,
             Instant copiesErasedThrough,
             @Nullable Boolean collected) {
-        var channel = channels.findForUpdate(workspaceId, channelId);
+        var channel = locks.hold(workspaceId, channelId);
         fence(workspaceId);
         // A registration after the cutoff starts a new period. The prior revoke or disconnect erased the old rows.
         boolean registeredAgain = channel.isPresent()
@@ -126,10 +131,24 @@ public class SlackChannelErasure {
                         || consentEvents.existsByWorkspaceIdAndSlackChannelIdAndToStateAndCreatedAtAfter(
                                 workspaceId, channelId, ConsentState.PENDING, erasedAt));
         if (!registeredAgain) eraseChannelRows(workspaceId, channelId);
+        // A restored database without the activation holds only results from before it, so no answer used the channel.
         conversationEntries.redactCopyingToolResults(
                 workspaceId,
                 copiesErasedThrough,
-                collected != null ? collected : collected(workspaceId, channelId, erasedAt));
+                Boolean.FALSE.equals(collected)
+                        ? null
+                        : collectedSince(workspaceId, channelId, collected == null ? erasedAt : copiesErasedThrough));
+    }
+
+    /** Deletes the stored events of the channel, also those that a server handles now. */
+    void deleteEvents(long workspaceId, String channelId) {
+        providerEvents.deleteResource(workspaceId, IntegrationKind.SLACK, channelId);
+    }
+
+    /** Ends the stored events of one deleted message that no server handled yet, so none of them stores it later. */
+    void endWaiting(long workspaceId, String channelId, String ts) {
+        providerEvents.endByHeader(
+                workspaceId, IntegrationKind.SLACK, SlackEventHeaders.SOURCE, SlackEventHeaders.source(channelId, ts));
     }
 
     /** Orders the erasure after the turn writes in flight and revokes the workspace's turns when it commits. */
@@ -139,25 +158,26 @@ public class SlackChannelErasure {
     }
 
     /**
-     * Whether Hephaestus collected the channel's messages since its latest registration, up to {@code through}, or up
-     * to now without it: only then can an answer have used them. An earlier removal erased what an earlier activation
-     * collected, and a channel that never activated since takes only the tool results with it, as before. A removal
-     * keeps the activation before it. The journal entry records the live decision, so a replay repeats it.
+     * Since when Hephaestus collected the channel's messages: the first activation after its latest registration, up to
+     * {@code through}, or up to now without it. Null if it collected none. Only a later answer can have used what this
+     * period collected. An earlier removal answered for the period before it, so a channel that never activated since
+     * takes only the tool results with it. A removal keeps the activation before it. The journal entry records whether
+     * the live erasure found an activation, so a replay repeats it.
      */
-    private boolean collected(long workspaceId, String channelId, @Nullable Instant through) {
-        boolean active = false;
+    private @Nullable Instant collectedSince(long workspaceId, String channelId, @Nullable Instant through) {
+        Instant since = null;
         for (var event :
                 consentEvents.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(workspaceId, channelId)) {
             Instant at = event.getCreatedAt();
             if (through != null && at != null && at.isAfter(through)) break;
-            if (event.getToState() == ConsentState.PENDING) active = false;
-            if (event.getToState() == ConsentState.ACTIVE) active = true;
+            if (event.getToState() == ConsentState.PENDING) since = null;
+            if (event.getToState() == ConsentState.ACTIVE && since == null) since = at;
         }
-        return active;
+        return since;
     }
 
     private void eraseChannelRows(long workspaceId, String channelId) {
-        providerEvents.deleteResource(workspaceId, "slack", channelId);
+        deleteEvents(workspaceId, channelId);
         List<Long> threadIds = threads.findIdsByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
         channels.revokeConsent(workspaceId, channelId);
         conversationFeedback.eraseForThreads(workspaceId, threadIds);

@@ -1,21 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolution;
@@ -40,6 +42,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +57,8 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     private static final String EMAIL = "author@example.com";
@@ -69,6 +75,21 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommitIdentityResolutionService service;
+
+    @Autowired
+    private CommitErasure erasure;
+
+    @Autowired
+    private ActivityPersonDataCatalog activity;
+
+    @Autowired
+    private IdentityProviderLookup origins;
+
+    @Autowired
+    private ActivityLedgerRepository ledger;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private CommitIdentityResolutionRepository resolutions;
@@ -135,6 +156,46 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
         assertThat(actor(event)).isNull();
         assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
                 .isNull();
+    }
+
+    /** The write admission leaves an erased author out before. The statement refuses them also without it. */
+    @Test
+    void shouldNotNameAnErasedAuthorThatTheAdmissionLetThrough() {
+        jdbc.update("UPDATE git_commit SET author_id=? WHERE id=?", correct, commit);
+        databaseTestUtils.erase(providerId, "2", "");
+
+        assertThat(correctActors()).isZero();
+        assertThat(actor(event)).isEqualTo(wrong);
+
+        jdbc.update("DELETE FROM identity_restriction WHERE provider_id=?", providerId);
+        assertThat(correctActors()).isOne();
+        assertThat(actor(event)).isEqualTo(correct);
+    }
+
+    private int correctActors() {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> ledger.correctCommitActors(resolution, List.of(correct))));
+    }
+
+    /** An erasure selects its rows and can then wait, and the provider's answer arrives in that time. */
+    @Test
+    void shouldKeepTheEventThatACorrectionGivesToAnotherPersonWhileAnErasureWaits() {
+        UUID cleared = event(workspace(), commit("other@example.com", wrong), wrong, "COMMIT_CREATED", "commit");
+        var store = activity.contributors().stream()
+                .filter(candidate -> candidate.store().equals("activity_event"))
+                .findFirst()
+                .orElseThrow();
+        var scope = new PersonScope(null, List.of(), List.of(wrong));
+        var selection = store.select(scope);
+        apply(new Answer.Account(correct, 2));
+        jdbc.update("UPDATE activity_event SET actor_id=NULL WHERE id=?", cleared);
+
+        assertThat(store.erase(selection, scope)).isEqualTo(1);
+
+        assertThat(actor(event)).isEqualTo(correct);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_event WHERE id=?", Long.class, cleared))
+                .as("an event that names nobody can still be the erased person's")
+                .isZero();
     }
 
     @Test
@@ -268,16 +329,11 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     }
 
     private CommitIdentityResolutionJob job() {
-        var scopes = mock(RepositoryScopeProvider.class);
-        when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(1L));
-        var activeScm = mock(ActiveScmConnections.class);
-        when(activeScm.withToken(1L))
-                .thenReturn(Optional.of(new ActiveScm(
-                        1L,
-                        0L,
-                        IntegrationKind.GITHUB,
-                        new ConnectionConfig.GitHubPatConfig(null, serverUrl, Set.of()),
-                        new BearerToken("synthetic-correction-test-token", null))));
+        RepositoryScopeProvider scopes =
+                (_, nativeIds) -> nativeIds.stream().collect(Collectors.toMap(Function.identity(), _ -> List.of(1L)));
+        var connections = mock(SourceConnections.class);
+        when(connections.findForRequests(1L)).thenReturn(Optional.of(gitHubToken(1L, serverUrl)));
+        when(connections.hasToken(1L, IntegrationKind.GITHUB)).thenReturn(true);
         CommitIdentityProvider provider = new CommitIdentityProvider() {
             @Override
             public IntegrationKind kind() {
@@ -285,7 +341,8 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
             }
 
             @Override
-            public Batch answer(String name, long provider, long scope, ActiveScm credential, Set<Question> questions) {
+            public Batch answer(
+                    String name, long provider, long scope, SourceConnection connection, Set<Question> questions) {
                 Map<Question, Answer> answers = new HashMap<>();
                 questions.forEach(question -> answers.put(question, new Answer.Account(correct, 2)));
                 return new Batch(answers, null);
@@ -295,10 +352,12 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
                 resolutions,
                 pauses,
                 service,
+                erasure,
+                origins,
                 new CommitIdentityResolutionProperties(true, 1),
                 List.of(provider),
                 scopes,
-                activeScm,
+                connections,
                 new SimpleMeterRegistry());
     }
 

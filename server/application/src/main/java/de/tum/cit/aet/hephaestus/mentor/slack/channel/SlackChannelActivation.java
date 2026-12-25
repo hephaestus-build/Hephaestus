@@ -42,6 +42,14 @@ public class SlackChannelActivation {
                 .isPresent();
     }
 
+    /** {@link #isCurrent}, and holds the channel until the caller's transaction commits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdCurrent(long workspaceId, SlackConsentAnnouncement announcement) {
+        return channels.findForUpdate(workspaceId, announcement.channelId())
+                .filter(channel -> sameActivation(workspaceId, channel, announcement))
+                .isPresent();
+    }
+
     /**
      * The delivery key of each announcement that this channel setup can have posted. Each activation request posts
      * under a key of its own, so a retry has to look for the keys of the requests before it too.
@@ -98,6 +106,6 @@ public class SlackChannelActivation {
                 null,
                 next == ConsentState.FAILED ? "Consent announcement was not confirmed" : null));
         if (next == ConsentState.ACTIVE)
-            eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId));
+            eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId()));
     }
 }

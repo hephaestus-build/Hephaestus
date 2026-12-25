@@ -21,13 +21,16 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -38,13 +41,16 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityAutomationRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
+import de.tum.cit.aet.hephaestus.work.activity.EveryActivityEvent;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
@@ -78,6 +84,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
@@ -112,6 +122,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -149,7 +160,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private IdentityRepository publicIdentities;
@@ -264,6 +275,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private SqlReadMeasurement reads;
+
+    @Autowired
+    private QueryPlans plans;
+
+    @Autowired
+    private OpenWorkService openWorkService;
 
     @Autowired
     private ActivityAutomationService automationService;
@@ -408,13 +425,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 jdbc.update(
                         "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=(SELECT i.account_id"
                                 + " FROM identity i JOIN \"user\" u ON u.provider_id=i.provider_id AND"
-                                + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.team_key='')",
+                                + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.provider_team_id='')",
                         workspace.getId(),
                         ada.getId());
                 jdbc.update(
                         "UPDATE membership SET hidden=false WHERE workspace_id=? AND account_id=(SELECT i.account_id"
                                 + " FROM identity i JOIN \"user\" u ON u.provider_id=i.provider_id AND"
-                                + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.team_key='')",
+                                + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.provider_team_id='')",
                         workspace.getId(),
                         ada.getId());
                 jdbc.update(
@@ -434,10 +451,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .orElseThrow();
             assertThat(page().people()).hasSize(1);
             syncTargets.recordRepositoryLoss(syncTargets.beginReadersProof(
-                    workspace.getId(),
-                    monitor.getId(),
-                    monitored.getNativeId(),
-                    Objects.requireNonNull(monitored.getProvider().getId())));
+                    workspace.getId(), monitor.getId(), monitored.getNativeId(), monitored.getProviderId()));
             assertThat(page().people()).isEmpty();
             assertThat(page().repositories()).isEmpty();
             jdbc.update(
@@ -447,10 +461,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             confirm(
                     observations,
                     syncTargets.beginReadersProof(
-                            workspace.getId(),
-                            monitor.getId(),
-                            monitor.getNativeId(),
-                            Objects.requireNonNull(monitored.getProvider().getId())),
+                            workspace.getId(), monitor.getId(), monitor.getNativeId(), monitored.getProviderId()),
                     true);
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
         }
@@ -459,7 +470,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldKeepGitLabActivityClosedAfterADelayedGroupListing() {
             var source = ensureGitLabProvider();
             connectPublicSource(source);
-            monitored.setProvider(source);
+            monitored.setProviderId(Objects.requireNonNull(source.getId()));
             repositoryRepository.saveAndFlush(monitored);
             actorOnProvider(ada, source);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
@@ -474,10 +485,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .forRepository(monitor.getNativeId());
             var newer = syncTargets.beginReadersProof(
                     workspace.getId(), monitor.getId(), monitor.getNativeId(), providerId);
-            gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, source, newer);
+            gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, providerId, newer);
             assertThat(page().people()).isEmpty();
 
-            var rejected = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, source, older);
+            var rejected = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, providerId, older);
 
             var result = page();
             assertThat(result.people()).isEmpty();
@@ -494,7 +505,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldRefuseAnotherWorkspacesPublicAnswerAfterAnIdenticalPrivateRefresh() {
             var provider = ensureGitLabProvider();
             connectPublicSource(provider);
-            monitored.setProvider(provider);
+            monitored.setProviderId(Objects.requireNonNull(provider.getId()));
             repositoryRepository.saveAndFlush(monitored);
             actorOnProvider(ada, provider);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
@@ -515,7 +526,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             gitLabProjects.processGraphQlResponse(
                     privateAnswer,
                     null,
-                    provider,
+                    providerId,
                     syncTargets.beginReadersProof(observer.getId(), monitorId, monitored.getNativeId(), providerId));
             assertThat(page().people()).isEmpty();
 
@@ -523,9 +534,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .beginRepositoryReads(workspace.getId(), providerId)
                     .forRepository(monitored.getNativeId());
             var newer = syncTargets.beginReadersProof(observer.getId(), monitorId, monitored.getNativeId(), providerId);
-            assertThat(gitLabProjects.processGraphQlResponse(privateAnswer, null, provider, newer))
+            assertThat(gitLabProjects.processGraphQlResponse(privateAnswer, null, providerId, newer))
                     .isNotNull();
-            var rejected = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, provider, delayed);
+            var rejected = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, providerId, delayed);
 
             assertThat(page().people()).isEmpty();
             assertThat(repositoryRepository
@@ -540,7 +551,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldKeepAClosedAfterAnotherWorkspaceConfirmsTheGitLabProjectIsPublic() {
             var source = ensureGitLabProvider();
             connectPublicSource(source);
-            monitored.setProvider(source);
+            monitored.setProviderId(Objects.requireNonNull(source.getId()));
             repositoryRepository.saveAndFlush(monitored);
             actorOnProvider(ada, source);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
@@ -559,10 +570,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var a = syncTargets
                     .beginRepositoryReads(workspace.getId(), providerId)
                     .forRepository(nativeId);
-            gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, source, a);
+            gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, providerId, a);
 
             var freshB = syncTargets.beginReadersProof(b.getId(), otherId, nativeId, providerId);
-            gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, source, freshB);
+            gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, providerId, freshB);
 
             assertThat(repositoryRepository
                             .findById(monitored.getId())
@@ -584,7 +595,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var source = ensureGitLabProvider();
             long providerId = Objects.requireNonNull(source.getId());
             long nativeId = monitored.getNativeId();
-            monitored.setProvider(source);
+            monitored.setProviderId(Objects.requireNonNull(source.getId()));
             repositoryRepository.saveAndFlush(monitored);
             actorOnProvider(ada, source);
             connectPublicSource(source);
@@ -606,22 +617,25 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var delayed = syncTargets.beginReadersProof(workspace.getId(), otherId, nativeId, providerId);
 
             var foreign = repository("other-instance/widgets", false);
-            foreign.setProvider(gitProviderRepository
+            foreign.setProviderId(Objects.requireNonNull(gitProviderRepository
                     .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
                     .orElseGet(() -> gitProviderRepository.save(
-                            new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de"))));
+                            new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")))
+                    .getId()));
             foreign.setNativeId(nativeId);
             foreign.setVisibility(Repository.Visibility.PUBLIC);
             foreign.setPrivate(false);
             repositoryRepository.saveAndFlush(foreign);
             var foreignWorkspace = createWorkspace(
                     "gitlab-elsewhere", "Elsewhere", "other-instance", AccountType.ORG, persistUser("other-owner"));
-            connectActivitySource(foreignWorkspace, foreign.getProvider());
+            connectActivitySource(
+                    foreignWorkspace,
+                    gitProviderRepository.findById(foreign.getProviderId()).orElseThrow());
             long foreignMonitor = repositoryToMonitorRepository
                     .saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                             foreignWorkspace, foreign.getNameWithOwner(), nativeId))
                     .getId();
-            long foreignProvider = Objects.requireNonNull(foreign.getProvider().getId());
+            long foreignProvider = foreign.getProviderId();
             confirm(
                     observations,
                     syncTargets.beginReadersProof(foreignWorkspace.getId(), foreignMonitor, nativeId, foreignProvider),
@@ -639,7 +653,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             assertThat(page().people()).hasSize(newerPublicRead ? 1 : 0);
             if (!newerPublicRead) {
-                var response = gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, source, delayed);
+                var response =
+                        gitLabProjects.processGraphQlResponse(gitLabProject("public"), null, providerId, delayed);
                 assertThat(Objects.requireNonNull(response).applied()).isFalse();
                 assertThat(page().people()).isEmpty();
             }
@@ -743,10 +758,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             sharedMonitor.setNativeId(monitored.getNativeId());
             sharedMonitor = repositoryToMonitorRepository.save(sharedMonitor);
             syncTargets.recordRepositoryLoss(syncTargets.beginReadersProof(
-                    other.getId(),
-                    sharedMonitor.getId(),
-                    monitored.getNativeId(),
-                    Objects.requireNonNull(monitored.getProvider().getId())));
+                    other.getId(), sharedMonitor.getId(), monitored.getNativeId(), monitored.getProviderId()));
             UUID otherEvent = UUID.randomUUID();
             activityEventRepository.insertIfAbsent(
                     otherEvent,
@@ -779,12 +791,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldPublishOnlyGitHubAndGitLabActivity(IdentityProviderType type) {
             var provider =
                     gitProviderRepository.save(new IdentityProvider(type, "https://public-" + type + ".example"));
-            monitored.setProvider(provider);
+            monitored.setProviderId(Objects.requireNonNull(provider.getId()));
             repositoryRepository.save(monitored);
-            ada.setProvider(provider);
+            ada.setProviderId(Objects.requireNonNull(provider.getId()));
             userRepository.save(ada);
             var work = issue(monitored, Issue.State.OPEN, ada);
-            work.setProvider(provider);
+            work.setProviderId(Objects.requireNonNull(provider.getId()));
             work.setHtmlUrl(
                     provider.getServerUrl() + "/" + monitored.getNameWithOwner() + "/issues/" + work.getNumber());
             issueRepository.save(work);
@@ -815,9 +827,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             TestUserFactory.ensureAccountForUser(accountRepository, publicIdentities, ada);
             var identity = publicIdentities
                     .findActiveByProviderSubject(
-                            Objects.requireNonNull(ada.getProvider().getId()),
-                            ada.getNativeId().toString(),
-                            null)
+                            ada.getProviderId(), ada.getNativeId().toString(), null)
                     .orElseThrow();
             var account = identity.getAccount();
             long accountId = Objects.requireNonNull(account.getId());
@@ -849,9 +859,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             TestUserFactory.ensureAccountForUser(accountRepository, publicIdentities, ada);
             var identity = publicIdentities
                     .findActiveByProviderSubject(
-                            Objects.requireNonNull(ada.getProvider().getId()),
-                            ada.getNativeId().toString(),
-                            null)
+                            ada.getProviderId(), ada.getNativeId().toString(), null)
                     .orElseThrow();
             long accountId = Objects.requireNonNull(identity.getAccount().getId());
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
@@ -862,14 +870,33 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertErasedActivityHidden(ada);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"ERASED", "HIDE_PUBLIC"})
+        void shouldShowAContributorWhoseKeyIsRestrictedOnlyInATeam(String kind) {
+            var guest = persistUser("guest-without-account");
+            record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                            + " VALUES (?,?,?,?,?)",
+                    UUID.randomUUID(),
+                    guest.getProviderId(),
+                    guest.getNativeId().toString(),
+                    "a-team",
+                    kind);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(guest.getLogin());
+            jdbc.update(
+                    "UPDATE identity_restriction SET provider_team_id='' WHERE provider_id=? AND provider_user_key=?",
+                    guest.getProviderId(),
+                    guest.getNativeId().toString());
+            assertThat(page().people()).isEmpty();
+        }
+
         @Test
         void shouldListOnlyWhatAnAdminHidAndNeverAPersonWhoHidThemselves() {
             TestUserFactory.ensureAccountForUser(accountRepository, publicIdentities, ada);
             var identity = publicIdentities
                     .findActiveByProviderSubject(
-                            Objects.requireNonNull(ada.getProvider().getId()),
-                            ada.getNativeId().toString(),
-                            null)
+                            ada.getProviderId(), ada.getNativeId().toString(), null)
                     .orElseThrow();
             long accountId = Objects.requireNonNull(identity.getAccount().getId());
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
@@ -935,18 +962,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
             jdbc.update(
                     "UPDATE account SET public_activity_visible=false WHERE id IN (SELECT account_id FROM identity"
-                            + " WHERE provider_id=? AND provider_user_key=? AND team_key='')",
-                    ada.getProvider().getId(),
+                            + " WHERE provider_id=? AND provider_user_key=? AND provider_team_id='')",
+                    ada.getProviderId(),
                     ada.getNativeId().toString());
             workspaceMembershipService.updateMemberVisibility(
                     workspace.getId(), workspaceMembershipService.accountIdForUser(zoe.getId()), true);
             assertThat(page().people()).isEmpty();
             jdbc.update(
                     "UPDATE account SET public_activity_visible=true WHERE id IN (SELECT account_id FROM identity"
-                            + " WHERE provider_id=? AND provider_user_key=? AND team_key='')",
-                    ada.getProvider().getId(),
+                            + " WHERE provider_id=? AND provider_user_key=? AND provider_team_id='')",
+                    ada.getProviderId(),
                     ada.getNativeId().toString());
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
+            jdbc.update("UPDATE account SET status='DELETING' WHERE id=?", accountId(ada));
+            assertThat(page().people())
+                    .as("an account that is being deleted hides at once")
+                    .isEmpty();
         }
 
         @Test
@@ -995,8 +1026,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(before.coverage().totalRepositories()).isEqualTo(1);
             jdbc.update(
                     "UPDATE account SET public_activity_visible=false WHERE id IN (SELECT account_id FROM identity"
-                            + " WHERE provider_id=? AND provider_user_key=? AND team_key='')",
-                    ada.getProvider().getId(),
+                            + " WHERE provider_id=? AND provider_user_key=? AND provider_team_id='')",
+                    ada.getProviderId(),
                     ada.getNativeId().toString());
             var after = page();
             assertThat(after.people()).extracting(p -> p.login()).containsExactly(zoe.getLogin());
@@ -1008,15 +1039,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldExcludeSuppressedPeopleEvenWhenTheirLedgerRowsRemain() {
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
-            databaseTestUtils.erase(
-                    Objects.requireNonNull(ada.getProvider().getId()),
-                    ada.getNativeId().toString(),
-                    "");
+            databaseTestUtils.erase(ada.getProviderId(), ada.getNativeId().toString(), "");
             assertThat(page().people()).isEmpty();
             jdbc.update(
                     "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=(SELECT i.account_id FROM"
                             + " identity i JOIN \"user\" u ON u.provider_id=i.provider_id AND"
-                            + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.team_key='')",
+                            + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.provider_team_id='')",
                     workspace.getId(),
                     ada.getId());
         }
@@ -1110,6 +1138,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace, Objects.requireNonNull(saved.getId()), WorkspaceRole.MEMBER);
             member.setOnboardingSeenRevision(0L);
             member.setPublicActivitySeen(true);
+            member.setGetStartedHidden(true);
             workspaceMembershipRepository.saveAndFlush(member);
             var scope = new PersonScope(saved.getId(), List.of(), List.of());
             var accountStore = personDataRegistry.stores().stream()
@@ -1127,9 +1156,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .isFalse());
             assertThat(membershipStore.export(membershipStore.select(scope), scope))
                     .singleElement()
-                    .satisfies(
-                            row -> assertThat(row.path("public_activity_seen").asBoolean())
-                                    .isTrue());
+                    .satisfies(row -> {
+                        assertThat(row.path("public_activity_seen").asBoolean()).isTrue();
+                        assertThat(row.path("get_started_hidden_at").asString()).isNotBlank();
+                    });
         }
 
         @Test
@@ -1261,6 +1291,31 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectBody(Void.class);
         }
 
+        private void setInstancePolicy(boolean allowed) {
+            String etag = Objects.requireNonNull(webTestClient
+                    .get()
+                    .uri("/admin/settings/public-activity")
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .returnResult(Void.class)
+                    .getResponseHeaders()
+                    .getETag());
+            webTestClient
+                    .put()
+                    .uri("/admin/settings/public-activity")
+                    .headers(headers -> {
+                        headers.setBearerAuth("mock-jwt-token-for-admin-user");
+                        headers.setIfMatch(etag);
+                    })
+                    .bodyValue(Map.of("allowed", allowed))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(Void.class);
+        }
+
         @Test
         void shouldReservePublicationChangesForAdministratorsAndApplyBothSwitchesImmediately() {
             ensureAdminMembership(workspace);
@@ -1312,25 +1367,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectHeader()
                     .doesNotExist("X-Robots-Tag")
                     .expectBody(Void.class);
-            webTestClient
-                    .put()
-                    .uri("/admin/settings/public-activity")
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .bodyValue(Map.of("allowed", false))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(Void.class);
+            setInstancePolicy(false);
             error(workspace.getWorkspaceSlug());
-            webTestClient
-                    .put()
-                    .uri("/admin/settings/public-activity")
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .bodyValue(Map.of("allowed", true))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(Void.class);
+            setInstancePolicy(true);
             webTestClient
                     .patch()
                     .uri("/workspaces/{slug}/public-activity", workspace.getWorkspaceSlug())
@@ -1696,20 +1735,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             workspace = createWorkspace(
                     "public-second", "Second", "public-second-org", AccountType.ORG, persistUser("second-owner"));
             ensureMembership(workspace, ada, WorkspaceRole.MEMBER);
-            var connection = connections.saveAndFlush(new Connection(
-                    workspace,
-                    IntegrationKind.GITHUB,
-                    "public-second",
-                    new ConnectionConfig.GitHubAppConfig(9303L, workspace.getAccountLogin(), null, Set.of())));
-            connectionService.transition(
-                    connection,
-                    new ConnectionService.TransitionRequest(
-                            IntegrationState.ACTIVE,
-                            "TEST_CONNECTED",
-                            "SYSTEM",
-                            "public-second",
-                            UUID.randomUUID().toString(),
-                            "Source connected"));
+            var connection = connections.saveAndFlush(
+                    new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9303L, null)));
+            ConnectionFixtures.connect(connectionLifecycle, connection);
             var sharedMonitor = new RepositoryToMonitor();
             sharedMonitor.setWorkspace(workspace);
             sharedMonitor.setNameWithOwner(monitored.getNameWithOwner());
@@ -1758,8 +1786,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person(zoe).counts().peopleHelped()).isEqualTo(1);
             jdbc.update(
                     "UPDATE account SET public_activity_visible=false WHERE id IN (SELECT account_id FROM identity"
-                            + " WHERE provider_id=? AND provider_user_key=? AND team_key='')",
-                    ada.getProvider().getId(),
+                            + " WHERE provider_id=? AND provider_user_key=? AND provider_team_id='')",
+                    ada.getProviderId(),
                     ada.getNativeId().toString());
             var visible = person(zoe);
             assertThat(visible.counts().pullRequestsReviewed()).isEqualTo(1);
@@ -1808,7 +1836,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 var foreign = repository("foreign/" + type, false);
                 var foreignProvider =
                         gitProviderRepository.save(new IdentityProvider(type, "https://foreign-" + type + ".example"));
-                foreign.setProvider(foreignProvider);
+                foreign.setProviderId(Objects.requireNonNull(foreignProvider.getId()));
                 foreign.setNameWithOwner(monitored.getNameWithOwner());
                 foreign.setHtmlUrl(foreignProvider.getServerUrl() + "/" + monitored.getNameWithOwner());
                 foreign.setNativeId(monitored.getNativeId());
@@ -1816,7 +1844,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 foreign.setPrivate(false);
                 repositoryRepository.save(foreign);
                 var outsider = persistUser("foreign-public-" + type);
-                outsider.setProvider(foreignProvider);
+                outsider.setProviderId(Objects.requireNonNull(foreignProvider.getId()));
                 userRepository.save(outsider);
                 record(
                         outsider,
@@ -1854,22 +1882,17 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace.getId(),
                     monitored.getNameWithOwner());
             var connection = connections
-                    .findByWorkspaceIdAndKindAndInstanceKey(
-                            workspace.getId(), IntegrationKind.GITHUB, "activity-open-work")
+                    .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, "9301")
                     .orElseThrow();
-            ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+            ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(connection);
             connection = connections.saveAndFlush(
-                    new Connection(workspace, IntegrationKind.GITHUB, "activity-pending-work", connection.getConfig()));
-            for (IntegrationState state : List.of(
-                    IntegrationState.PENDING,
-                    IntegrationState.ACTIVE,
-                    IntegrationState.SUSPENDED,
-                    IntegrationState.UNINSTALLED,
-                    IntegrationState.ACTIVE)) {
+                    new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9304L, null)));
+            for (ConnectionState state :
+                    List.of(ConnectionState.ACTIVE, ConnectionState.DISCONNECTED, ConnectionState.ACTIVE)) {
                 ConnectionFixtures.reachState(connection, state);
                 connection = connections.saveAndFlush(connection);
-                if (state == IntegrationState.ACTIVE) {
+                if (state == ConnectionState.ACTIVE) {
                     assertThat(page().people()).isEmpty();
                     var target = repositoryToMonitorRepository
                             .findByWorkspaceIdAndNameWithOwner(workspace.getId(), monitored.getNameWithOwner())
@@ -1880,11 +1903,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                                     workspace.getId(),
                                     target.getId(),
                                     monitored.getNativeId(),
-                                    Objects.requireNonNull(
-                                            monitored.getProvider().getId())),
+                                    monitored.getProviderId()),
                             true);
                 }
-                boolean available = state == IntegrationState.ACTIVE || state == IntegrationState.SUSPENDED;
+                boolean available = state == ConnectionState.ACTIVE;
                 assertThat(page().people()).hasSize(available ? 1 : 0);
                 get("/people", uri -> uri)
                         .isOk()
@@ -2046,21 +2068,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             boolean gitlab = provider.getType() == IdentityProviderType.GITLAB;
             IntegrationKind kind = gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
             ConnectionConfig config = gitlab
-                    ? new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null)
-                    : new ConnectionConfig.GitHubAppConfig(
-                            9302L, workspace.getAccountLogin(), provider.getServerUrl(), Set.of());
+                    ? new GitLabConfig(provider.getServerUrl(), 42L, null)
+                    : new GitHubAppConfig(9302L, provider.getServerUrl());
             retireScmSources();
-            var connection =
-                    connections.saveAndFlush(new Connection(workspace, kind, "public-" + provider.getType(), config));
-            connectionService.transition(
-                    connection,
-                    new ConnectionService.TransitionRequest(
-                            IntegrationState.ACTIVE,
-                            "TEST_CONNECTED",
-                            "SYSTEM",
-                            "public-activity",
-                            UUID.randomUUID().toString(),
-                            "Source connected"));
+            var connection = connections.saveAndFlush(new Connection(workspace.getId(), kind, config));
+            ConnectionFixtures.connect(connectionLifecycle, connection);
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),"
                             + " public_observation_at = statement_timestamp()"
@@ -2068,15 +2080,41 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace.getId());
         }
 
+        /**
+         * A sync that brings the actor back and a ledger row that stayed must not show an erased person again, also
+         * while the page lists contributors without an account.
+         */
         private void assertErasedActivityHidden(User actor) {
             assertThat(page().people()).isEmpty();
             assertThat(jdbc.queryForObject(
                             "SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=? AND"
-                                    + " provider_user_key=? AND team_key='' AND kind='ERASED')",
+                                    + " provider_user_key=? AND provider_team_id='' AND kind='ERASED')",
                             Boolean.class,
-                            actor.getProvider().getId(),
+                            actor.getProviderId(),
                             actor.getNativeId().toString()))
                     .isTrue();
+            // The person also hid their activity before the erasure. From here, only the erasure hides them.
+            jdbc.update(
+                    "DELETE FROM identity_restriction WHERE provider_id=? AND provider_user_key=? AND kind<>'ERASED'",
+                    actor.getProviderId(),
+                    actor.getNativeId().toString());
+            var returned = userRepository
+                    .findByNativeIdAndProviderId(actor.getNativeId(), actor.getProviderId())
+                    .orElseGet(() -> {
+                        var synced = persistUser(actor.getLogin());
+                        synced.setNativeId(actor.getNativeId());
+                        return userRepository.saveAndFlush(synced);
+                    });
+            UUID refused = record(returned, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
+            assertThat(activityEventRepository.findById(refused))
+                    .as("the ledger records nothing for an erased person")
+                    .isEmpty();
+            var guest = persistUser("guest-without-account");
+            UUID stayed = record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3, DAY);
+            jdbc.update("UPDATE activity_event SET actor_id=? WHERE id=?", returned.getId(), stayed);
+            assertThat(page().people()).isEmpty();
+            jdbc.update("UPDATE activity_event SET actor_id=? WHERE id=?", guest.getId(), stayed);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(guest.getLogin());
         }
 
         private String error(String slug) {
@@ -2099,6 +2137,24 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         private PublicActivityDTO page() {
             return page(uri -> uri);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldLookUpEachPersonByTheirKeyAndNeverReadAllPeople(boolean withoutAccount) {
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            everyMemberReads();
+            var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
+            var read =
+                    reads.measure(() -> peopleService.publicPeople(workspace.getId(), range, Set.of(), withoutAccount));
+            // Not the index of the restrictions: the test has almost none, and PostgreSQL then reads them all at once.
+            assertThat(plans.indexScans(read.sql()))
+                    .filteredOn(scan -> scan.condition().contains("provider_user_key"))
+                    .extracting(scan -> scan.index())
+                    .contains("ix_identity_person");
+            assertThat(plans.fullScans(read.sql()))
+                    .extracting(scan -> scan.table())
+                    .doesNotContain("identity", "identity_restriction", "account");
         }
 
         private long helpedInTheList(User person) {
@@ -2481,7 +2537,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         private User on(IdentityProvider provider, User member) {
             User there = new User();
             there.setNativeId(nativeIds.incrementAndGet());
-            there.setProvider(provider);
+            there.setProviderId(Objects.requireNonNull(provider.getId()));
             there.setLogin(member.getLogin());
             there.setName(member.getName());
             there.setHtmlUrl(provider.getServerUrl() + "/" + member.getLogin());
@@ -2542,8 +2598,69 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(after.value().people()).extracting(p -> p.person().id()).containsAll(added);
             assertThat(after.cost()).isEqualTo(before.cost());
             // One of them binds the workspace, because row security guards who reads a private repository.
-            assertThat(after.cost().statements()).isEqualTo(11);
+            assertThat(after.cost().statements()).isEqualTo(12);
             assertThat(after.cost().entities()).isZero();
+        }
+
+        @Test
+        void shouldNameTheLatestWorkOfEachPersonInTheRange() {
+            PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
+            Issue discussed = issue(monitored, Issue.State.OPEN, zoe);
+            record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, zoesWork.getId(), DAY);
+            record(
+                    zoe,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    comment(discussed, zoe).getId(),
+                    DAY.plusSeconds(60));
+            record(
+                    ada,
+                    ActivityEventType.REVIEW_APPROVED,
+                    ActivityTargetType.REVIEW,
+                    review(zoesWork, ada, PullRequestReview.State.APPROVED).getId(),
+                    DAY.plusSeconds(120));
+            record(
+                    ada,
+                    ActivityEventType.ISSUE_CREATED,
+                    ActivityTargetType.ISSUE,
+                    discussed.getId(),
+                    Instant.parse(TO).plusSeconds(60));
+            record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, Long.MAX_VALUE, DAY);
+            record(
+                    zoe,
+                    ActivityEventType.ISSUE_CREATED,
+                    ActivityTargetType.ISSUE,
+                    issue(unmonitored, Issue.State.OPEN, zoe).getId(),
+                    DAY.plusSeconds(180),
+                    unmonitored);
+
+            var people = members(uri -> uri);
+
+            assertThat(lastWork(people, zoe).occurredAt())
+                    .as("the later issue is in a repository outside the workspace")
+                    .isEqualTo(DAY.plusSeconds(60));
+            assertThat(lastWork(people, zoe).work()).satisfies(work -> {
+                assertThat(work.type()).isEqualTo(WorkItemDTO.WorkItemType.ISSUE);
+                assertThat(work.number()).isEqualTo(discussed.getNumber());
+                assertThat(work.title()).isEqualTo(discussed.getTitle());
+                assertThat(work.repository().key()).isEqualTo(monitored.getNameWithOwner());
+            });
+            assertThat(lastWork(people, ada).occurredAt())
+                    .as("the range ends before the issue")
+                    .isEqualTo(DAY.plusSeconds(120));
+            assertThat(lastWork(people, ada).work())
+                    .satisfies(work -> assertThat(work.number()).isEqualTo(zoesWork.getNumber()));
+            assertThat(lastWork(people, caller).work())
+                    .as("work that is no longer known keeps its time")
+                    .isNull();
+        }
+
+        private static ActivityLastWorkDTO lastWork(List<ActivityPersonDTO> people, User user) {
+            return Objects.requireNonNull(people.stream()
+                    .filter(row -> row.person().id().equals(user.getId()))
+                    .findFirst()
+                    .orElseThrow()
+                    .lastWork());
         }
 
         @Test
@@ -2622,9 +2739,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     administrator,
                     null,
                     List.of(new PersonIdentity(
-                            Objects.requireNonNull(machine.getProvider().getId()),
-                            machine.getNativeId().toString(),
-                            null)));
+                            machine.getProviderId(), machine.getNativeId().toString(), null)));
             UUID requestId = preview.request().getId();
             personData.requestErasure(requestId, administrator, true, false);
             jdbc.update("UPDATE person_data_request SET state=? WHERE id=?", state.name(), requestId);
@@ -2707,7 +2822,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person.counts().activeWeeks()).isEqualTo(2);
             assertThat(person.weeks()).hasSize(2);
             // One of them binds the workspace, because row security guards who reads a private repository.
-            assertThat(measured.cost().statements()).isEqualTo(11);
+            assertThat(measured.cost().statements()).isEqualTo(12);
             assertThat(measured.cost().entities()).isZero();
         }
 
@@ -2847,6 +2962,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .extracting(ActivityWorkDTO::id)
                 .contains("work:" + shownIssue.getId())
                 .doesNotContain("work:" + hiddenIssue.getId());
+        assertThat(workList("/work/list", uri -> uri).content())
+                .extracting(ActivityWorkDTO::id)
+                .contains("work:" + shownIssue.getId())
+                .doesNotContain("work:" + hiddenIssue.getId());
+        get("/people/" + ada.getId() + "/work/list", uri -> uri).isNotFound();
 
         workspaceMembershipService.updateMemberVisibility(workspace.getId(), account, false);
         assertThat(members(uri -> uri)).extracting(row -> row.person().id()).contains(ada.getId(), zoe.getId());
@@ -2942,12 +3062,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldCountAndDateOnlyActivityByAccountsOfTheMonitoredRepositorysProvider() {
         User elsewhere = member("activity-gitlab-ada", "Ada on GitLab");
-        elsewhere.setProvider(ensureGitLabProvider());
+        elsewhere.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         elsewhere = userRepository.save(elsewhere);
         // The member's GitHub account, which reads the monitored repository.
         User onGitHub = new User();
         onGitHub.setNativeId(elsewhere.getNativeId());
-        onGitHub.setProvider(ensureGitHubProvider());
+        onGitHub.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         onGitHub.setLogin("activity-gitlab-ada-github");
         onGitHub.setType(User.Type.USER);
         userRepository.save(onGitHub);
@@ -2980,6 +3100,86 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 null,
                 Set.of(monitored.getNameWithOwner()));
         assertThat(detail.counts().contributions()).isEqualTo(1);
+    }
+
+    /** The events of a provider, through the listener that records them. */
+    @Nested
+    class RecordedWithItsChange {
+        @Autowired
+        private ApplicationEventPublisher publisher;
+
+        @Test
+        void shouldShowAMergeAsSoonAsItIsStored() {
+            PullRequest pull = pullRequest(ada, monitored, work -> work);
+
+            transactions.executeWithoutResult(ignored -> {
+                PullRequest merged =
+                        pullRequestRepository.findById(pull.getId()).orElseThrow();
+                merged.setState(Issue.State.MERGED);
+                merged.setMerged(true);
+                merged.setMergedAt(DAY.plusSeconds(60));
+                publisher.publishEvent(new ScmDomainEvent.PullRequestMerged(
+                        ScmEventPayload.PullRequestData.from(pullRequestRepository.save(merged)),
+                        EventContext.forSync(
+                                workspace.getId(),
+                                RepositoryRef.from(monitored),
+                                IdentityProviderType.GITHUB,
+                                DAY.plusSeconds(90))));
+            });
+
+            assertThat(work(uri -> uri).content())
+                    .singleElement()
+                    .satisfies(entry -> assertThat(entry.actions())
+                            .extracting(ActivityActionDTO::kind, ActivityActionDTO::count)
+                            .containsExactly(tuple(ActivityKind.PULL_REQUEST_MERGED, 1)));
+            assertThat(summary(uri -> uri).pullRequestsMerged()).isEqualTo(1);
+        }
+
+        @Test
+        void shouldCountAndExportOneEventOfEachKind() {
+            PullRequest pull = pullRequest(ada, monitored, work -> work);
+            long thread = Objects.requireNonNull(
+                    jdbc.queryForObject("""
+                    INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,state,resolved_by_id)
+                    VALUES (-172,?,?,'RESOLVED',?) RETURNING id
+                    """, Long.class, monitored.getProviderId(), pull.getId(), zoe.getId()));
+            Issue issue = issue(monitored, Issue.State.CLOSED, ada);
+            issue.setAuthor(ada);
+            issueRepository.save(issue);
+            var events = new EveryActivityEvent(
+                    workspace.getId(),
+                    Objects.requireNonNull(RepositoryRef.from(monitored)),
+                    ada.getId(),
+                    zoe.getId(),
+                    pull.getId(),
+                    issue.getId(),
+                    review(pull, zoe, PullRequestReview.State.APPROVED).getId(),
+                    comment(pull, zoe).getId(),
+                    -171L,
+                    thread,
+                    -173L);
+
+            for (var type : ActivityEventType.values()) {
+                transactions.executeWithoutResult(ignored -> publisher.publishEvent(events.of(type)));
+            }
+
+            assertThat(summary(uri -> uri.queryParam("login", "z-ada")))
+                    .isEqualTo(new TypeCounts(1, 1, 1, 0, 0, 0, 0, 0, 1, 1));
+            assertThat(summary(uri -> uri.queryParam("login", "a-zoe")))
+                    .isEqualTo(new TypeCounts(0, 0, 0, 1, 1, 1, 1, 1, 0, 0));
+            // The export also holds the deletion of an item that the person wrote, which names no actor.
+            assertThat(exported(ada)).isEqualTo(18);
+            assertThat(exported(zoe)).isEqualTo(13);
+        }
+
+        private int exported(User person) {
+            var scope = new PersonScope(null, List.of(), List.of(person.getId()));
+            var store = personDataRegistry.stores().stream()
+                    .filter(candidate -> candidate.store().equals("activity_event"))
+                    .findFirst()
+                    .orElseThrow();
+            return store.export(store.select(scope), scope).size();
+        }
     }
 
     @Nested
@@ -3093,7 +3293,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 });
                 assertThat(page.nextCursor()).isNull();
                 assertThat(publicIdentities.findActiveByProviderSubject(
-                                Objects.requireNonNull(contributor.getProvider().getId()),
+                                contributor.getProviderId(),
                                 contributor.getNativeId().toString(),
                                 null))
                         .isEmpty();
@@ -3180,6 +3380,58 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     class Work {
 
         @Test
+        void shouldListTheWholeRangeAtOnceForEveryoneAPersonAndTheReader() {
+            int moreThanOnePage = 31;
+            for (int i = 1; i <= moreThanOnePage; i++) {
+                record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
+            }
+            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -900L, DAY);
+            record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -901L, DAY);
+            record(
+                    caller,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    -902L,
+                    DAY.plusSeconds(1));
+
+            var everyone = workList("/work/list", uri -> uri);
+            assertThat(everyone.tooLong()).isFalse();
+            assertThat(everyone.content()).hasSize(moreThanOnePage + 3);
+            assertThat(everyone.content())
+                    .extracting(ActivityWorkDTO::lastOccurredAt)
+                    .isSortedAccordingTo(Comparator.reverseOrder());
+            assertThat(everyone.coverage().totalRepositories()).isEqualTo(1);
+            assertThat(everyone.coverage().completeRepositories()).isZero();
+            assertThat(workList("/people/" + ada.getId() + "/work/list", uri -> uri)
+                            .content())
+                    .hasSize(moreThanOnePage)
+                    .allSatisfy(work -> assertThat(work.people())
+                            .extracting(person -> person.id())
+                            .containsExactly(ada.getId()));
+            assertThat(workList("/me/work/list", uri -> uri).content()).hasSize(2);
+            assertThat(workList("/me/work/list", uri -> uri.queryParam("kinds", ActivityKind.COMMENTED))
+                            .content())
+                    .singleElement()
+                    .satisfies(work -> assertThat(work.actions())
+                            .containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 1)));
+        }
+
+        @Test
+        void shouldListNothingWhenTheRangeHoldsMoreThanTheLimit() {
+            for (int i = 1; i <= ActivityWorkListDTO.LIMIT; i++) {
+                record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
+            }
+            var atTheLimit = workList("/work/list", uri -> uri);
+            assertThat(atTheLimit.tooLong()).isFalse();
+            assertThat(atTheLimit.content()).hasSize(ActivityWorkListDTO.LIMIT);
+
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -5000L, DAY);
+            var above = workList("/work/list", uri -> uri);
+            assertThat(above.tooLong()).isTrue();
+            assertThat(above.content()).isEmpty();
+        }
+
+        @Test
         void shouldListCommentsAndAnApprovalOnOnePullRequestAsOneEntry() {
             PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
             PullRequestReview approval = review(zoesWork, ada, PullRequestReview.State.APPROVED);
@@ -3219,6 +3471,32 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .as("by name: Ada before Zoe, though a-zoe logs in before z-ada")
                     .extracting(person -> person.id())
                     .containsExactly(ada.getId(), zoe.getId());
+        }
+
+        @Test
+        void shouldNotMoveWorkUpWhenOnlyAnAutomationActsOnIt() {
+            User machine = persistUser("machine-contributor");
+            PullRequest older = pullRequest(zoe, monitored, work -> work);
+            PullRequest newer = pullRequest(ada, monitored, work -> work);
+            record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, older.getId(), DAY);
+            record(
+                    ada,
+                    ActivityEventType.PULL_REQUEST_OPENED,
+                    ActivityTargetType.PULL_REQUEST,
+                    newer.getId(),
+                    DAY.plusSeconds(60));
+            record(
+                    machine,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    comment(older, machine).getId(),
+                    DAY.plusSeconds(120));
+            automationService.classify(workspace.getId(), machine.getId(), true);
+
+            assertThat(work(uri -> uri).content())
+                    .extracting(ActivityWorkDTO::id)
+                    .containsExactly("work:" + newer.getId(), "work:" + older.getId());
+            assertThat(entry(work(uri -> uri), older).lastOccurredAt()).isEqualTo(DAY);
         }
 
         @Test
@@ -3418,6 +3696,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Nested
     class Teams {
 
+        private static final String ORGANIZATION = "activity-org-now";
+
+        private Organization home;
+
         private Team platform;
 
         /** A sub-team of {@link #platform}; Zoe is its member and it can write to the monitored repository. */
@@ -3425,13 +3707,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @BeforeEach
         void seedTeams() {
-            Organization organization = new Organization();
-            organization.setNativeId(nativeIds.incrementAndGet());
-            organization.setLogin(workspace.getAccountLogin());
-            organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
-            organization.setProvider(ensureGitHubProvider());
-            workspace.setOrganizationId(
-                    organizationRepository.save(organization).getId());
+            // The workspace can still store the login that the organization had before.
+            home = organization(ORGANIZATION);
+            workspace.setOrganizationId(home.getId());
             workspace = workspaceRepository.save(workspace);
 
             platform = team("platform", null);
@@ -3601,13 +3879,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Workspace other = createWorkspace(
                     "activity-other", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
             Team elsewhere = team("elsewhere", null);
-            elsewhere.setOrganization(other.getAccountLogin());
+            elsewhere.setOrganization(organization(other.getAccountLogin()));
             elsewhere = teamRepository.save(elsewhere);
-            String elsewhereKey = elsewhere.getSlug();
+            // Another organization has the login that this workspace stored.
+            Team atTheStoredLogin = team("at-the-stored-login", null);
+            atTheStoredLogin.setOrganization(organization(workspace.getAccountLogin()));
+            atTheStoredLogin = teamRepository.save(atTheStoredLogin);
 
-            summaryStatus(uri -> uri.queryParam("team", elsewhereKey))
-                    .isNotFound()
-                    .expectBody(Void.class);
+            for (String key : List.of(elsewhere.getSlug(), atTheStoredLogin.getSlug())) {
+                summaryStatus(uri -> uri.queryParam("team", key)).isNotFound().expectBody(Void.class);
+            }
         }
 
         @Test
@@ -3673,7 +3954,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             team("platform-web-ui", web.getId());
             teamSettingsService.updateTeamVisibility(workspace, web.getId(), true);
             Repository onGitLab = repository("activity-org/on-gitlab", true);
-            onGitLab.setProvider(ensureGitLabProvider());
+            onGitLab.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
             repositoryRepository.save(onGitLab);
             RepositoryToMonitor notSynced = new RepositoryToMonitor();
             notSynced.setNativeId(987654321L);
@@ -3732,7 +4013,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         private Label label(String name, Repository repository) {
             Label label = new Label();
             label.setNativeId(nativeIds.incrementAndGet());
-            label.setProvider(ensureGitHubProvider());
+            label.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
             label.setName(name);
             label.setColor("0e8a16");
             label.setRepository(repository);
@@ -3853,7 +4134,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldLeaveOutARequestToATeamOutsideTheWorkspaceWhenTheMemberIsInIt() {
             Team outside = team("outside", null);
-            outside.setOrganization("other-org");
+            outside.setOrganization(organization("other-org"));
             outside = teamRepository.save(outside);
             teamMembershipRepository.save(new TeamMembership(outside, zoe, TeamMembership.Role.MEMBER));
             PullRequest asking = pullRequest(ada, monitored, requestingTeam(outside));
@@ -3863,15 +4144,25 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .doesNotContain(asking.getId());
         }
 
+        private Organization organization(String login) {
+            Organization organization = new Organization();
+            organization.setNativeId(nativeIds.incrementAndGet());
+            organization.setLogin(login);
+            organization.setHtmlUrl("https://github.com/" + login);
+            organization.setProviderId(
+                    Objects.requireNonNull(ensureGitHubProvider().getId()));
+            return organizationRepository.save(organization);
+        }
+
         private Team team(String name, @Nullable Long parentId) {
             Team team = new Team();
             team.setNativeId(nativeIds.incrementAndGet());
             team.setName(name);
             team.setSlug(name);
-            team.setOrganization(workspace.getAccountLogin());
-            team.setHtmlUrl("https://github.com/orgs/activity-org/teams/" + name);
+            team.setOrganization(home);
+            team.setHtmlUrl("https://github.com/orgs/" + ORGANIZATION + "/teams/" + name);
             team.setPrivacy(Team.Privacy.VISIBLE);
-            team.setProvider(ensureGitHubProvider());
+            team.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
             team.setParentId(parentId);
             return teamRepository.save(team);
         }
@@ -3879,6 +4170,31 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Nested
     class OpenWork {
+        @Test
+        void shouldKeepTheQueryCountWhenReviewRequestsSpanSeveralRepositories() {
+            long reader = accountId(caller);
+            var first = pullRequest(ada, monitored, requesting(zoe));
+            review(first, zoe, PullRequestReview.State.APPROVED);
+            everyMemberReads();
+            var before = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getLogin(), reader));
+            assertThat(before.value().pullRequests().content())
+                    .extracting(WorkItemDTO::id)
+                    .containsExactly(first.getId());
+
+            var second = pullRequest(ada, repository("activity-org/api", true), requesting(zoe));
+            var third = pullRequest(ada, repository("activity-org/web", true), requesting(zoe));
+            review(second, zoe, PullRequestReview.State.APPROVED);
+            review(third, zoe, PullRequestReview.State.APPROVED);
+            everyMemberReads();
+            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getLogin(), reader));
+            assertThat(after.value().pullRequests().content())
+                    .extracting(WorkItemDTO::id)
+                    .containsExactlyInAnyOrder(first.getId(), second.getId(), third.getId());
+            assertThat(reviewersOf(after.value().pullRequests().content(), third))
+                    .extracting(ReviewerDTO::state)
+                    .containsExactly(ReviewerState.REQUESTED);
+            assertThat(after.cost().statements()).isEqualTo(before.cost().statements());
+        }
 
         @Test
         void shouldListOpenReviewRequestsByOthersInMonitoredRepositoriesWhenAMemberIsAsked() {
@@ -3992,78 +4308,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldShowTheReviewerAsRequestedWhenAReviewIsAskedAgainAfterTheyApproved() {
-            PullRequest open = pullRequest(ada, monitored, requesting(zoe));
-            review(open, zoe, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), open))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(zoe.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheLatestVerdictWhenTheReviewerCommentedAfterIt() {
-            User bob = member("bob", "Bob");
-            PullRequest open = pullRequest(ada, monitored, work -> work);
-            review(open, zoe, PullRequestReview.State.APPROVED);
-            review(open, zoe, PullRequestReview.State.COMMENTED, DAY.plusSeconds(60));
-            review(open, bob, PullRequestReview.State.CHANGES_REQUESTED);
-            review(open, bob, PullRequestReview.State.APPROVED, DAY.plusSeconds(60));
-            review(open, bob, PullRequestReview.State.COMMENTED, DAY.plusSeconds(120));
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), open))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(bob.getId(), ReviewerState.APPROVED), tuple(zoe.getId(), ReviewerState.APPROVED));
-        }
-
-        @Test
-        void shouldShowTheReviewOverTheRequestWhenGitLabStatedNoReviewerState() {
-            User bob = member("bob", "Bob");
-            PullRequest mergeRequest = pullRequest(
-                    ada, monitored, onGitLab().andThen(requesting(zoe)).andThen(requesting(bob)));
-            review(mergeRequest, zoe, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mergeRequest))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(zoe.getId(), ReviewerState.APPROVED), tuple(bob.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldKeepAnUndatedCurrentGitLabApprovalWithoutInferringItFromHistoricalDates() {
-            PullRequest mr = pullRequest(ada, monitored, onGitLab().andThen(requesting(zoe)));
-            review(mr, zoe, PullRequestReview.State.CHANGES_REQUESTED);
-            PullRequestReview approval = review(mr, zoe, PullRequestReview.State.APPROVED);
-            approval.setSubmittedAt(null);
-            reviewRepository.save(approval);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mr))
-                    .extracting(ReviewerDTO::state)
-                    .containsExactly(ReviewerState.APPROVED);
-
-            approval.setDismissed(true);
-            approval.setState(PullRequestReview.State.DISMISSED);
-            reviewRepository.save(approval);
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mr))
-                    .extracting(ReviewerDTO::state)
-                    .containsExactly(ReviewerState.CHANGES_REQUESTED);
-        }
-
-        @Test
-        void shouldKeepAMergeRequestWithTheReadersOwnReviewWhenGitLabStatedNoReviewerState() {
+        void shouldKeepAMergeRequestThatTheReaderReviewedAndShowWhereGitLabSaysTheyStand() {
             PullRequest approved = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
             review(approved, ada, PullRequestReview.State.APPROVED);
             PullRequest commented = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
             review(commented, ada, PullRequestReview.State.COMMENTED);
             PullRequest waiting = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
+            PullRequest askedAgain =
+                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
+            review(askedAgain, ada, PullRequestReview.State.APPROVED);
 
             List<WorkItemDTO> requests = openWork(ada).reviewRequests().content();
 
             assertThat(requests)
                     .as("GitLab keeps a reviewer listed after they reviewed, so the request stays in the list")
                     .extracting(WorkItemDTO::id)
-                    .contains(approved.getId(), commented.getId(), waiting.getId());
+                    .contains(approved.getId(), commented.getId(), waiting.getId(), askedAgain.getId());
             assertThat(reviewersOf(requests, approved))
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.APPROVED));
@@ -4073,54 +4333,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(reviewersOf(requests, waiting))
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheReviewerWhereGitLabSaysTheyStandWhenGitLabStatesIt() {
-            User bob = member("bob", "Bob");
-            User cleo = member("cleo", "Cleo");
-            User dan = member("dan", "Dan");
-            PullRequest mergeRequest = pullRequest(
-                    ada,
-                    monitored,
-                    onGitLab()
-                            .andThen(requesting(zoe, ReviewState.APPROVED))
-                            .andThen(requesting(bob, ReviewState.REVIEWED))
-                            .andThen(requesting(cleo, ReviewState.REQUESTED_CHANGES))
-                            .andThen(requesting(dan, ReviewState.REVIEW_STARTED)));
-            review(mergeRequest, dan, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mergeRequest))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(cleo.getId(), ReviewerState.CHANGES_REQUESTED),
-                            tuple(zoe.getId(), ReviewerState.APPROVED),
-                            tuple(bob.getId(), ReviewerState.COMMENTED),
-                            tuple(dan.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheReviewAsRequestedAgainWhenGitLabSetsTheReviewerBackToUnreviewed() {
-            PullRequest reRequested =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
-            review(reRequested, ada, PullRequestReview.State.APPROVED);
-            PullRequest withdrawn =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNAPPROVED)));
-            PullRequest approved =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.APPROVED)));
-
-            List<WorkItemDTO> requests = openWork(ada).reviewRequests().content();
-
-            assertThat(reviewersOf(requests, reRequested))
+            assertThat(reviewersOf(requests, askedAgain))
                     .as("the approval came before GitLab asked again")
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-            assertThat(reviewersOf(requests, withdrawn))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-            assertThat(reviewersOf(requests, approved))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(ada.getId(), ReviewerState.APPROVED));
         }
 
         @Test
@@ -4188,33 +4404,23 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             return work -> {
                 var provider = ensureGitLabProvider();
                 Repository repository = Objects.requireNonNull(work.getRepository());
-                repository.setProvider(provider);
+                repository.setProviderId(Objects.requireNonNull(provider.getId()));
                 repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
                 repositoryRepository.save(repository);
-                work.setProvider(provider);
+                work.setProviderId(Objects.requireNonNull(provider.getId()));
                 actorOnProvider(Objects.requireNonNull(work.getAuthor()), provider);
                 everyMemberOn(provider);
                 work.setHtmlUrl(repository.getHtmlUrl() + "/-/merge_requests/" + work.getNumber());
 
                 if (connections
-                        .findByWorkspaceIdAndKindAndInstanceKey(
-                                workspace.getId(), IntegrationKind.GITLAB, "activity-gitlab")
+                        .findByProviderAccount(workspace.getId(), IntegrationKind.GITLAB, "42")
                         .isEmpty()) {
                     retireScmSources();
                     Connection connection = connections.saveAndFlush(new Connection(
-                            workspace,
+                            workspace.getId(),
                             IntegrationKind.GITLAB,
-                            "activity-gitlab",
-                            new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null)));
-                    connectionService.transition(
-                            connection,
-                            new ConnectionService.TransitionRequest(
-                                    IntegrationState.ACTIVE,
-                                    "TEST_CONNECTED",
-                                    "SYSTEM",
-                                    "activity-gitlab",
-                                    UUID.randomUUID().toString(),
-                                    "Source connected"));
+                            new GitLabConfig(provider.getServerUrl(), 42L, null)));
+                    ConnectionFixtures.connect(connectionLifecycle, connection);
                 }
                 return work;
             };
@@ -4273,7 +4479,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private Function<PullRequest, PullRequest> requesting(User reviewer, @Nullable ReviewState state) {
         return work -> {
-            actorOnProvider(reviewer, work.getProvider());
+            actorOnProvider(
+                    reviewer,
+                    gitProviderRepository.findById(work.getProviderId()).orElseThrow());
             Map<User, @Nullable ReviewState> reviewers = new HashMap<>();
             work.getRequestedReviewers().forEach(listed -> reviewers.put(listed.getUser(), listed.getReviewState()));
             reviewers.put(reviewer, state);
@@ -4339,6 +4547,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private CursorPageDTO<ActivityWorkDTO> work(Function<UriBuilder, UriBuilder> query) {
         return Objects.requireNonNull(
                 get("/work", query).isOk().expectBody(WORK_PAGE).returnResult().getResponseBody());
+    }
+
+    private ActivityWorkListDTO workList(String path, Function<UriBuilder, UriBuilder> query) {
+        return Objects.requireNonNull(get(path, query)
+                .isOk()
+                .expectBody(ActivityWorkListDTO.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     /**
@@ -4565,13 +4781,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var unlinked = jdbc.queryForList("""
                 SELECT m.account_id FROM membership m WHERE m.workspace_id = ? AND m.left_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM identity i WHERE i.account_id = m.account_id AND i.provider_id = ?
-                    AND i.team_key = '' AND i.disabled_at IS NULL)
+                    AND i.provider_team_id = '' AND i.disabled_at IS NULL)
                 """, Long.class, workspace.getId(), provider.getId());
         for (var unlinkedAccount : unlinked) {
             long account = Objects.requireNonNull(unlinkedAccount);
             User there = new User();
             there.setNativeId(nativeIds.incrementAndGet());
-            there.setProvider(provider);
+            there.setProviderId(Objects.requireNonNull(provider.getId()));
             there.setLogin("member-" + account + "-there");
             there.setAvatarUrl(provider.getServerUrl() + "/member-" + account + ".png");
             there.setHtmlUrl(provider.getServerUrl() + "/member-" + account + "-there");
@@ -4587,15 +4803,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void actorOnProvider(User actor, IdentityProvider provider) {
-        if (Objects.requireNonNull(actor.getProvider().getId()).equals(provider.getId())) return;
+        if (actor.getProviderId().equals(provider.getId())) return;
         Long accountId = actor.getType() == User.Type.USER ? accountId(actor) : null;
-        actor.setProvider(provider);
+        actor.setProviderId(Objects.requireNonNull(provider.getId()));
         actor.setHtmlUrl(provider.getServerUrl() + "/" + actor.getLogin());
         userRepository.saveAndFlush(actor);
         if (accountId != null) {
             // everyMemberOn may have linked the account to another user on this provider already.
             jdbc.update(
-                    "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND provider_id = ? AND team_key = ''"
+                    "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND provider_id = ? AND provider_team_id = ''"
                             + " AND disabled_at IS NULL",
                     accountId,
                     provider.getId());
@@ -4612,28 +4828,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var sources = connections.findByWorkspaceId(workspace.getId()).stream()
                 .filter(source ->
                         source.getKind() == IntegrationKind.GITHUB || source.getKind() == IntegrationKind.GITLAB)
-                .filter(source ->
-                        source.getState() == IntegrationState.ACTIVE || source.getState() == IntegrationState.SUSPENDED)
+                .filter(source -> source.getState() == ConnectionState.ACTIVE)
                 .toList();
-        sources.forEach(source -> ConnectionFixtures.reachState(source, IntegrationState.UNINSTALLED));
+        sources.forEach(source -> ConnectionFixtures.reachState(source, ConnectionState.DISCONNECTED));
         connections.saveAllAndFlush(sources);
     }
 
     private void connectGitHub() {
-        Connection connection = connections.saveAndFlush(new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "activity-open-work",
-                new ConnectionConfig.GitHubAppConfig(9301L, workspace.getAccountLogin(), null, Set.of())));
-        connectionService.transition(
-                connection,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "activity-open-work",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+        Connection connection = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9301L, null)));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
     private Repository repository(String nameWithOwner, boolean monitor) {
@@ -4643,7 +4847,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Repository repository(String nameWithOwner, boolean monitor, IdentityProvider provider) {
         Repository repository = new Repository();
         repository.setNativeId(nativeIds.incrementAndGet());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + nameWithOwner);
@@ -4665,7 +4869,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long nativeId = nativeIds.incrementAndGet();
         PullRequest work = new PullRequest();
         work.setNativeId(nativeId);
-        work.setProvider(repository.getProvider());
+        work.setProviderId(repository.getProviderId());
         work.setNumber((int) (nativeId % 100_000));
         work.setTitle("Pull request " + nativeId);
         work.setState(Issue.State.OPEN);
@@ -4684,10 +4888,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private PullRequestReview review(
             PullRequest pullRequest, User author, PullRequestReview.State state, Instant submittedAt) {
-        actorOnProvider(author, pullRequest.getProvider());
+        actorOnProvider(
+                author,
+                gitProviderRepository.findById(pullRequest.getProviderId()).orElseThrow());
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(nativeIds.incrementAndGet());
-        review.setProvider(pullRequest.getProvider());
+        review.setProviderId(pullRequest.getProviderId());
         review.setState(state);
         review.setPullRequest(pullRequest);
         review.setAuthor(author);
@@ -4699,7 +4905,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private IssueComment comment(Issue on, User author) {
         IssueComment comment = new IssueComment();
         comment.setNativeId(nativeIds.incrementAndGet());
-        comment.setProvider(ensureGitHubProvider());
+        comment.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         comment.setBody("A comment");
         comment.setHtmlUrl(on.getHtmlUrl() + "#issuecomment-" + comment.getNativeId());
         comment.setAuthorAssociation(AuthorAssociation.MEMBER);
@@ -4712,7 +4918,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long nativeId = nativeIds.incrementAndGet();
         Issue issue = new Issue();
         issue.setNativeId(nativeId);
-        issue.setProvider(ensureGitHubProvider());
+        issue.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         issue.setNumber((int) (nativeId % 100_000));
         issue.setTitle("Issue " + nativeId);
         issue.setState(state);

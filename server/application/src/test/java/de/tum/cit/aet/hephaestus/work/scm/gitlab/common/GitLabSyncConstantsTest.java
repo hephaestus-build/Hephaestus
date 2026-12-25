@@ -103,18 +103,7 @@ class GitLabSyncConstantsTest extends BaseUnitTest {
         void shouldHaveGitLabRateLimits() {
             // GitLab: 100 points/min (much lower than GitHub's 5000/hour)
             assertThat(GitLabSyncConstants.DEFAULT_RATE_LIMIT).isEqualTo(100);
-            assertThat(GitLabSyncConstants.LOW_REMAINING_THRESHOLD).isEqualTo(15);
             assertThat(GitLabSyncConstants.CRITICAL_REMAINING_THRESHOLD).isEqualTo(5);
-
-            // Thresholds must be ordered correctly
-            assertThat(GitLabSyncConstants.CRITICAL_REMAINING_THRESHOLD)
-                    .isLessThan(GitLabSyncConstants.LOW_REMAINING_THRESHOLD);
-            assertThat(GitLabSyncConstants.LOW_REMAINING_THRESHOLD).isLessThan(GitLabSyncConstants.DEFAULT_RATE_LIMIT);
-        }
-
-        @Test
-        void shouldHaveValidApiPaths() {
-            assertThat(GitLabSyncConstants.GITLAB_GRAPHQL_PATH).startsWith("/");
         }
     }
 }

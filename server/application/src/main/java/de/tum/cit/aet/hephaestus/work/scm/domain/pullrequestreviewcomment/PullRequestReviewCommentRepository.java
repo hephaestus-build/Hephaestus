@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.NoteIdProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -17,8 +18,10 @@ import org.springframework.data.repository.query.Param;
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 public interface PullRequestReviewCommentRepository extends JpaRepository<PullRequestReviewComment, Long> {
     @Query(
-            "SELECT c.id AS id, c.nativeId AS nativeId FROM PullRequestReviewComment c WHERE c.pullRequest.id = :parentId")
-    List<NoteIdProjection> findNoteIdsByParentId(@Param("parentId") long parentId);
+            "SELECT c.id AS id, c.nativeId AS nativeId FROM PullRequestReviewComment c WHERE c.pullRequest.id = :parentId"
+                    + " AND COALESCE(c.createdAt, :createdBefore) <= :createdBefore")
+    List<NoteIdProjection> findNoteIdsByParentId(
+            @Param("parentId") long parentId, @Param("createdBefore") Instant createdBefore);
 
     @WorkspaceAgnostic(
             "GitLab note reconciliation clears or deletes what the provider no longer lists, under one shared parent it syncs")
@@ -38,12 +41,12 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
     /** Deletes one shared mirror row. The foreign keys clear its optional links from the thread and surviving replies. */
     @WorkspaceAgnostic("A provider's delete removes the shared mirror row that it names by provider and native id")
     @Modifying
-    @Query("DELETE FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.provider.id = :providerId")
+    @Query("DELETE FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
     int deleteByNativeIdAndProviderId(@Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
 
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.provider.id = :providerId")
+    @Query("SELECT c FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
     Optional<PullRequestReviewComment> findForUpdateByNativeIdAndProviderId(
             @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
 

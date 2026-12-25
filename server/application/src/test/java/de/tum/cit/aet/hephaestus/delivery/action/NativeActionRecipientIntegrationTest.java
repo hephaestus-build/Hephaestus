@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,6 +92,16 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
             @Override
             public ActionVariants variants() {
                 return ActionVariants.one(ActionTestSupport.Untyped.class);
+            }
+
+            @Override
+            public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return true;
+            }
+
+            @Override
+            public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+                return InactiveWorkspace.ADAPTER_DECIDES;
             }
 
             @Override
@@ -173,7 +184,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
                 .orElseThrow()
                 .getId());
         jdbc.update("""
-                INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)
+                INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)
                 VALUES (?,?,?,?,now(),'MANUAL')
                 """, ownerAccountId, providerId, recipient.subject(), recipient.teamId());
 
@@ -207,7 +218,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void link(long accountId, PersonIdentity identity) {
         jdbc.update("""
-                INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)
+                INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)
                 VALUES (?,?,?,?,now(),'MANUAL')
                 """, accountId, identity.providerId(), identity.subject(), identity.teamId());
     }

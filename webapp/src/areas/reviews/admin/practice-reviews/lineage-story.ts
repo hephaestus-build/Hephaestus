@@ -4,6 +4,7 @@ import {
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { hasText } from "@/lib/text";
 
 import {
 	countOf,
@@ -38,8 +39,12 @@ export function reviewStepState(
 	const def = definitionFor(REVIEW_STATUS_DEFS, review.status);
 	const known = def !== UNKNOWN_STATUS_DEF;
 	const stopReason = detail?.stopReason ?? null;
+	// A Done practice has a reason only when Hephaestus refused the observation that its run produced.
 	const withheld =
-		detail?.practices.filter((practice) => practice.status === "WITHHELD").length ?? 0;
+		detail?.practices.filter(
+			(practice) =>
+				practice.status === "WITHHELD" || (practice.status === "DONE" && hasText(practice.reason)),
+		).length ?? 0;
 	return {
 		def,
 		title: known ? `Review ${def.label.toLowerCase()}` : "Review status unknown",
@@ -91,6 +96,13 @@ export interface RailStage {
 	items: RailItem[];
 }
 
+/**
+ * Said wherever a trace lists no review. The server withholds a personal review exactly as it does an
+ * unknown one, so the words hold for both and never say that a record is gone.
+ */
+export const TRACE_COVERS =
+	"You can trace operational reviews and reviews of teams you belong to. Personal reviews stay off this trace, and so do trials that another admin started.";
+
 /** The siblings the simple story folds into one line. */
 export interface StorySiblings {
 	results: number;
@@ -121,7 +133,7 @@ export function storyRail(
 					},
 				];
 	const reviewStage: RailItem[] = [
-		// No review to stand on: its step says the record is gone.
+		// No review to stand on: its step says what a trace covers.
 		{ kind: "review", key: "review", at: review?.createdAt },
 		{
 			kind: "results",

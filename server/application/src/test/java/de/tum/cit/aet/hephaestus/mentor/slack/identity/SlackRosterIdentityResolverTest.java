@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -24,9 +24,9 @@ class SlackRosterIdentityResolverTest extends BaseUnitTest {
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final MembershipRoster memberships = mock(MembershipRoster.class);
     private final SlackMessageService slack = mock(SlackMessageService.class);
-    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final Removals removals = mock(Removals.class);
     private final SlackRosterIdentityResolver resolver =
-            new SlackRosterIdentityResolver(providers, memberships, slack, suppression);
+            new SlackRosterIdentityResolver(providers, memberships, slack, removals);
 
     @Test
     void humanRosterUsesTheExactNativeTeamAndKnownNameBeforeAttributingTheAccount() {
@@ -55,7 +55,7 @@ class SlackRosterIdentityResolverTest extends BaseUnitTest {
     @Test
     void anErasedNativeIdentityIsNeitherLookedUpNorRecreated() {
         when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(3L);
-        when(suppression.isSuppressed(3L, "U1", "T1")).thenReturn(true);
+        when(removals.isRemoved(3L, "U1", "T1")).thenReturn(true);
         assertThat(resolver.displayName(7L, "T1", "U1")).isEmpty();
         assertThat(resolver.humanAccountId(7L, "T1", "U1", "Ada")).isEmpty();
         verify(slack, never()).humanDisplayName(7L, "T1", "U1");

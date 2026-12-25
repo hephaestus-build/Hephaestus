@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.mentor.handler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.DeveloperTextSanitizer;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.ConversationEligibilityDTO;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PracticePageSupportDTO;
@@ -33,7 +35,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -64,7 +65,7 @@ public class FeedbackCompositionService {
 
     private final FeedbackStore feedback;
     private final PreparedReviewQuery preparedReviews;
-    private final ReviewAssignmentStore members;
+    private final CompositionRecords records;
     private final ResultHistoryQuery history;
     private final HistoryCopies copies;
     private final FeedbackHistoryQuery feedbackHistory;
@@ -74,44 +75,50 @@ public class FeedbackCompositionService {
     public PreparedPackage prepare(
             ReviewJob job,
             FeedbackPackage request,
-            List<AdmittedResultSnapshot> rows,
+            AdmittedResultProjectionService.Admitted admitted,
             Read context,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        var drafts = checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted).stream()
+        var drafts = checkedDrafts(job, request, admitted, context, publicAlreadyAccepted).stream()
                 .map(draft -> draft.withCopiedPeople(context.copiedPeople()))
                 .toList();
-        var prepared = feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts, context.pageAnswerWindow());
+        long workspaceId = job.getWorkspaceId();
+        var reviewId = job.getReviewId();
+        var prepared = feedback.prepareAll(workspaceId, reviewId, drafts, context.pageAnswerWindow());
         if (request.publicComposition()
                 && publicAlreadyAccepted
-                && !prepared.packageDigest().equals(job.getPublicReviewDigest()))
+                && !prepared.packageDigest().equals(records.publicDigest(workspaceId, job.getId())))
             throw new AdmissionConflictException();
-        if (request.publicComposition()) {
-            members.publicReviewed(
-                    job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt(), prepared.preparedAt());
-            job.setPublicReviewDigest(prepared.packageDigest());
-        }
+        if (request.publicComposition())
+            records.publicReviewAccepted(
+                    workspaceId,
+                    reviewId,
+                    job.getId(),
+                    job.getAttempt(),
+                    prepared.preparedAt(),
+                    prepared.packageDigest());
         for (var draft : drafts) {
             var receipt = prepared.pieces().stream()
                     .filter(piece -> piece.feedbackId().equals(draft.id()))
                     .findFirst()
                     .orElseThrow();
-            if (draft.destination() == FeedbackDestination.PRACTICE_PAGE)
-                job.setPracticePagePreparedAt(receipt.preparedAt());
-            else if (draft.destination() == FeedbackDestination.CONVERSATION)
-                job.setConversationPreparedAt(receipt.preparedAt());
+            if (draft.destination() != FeedbackDestination.ON_WORK)
+                records.privatePrepared(workspaceId, reviewId, job.getId(), draft.destination(), receipt.preparedAt());
         }
         return prepared;
+    }
+
+    /** Whether any job of the job's review had its public composition accepted. */
+    public boolean publicReviewed(ReviewJob job) {
+        return records.publicReviewed(job.getWorkspaceId(), job.getReviewId());
     }
 
     public void check(
             ReviewJob job,
             FeedbackPackage request,
-            List<AdmittedResultSnapshot> rows,
+            AdmittedResultProjectionService.Admitted admitted,
             Read context,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted);
+        checkedDrafts(job, request, admitted, context, publicAlreadyAccepted);
     }
 
     public boolean ownCopy(ReviewJob job, UUID target) {
@@ -122,12 +129,12 @@ public class FeedbackCompositionService {
     public @Nullable PreparedPackage repair(
             ReviewJob job,
             FeedbackPackage request,
-            List<AdmittedResultSnapshot> rows,
+            AdmittedResultProjectionService.Admitted admitted,
             Read context,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publish) {
         if (!request.publicComposition() || request.editOf() == null) throw new AdmissionConflictException();
-        var drafts = FeedbackDraftBuilder.build(job, request, rows, context.support(), anchors);
+        var drafts = FeedbackDraftBuilder.build(
+                job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
         if (drafts.size() != 1) throw new AdmissionConflictException();
         var draft = drafts.getFirst().withCopiedPeople(context.copiedPeople());
         Long itemId = draft.itemId();
@@ -142,25 +149,30 @@ public class FeedbackCompositionService {
             return null;
         }
         var receipt = repairs.prepare(draft, request.editOf(), draftId);
-        if (job.getPublicReviewDigest() == null) {
-            members.publicReviewed(
-                    job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt(), receipt.preparedAt());
-            job.setPublicReviewDigest(receipt.packageDigest());
-        }
+        if (records.publicDigest(job.getWorkspaceId(), job.getId()) == null)
+            records.publicReviewAccepted(
+                    job.getWorkspaceId(),
+                    job.getReviewId(),
+                    job.getId(),
+                    job.getAttempt(),
+                    receipt.preparedAt(),
+                    receipt.packageDigest());
         return receipt;
     }
 
     private List<FeedbackDraft> checkedDrafts(
             ReviewJob job,
             FeedbackPackage request,
-            List<AdmittedResultSnapshot> rows,
+            AdmittedResultProjectionService.Admitted admitted,
             Read context,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        var drafts = FeedbackDraftBuilder.build(job, request, rows, context.support(), anchors);
+        var drafts = FeedbackDraftBuilder.build(
+                job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
         boolean hasPublic = drafts.stream().anyMatch(draft -> draft.destination() == FeedbackDestination.ON_WORK);
         if (hasPublic && !request.publicComposition()) throw new AdmissionConflictException();
-        if (request.publicComposition() && publicAlreadyAccepted && job.getPublicReviewDigest() == null)
+        if (request.publicComposition()
+                && publicAlreadyAccepted
+                && records.publicDigest(job.getWorkspaceId(), job.getId()) == null)
             throw new AdmissionConflictException();
         // An accepted package replays below by its digest; only a first acceptance is checked against current history.
         if (request.publicComposition() && !publicAlreadyAccepted)
@@ -170,6 +182,7 @@ public class FeedbackCompositionService {
                         || draft.state() == FeedbackState.WITHHELD
                         || draft.copies().isEmpty()
                         || itemId == null) continue;
+                requireNoteWords(draft);
                 var refusal = feedbackHistory.publicationRefusal(
                         job.getWorkspaceId(),
                         itemId,
@@ -182,6 +195,21 @@ public class FeedbackCompositionService {
         return drafts;
     }
 
+    /**
+     * Refuses a line note of which preparation would keep nothing, because it removes each sentence that uses an
+     * internal review term. Preparation would skip that note and send the others, so the composer rewrites it instead.
+     */
+    private static void requireNoteWords(FeedbackDraft draft) {
+        var notes = draft.copies().stream()
+                .filter(copy -> copy.kind() == FeedbackCopyKind.LINE_NOTE)
+                .map(FeedbackCopyInput::body)
+                .toList();
+        for (int index = 0; index < notes.size(); index++)
+            if (DeveloperTextSanitizer.sanitize(notes.get(index)).isBlank())
+                throw new FeedbackTextRefusedException(
+                        draft.destination(), "ONLY_REVIEW_TERMS", "notes[" + index + "]");
+    }
+
     /** The review on the work that the job's review prepared, as it was composed. */
     public Optional<PreparedReviewOnWork> preparedReviewOnWork(ReviewJob job) {
         return preparedReviews.preparedReviewOnWork(job.getWorkspaceId(), job.getReviewId());
@@ -189,18 +217,33 @@ public class FeedbackCompositionService {
 
     /** What private composition is given: its routing, its page support, and the earlier feedback on its open routes. */
     public Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job.getWorkspaceId(), job.getReviewId(), admitted, PRIVATE_DESTINATIONS, Set.of(), null);
+        return read(
+                job.getWorkspaceId(),
+                job.getReviewId(),
+                admitted,
+                PRIVATE_DESTINATIONS,
+                PRIVATE_DESTINATIONS,
+                Set.of(),
+                null);
     }
 
     Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, Set<UUID> answeredResultIds, Instant answerAsOf) {
         return read(
-                job.getWorkspaceId(), job.getReviewId(), admitted, PRIVATE_DESTINATIONS, answeredResultIds, answerAsOf);
+                job.getWorkspaceId(),
+                job.getReviewId(),
+                admitted,
+                PRIVATE_DESTINATIONS,
+                PRIVATE_DESTINATIONS,
+                answeredResultIds,
+                answerAsOf);
     }
 
     /**
-     * What the mentor's practice-page call is given: its page support and the earlier feedback on the practice page,
+     * What the mentor's practice-page call is built from: its page support and the earlier feedback on the practice page,
      * without the points that the person answered before {@code answerAsOf}. A note in the person's private conversation
-     * is no input to it (ADR 0160, amendment of 2026-12-14, item 6).
+     * is no input to the call (ADR 0160, amendment of 2026-12-14, item 6), so its copies are not read here. The history
+     * still holds it: it counts in the window of the newest pieces and in the size of the block, and the caller leaves it
+     * out. So the call is given no card that a composition of both destinations would leave out.
      */
     public Read readForPracticePage(
             long workspaceId,
@@ -212,18 +255,15 @@ public class FeedbackCompositionService {
                 workspaceId,
                 reviewId,
                 admitted,
+                PRIVATE_DESTINATIONS,
                 Set.of(FeedbackDestination.PRACTICE_PAGE),
                 answeredResultIds,
                 answerAsOf);
     }
 
     /** Preparation rechecks routing and page support only; earlier private feedback is no input to it. */
-    public Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return readForPreparation(job, admitted, null);
-    }
-
-    Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted, @Nullable Instant answerAsOf) {
-        return read(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), Set.of(), answerAsOf);
+    public Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted, @Nullable Instant answerAsOf) {
+        return read(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), Set.of(), Set.of(), answerAsOf);
     }
 
     /** The read that checks a practice-page answer: what its session read, with the same answered results and cutoff. */
@@ -233,7 +273,7 @@ public class FeedbackCompositionService {
             List<AdmittedResultSnapshot> admitted,
             Set<UUID> answeredResultIds,
             Instant answerAsOf) {
-        return read(workspaceId, reviewId, admitted, Set.of(), answeredResultIds, answerAsOf);
+        return read(workspaceId, reviewId, admitted, Set.of(), Set.of(), answeredResultIds, answerAsOf);
     }
 
     /** The private feedback this review already prepared on these admitted results, for the one person they name. */
@@ -250,21 +290,23 @@ public class FeedbackCompositionService {
                 admitted.stream().map(AdmittedResultSnapshot::id).toList());
     }
 
-    /** @param earlier the private destinations whose earlier feedback is read; none reads no feedback */
+    /**
+     * @param earlier the private destinations whose newest earlier feedback is read; none reads no feedback
+     * @param given the destinations whose feedback of that read the composition is given; only their copies are read
+     */
     private Read read(
             long workspaceId,
             UUID reviewId,
             List<AdmittedResultSnapshot> admitted,
             Set<FeedbackDestination> earlier,
+            Set<FeedbackDestination> given,
             Set<UUID> answeredResultIds,
             @Nullable Instant answerAsOf) {
         var people = admitted.stream()
                 .map(row -> row.candidate().developerId())
                 .distinct()
                 .toList();
-        if (people.size() != 1 || people.getFirst() == null)
-            return new Read(
-                    new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of(), null, answerAsOf);
+        if (people.size() != 1 || people.getFirst() == null) return Read.none(answerAsOf);
         long developer = Objects.requireNonNull(people.getFirst());
         var resultIds = admitted.stream().map(AdmittedResultSnapshot::id).toList();
         var context = answerAsOf == null
@@ -324,6 +366,7 @@ public class FeedbackCompositionService {
         var readCopies = new ArrayList<HistoryCopy>();
         if (said != null)
             said.entries().stream()
+                    .filter(entry -> given.contains(entry.feedback().destination()))
                     .map(entry -> copies.of(entry.feedback().custody()))
                     .forEach(readCopies::add);
         retained.stream()
@@ -334,7 +377,7 @@ public class FeedbackCompositionService {
                         entry.sourceJobIds()))
                 .forEach(readCopies::add);
         Map<Long, ItemRefDTO> items = !earlier.isEmpty() && !retained.isEmpty()
-                ? references.items(
+                ? references.modelItems(
                         workspaceId,
                         retained.stream()
                                 .map(ResultHistoryEntry::itemId)
@@ -489,6 +532,12 @@ public class FeedbackCompositionService {
             copiedPeople = copiedPeople == null ? null : List.copyOf(copiedPeople);
         }
 
+        /** Nothing private was read, so no private destination is open. */
+        static Read none(@Nullable Instant answerAsOf) {
+            return new Read(
+                    new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of(), null, answerAsOf);
+        }
+
         Read withCopiedPeople(@Nullable List<PersonCopyIdentity> people) {
             return new Read(context, copies, support, privateHistory, supportItems, people, answerAsOf);
         }
@@ -498,7 +547,6 @@ public class FeedbackCompositionService {
             return answerAsOf == null
                     ? null
                     : new PageAnswerWindow(
-                            answerAsOf,
                             support.stream().map(ResultHistoryEntry::resultId).collect(Collectors.toUnmodifiableSet()));
         }
     }

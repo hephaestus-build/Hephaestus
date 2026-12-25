@@ -4,7 +4,7 @@ description: How the review runner hosts the program of each practice, what a pr
 ---
 
 A practice script returns one candidate for one assigned practice and item.
-The strict contract is version 3. The runtime image contract is version 7.
+The strict contract is version 3. `SandboxLayout.RUNTIME_CONTRACT_VERSION` has the version of the runtime image contract.
 The host and server validate the same result shape.
 
 ## Define a script
@@ -74,8 +74,11 @@ A script reads a value that it does not know as unknown, never as false.
 
 ## Context and trust
 
-The core context has practice identity, scope, origin, About and previous result metadata.
-It treats the domain item record as unknown until a domain kit validates it.
+The core context has practice identity, scope, review metadata and About.
+The host passes each input by name, so a script gets only the inputs that its type declares.
+The inputs hold no earlier result of the practice.
+
+The core treats the domain item record as unknown until a domain kit validates it.
 SCM helpers do not belong in the core context.
 Script bigint identifiers are positive decimal strings, not JavaScript numbers.
 UUIDs remain UUID strings.
@@ -108,7 +111,8 @@ Could not determine requires open questions without problems.
 Severity belongs to problems, never to the candidate.
 The server derives the result's worst severity.
 Every new problem has verified citations and a permitted claim basis.
-An example can appear only on Met or Not met and cannot overlap a problem.
+An example can appear only on Met or Not met.
+Admission leaves out an example on the lines of a problem and keeps the problem.
 
 A script returns what `ctx.review` returned, or a candidate that its code decided, without coverage.
 The program ends at `ctx.review`.
@@ -139,7 +143,9 @@ A candidate that code decided stops with the stop reason `unread-evidence` after
 
 Core verifies the quote against captured text and fills coordinates.
 An ambiguous quote is refused.
-A duty basis must quote the practice criteria, or give the exact text of one of its pinned questions, and cite the captured event.
+A duty basis must quote the words of the practice criteria, or give the whole text of one of its pinned questions.
+It must also cite the captured event.
+[Practice review pipeline](./practice-review-pipeline.mdx) names the differences in form that such a quote can have.
 Domain citation verifiers own change-side, version and basis checks.
 
 In `submit_result`, cite the source you read with `path`, `startLine`, optional `endLine`, and a required exact `quote`.
@@ -252,7 +258,7 @@ The first answer that is not `yes` ends the questions, and the host derives the 
 | All `yes` | `MET`, citing the lines of every answer |
 | `no` | `NOT_MET` with one problem: its basis is a duty whose `criterionQuote` is the question's text |
 | `open` | `COULD_NOT_DETERMINE`, with the question as the open question |
-| `inapplicable` at the first question, with a `prerequisite` quoted verbatim from the criteria | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
+| `inapplicable` at the first question, with a `prerequisite` quoted from the criteria | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
 | `inapplicable` at a later question, or without a verified prerequisite | `COULD_NOT_DETERMINE` |
 
 Admission checks the kept result again as any result.

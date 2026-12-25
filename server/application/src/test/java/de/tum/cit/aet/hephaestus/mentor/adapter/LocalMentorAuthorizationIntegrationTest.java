@@ -154,7 +154,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldMakeAnEarlierStampStaleWhenTheWorkspaceIsSuspendedAndResumed() {
+    void shouldRefuseAStampOnlyWhileItsWorkspaceIsSuspended() {
         ScopeStamp stamp = capture(workspaceId()).orElseThrow();
         long before = workspaceGeneration();
 
@@ -165,7 +165,34 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
         lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
         assertThat(workspaceGeneration()).as("a resume is no narrowing").isEqualTo(before + 1);
-        assertThat(current(stamp, APP)).as("a resume does not revive it").isFalse();
+        assertThat(current(stamp, APP)).isTrue();
+    }
+
+    @Test
+    void shouldKeepTheStampWhenAColleagueLeaves() {
+        long colleague = account(Account.Status.ACTIVE);
+        memberships.createMembership(workspace, colleague, WorkspaceRole.MEMBER);
+        ScopeStamp stamp = capture(workspaceId()).orElseThrow();
+        long before = workspaceGeneration();
+
+        memberships.leave(workspaceId(), colleague);
+
+        assertThat(workspaceGeneration()).isEqualTo(before + 1);
+        assertThat(current(stamp, APP)).isTrue();
+    }
+
+    @Test
+    void shouldRefuseTheStampOfAPersonWhoLeftAlsoAfterTheyJoinedAgain() {
+        ScopeStamp stamp = capture(workspaceId()).orElseThrow();
+
+        memberships.leave(workspaceId(), account);
+        assertThat(current(stamp, APP)).as("they left").isFalse();
+
+        owner.update(
+                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                workspaceId(),
+                account);
+        assertThat(current(stamp, APP)).as("they joined again").isFalse();
         assertThat(current(capture(workspaceId()).orElseThrow(), APP)).isTrue();
     }
 
@@ -199,9 +226,9 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         assertThat(current(granted, APP)).isFalse();
     }
 
-    /** A Slack binding without a guard row captures nothing, and no stamp on it is current. */
+    /** A Slack binding without a connection captures nothing, and no stamp on it is current. */
     @Test
-    void shouldAdmitNoSlackScopeWithoutItsBindingGuard() {
+    void shouldAdmitNoSlackScopeWithoutItsConnection() {
         var slack = new Audience(Transport.SLACK, 7L, "D1", null);
         var stamp = new ScopeStamp(
                 account,

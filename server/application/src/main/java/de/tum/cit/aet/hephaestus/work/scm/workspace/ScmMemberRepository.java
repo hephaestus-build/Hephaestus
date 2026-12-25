@@ -23,10 +23,10 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
     @Override
     @Query("""
         SELECT m FROM Membership m JOIN Account a ON a.id=m.id.accountId
-        LEFT JOIN User u ON u.provider.id=:providerId AND u.type='USER' AND EXISTS (
+        LEFT JOIN User u ON u.providerId=:providerId AND u.type='USER' AND EXISTS (
           SELECT i.id FROM Identity i WHERE i.account.id=m.id.accountId AND i.disabledAt IS NULL
-            AND i.teamKey='' AND i.providerId=u.provider.id AND i.providerUserKey=CAST(u.nativeId AS string))
-        WHERE m.workspace.id=:workspaceId
+            AND i.providerTeamId='' AND i.providerId=u.providerId AND i.providerUserKey=CAST(u.nativeId AS string))
+        WHERE m.workspace.id=:workspaceId AND m.neverJoined = false
           AND (:activeOnly = false OR (m.leftAt IS NULL
             AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE))
           AND (CAST(:query AS string) IS NULL OR (a.status NOT IN (
@@ -36,8 +36,8 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
               OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.login))>0
               OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.name))>0)))
           AND (:teamId IS NULL OR EXISTS (SELECT tm.id FROM TeamMembership tm
-            WHERE tm.user.id=u.id AND tm.team.id=:teamId AND tm.team.provider.id=:providerId
-              AND LOWER(tm.team.organization)=LOWER(m.workspace.accountLogin)))
+            WHERE tm.user.id=u.id AND tm.team.id=:teamId
+              AND tm.team.organization.id=m.workspace.organizationId))
         """)
     Page<Membership> findMembers(
             @Param("workspaceId") long workspaceId,
@@ -48,11 +48,12 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
             Pageable pageable);
 
     @Query("""
-        SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.teamMemberships tm LEFT JOIN FETCH tm.team
+        SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.teamMemberships tm LEFT JOIN FETCH tm.team t
+        LEFT JOIN FETCH t.organization
         WHERE u.type = 'USER' AND EXISTS (
             SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
             AND m.leftAt IS NULL AND i.account.id = m.id.accountId AND i.disabledAt IS NULL
-            AND i.teamKey = '' AND i.providerId = u.provider.id
+            AND i.providerTeamId = '' AND i.providerId = u.providerId
             AND i.providerUserKey = CAST(u.nativeId AS string))
         """)
     List<User> findHumanUsersWithTeamsByWorkspaceId(@Param("workspaceId") Long workspaceId);
@@ -61,18 +62,18 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
         SELECT u.id FROM User u WHERE EXISTS (
             SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
             AND m.hidden = true AND m.leftAt IS NULL AND i.account.id = m.id.accountId
-            AND i.disabledAt IS NULL AND i.teamKey = '' AND i.providerId = u.provider.id
+            AND i.disabledAt IS NULL AND i.providerTeamId = '' AND i.providerId = u.providerId
             AND i.providerUserKey = CAST(u.nativeId AS string))
         """)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
     @Query("""
         SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.teamMemberships tm LEFT JOIN FETCH tm.team
-        WHERE u.type = 'USER' AND u.provider.id = :providerId AND LOWER(u.login) = LOWER(:login)
+        WHERE u.type = 'USER' AND u.providerId = :providerId AND LOWER(u.login) = LOWER(:login)
           AND EXISTS (
             SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
             AND m.leftAt IS NULL AND i.account.id = m.id.accountId AND i.disabledAt IS NULL
-            AND i.teamKey = '' AND i.providerId = u.provider.id
+            AND i.providerTeamId = '' AND i.providerId = u.providerId
             AND i.providerUserKey = CAST(u.nativeId AS string))
         """)
     Optional<User> findMemberByLogin(

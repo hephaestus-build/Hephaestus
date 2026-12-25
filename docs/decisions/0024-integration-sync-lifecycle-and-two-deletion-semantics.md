@@ -56,7 +56,7 @@ the other.
 
 A `RECONCILIATION` pass — and only a `RECONCILIATION` pass — may set a `deleted_at` marker on rows the
 upstream listing no longer contains: `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, and
-`OutlineDocumentSyncService#tombstoneVanished`. Slack does not sweep (see Consequences).
+`OutlineDeletionSweep#tombstoneVanished`. Slack does not sweep (see Consequences).
 
 Deletion is authorized by **provable completeness and nothing else**. `UpstreamListing.complete()`
 starts `false` and is set only on the one clean exit: pagination ran to `hasNextPage == false`, no
@@ -85,14 +85,16 @@ Slack needs no gate because it never infers deletion from absence at all.
 
 Two triggers, one choke point per integration, identical row set from either:
 
-- Admin disconnect (`PATCH /workspaces/{slug}/connections/{id}/status` → `UNINSTALLED`), whose
-  erase runs inside the fenced `ConnectionService#disconnect` transaction — stale sync leases
+- Admin disconnect (`DELETE /workspaces/{slug}/connections/{id}`), whose
+  erase runs inside the fenced `ConnectionLifecycle#disconnect` transaction — stale sync leases
   reaped, running jobs cancelled or refused with a retryable 409, so sync is provably stopped
   before erasure runs. A failed erase rolls the whole disconnect back and leaves the connection
   `ACTIVE` with its credentials, so it can be retried. Provider teardown is read from the stored
   credentials inside the transaction but runs only once the disconnect has committed, so a
   rolled-back disconnect never touches the provider; it is best effort, so an unreachable provider
   does not keep an erased workspace connected.
+  Update: a disconnect now has two steps and never refuses because a sync runs
+  ([lifecycle](../contributor/lifecycles.mdx)).
 - Workspace purge (`WorkspaceStatus.PURGED`), via a `WorkspacePurgeContributor` at order `-300`.
   `PURGED` is a soft delete, so `ON DELETE CASCADE` on `workspace_id` never fires and every module
   must delete its own rows.
@@ -103,7 +105,7 @@ including of any rows a drift sweep had tombstoned.
 
 **Erasure is orphan-guarded because SCM rows are shared.** `ScmWorkspaceContentEraser` removes
 *this* workspace's `repository_to_monitor` rows, flushes, and delegates each repository to
-`WorkspaceRepositoryMonitorService#deleteRepositoryIfOrphaned`, which drops the shared row only when
+`UnusedRepositories#deleteIfUnused`, which drops the shared row only when
 no monitor anywhere still points at it. A repository another tenant still monitors survives — the
 surviving tenant's basis persists, while the erased tenant's access path (monitor row, NATS consumer
 filter, and every workspace-scoped query) is gone. The org tier (`team`, `team_membership`,

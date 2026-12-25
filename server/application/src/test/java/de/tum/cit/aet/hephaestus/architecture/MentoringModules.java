@@ -12,10 +12,8 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
- * The module of the Mentor and the modules that may depend on it (ADR 0188). {@link ModulithVerificationTest} fails
- * when a name here is not a module, so a rename cannot empty the rules that read these lists.
- *
- * <p>Only the listed modules sit above the Mentor. No other module may depend on it.
+ * The module of the Mentor, which no other module may depend on (ADR 0188, ADR 0192). {@link ModulithVerificationTest}
+ * fails when a name here is not a module, so a rename cannot empty the rules that read this list.
  */
 final class MentoringModules {
     static final List<String> LAYERS = List.of("mentor");
@@ -46,8 +44,6 @@ final class MentoringModules {
     static final DescribedPredicate<JavaClass> CODE =
             DescribedPredicate.describe("mentoring classes", type -> holds(type.getName()));
 
-    static final Set<String> ABOVE = Set.of("operations");
-
     private MentoringModules() {}
 
     private static boolean contains(String module) {
@@ -77,17 +73,9 @@ final class MentoringModules {
         return contains(source) || contains(target);
     }
 
-    /**
-     * Whether {@code source} may depend on {@code target} by the layer order. A mentoring target is constrained, and a
-     * mentoring module never depends on a module above it.
-     */
+    /** Whether {@code source} may depend on {@code target} by the layer order. Only a mentoring target is constrained. */
     static boolean mayDependOn(String source, String target) {
-        if (contains(source) && above(target)) return false;
-        if (!contains(target) || source.equals(target) || above(source)) return true;
+        if (!contains(target) || source.equals(target)) return true;
         return contains(source) && LAYERS.indexOf(source) > LAYERS.indexOf(target);
-    }
-
-    private static boolean above(String module) {
-        return ABOVE.contains(module);
     }
 }

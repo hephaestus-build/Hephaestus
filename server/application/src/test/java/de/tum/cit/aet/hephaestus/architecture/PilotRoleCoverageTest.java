@@ -43,9 +43,15 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.auth.AccountIdentityQueryService",
             "accounts.auth.AccountSummaryQueryService",
             "accounts.auth.adapter.RowSweepAdmission",
+            // Shared consumers still load with the server flag off. AccountProviderRegistry reads provider
+            // metadata and SourceProviderNamespaces needs registration in the caller's transaction.
+            "accounts.identity.AccountProviderRegistry",
+            "accounts.identity.IdentityProviderQuery",
+            "accounts.identity.IdentityProviderRegistration",
             // Instance settings and policy that every role reads.
             "operations.settings.InstanceSettingsService",
             "operations.settings.OperatorStatementService",
+            "operations.settings.ProviderChangesAdapter",
             "operations.settings.PublicActivityPolicyService",
             "operations.settings.PublicUsagePolicyService",
             "operations.settings.SettingsAccountErasureAdapter",
@@ -68,18 +74,17 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.audit.ConfigAuditRecorder",
             "accounts.audit.ConfigAuditService",
             "accounts.privacy.DatabasePrivacyJournal",
+            "accounts.privacy.ErasedAddressHashes",
             "accounts.privacy.ExactPersonDataCopyRecorder",
             "accounts.privacy.IdentityRestrictionService",
-            "accounts.privacy.NativePersonDataWriteFence",
+            "accounts.privacy.PersonRemovals",
             "accounts.privacy.PostgresPersonDataCopyFence",
             "accounts.privacy.PrivacyAccountErasureAdapter",
             "accounts.privacy.PrivacyJournalShipping",
             "accounts.privacy.spi.OwnerScope",
             // The evaluation harness. Its own condition keeps it out of every deployment.
             "operations.evaluation.EvaluationConfiguration",
-            "operations.evaluation.EvaluationController",
-            "operations.evaluation.EvaluationObserver",
-            "operations.evaluation.EvaluationSnapshot");
+            "operations.evaluation.EvaluationController");
 
     @Test
     void shouldGateEveryPilotBeanOnTheServerRoleExceptTheListedOnes() {

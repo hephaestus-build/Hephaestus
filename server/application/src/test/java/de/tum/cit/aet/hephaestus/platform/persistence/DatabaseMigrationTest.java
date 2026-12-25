@@ -34,14 +34,12 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 class DatabaseMigrationTest {
 
     @Test
-    void shouldResumeAnUnrecordedSweepKeyChangeAndRestoreTheMissingSigningCopy() {
+    void shouldRestoreTheMissingSigningCopyWhenAMigrationRunsAgain() {
         var database = TestDatabaseCleanup.createDatabase("hephaestus_migrate_sweep_key");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_migrate_sweep_key");
         var owner = PostgreSQLTestContainer.asOwner(database);
         assertThat(DatabaseMigration.run(arguments(owner))).isZero();
         var jdbc = jdbc(owner);
-        assertThat(jdbc.update("DELETE FROM databasechangelog WHERE id = '1795540920000-1'"))
-                .isEqualTo(1);
         var app = jdbc(PostgreSQLTestContainer.asApplication(database));
         assertThat(app.update("DELETE FROM system_secret WHERE name = 'owner-sweep-admission'"))
                 .isEqualTo(1);
@@ -368,9 +366,8 @@ class DatabaseMigrationTest {
     }
 
     private static String[] arguments(TestDatabase database) {
-        // The production profile and only the data source. On the command line, it outranks the SPRING_DATASOURCE_*
-        // and SPRING_LIQUIBASE_* that the database job exports for its own PostgreSQL. The boot smoke covers
-        // DATABASE_*.
+        // The production profile and only the data source. On the command line, it outranks a contributor's
+        // SPRING_DATASOURCE_* and SPRING_LIQUIBASE_*. The boot smoke covers DATABASE_*.
         return new String[] {
             "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
             "--spring.datasource.url=" + database.jdbcUrl(),

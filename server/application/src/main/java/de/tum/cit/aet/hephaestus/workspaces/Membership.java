@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -70,20 +71,68 @@ public class Membership {
     @Column(name = "onboarding_seen_revision")
     private @Nullable Long onboardingSeenRevision;
 
+    /** When the member hid Get started in this workspace; without a value the list shows. */
+    @Column(name = "get_started_hidden_at")
+    private @Nullable Instant getStartedHiddenAt;
+
     @ColumnDefault("false")
     @Column(name = "public_activity_seen", nullable = false)
     private boolean publicActivitySeen;
 
-    @Column(name = "joined_at", nullable = false, updatable = false)
+    @Column(name = "joined_at", nullable = false)
     private Instant joinedAt = Instant.now();
 
     @Column(name = "left_at")
     private @Nullable Instant leftAt;
 
+    /**
+     * When the member last left, kept when they join again. Null when they never left. The trigger {@code
+     * membership_last_left} writes it for each end of a membership, so no other code does.
+     */
+    @Column(name = "last_left_at", insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant lastLeftAt;
+
+    /**
+     * The row holds only {@link #hidden} for a contributor who never was a member. It grants nothing and is nobody's
+     * former membership. The trigger {@code membership_join_ends_never_joined} clears it when {@code left_at} becomes
+     * empty, so no current member has it.
+     */
+    @ColumnDefault("false")
+    @Column(name = "never_joined", nullable = false)
+    @Setter(AccessLevel.NONE)
+    private boolean neverJoined;
+
+    /** The row of a contributor who never was a member, to keep whether an admin hid them. */
+    public static Membership ofContributor(Workspace workspace, long accountId) {
+        var row = new Membership();
+        row.workspace = workspace;
+        row.id = new Id(workspace.getId(), accountId);
+        row.leftAt = row.joinedAt;
+        row.neverJoined = true;
+        return row;
+    }
+
+    /** Ends the membership, or makes it current with {@code null}. A first join starts it now. */
+    public void setLeftAt(@Nullable Instant leftAt) {
+        if (leftAt == null && neverJoined) joinedAt = Instant.now();
+        this.leftAt = leftAt;
+        this.neverJoined = false;
+    }
+
     /** An owner role is always a person's decision, so setting it marks the role {@link RoleSource#PERSON}. */
     public void setRole(WorkspaceRole role) {
         this.role = role;
         if (role == WorkspaceRole.OWNER) roleSource = RoleSource.PERSON;
+    }
+
+    public boolean isGetStartedHidden() {
+        return getStartedHiddenAt != null;
+    }
+
+    /** Hiding again keeps the first time. */
+    public void setGetStartedHidden(boolean hidden) {
+        if (hidden != isGetStartedHidden()) getStartedHiddenAt = hidden ? Instant.now() : null;
     }
 
     public @Nullable Long getAccountId() {
@@ -125,7 +174,7 @@ public class Membership {
      * the provider lists them again: a role set in Hephaestus does not outlive the membership.
      */
     public void departByProvider(Instant at) {
-        this.leftAt = at;
+        setLeftAt(at);
         this.roleSource = RoleSource.PROVIDER;
     }
 

@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.review.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
@@ -15,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -111,6 +110,31 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldListAPracticeAsReviewedOnlyWhileItIsNotStopped() {
+        var owner = persistUser("stopped-owner");
+        var workspace = createWorkspace("stopped-list", "Stopped", "stopped-org", AccountType.ORG, owner);
+        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(),
+                "stopped-review",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
+
+        service.setState(ctx, practice.getSlug(), PracticeState.STOPPED);
+        assertThat(service.listReviewedPractices(ctx))
+                .extracting(Practice::getId)
+                .doesNotContain(practice.getId());
+
+        service.setState(ctx, practice.getSlug(), PracticeState.ACTIVE);
+        assertThat(service.listReviewedPractices(ctx))
+                .extracting(Practice::getId)
+                .contains(practice.getId());
+    }
+
+    @Test
     void shouldApplyAndClearEveryModeOverrideWithoutChangingThePracticeVersion() {
         var owner = persistUser("mode-owner");
         var workspace = createWorkspace("mode-inherit", "Modes", "mode-inherit-org", AccountType.ORG, owner);
@@ -135,9 +159,6 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(FeedbackModeResolver.resolvePractice(reloaded, FeedbackMode.AUTOMATIC)
                         .mode())
                 .isEqualTo(FeedbackMode.OFF);
-        // Approve first ended at the cutover: no admin can choose it again.
-        assertThatThrownBy(() -> service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.APPROVE_FIRST, null))
-                .isInstanceOf(InvalidInputException.class);
         service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.ON_REQUEST, null);
         reloaded = service.getPractice(ctx, practice.getSlug());
         assertThat(FeedbackModeResolver.resolvePractice(reloaded, FeedbackMode.AUTOMATIC)

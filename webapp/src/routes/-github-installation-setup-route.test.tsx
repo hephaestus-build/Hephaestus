@@ -61,15 +61,46 @@ describe("GitHub App setup page", () => {
 		await screen.findByText("This installation already has a workspace");
 	});
 
-	it("shows the approval notice to a signed-out person and sends nothing", async () => {
+	it("says that the workspace is being set up when no approval is necessary", async () => {
+		serveClaim({ outcome: "SETTING_UP" });
+		renderRouteAt("/github/installations/4242/setup?code=one-time");
+
+		await userEvent
+			.setup()
+			.click(await screen.findByRole("button", { name: "Continue" }, ROUTE_RENDER_WAIT));
+
+		await screen.findByText("Setting up your workspace");
+		expect(screen.queryByText(APPROVAL_NOTICE)).toBeNull();
+	});
+
+	it("says that the installation waits for the deletion of its organization's workspace", async () => {
+		serveClaim({ outcome: "WAITING_FOR_DELETION" });
+		renderRouteAt("/github/installations/4242/setup?code=one-time");
+
+		await userEvent
+			.setup()
+			.click(await screen.findByRole("button", { name: "Continue" }, ROUTE_RENDER_WAIT));
+
+		await screen.findByText("Waiting for a deletion");
+		expect(screen.queryByText("Setting up your workspace")).toBeNull();
+	});
+
+	it("tells a signed-out person when an approval is necessary and sends nothing", async () => {
 		const bodies = serveClaim({ outcome: "AWAITING_APPROVAL" });
 		server.use(
 			unauthenticatedUser,
-			http.get("*/workspaces/providers", () => HttpResponse.json({ creationPolicy: "ADMIN_ONLY" })),
+			http.get("*/workspaces/providers", () =>
+				HttpResponse.json({ available: [], creationPolicy: "ADMIN_ONLY" }),
+			),
 		);
 		renderRouteAt("/github/installations/4242/setup?code=one-time");
 
-		await screen.findByText(APPROVAL_NOTICE, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			/must approve a new installation.*usually not necessary/u,
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.queryByText(APPROVAL_NOTICE)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
 		expect(bodies).toHaveLength(0);
 	});

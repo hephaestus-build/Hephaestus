@@ -4,23 +4,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.ResearchQuestion;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewDisclosure;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewEvent;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.BasisRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.DecisionRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.FeedbackRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ItemRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.PracticeRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.PracticeVersionRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ProblemRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ResponseRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ResultRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ReviewPracticeRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ReviewRow;
-import de.tum.cit.aet.hephaestus.practices.BundledStandards;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.BasisRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.DecisionRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ItemRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.PracticeRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.PracticeVersionRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ProblemRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResponseRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +35,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResearchDatasetAssemblerTest extends BaseUnitTest {
@@ -96,7 +93,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         if (reviewerConsented) grants.put(OUTSIDER, 77_002L);
         var keys = key(1);
         var projection = ResearchDatasetAssembler.projectReviewEvents(
-                List.of(new ReviewEvent(review, PARTICIPANT, OUTSIDER, ResultOutcome.MET, AT, disclosure)),
+                List.of(new ReviewEvent(review, PARTICIPANT, OUTSIDER, "MET", AT, disclosure)),
                 grants,
                 RELEASE_PERIOD,
                 keys);
@@ -108,7 +105,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 assertThat(row.key()).isEqualTo(keys.key(Kind.REVIEW, review));
                 assertThat(row.subject()).isEqualTo(subjectKey);
                 assertThat(row.reviewer()).isEqualTo(reviewerKey);
-                assertThat(row.outcome()).isEqualTo(ResultOutcome.MET);
+                assertThat(row.outcome()).isEqualTo("MET");
                 assertThat(row.period()).isEqualTo("2026-06");
             });
             assertThat(projection.participantKeys())
@@ -132,12 +129,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     void shouldCoarsenReviewTimesWhenEventsFallInTheUtcReleasePeriod(String timestamp, int expectedRows) {
         var rows = ResearchDatasetAssembler.projectReviewEvents(
                         List.of(new ReviewEvent(
-                                review,
-                                PARTICIPANT,
-                                null,
-                                ResultOutcome.MET,
-                                Instant.parse(timestamp),
-                                ReviewDisclosure.SAFE)),
+                                review, PARTICIPANT, null, "MET", Instant.parse(timestamp), ReviewDisclosure.SAFE)),
                         Map.of(PARTICIPANT, 77_001L),
                         RELEASE_PERIOD,
                         key(1))
@@ -210,21 +202,9 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         var keys = key(1);
         var projection = ResearchDatasetAssembler.projectReviewEvents(
                 List.of(
-                        new ReviewEvent(review, PARTICIPANT, OUTSIDER, ResultOutcome.MET, AT, ReviewDisclosure.SAFE),
-                        new ReviewEvent(
-                                mixedReview,
-                                SECOND,
-                                OUTSIDER,
-                                ResultOutcome.NOT_MET,
-                                AT,
-                                ReviewDisclosure.NAMES_BYSTANDER),
-                        new ReviewEvent(
-                                legacyReview,
-                                PARTICIPANT,
-                                null,
-                                ResultOutcome.MET,
-                                AT,
-                                ReviewDisclosure.PRIVATE_CHECK)),
+                        new ReviewEvent(review, PARTICIPANT, OUTSIDER, "MET", AT, ReviewDisclosure.SAFE),
+                        new ReviewEvent(mixedReview, SECOND, OUTSIDER, "NOT_MET", AT, ReviewDisclosure.NAMES_BYSTANDER),
+                        new ReviewEvent(legacyReview, PARTICIPANT, null, "MET", AT, ReviewDisclosure.PRIVATE_CHECK)),
                 Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
                 RELEASE_PERIOD,
                 keys);
@@ -245,7 +225,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     private ResearchSnapshot snapshot() {
-        return snapshot(List.of(new ResponseRow(complete, "DISAGREE", null, AT)), "NOTHING_NEW");
+        return snapshot(List.of(new ResponseRow(complete, null, null, AT)), "NOTHING_NEW");
     }
 
     /** The fixture, with these responses to the complete piece in the order the person gave them. */
@@ -260,138 +240,158 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 Instant.parse("2026-10-20T06:00:00Z"),
                 new ResearchQuestion("2026-10-04", "AET"),
                 Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
-                List.of(
-                        // Migrated: retains its practice version and an end marker, but no capture contract.
-                        new ResultRow(
-                                legacy,
-                                legacyReview,
-                                11L,
-                                31L,
-                                21L,
-                                PARTICIPANT,
-                                "NOT_MET",
-                                "MAJOR",
-                                (short) 0,
-                                legacyItemVersionRecorded,
-                                false,
-                                AT,
-                                AT.plusSeconds(60),
-                                "WORK_CHANGED",
-                                null),
-                        new ResultRow(
-                                bound,
-                                review,
-                                11L,
-                                31L,
-                                21L,
-                                PARTICIPANT,
-                                "MET",
-                                null,
-                                (short) 1,
-                                true,
-                                true,
-                                AT,
-                                null,
-                                null,
-                                "INCORRECT"),
-                        // A current-contract number without the identities it should carry.
-                        new ResultRow(
-                                incomplete,
-                                review,
-                                12L,
-                                null,
-                                21L,
-                                SECOND,
-                                "NOT_MET",
-                                "MINOR",
-                                (short) 1,
-                                false,
-                                false,
-                                AT,
-                                null,
-                                null,
-                                null),
-                        new ResultRow(
-                                mixed,
-                                mixedReview,
-                                12L,
-                                32L,
-                                22L,
-                                PARTICIPANT,
-                                "MET",
-                                null,
-                                (short) 1,
-                                true,
-                                true,
-                                AT,
-                                null,
-                                null,
-                                null),
-                        new ResultRow(
-                                outsiderResult,
-                                mixedReview,
-                                12L,
-                                32L,
-                                22L,
-                                OUTSIDER,
-                                "NOT_MET",
-                                "MINOR",
-                                (short) 1,
-                                true,
-                                false,
-                                AT,
-                                null,
-                                null,
-                                null)),
-                List.of(new ProblemRow(legacyProblem, legacy, 0, "MAJOR")),
-                List.of(
-                        new ReviewRow(review, "ITEM", "EVENT", "COMPLETE", AT, AT),
-                        new ReviewRow(mixedReview, "SCAN", "SCHEDULE", "COMPLETE", AT, AT),
-                        new ReviewRow(legacyReview, "ITEM", "BACKFILL", "COMPLETE", AT, null)),
-                List.of(
-                        new ReviewPracticeRow(review, 11L, 31L, "DONE", null),
-                        new ReviewPracticeRow(mixedReview, 12L, 32L, "WITHHELD", "free text, not a code"),
-                        new ReviewPracticeRow(mixedReview, 11L, 31L, "WITHHELD", "CONSENT_WITHHELD"),
-                        new ReviewPracticeRow(legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT")),
-                List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")),
-                List.of(new PracticeRow(11L, "small-pull-requests"), new PracticeRow(12L, "private-custom")),
-                List.of(
-                        new PracticeVersionRow(31L, 11L, BUNDLED_DIGEST),
-                        new PracticeVersionRow(32L, 12L, CUSTOM_DIGEST)),
-                List.of(
-                        new FeedbackRow(complete, review, 21L, PARTICIPANT, "ON_WORK", "DELIVERED", null, AT, AT, null),
-                        new FeedbackRow(
-                                partial, review, null, PARTICIPANT, "PRACTICE_PAGE", "READY", null, AT, null, complete),
-                        new FeedbackRow(
-                                unsupported,
-                                review,
-                                null,
-                                PARTICIPANT,
-                                "PRACTICE_PAGE",
-                                "WITHHELD",
-                                withheldReason,
-                                AT,
-                                null,
-                                outsideWindow),
-                        new FeedbackRow(
-                                outsiderFeedback,
-                                mixedReview,
-                                22L,
-                                OUTSIDER,
-                                "ON_WORK",
-                                "READY",
-                                null,
-                                AT,
-                                null,
-                                null)),
-                List.of(
-                        new BasisRow(complete, legacy, legacyProblem, 0),
-                        new BasisRow(complete, bound, null, 1),
-                        new BasisRow(partial, bound, null, 0),
-                        // The second half of this piece's support lies outside the window.
-                        new BasisRow(partial, outsideWindow, null, 1)),
-                List.of(new DecisionRow(complete, "WITHDRAW", AT), new DecisionRow(complete, "RESTORE", AT)),
-                responses);
+                ResearchRows.NONE
+                        .withResults(List.of(
+                                // Migrated: retains its practice version and an end marker, but no capture contract.
+                                new ResultRow(
+                                        legacy,
+                                        legacyReview,
+                                        11L,
+                                        31L,
+                                        21L,
+                                        PARTICIPANT,
+                                        "NOT_MET",
+                                        "MAJOR",
+                                        (short) 0,
+                                        true,
+                                        legacyItemVersionRecorded,
+                                        false,
+                                        AT,
+                                        AT.plusSeconds(60),
+                                        "WORK_CHANGED",
+                                        null),
+                                new ResultRow(
+                                        bound,
+                                        review,
+                                        11L,
+                                        31L,
+                                        21L,
+                                        PARTICIPANT,
+                                        "MET",
+                                        null,
+                                        (short) 1,
+                                        false,
+                                        true,
+                                        true,
+                                        AT,
+                                        null,
+                                        null,
+                                        "INCORRECT"),
+                                // A current-contract number without the identities it should carry.
+                                new ResultRow(
+                                        incomplete,
+                                        review,
+                                        12L,
+                                        null,
+                                        21L,
+                                        SECOND,
+                                        "NOT_MET",
+                                        "MINOR",
+                                        (short) 1,
+                                        false,
+                                        false,
+                                        false,
+                                        AT,
+                                        null,
+                                        null,
+                                        null),
+                                new ResultRow(
+                                        mixed,
+                                        mixedReview,
+                                        12L,
+                                        32L,
+                                        22L,
+                                        PARTICIPANT,
+                                        "MET",
+                                        null,
+                                        (short) 1,
+                                        false,
+                                        true,
+                                        true,
+                                        AT,
+                                        null,
+                                        null,
+                                        null),
+                                new ResultRow(
+                                        outsiderResult,
+                                        mixedReview,
+                                        12L,
+                                        32L,
+                                        22L,
+                                        OUTSIDER,
+                                        "NOT_MET",
+                                        "MINOR",
+                                        (short) 1,
+                                        false,
+                                        true,
+                                        false,
+                                        AT,
+                                        null,
+                                        null,
+                                        null)))
+                        .withProblems(List.of(new ProblemRow(legacyProblem, legacy, 0, "MAJOR")))
+                        .withReviews(List.of(
+                                new ReviewRow(review, "ITEM", "EVENT", "COMPLETE", AT, AT),
+                                new ReviewRow(mixedReview, "SCAN", "SCHEDULE", "COMPLETE", AT, AT),
+                                new ReviewRow(legacyReview, "ITEM", "BACKFILL", "COMPLETE", AT, null)))
+                        .withReviewPractices(List.of(
+                                new ReviewPracticeRow(review, 11L, 31L, "DONE", null),
+                                new ReviewPracticeRow(mixedReview, 12L, 32L, "WITHHELD", "free text, not a code"),
+                                new ReviewPracticeRow(mixedReview, 11L, 31L, "WITHHELD", "ROLE_UNAVAILABLE"),
+                                new ReviewPracticeRow(legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT")))
+                        .withItems(List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")))
+                        .withPractices(List.of(
+                                new PracticeRow(11L, "small-pull-requests"), new PracticeRow(12L, "private-custom")))
+                        .withPracticeVersions(List.of(
+                                new PracticeVersionRow(31L, 11L, BUNDLED_DIGEST),
+                                new PracticeVersionRow(32L, 12L, CUSTOM_DIGEST)))
+                        .withFeedback(List.of(
+                                new FeedbackRow(
+                                        complete, review, 21L, PARTICIPANT, "ON_WORK", "DELIVERED", null, AT, AT, null),
+                                new FeedbackRow(
+                                        partial,
+                                        review,
+                                        null,
+                                        PARTICIPANT,
+                                        "PRACTICE_PAGE",
+                                        "READY",
+                                        null,
+                                        AT,
+                                        null,
+                                        complete),
+                                new FeedbackRow(
+                                        unsupported,
+                                        review,
+                                        null,
+                                        PARTICIPANT,
+                                        "PRACTICE_PAGE",
+                                        "WITHHELD",
+                                        withheldReason,
+                                        AT,
+                                        null,
+                                        outsideWindow),
+                                new FeedbackRow(
+                                        outsiderFeedback,
+                                        mixedReview,
+                                        22L,
+                                        OUTSIDER,
+                                        "ON_WORK",
+                                        "READY",
+                                        null,
+                                        AT,
+                                        null,
+                                        null)))
+                        .withBasis(List.of(
+                                new BasisRow(complete, legacy, legacyProblem, 0),
+                                new BasisRow(complete, bound, null, 1),
+                                new BasisRow(partial, bound, null, 0),
+                                // The second half of this piece's support lies outside the window.
+                                new BasisRow(partial, outsideWindow, null, 1)))
+                        .withDecisions(List.of(
+                                new DecisionRow(complete, "WITHDRAW", AT), new DecisionRow(complete, "RESTORE", AT)))
+                        .withResponses(responses)
+                        .withBundled(Map.of(
+                                "small-pull-requests", new ResearchRows.Standard(BUNDLED_DIGEST, PUBLIC_CRITERIA))));
     }
 
     private static ResearchDatasetAssembler.Assembled assemble(ResearchPseudonyms keys, ResearchSnapshot snapshot) {
@@ -402,7 +402,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 TO,
                 Instant.parse("2036-10-01T00:00:00Z"),
                 MINIMUM,
-                Map.of("small-pull-requests", new BundledStandards.Standard(BUNDLED_DIGEST, PUBLIC_CRITERIA)),
                 SOURCE,
                 keys);
     }
@@ -490,27 +489,27 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     /**
-     * Only the person sees their disagreement, its existence included. A response leaves only when the answer as exported
-     * changes, so a Disagree reads as no answer, or as clearing an earlier one.
+     * A response leaves only when the answer as exported changes. A disagreement reaches the export as no resolution,
+     * so it reads as no answer, or as clearing an earlier one.
      */
     @Test
-    void shouldExportTheSameResponsesWhetherOrNotTheDeveloperDisagreed() {
+    void shouldExportAResponseOnlyWhenTheAnswerChanges() {
         assertThat(responsesOf(
-                        new ResponseRow(complete, "DISAGREE", null, AT),
+                        new ResponseRow(complete, null, null, AT),
                         new ResponseRow(complete, null, null, AT.plusSeconds(60))))
                 .as("a Disagree that was taken back")
                 .isEmpty();
         assertThat(responsesOf(
                         new ResponseRow(complete, null, "HELPFUL", AT),
-                        new ResponseRow(complete, "DISAGREE", "HELPFUL", AT.plusSeconds(60)),
-                        new ResponseRow(complete, "DISAGREE", "HELPFUL", AT.plusSeconds(120)),
+                        new ResponseRow(complete, null, "HELPFUL", AT.plusSeconds(60)),
+                        new ResponseRow(complete, null, "HELPFUL", AT.plusSeconds(120)),
                         new ResponseRow(complete, null, "HELPFUL", AT.plusSeconds(180))))
                 .as("a rating, then a Disagree with an edited note, then its retraction")
                 .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
                 .containsExactly(tuple(null, "HELPFUL"));
         assertThat(responsesOf(
                         new ResponseRow(complete, "ADDRESSED", null, AT),
-                        new ResponseRow(complete, "DISAGREE", null, AT.plusSeconds(60))))
+                        new ResponseRow(complete, null, null, AT.plusSeconds(60))))
                 .as("a Disagree after an answer, and the same answer cleared")
                 .isEqualTo(responsesOf(
                         new ResponseRow(complete, "ADDRESSED", null, AT),
@@ -523,7 +522,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     void shouldKeepTheDayOfAnAnswerWhenTheDeveloperDisagreesLater() {
         assertThat(responsesOf(
                         new ResponseRow(complete, null, "HELPFUL", AT),
-                        new ResponseRow(complete, "DISAGREE", "HELPFUL", AT.plus(Duration.ofDays(1)))))
+                        new ResponseRow(complete, null, "HELPFUL", AT.plus(Duration.ofDays(1)))))
                 .containsExactly(new ResearchDataset.Response(null, "HELPFUL", ResearchDatasetAssembler.day(AT)));
     }
 
@@ -561,43 +560,8 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 .responses();
     }
 
-    /** What the person answered or set for themselves reads as one with reasons that no person caused. */
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackStopReason.class,
-            names = {
-                "REACTED_DISAGREE",
-                "REACTED_NOT_APPLICABLE",
-                "NOTHING_NEW",
-                "REPEATS_DELIVERED_NOTE",
-                "COMPOSER_WITHHELD",
-                "NO_AI",
-                "DELIVERY_OFF",
-                "PERSON_SUPPRESSED",
-                "RECIPIENT_UNAVAILABLE",
-                "CONSENT_WITHHELD"
-            })
-    void shouldExportOneReasonForFeedbackThatThePersonOrNobodyHeldBack(FeedbackStopReason stored) {
-        assertThat(exportedStopReason(stored.name())).isEqualTo("NOT_SENT_AGAIN");
-    }
-
     @Test
-    void shouldExportOtherStopReasonsAsStoredAndAnUnknownOneAsNone() {
-        assertThat(exportedStopReason("VOLUME_CAPPED")).isEqualTo("VOLUME_CAPPED");
-        assertThat(exportedStopReason("ITEM_MERGED")).isEqualTo("ITEM_MERGED");
-        assertThat(exportedStopReason("A_REASON_OF_A_NEWER_RELEASE")).isNull();
-    }
-
-    private @Nullable String exportedStopReason(String stored) {
-        return assemble(key(1), snapshot(List.of(), stored)).dataset().feedback().stream()
-                .filter(f -> f.state().equals("WITHHELD"))
-                .findFirst()
-                .orElseThrow()
-                .stopReason();
-    }
-
-    @Test
-    void shouldExportOnlyRecordedCodesAndKeepPersonalSettingsPrivate() {
+    void shouldExportOnlyRecordedCodes() {
         assertThat(assemble(key(1)).dataset().reviews().stream().flatMap(reviewRow -> reviewRow.practices().stream()))
                 .extracting(ResearchDataset.ReviewPractice::reason)
                 .containsExactlyInAnyOrder(null, "UNLISTED_CODE", "ROLE_UNAVAILABLE", "NO_RECORDED_RESULT");
@@ -627,14 +591,23 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 .doesNotContain(CUSTOM_DIGEST);
 
         // An older or edited version of a shipped practice is not presumed public.
+        var current = snapshot();
+        var olderBundle = new ResearchSnapshot(
+                current.workspaceId(),
+                current.cutoff(),
+                current.question(),
+                current.grants(),
+                current.rows()
+                        .withBundled(Map.of(
+                                "small-pull-requests",
+                                new ResearchRows.Standard("v6:" + "d".repeat(64), PUBLIC_CRITERIA))));
         var drifted = ResearchDatasetAssembler.assemble(
-                snapshot(),
+                olderBundle,
                 UUID.randomUUID(),
                 FROM,
                 TO,
                 Instant.parse("2036-10-01T00:00:00Z"),
                 MINIMUM,
-                Map.of("small-pull-requests", new BundledStandards.Standard("v6:" + "d".repeat(64), PUBLIC_CRITERIA)),
                 SOURCE,
                 key(1));
         assertThat(drifted.dataset().standards()).isEmpty();

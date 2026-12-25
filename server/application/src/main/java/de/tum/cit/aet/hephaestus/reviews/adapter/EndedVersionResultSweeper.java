@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -37,9 +37,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Deletes the results of submitted versions that have ended (ADR 0165), with the feedback and advice that rest on them,
- * and clears the staged content, the job output and the trial report that can quote them: nothing derived from a
- * version outlives it. The review stays.
+ * Deletes the results of submitted versions that have ended (ADR 0165), with the feedback that rests on them, and clears
+ * the staged content, the job output and the trial report that can quote them: nothing derived from a version outlives
+ * it. The review stays.
  *
  * <p>One transaction for each review. It locks the review and the reviews that reuse its results, then the item, then
  * the results, the order that admission takes, so no admission reads a result between the read and the delete. Before
@@ -69,6 +69,7 @@ class EndedVersionResultSweeper {
     private final EndedVersionRepository reviews;
     private final ResultRepository results;
     private final DerivedResultEraser eraser;
+    private final ReviewCopies copies;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
@@ -85,6 +86,7 @@ class EndedVersionResultSweeper {
             EndedVersionRepository reviews,
             ResultRepository results,
             DerivedResultEraser eraser,
+            ReviewCopies copies,
             ConversationContextLocks context,
             ItemIndexService items,
             SubmittedVersions versions,
@@ -96,6 +98,7 @@ class EndedVersionResultSweeper {
         this.reviews = reviews;
         this.results = results;
         this.eraser = eraser;
+        this.copies = copies;
         this.context = context;
         this.items = items;
         this.versions = versions;
@@ -197,8 +200,8 @@ class EndedVersionResultSweeper {
         Map<ReviewedVersion, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
         for (var review : reviewed) {
             var item = itemRows.get(review.getItemId());
-            if (item == null || !item.kind().isTeamWork()) {
-                // A team review of other work reads no submitted version; one that says it does is a writer defect.
+            if (item == null || !item.kind().isSubmittedWork()) {
+                // A review of other work reads no submitted version; one that says it does is a writer defect.
                 if ("SUBMITTED_VERSION".equals(review.getVersionKind()))
                     verdicts.put(review.getReviewId(), Verdict.UNKNOWN);
                 continue;
@@ -224,7 +227,7 @@ class EndedVersionResultSweeper {
     private static void unknown(ReviewedVersion review, Run run) {
         run.incomplete = true;
         log.warn(
-                "team.results: a review of team work names no known submitted version; its results stay:"
+                "team.results: a review of submitted work names no known submitted version; its results stay:"
                         + " workspaceId={}, reviewId={}",
                 review.getWorkspaceId(),
                 review.getReviewId());
@@ -249,14 +252,12 @@ class EndedVersionResultSweeper {
                     // A reuse takes a key share on its result: none commits unseen once the results are locked.
                     if (!locked.containsAll(reviews.reviewsUsingResults(workspaceId, review.getReviewId())))
                         return null;
-                    // Nothing derived from an ended version stays, so an answer that read advice from it goes too.
-                    erased = eraser.erase(workspaceId, ids, AdviceStaleCause.WITHDRAWAL);
+                    // Nothing derived from an ended version stays, so an answer that showed feedback from it goes too.
+                    erased = eraser.erase(workspaceId, ids, ResultErasureCause.WITHDRAWAL);
                 }
                 return erased
-                        + reviews.clearStagedContent(
-                                workspaceId, review.getReviewId(), ReviewWithholdings.VERSION_UNAVAILABLE)
-                        + outputs.clearSettled(workspaceId, review.getReviewId())
-                        + reviews.clearTrialReport(workspaceId, review.getReviewId());
+                        + copies.clear(
+                                workspaceId, List.of(review.getReviewId()), ReviewWithholdings.VERSION_UNAVAILABLE);
             });
             if (removed == null) run.incomplete = true;
             else run.removed += removed;

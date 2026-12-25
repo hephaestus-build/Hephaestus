@@ -1,0 +1,179 @@
+package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
+
+import com.slack.api.Slack;
+import com.slack.api.methods.SlackApiException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTransport.Caller;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTransport.Use;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
+import jakarta.annotation.PreDestroy;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+/** Reads the token of the grant for each attempt, and tells the connection what Slack says about it. */
+@Component
+@EgressExempt(EgressExemption.TRANSPORT)
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+public class SlackClient implements SlackCalls, AutoCloseable {
+    private static final Logger log = LoggerFactory.getLogger(SlackClient.class);
+
+    private final Slack slack;
+    private final SlackGrants grants;
+    private final SlackTokenAnswers answers;
+    private final SlackLimits limits;
+    private final ProviderReads reads;
+    private final Duration longest;
+
+    @Autowired
+    SlackClient(
+            SlackProperties properties,
+            SlackGrants grants,
+            SlackTokenAnswers answers,
+            SlackLimits limits,
+            ProviderReads reads) {
+        this(SlackTransport.create(properties), grants, answers, limits, reads);
+    }
+
+    SlackClient(Slack slack, SlackGrants grants, SlackTokenAnswers answers, SlackLimits limits, ProviderReads reads) {
+        this.slack = slack;
+        this.grants = grants;
+        this.answers = answers;
+        this.limits = limits;
+        this.reads = reads;
+        this.longest = Duration.ofMillis(slack.getHttpClient().getOkHttpClient().callTimeoutMillis());
+    }
+
+    @Override
+    public boolean isUsable(Grant grant) {
+        try {
+            grants.token(grant);
+            return true;
+        } catch (ConnectionEndedException ended) {
+            return false;
+        }
+    }
+
+    @Override
+    public <T> T read(Grant grant, Call<T> call) throws SlackApiException, IOException {
+        return repeated(left -> reported(grant, new Use.Read(), left, call));
+    }
+
+    @Override
+    public <T> T send(Grant grant, Call<T> call) throws SlackApiException, IOException {
+        return reported(grant, new Use.Write(), longest, call);
+    }
+
+    @Override
+    public <T> T sendAdmitted(Grant grant, BooleanSupplier admit, Call<T> call) throws SlackApiException, IOException {
+        return reported(grant, new Use.AdmittedWrite(admit), longest, call);
+    }
+
+    @Override
+    public Optional<RateLimitSnapshot> latestLimit(String teamId) {
+        return limits.latest(teamId);
+    }
+
+    /**
+     * A read with a token that no active connection names. No connection hears what Slack says about it.
+     *
+     * @param team null if the call finds it out
+     */
+    public <T> T readWith(@Nullable String team, String token, Call<T> call) throws SlackApiException, IOException {
+        return repeated(left -> under(new Caller(team, token, _ -> {}), new Use.Read(), left, call));
+    }
+
+    /**
+     * A write that leaves once, with such a token.
+     *
+     * @param team null for a sign-in, which finds it out
+     * @param token null for a sign-in, which has none
+     */
+    public <T> T sendWith(@Nullable String team, @Nullable String token, Call<T> call)
+            throws SlackApiException, IOException {
+        return under(new Caller(team, token, _ -> {}), new Use.Write(), longest, call);
+    }
+
+    @FunctionalInterface
+    private interface Attempt<T> {
+        T within(Duration left) throws SlackApiException, IOException;
+    }
+
+    /** What Slack answered: the value, or the refusal that no repeat changes. */
+    @FunctionalInterface
+    private interface Answer<T> {
+        T get() throws SlackApiException;
+    }
+
+    /** All attempts together end within the time of one call. Each one asks again for the token of its connection. */
+    private <T> T repeated(Attempt<T> attempt) throws SlackApiException, IOException {
+        Answer<T> answer;
+        try {
+            answer = reads.read("Slack", longest, () -> {}, left -> answerOf(attempt, left));
+        } catch (UncheckedIOException last) {
+            throw original(last);
+        }
+        return answer.get();
+    }
+
+    /** The caller gets the failure of the last attempt, not the wrapper that the repeats need. */
+    private static IOException original(UncheckedIOException last) throws SlackApiException {
+        IOException broken = Objects.requireNonNull(last.getCause());
+        if (broken.getCause() instanceof SlackApiException outage) throw outage;
+        return broken;
+    }
+
+    /** The repeats take no checked exception, and an outage repeats like a broken connection. */
+    private static <T> Answer<T> answerOf(Attempt<T> attempt, Duration left) {
+        try {
+            T value = attempt.within(left);
+            return () -> value;
+        } catch (SlackApiException refused) {
+            if (refused.getResponse().code() >= 500) throw new UncheckedIOException(new IOException(refused));
+            return () -> {
+                throw refused;
+            };
+        } catch (IOException broken) {
+            throw new UncheckedIOException(broken);
+        }
+    }
+
+    private <T> T reported(Grant grant, Use use, Duration left, Call<T> call) throws SlackApiException, IOException {
+        String token = grants.token(grant).token();
+        boolean recorded = grant.purpose().recordsReadability();
+        var caller = new Caller(grant.teamId(), token, answer -> {
+            if (recorded) answers.answered(grant.workspaceId(), token, answer);
+        });
+        return under(caller, use, left, call);
+    }
+
+    private <T> T under(Caller caller, Use use, Duration left, Call<T> call) throws SlackApiException, IOException {
+        return call.on(SlackTransport.under(slack, limits, caller, use, left).methods());
+    }
+
+    /** Closes the HTTP client and the executors of its configuration. */
+    @PreDestroy
+    @Override
+    public void close() {
+        try {
+            slack.close();
+        } catch (Exception e) {
+            log.warn("Slack client did not close: {}", e.getClass().getSimpleName());
+        }
+    }
+}

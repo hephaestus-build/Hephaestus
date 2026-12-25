@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetups;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -46,8 +45,8 @@ public final class ArchitectureTestConstants {
 
     /** The adapters of the providers. Every owner keeps its code for a provider below a package with its name. */
     static final String[] PROVIDER_ADAPTERS = {
-        BASE_PACKAGE + "..scm.github..",
-        BASE_PACKAGE + "..scm.gitlab..",
+        BASE_PACKAGE + "..github..",
+        BASE_PACKAGE + "..gitlab..",
         BASE_PACKAGE + "..slack..",
         BASE_PACKAGE + "..outline..",
         BASE_PACKAGE + "..figma..",
@@ -67,27 +66,35 @@ public final class ArchitectureTestConstants {
             PROVIDER_CODE,
             BASE_PACKAGE + ".accounts.identity..",
             BASE_PACKAGE + ".connections..",
-            BASE_PACKAGE + ".delivery.framework..",
             BASE_PACKAGE + ".reviews.events..",
             BASE_PACKAGE + ".work.api..",
             BASE_PACKAGE + ".work.fabric..",
-            BASE_PACKAGE + ".work.framework..",
             BASE_PACKAGE + ".work.item..",
             BASE_PACKAGE + ".work.itemevent..",
+            BASE_PACKAGE + ".work.registry..",
             BASE_PACKAGE + ".work.spi..",
             BASE_PACKAGE + ".work.sync..",
-            BASE_PACKAGE + ".workspaces.framework..",
-            BASE_PACKAGE + ".workspaces.handler..");
+            BASE_PACKAGE + ".workspaces.resource..");
 
     /** The ports that a provider adapter implements or calls. Each owner publishes its own. */
     static final String[] PROVIDER_PORTS = {
         BASE_PACKAGE + ".accounts.identity.spi..",
         BASE_PACKAGE + ".agentruns.spi..",
-        BASE_PACKAGE + ".connections.spi..",
+        BASE_PACKAGE + ".connections.connection",
+        BASE_PACKAGE + ".connections.inbox",
+        BASE_PACKAGE + ".connections.provider",
         BASE_PACKAGE + ".delivery.spi..",
         BASE_PACKAGE + ".reviews.spi..",
         BASE_PACKAGE + ".work.spi..",
         BASE_PACKAGE + ".workspaces.spi.."
+    };
+
+    /** The folders whose interfaces another module implements in an adapter. */
+    static final String[] SPI_FOLDERS = {
+        BASE_PACKAGE + "..spi..",
+        BASE_PACKAGE + ".connections.connection",
+        BASE_PACKAGE + ".connections.inbox",
+        BASE_PACKAGE + ".connections.provider"
     };
 
     /**
@@ -121,7 +128,6 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".practices..",
                     BASE_PACKAGE + ".reviews..",
                     BASE_PACKAGE + ".workspaces.mcp..",
-                    BASE_PACKAGE + ".workspaces.practices..",
                     BASE_PACKAGE + ".workspaces.review..")
             .or(belongToAnyOf(
                     FeedbackDestination.class,
@@ -135,10 +141,7 @@ public final class ArchitectureTestConstants {
                     TeamReviewSetupPractices.class,
                     TeamReviewSetups.class));
 
-    /** The two old top packages that hold only the eight migrations which a released changelog names. */
-    public static final Set<String> RELEASED_MIGRATIONS = Set.of("core", "integration");
-
-    /** Where production Java lies: the modules, and the released migrations beside them. */
+    /** Where production Java lies: the modules, and the Java migrations beside them. */
     public static final List<Path> PRODUCTION_SOURCES =
             List.of(Path.of("src/main/java"), Path.of("src/migrations/java"));
 

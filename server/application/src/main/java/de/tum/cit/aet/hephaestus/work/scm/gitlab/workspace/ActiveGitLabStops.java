@@ -1,0 +1,112 @@
+package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories.Stop;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The projects that a workspace stopped on the server of its active GitLab connection.
+ *
+ * <p>Each change waits for the row of the connection and holds it alone until the caller's transaction ends. A
+ * transaction that already shares that row must not call {@link #stop} or {@link #include}: two of them would deadlock.
+ */
+@Component
+@RequiredArgsConstructor
+public class ActiveGitLabStops {
+    private final ConnectionLocks locks;
+    private final SourceConnections sources;
+    private final StoppedRepositories stops;
+
+    /** Empty when the workspace has no active GitLab connection. */
+    @Transactional(readOnly = true)
+    public Optional<StoppedProjects> find(long workspaceId) {
+        return sources.findActive(workspaceId, IntegrationKind.GITLAB)
+                .map(source -> new StoppedProjects(
+                        source.fencingToken(),
+                        source.serverUrl(),
+                        stops.stopped(workspaceId, IdentityProviderType.GITLAB, source.serverUrl())));
+    }
+
+    /**
+     * Stops the project under a new receipt, which replaces an earlier one. Without a receipt the project stays stopped,
+     * and no kept work of it can be removed.
+     *
+     * @return {@code false} when the workspace has no active GitLab connection
+     */
+    @Transactional
+    public boolean stop(long workspaceId, long nativeId, @Nullable UUID receipt) {
+        var source = held(workspaceId);
+        source.ifPresent(
+                active -> stops.stop(workspaceId, IdentityProviderType.GITLAB, active.serverUrl(), nativeId, receipt));
+        return source.isPresent();
+    }
+
+    /**
+     * As {@link #stop} without a receipt, on the server of the named connection, for the recovery after a restore. The
+     * recovery replays a disconnect first, and a project that was stopped before it stays stopped on that server. No
+     * other server runs meanwhile, so nothing holds the connection.
+     *
+     * @return {@code false} when the workspace has no such GitLab connection
+     */
+    @Transactional
+    public boolean stopAgain(long workspaceId, long connectionId, long nativeId) {
+        var source = sources.find(workspaceId, connectionId).filter(named -> named.kind() == IntegrationKind.GITLAB);
+        source.ifPresent(
+                named -> stops.stop(workspaceId, IdentityProviderType.GITLAB, named.serverUrl(), nativeId, null));
+        return source.isPresent();
+    }
+
+    /**
+     * Ends the stop and its receipt.
+     *
+     * @return {@code false} when the workspace has no active GitLab connection
+     */
+    @Transactional
+    public boolean include(long workspaceId, long nativeId) {
+        var source = held(workspaceId);
+        source.ifPresent(
+                active -> stops.include(workspaceId, IdentityProviderType.GITLAB, active.serverUrl(), nativeId));
+        return source.isPresent();
+    }
+
+    private Optional<SourceConnection> held(long workspaceId) {
+        return locks.holdActive(workspaceId, IntegrationKind.GITLAB)
+                .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB));
+    }
+
+    /** The active connection as it is now, its server, and the projects that are stopped there. */
+    public record StoppedProjects(ConnectionFencingToken fencingToken, String serverUrl, List<Stop> stops) {
+        public StoppedProjects {
+            stops = List.copyOf(stops);
+        }
+
+        public long connectionId() {
+            return fencingToken.connectionId();
+        }
+
+        public Optional<Stop> stop(long nativeId) {
+            return stops.stream().filter(stop -> stop.nativeId() == nativeId).findFirst();
+        }
+
+        public boolean excludes(long nativeId) {
+            return stop(nativeId).isPresent();
+        }
+
+        /** The receipt that a removal of the project's kept work must name. */
+        public Optional<UUID> receipt(long nativeId) {
+            return stop(nativeId).map(Stop::receipt);
+        }
+    }
+}

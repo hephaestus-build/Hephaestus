@@ -1,16 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
-import java.time.Duration;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -19,8 +14,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Reusable pagination helper for GitHub GraphQL API queries.
@@ -30,7 +23,7 @@ import reactor.util.retry.Retry;
  * handling of:
  * <ul>
  *   <li>Page counting with configurable maximum</li>
- *   <li>GraphQL request execution with timeout</li>
+ *   <li>GraphQL request execution</li>
  *   <li>Response validation</li>
  *   <li>Rate limit tracking and critical threshold detection</li>
  *   <li>Page info extraction and cursor management</li>
@@ -44,7 +37,6 @@ import reactor.util.retry.Retry;
  *         .scopeId(scopeId)
  *         .documentName("GetRepositoryLabels")
  *         .variables(Map.of("owner", owner, "name", name, "first", PAGE_SIZE))
- *         .timeout(timeout)
  *         .connectionFieldPath("repository.labels")
  *         .connectionType(GHLabelConnection.class)
  *         .pageInfoExtractor(GHLabelConnection::getPageInfo)
@@ -134,26 +126,10 @@ public final class GraphQlPaginationHelper {
 
             // Add cursor for pagination (null on first page)
             var finalRequestBuilder = requestBuilder.variable("after", cursor);
-            final int currentPage = pageCount; // Make final copy for lambda
 
-            // Use Mono.defer() to wrap the entire execute() call so retries cover body streaming.
-            // This is CRITICAL: WebClient ExchangeFilterFunction retries only cover the HTTP exchange,
-            // not body consumption. PrematureCloseException occurs DURING body streaming.
             ClientGraphQlResponse response;
             try {
-                response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> finalRequestBuilder.execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying GraphQL request after transport error: context={}, page={}, attempt={}, error={}",
-                                                request.contextDescription(),
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
-                        request.timeout());
+                response = ScmGraphQlRead.execute(finalRequestBuilder);
             } catch (ProviderReply.ThrottleException throttle) {
                 return new PaginationResult(pageCount - 1, TerminationReason.RATE_LIMIT_CRITICAL);
             }
@@ -192,9 +168,6 @@ public final class GraphQlPaginationHelper {
                 return new PaginationResult(pageCount, TerminationReason.INVALID_RESPONSE);
             }
 
-            // Track rate limit
-            graphQlClientProvider.trackRateLimit(request.scopeId(), response);
-
             // Check rate limit threshold
             if (graphQlClientProvider.isRateLimitCritical(request.scopeId())) {
                 if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
@@ -205,6 +178,12 @@ public final class GraphQlPaginationHelper {
                         log)) {
                     return new PaginationResult(pageCount, TerminationReason.RATE_LIMIT_CRITICAL);
                 }
+            }
+
+            ListedOwner owner = request.listedOwner();
+            if (owner != null && !GitHubListedPage.belongsTo(response, owner.idPath(), owner.nativeId())) {
+                log.warn("Stopped pagination: reason=ownerIdNotConfirmed, context={}", request.contextDescription());
+                return new PaginationResult(pageCount - 1, TerminationReason.OWNER_NOT_CONFIRMED);
             }
 
             // Extract the connection from the response
@@ -230,13 +209,26 @@ public final class GraphQlPaginationHelper {
 
             // Extract page info for next iteration
             GHPageInfo pageInfo = request.pageInfoExtractor().apply(connection);
-            hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-            cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+            if (pageInfo == null || !GitHubListedPage.statesItsEnd(response, request.connectionFieldPath())) {
+                // The page does not say that it is the last one, so the list is not known to be whole.
+                log.warn("Stopped pagination: reason=missingPageEnd, context={}", request.contextDescription());
+                return new PaginationResult(pageCount, TerminationReason.INVALID_RESPONSE);
+            }
+            hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+            cursor = pageInfo.getEndCursor();
             retryAttempt = 0;
         }
 
         return new PaginationResult(pageCount, TerminationReason.COMPLETED);
     }
+
+    /**
+     * The repository or organization that every page must belong to.
+     *
+     * @param idPath path of its {@code databaseId} in the response
+     * @param nativeId GitHub's ID of it
+     */
+    private record ListedOwner(String idPath, @Nullable Long nativeId) {}
 
     /**
      * Configuration for a pagination request.
@@ -248,14 +240,14 @@ public final class GraphQlPaginationHelper {
             Long scopeId,
             String documentName,
             Map<String, Object> variables,
-            Duration timeout,
             String connectionFieldPath,
             Class<T> connectionType,
-            Function<T, GHPageInfo> pageInfoExtractor,
+            Function<T, @Nullable GHPageInfo> pageInfoExtractor,
             PageProcessor<T> pageProcessor,
             String contextDescription,
             @Nullable String initialCursor,
-            int maxPages) {
+            int maxPages,
+            @Nullable ListedOwner listedOwner) {
         /**
          * Creates a builder for PaginationRequest.
          *
@@ -277,14 +269,14 @@ public final class GraphQlPaginationHelper {
             private @Nullable Long scopeId;
             private @Nullable String documentName;
             private @Nullable Map<String, Object> variables;
-            private @Nullable Duration timeout;
             private @Nullable String connectionFieldPath;
             private @Nullable Class<T> connectionType;
-            private @Nullable Function<T, GHPageInfo> pageInfoExtractor;
+            private @Nullable Function<T, @Nullable GHPageInfo> pageInfoExtractor;
             private @Nullable PageProcessor<T> pageProcessor;
             private String contextDescription = "pagination";
             private @Nullable String initialCursor;
             private int maxPages = MAX_PAGINATION_PAGES;
+            private @Nullable ListedOwner listedOwner;
 
             public Builder<T> client(HttpGraphQlClient client) {
                 this.client = client;
@@ -306,11 +298,6 @@ public final class GraphQlPaginationHelper {
                 return this;
             }
 
-            public Builder<T> timeout(Duration timeout) {
-                this.timeout = timeout;
-                return this;
-            }
-
             public Builder<T> connectionFieldPath(String connectionFieldPath) {
                 this.connectionFieldPath = connectionFieldPath;
                 return this;
@@ -321,7 +308,7 @@ public final class GraphQlPaginationHelper {
                 return this;
             }
 
-            public Builder<T> pageInfoExtractor(Function<T, GHPageInfo> pageInfoExtractor) {
+            public Builder<T> pageInfoExtractor(Function<T, @Nullable GHPageInfo> pageInfoExtractor) {
                 this.pageInfoExtractor = pageInfoExtractor;
                 return this;
             }
@@ -368,6 +355,15 @@ public final class GraphQlPaginationHelper {
                 return this;
             }
 
+            /**
+             * Stops the listing at a page of another repository or organization. A listing by name that removes what it
+             * does not hold needs it: {@link GitHubListedPage#belongsTo}.
+             */
+            public Builder<T> listedOwner(String idPath, @Nullable Long nativeId) {
+                this.listedOwner = new ListedOwner(idPath, nativeId);
+                return this;
+            }
+
             public PaginationRequest<T> build() {
                 if (client == null) {
                     throw new IllegalStateException("client is required");
@@ -380,9 +376,6 @@ public final class GraphQlPaginationHelper {
                 }
                 if (variables == null) {
                     throw new IllegalStateException("variables is required");
-                }
-                if (timeout == null) {
-                    throw new IllegalStateException("timeout is required");
                 }
                 if (connectionFieldPath == null) {
                     throw new IllegalStateException("connectionFieldPath is required");
@@ -402,14 +395,14 @@ public final class GraphQlPaginationHelper {
                         scopeId,
                         documentName,
                         variables,
-                        timeout,
                         connectionFieldPath,
                         connectionType,
                         pageInfoExtractor,
                         pageProcessor,
                         contextDescription,
                         initialCursor,
-                        maxPages);
+                        maxPages,
+                        listedOwner);
             }
         }
     }
@@ -476,6 +469,8 @@ public final class GraphQlPaginationHelper {
         RATE_LIMIT_CRITICAL,
         /** Connection field was null in the response. */
         NULL_CONNECTION,
+        /** The page belongs to another repository or organization than the one asked about. */
+        OWNER_NOT_CONFIRMED,
         /** Page processor requested early termination. */
         PROCESSOR_STOP,
         /** Transient error detected (timeout, rate limit, server error). */

@@ -120,7 +120,7 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
         receipt(workspace, unvouched, "READY", "{\"identities\":[],\"repositories\":[],\"copiedJobs\":[]}");
         receipt(workspace, erased, "READY", vouching("batch-erased"));
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind) VALUES (?,?,?,'','ERASED')",
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 provider.getId(),
                 "batch-erased");

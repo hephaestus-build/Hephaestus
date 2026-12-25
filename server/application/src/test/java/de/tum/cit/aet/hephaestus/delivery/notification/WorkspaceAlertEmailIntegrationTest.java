@@ -5,10 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
@@ -27,6 +32,9 @@ import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -44,10 +52,13 @@ import org.springframework.test.context.TestPropertySource;
 @TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private IntegrationAttentionService attention;
+    private ConnectionProblemService recorder;
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
 
     @Autowired
     private NotificationSubscriptionService subscriptions;
@@ -79,11 +90,10 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         var user = persistUser("alerts-" + suffix);
         workspace = createWorkspace("alerts-" + suffix, "Alerts", "alerts-org", AccountType.ORG, user);
         owner = verified(accountId(user));
-        connection = connections.save(new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                "T" + suffix,
-                new ConnectionConfig.SlackConfig("T" + suffix, "Alerts", null, Set.of())));
+        connection =
+                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + suffix, "Alerts", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connection = connections.save(connection);
     }
 
     @Test
@@ -125,7 +135,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(link).contains(token);
         subscriptions.unsubscribe(token);
 
-        attention.report(connection.getId(), workspace.getId(), Problem.CREDENTIAL_REVOKED, true);
+        recorder.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
         ActionTestSupport.drain(executor, jdbc);
         refuse();
 
@@ -133,8 +143,62 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(emailsTo(owner)).hasSize(1);
     }
 
+    @Test
+    void shouldPromiseNoDateWhenAnAdminErasedTheSlackDataBeforeTheEmailWasSent() throws Exception {
+        var removal = new ProviderUninstalls.Report("APP_UNINSTALLED", "removed", "Slack app_uninstalled received");
+        lifecycle.recordRefusedCredential(
+                workspace.getId(),
+                connection.fencingToken(),
+                removal,
+                Instant.now().plus(Duration.ofDays(7)));
+        recorder.reportEnded(connection.getId(), workspace.getId());
+
+        lifecycle.disconnectForErasure(
+                connections.findById(connection.getId()).orElseThrow(),
+                new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", null, "erase-now", null));
+        ActionTestSupport.drain(executor, jdbc);
+
+        var content = new ByteArrayOutputStream();
+        assertThat(emailsTo(owner)).hasSize(1);
+        emailsTo(owner).getFirst().writeTo(content);
+        assertThat(content.toString(StandardCharsets.UTF_8))
+                .contains("Slack ended the access")
+                .doesNotContain("before that date");
+    }
+
+    /** GitLab or its limit can be away for some minutes. An email then asks for a change that nobody has to make. */
+    @Test
+    void shouldSendAnEmailAboutAWebhookOnlyAfterARefusalAndThenAlsoAboutItsEnd() {
+        connection = new Connection(
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.invalid", 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connection = connections.save(connection);
+
+        reportUnconfirmedWebhook(false);
+        endUnconfirmedWebhook();
+        assertThat(emailsTo(owner)).isEmpty();
+
+        reportUnconfirmedWebhook(false);
+        reportUnconfirmedWebhook(true);
+        assertThat(emailsTo(owner)).hasSize(1);
+
+        endUnconfirmedWebhook();
+        assertThat(emailsTo(owner)).hasSize(2);
+    }
+
+    private void reportUnconfirmedWebhook(boolean refused) {
+        recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace.getId(), Set.of(), refused);
+        ActionTestSupport.drain(executor, jdbc);
+    }
+
+    private void endUnconfirmedWebhook() {
+        recorder.observeWebhooks(
+                connection.fencingToken(), workspace.getId(), ConnectionProblemType.WEBHOOK_UNAVAILABLE, true);
+        ActionTestSupport.drain(executor, jdbc);
+    }
+
     private void refuse() {
-        attention.report(connection.getId(), workspace.getId(), Problem.CREDENTIAL_REVOKED, false);
+        recorder.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
         ActionTestSupport.drain(executor, jdbc);
     }
 

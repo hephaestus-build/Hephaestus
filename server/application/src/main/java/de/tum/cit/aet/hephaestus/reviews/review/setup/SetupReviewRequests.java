@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
@@ -61,28 +61,33 @@ public class SetupReviewRequests {
 
     /**
      * @param reviewed the practices that Hephaestus reviews now, in id order
-     * @param stopped the slugs of the practices that people or nobody review now, in slug order
+     * @param stopped the slugs of the practices that an admin stopped, in slug order
+     * @param unreviewed the slugs of the other practices that people or nobody review now, in slug order
      */
-    record SetupPractices(List<SetupPractice> reviewed, List<String> stopped) {}
+    record SetupPractices(List<SetupPractice> reviewed, List<String> stopped, List<String> unreviewed) {}
 
     /**
-     * What a request through the setup reviews: its practices that Hephaestus reviews now. A practice that an admin set
-     * to people or nobody stays in the setup and is skipped, so that setting it back to Hephaestus restores it. Every
-     * other check of the review gate stays as strict. Call it in a read transaction.
+     * What a request through the setup reviews: its practices that Hephaestus reviews now. A practice that an admin stopped
+     * or set to people or nobody stays in the setup and is skipped, so that a resume or setting it back to Hephaestus
+     * restores it. Every other check of the review gate stays as strict. Call it in a read transaction.
      */
     SetupPractices practicesOf(long workspaceId, UUID setupId) {
         var reviewed = new ArrayList<SetupPractice>();
         var stopped = new ArrayList<String>();
+        var unreviewed = new ArrayList<String>();
         practices.inUseById(workspaceId, Set.copyOf(setups.findPracticeIds(workspaceId, setupId))).values().stream()
                 .sorted(Comparator.comparingLong(PracticeFacts::id))
                 .forEach(practice -> {
-                    if (reviewedByHephaestus(practice))
+                    if (practice.stopped()) stopped.add(practice.slug());
+                    else if (reviewedByHephaestus(practice))
                         reviewed.add(new SetupPractice(
                                 practice.id(), practice.current().id()));
-                    else stopped.add(practice.slug());
+                    else unreviewed.add(practice.slug());
                 });
         return new SetupPractices(
-                List.copyOf(reviewed), stopped.stream().sorted().toList());
+                List.copyOf(reviewed),
+                stopped.stream().sorted().toList(),
+                unreviewed.stream().sorted().toList());
     }
 
     private boolean reviewedByHephaestus(PracticeFacts practice) {
@@ -106,17 +111,22 @@ public class SetupReviewRequests {
                 .orElseThrow(() -> new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.SETUP_UNAVAILABLE, "This review setup does not exist."));
         var stopped = read.selected().stopped();
+        var unreviewed = read.selected().unreviewed();
         if (read.practiceIds().isEmpty()) {
-            if (stopped.isEmpty()) throw unsupported(ReviewRefusal.SETUP_SELECTS_NO_PRACTICE);
-            // The detail names the practices that stopped; the label text, the same sentences without them.
+            if (stopped.isEmpty() && unreviewed.isEmpty()) throw unsupported(ReviewRefusal.SETUP_SELECTS_NO_PRACTICE);
+            // The detail names the practices; the label text, the same sentences without them.
             var refusal = unsupported(ReviewRefusal.SETUP_PRACTICES_STOPPED);
-            refusal.getBody()
-                    .setDetail("Hephaestus reviews none of the practices in this review setup now. People or nobody"
-                            + " review " + String.join(", ", stopped) + ". To start one again, a workspace"
-                            + " owner or admin opens it in Practice setup and sets Reviewed by to Hephaestus."
-                            + " For a practice edited in the practice repository, change or restore its folder"
-                            + " there and sync the repository, or choose Edit in Hephaestus on the practice"
-                            + " first.");
+            var detail = new StringBuilder("Hephaestus reviews none of the practices in this review setup now.");
+            if (!stopped.isEmpty())
+                detail.append(" Stopped: ")
+                        .append(String.join(", ", stopped))
+                        .append(". A workspace owner or admin can resume one in Practice setup.");
+            if (!unreviewed.isEmpty())
+                detail.append(" People or nobody review ")
+                        .append(String.join(", ", unreviewed))
+                        .append(". To start one again, a workspace owner or admin opens it in Practice setup and sets"
+                                + " Reviewed by to Hephaestus.");
+            refusal.getBody().setDetail(detail.toString());
             throw refusal;
         }
         return switch (request.item()) {

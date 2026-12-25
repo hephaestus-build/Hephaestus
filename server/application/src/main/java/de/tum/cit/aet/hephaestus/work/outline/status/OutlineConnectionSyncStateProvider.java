@@ -1,28 +1,25 @@
 package de.tum.cit.aet.hephaestus.work.outline.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitTracker;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.framework.CronSchedules;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
+import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -33,24 +30,28 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final ConnectionService connectionRepository;
+    private final OutlineSources sources;
+    private final ConnectionWebhookQueries hooks;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
-    private final ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider;
+    private final OutlineContentClient outline;
     private final String syncCron;
     private final Clock clock;
 
     public OutlineConnectionSyncStateProvider(
-            ConnectionService connectionRepository,
+            OutlineSources sources,
+            ConnectionWebhookQueries hooks,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
-            ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider,
+            OutlineContentClient outline,
             Clock clock,
             @Value("${hephaestus.integration.outline.sync.cron:0 0 */6 * * *}") String syncCron) {
-        this.connectionRepository = connectionRepository;
+        this.sources = sources;
+        this.hooks = hooks;
+
         this.collectionRepository = collectionRepository;
         this.documentRepository = documentRepository;
-        this.rateLimitTrackerProvider = rateLimitTrackerProvider;
+        this.outline = outline;
         this.syncCron = syncCron;
         this.clock = clock;
     }
@@ -61,24 +62,14 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     }
 
     @Override
-    public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
-        Optional<ConnectionConfig.OutlineConfig> config = connectionRepository
-                .findInWorkspace(ref.workspaceId(), connectionId)
-                .map(Connection::getConfig)
-                .filter(ConnectionConfig.OutlineConfig.class::isInstance)
-                .map(ConnectionConfig.OutlineConfig.class::cast);
-
-        Boolean webhookRegistered = config.map(c -> c.webhookSubscriptionId() != null
-                        && !c.webhookSubscriptionId().isBlank())
+    public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
+        var source = sources.find(ref.workspaceId(), connectionId);
+        Boolean webhookRegistered = source.map(ignored -> hooks.hasWebhook(ref.workspaceId(), connectionId))
                 .orElse(null);
 
-        // Rate-limit budget observed on the connection's Outline host, or null until the first API call
-        // since restart (the UI renders that as "–"). Keyed by server origin — see OutlineRateLimitTracker.
-        OutlineRateLimitTracker tracker = rateLimitTrackerProvider.getIfAvailable();
-        RateLimitSnapshot rateLimit = tracker == null
-                ? null
-                : config.map(c -> tracker.snapshot(OutlineRateLimitTracker.scopeOf(c.serverUrl())))
-                        .orElse(null);
+        RateLimitSnapshot rateLimit = source.flatMap(c -> Optional.ofNullable(c.serverUrl()))
+                .flatMap(outline::latestLimit)
+                .orElse(null);
 
         return new ConnectionSyncDetails(
                 webhookRegistered,
@@ -90,7 +81,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     }
 
     @Override
-    public List<SyncResourceState> resources(IntegrationRef ref, long connectionId) {
+    public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         Map<String, Long> itemCountByCollectionId =
                 documentRepository.countLiveByCollection(workspaceId, connectionId).stream()
@@ -125,11 +116,8 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
                 null);
     }
 
-    /** {@code PAUSED} takes priority — a frozen collection's stale sync status would otherwise be misleading. */
+    /** A mirror state other than {@code ENABLED} takes priority: the sync status of such a collection says nothing. */
     private static String resourceState(OutlineCollection collection) {
-        if (collection.getState() == MirrorState.PAUSED) {
-            return "PAUSED";
-        }
-        return collection.getSyncStatus().name();
+        return (collection.isEnabled() ? collection.getSyncStatus() : collection.getState()).name();
     }
 }

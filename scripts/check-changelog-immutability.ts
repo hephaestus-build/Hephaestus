@@ -29,20 +29,40 @@ export interface ChangelogSnapshot {
 }
 
 /**
- * The one correction of a released migration. The released statement filled the disk with temporary files on a large
- * installation, and no later file can stop it. The new one adds the same rows, and its validCheckSum accepts a database
- * that ran the released one. Both blobs are exact, so any other edit of the file stays refused.
+ * The one replacement of released history: the starting schema took the place of every change set up to 1.0.0-rc.31
+ * (ADR 0195). `released` is the exact content of the earlier starting schema. Thus, a base that holds the new one keeps
+ * every file as it is. `inlined` is the one later file whose rollback named a replaced change set. It now holds those
+ * statements itself, and its checksum does not cover a rollback.
  */
-export const CORRECTED_MIGRATION = {
-	path: `${NEXT_CHANGELOG_DIRECTORY}/20261215034024-fix-feedback-copied-identities.xml`,
-	released: "67b33514d42bf87efc1063950142a380a57712ab",
-	corrected: "b4155e64ff4bdd734d7d288f01ef3fe291aa952a",
+export const REPLACED_HISTORY = {
+	startingSchema: `${CHANGELOG_DIRECTORY}/1.0.0/baseline.xml`,
+	released: "d329de9af04978559b9204ae16d812f15adf907e",
+	through: `${NEXT_CHANGELOG_DIRECTORY}/20261218161002-fix-private-answer-fails-on-revoked-team-evidence.xml`,
+	inlined: {
+		path: `${NEXT_CHANGELOG_DIRECTORY}/20261223214503-feat-deleted-copy-locations.xml`,
+		blob: "d199fb3c638e34938ead327c485f7aa7dbcabfd4",
+	},
 };
 
-const isCorrection = (path: string, released: string, blob: string | undefined): boolean =>
-	path === CORRECTED_MIGRATION.path &&
-	released === CORRECTED_MIGRATION.released &&
-	blob === CORRECTED_MIGRATION.corrected;
+/** Whether the replacement explains that a released file changed, or that it is gone. */
+function replaced(path: string, before: ChangelogSnapshot, after: ChangelogSnapshot): boolean {
+	const { startingSchema, released, through, inlined } = REPLACED_HISTORY;
+	const current = after.blobs.get(startingSchema);
+	if (
+		before.blobs.get(startingSchema) !== released ||
+		current === undefined ||
+		current === released
+	) {
+		return false;
+	}
+	if (path === inlined.path) {
+		return after.blobs.get(path) === inlined.blob;
+	}
+	return path.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`)
+		? path <= through && !after.blobs.has(path)
+		: [startingSchema, startingSchema.replace(/xml$/u, "sql")].includes(path) &&
+				after.blobs.has(path);
+}
 
 const parser = new XMLParser({
 	ignoreAttributes: false,
@@ -60,7 +80,7 @@ const reverses = (rollback: ChangelogElement): boolean =>
  * statements, or a `<stop>` whose message names the backup to restore. docs/contributor/database-migration.mdx
  * § Rollback of raw SQL owns the rule.
  */
-export function recoveryProblems(file: string, xml: string): string[] {
+function recoveryProblems(file: string, xml: string): string[] {
 	SyntaxValidator.validate(xml);
 	const document: unknown = changelogParser.parse(xml);
 	const root = isRecord(document) ? elements(document, "databaseChangeLog")[0] : undefined;
@@ -127,6 +147,31 @@ function includes(xml: string, requireAutomatic = false): string[] {
 	});
 }
 
+const ADDED_RENAME =
+	/^[ \t]*ALTER TABLE public\.(?<from>[a-z_0-9]+) RENAME TO (?<to>[a-z_0-9]+);[ \t]*$/gmu;
+
+/** The new name of each table that an added migration renames. A rollback renames nothing on the way forward. */
+function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map<string, string> {
+	const renamed = new Map<string, string>();
+	for (const file of after.blobs.keys()) {
+		if (!file.startsWith(directory) || before.blobs.has(file)) {
+			continue;
+		}
+		const document: unknown = changelogParser.parse(after.read(file));
+		const root = isRecord(document) ? elements(document, "databaseChangeLog")[0] : undefined;
+		const statements = elements(root ?? {}, "changeSet")
+			.flatMap((set) => elements(set, "sql"))
+			.map((sql) => text(sql).replaceAll(/\/\*[\s\S]*?\*\//gu, ""))
+			.join("\n");
+		for (const { groups } of statements.matchAll(ADDED_RENAME)) {
+			if (groups?.from !== undefined && groups.to !== undefined) {
+				renamed.set(groups.from, groups.to);
+			}
+		}
+	}
+	return renamed;
+}
+
 function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot): string[] {
 	if (!before.blobs.has(LEGACY_OWNER_POLICIES)) {
 		return [];
@@ -135,10 +180,15 @@ function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot
 		return ["Keep the owner policy exception list even when it is empty."];
 	}
 	const previousTables = new Set(before.read(LEGACY_OWNER_POLICIES).split(/\s+/u));
-	return after
-		.read(LEGACY_OWNER_POLICIES)
-		.split(/\s+/u)
-		.filter((table) => table !== "" && !previousTables.has(table))
+	const tables = after.read(LEGACY_OWNER_POLICIES).split(/\s+/u);
+	/** The exception of a renamed table takes its new name: one old name leaves the list for one new name. */
+	const renamed = new Set(
+		[...renamedTables(before, after)]
+			.filter(([from]) => previousTables.has(from) && !tables.includes(from))
+			.map(([, to]) => to),
+	);
+	return tables
+		.filter((table) => table !== "" && !previousTables.has(table) && !renamed.has(table))
 		.map(
 			(table) =>
 				`The first migration of ${table} must include its owner policy. The exception list can only shrink.`,
@@ -156,8 +206,8 @@ export function violations(before: ChangelogSnapshot, after: ChangelogSnapshot):
 		return [`Invalid changelog: ${error instanceof Error ? error.message : String(error)}`];
 	}
 	for (const [path, blob] of before.blobs) {
-		const now = after.blobs.get(path);
-		if (path.startsWith(directory) && now !== blob && !isCorrection(path, blob, now)) {
+		const kept = after.blobs.get(path) === blob;
+		if (path.startsWith(directory) && !kept && !replaced(path, before, after)) {
 			errors.push(`Released migration changed: ${path}`);
 		}
 	}

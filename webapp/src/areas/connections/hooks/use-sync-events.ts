@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import {
 	getConnectionSyncStatusQueryKey,
 	getIntegrationCatalogQueryKey,
-	getOutlineTokenStatusQueryKey,
+	getOutlineApiKeyStatusQueryKey,
 	getRepositoriesToMonitorQueryKey,
+	getSlackScopesQueryKey,
 	getStoppedGitLabProjectsQueryKey,
 	getWorkspaceQueryKey,
 	listConnectionSyncJobsQueryKey,
 	listConnectionSyncResourcesQueryKey,
+	listFailedEventsQueryKey,
 	listOutlineCollectionsQueryKey,
 	listQueryKey,
 	listSlackChannelCandidatesQueryKey,
@@ -80,8 +82,10 @@ function integrationQueryFamilyIds(workspaceSlug: string): ReadonlySet<string> {
 			getIntegrationCatalogQueryKey({ path }),
 			getWorkspaceQueryKey({ path }),
 			listQueryKey({ path }),
+			listFailedEventsQueryKey({ path }),
 			listOutlineCollectionsQueryKey({ path }),
-			getOutlineTokenStatusQueryKey({ path }),
+			getOutlineApiKeyStatusQueryKey({ path }),
+			getSlackScopesQueryKey({ path }),
 			listSlackChannelsQueryKey({ path }),
 			listSlackChannelCandidatesQueryKey({ path }),
 			getRepositoriesToMonitorQueryKey({ path }),
@@ -204,8 +208,8 @@ export function useSyncEvents(workspaceSlug: string | undefined): boolean {
 					break;
 				}
 				case "connection": {
-					// A connect/disconnect moves the catalog, the workspace record and the connection list
-					// together, so this is the one hint that touches the whole section.
+					// A connect, a disconnect or a new token moves the catalog, the workspace record and the
+					// connection list together, so this is the one hint that touches the whole section.
 					resyncIntegrationQueries();
 					break;
 				}

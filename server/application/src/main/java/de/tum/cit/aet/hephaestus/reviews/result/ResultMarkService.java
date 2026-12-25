@@ -33,14 +33,14 @@ public class ResultMarkService {
     private final PracticeTrustMeters trust;
 
     /**
-     * The marks of a result that a reader of the teams in {@code content} may read (ADR 0167 decision 3). Only a read
-     * takes the teams: a mark changes the team's trust signals, so a write keeps refusing a team review's result.
+     * The marks on operational results and results of teams in {@code content} (ADR 0167 decision 3).
+     * A mark changes the team's trust signals, so a write keeps refusing a team review's result.
      * The marks of a result of an ended submitted version read as gone (410).
      */
     @Transactional(readOnly = true)
     public List<ResultMark> list(long workspaceId, UUID resultId, TeamContent content) {
         content.require(
-                ended -> results.findReadable(resultId, workspaceId, content.teamsParameter(), ended),
+                ended -> results.findForStaff(resultId, workspaceId, content.teamsParameter(), ended),
                 "Result",
                 resultId);
         return marks.findByWorkspaceIdAndResultIdOrderByCreatedAtDescIdDesc(workspaceId, resultId);
@@ -52,8 +52,22 @@ public class ResultMarkService {
         return marks.findByWorkspaceIdAndResultIdOrderByCreatedAtDescIdDesc(workspaceId, resultId);
     }
 
+    /**
+     * A mark set on a staff route. A staff role reads no personal finding, so it cannot mark one either (ADR 0125,
+     * amendment of 2026-12-06, item 5). The result store writes through {@link #create}.
+     */
+    @Transactional
+    public ResultMark createAsStaff(long workspaceId, UUID resultId, ResultMarkKind kind, long actorId, String reason) {
+        requireStaffResult(workspaceId, resultId);
+        return mark(workspaceId, resultId, kind, actorId, reason);
+    }
+
     @Transactional
     public ResultMark create(long workspaceId, UUID resultId, ResultMarkKind kind, long actorId, String reason) {
+        return mark(workspaceId, resultId, kind, actorId, reason);
+    }
+
+    private ResultMark mark(long workspaceId, UUID resultId, ResultMarkKind kind, long actorId, String reason) {
         String validated = reason(reason);
         requireActor(actorId);
         lockResult(workspaceId, resultId);
@@ -75,6 +89,10 @@ public class ResultMarkService {
         return mark;
     }
 
+    /**
+     * Removes a mark, also from a personal result: a mark that staff set before {@link #createAsStaff} refused one
+     * still withholds feedback, and its removal returns the mark, never the finding.
+     */
     @Transactional
     public ResultMark remove(long workspaceId, UUID resultId, UUID markId, long actorId, String reason) {
         String validated = reason(reason);
@@ -97,6 +115,16 @@ public class ResultMarkService {
     private Result requireResult(long workspaceId, UUID resultId) {
         return results.findShown(resultId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Result", resultId.toString()));
+    }
+
+    /** A staff route marks only operational results, even for a member of the result's team. */
+    private void requireStaffResult(long workspaceId, UUID resultId) {
+        if (results.findForStaff(
+                        resultId,
+                        workspaceId,
+                        TeamContent.NONE.teamsParameter(),
+                        TeamContent.NONE.endedReviewsParameter())
+                .isEmpty()) throw new EntityNotFoundException("Result", resultId.toString());
     }
 
     private Result lockResult(long workspaceId, UUID resultId) {

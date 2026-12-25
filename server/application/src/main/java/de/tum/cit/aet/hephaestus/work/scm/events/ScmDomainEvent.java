@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.events;
 
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -10,9 +11,13 @@ public final class ScmDomainEvent {
     /** Synchronous maintenance event. A failed derived correction must roll back the provider answer. */
     public record CommitIdentityCorrected(long resolutionId) {}
 
+    /** Synchronous maintenance event. An erasure removed the author of these commits, or found none on them. */
+    public record CommitAuthorsErased(List<Long> commitIds) {}
+
     public sealed interface Event
             permits IssueEvent,
                     PullRequestEvent,
+                    PullRequestDeleted,
                     LabelEvent,
                     MilestoneEvent,
                     CommentEvent,
@@ -88,6 +93,9 @@ public final class ScmDomainEvent {
                     PullRequestChecksCompleted {
         ScmEventPayload.PullRequestData pullRequest();
     }
+
+    /** The row still exists, and goes in the same transaction. */
+    public record PullRequestDeleted(long pullRequestId, EventContext context) implements Event, ContextualEvent {}
 
     public record PullRequestCreated(ScmEventPayload.PullRequestData pullRequest, EventContext context)
             implements PullRequestEvent {}
@@ -174,7 +182,16 @@ public final class ScmDomainEvent {
         ScmEventPayload.ReviewData review();
     }
 
-    public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context) implements ReviewEvent {}
+    /**
+     * @param repeated whether an earlier report of this submission stored the review. This one can come long after the
+     *     submission, so an item event that it records has no version.
+     */
+    public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context, boolean repeated)
+            implements ReviewEvent {
+        public ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context) {
+            this(review, context, false);
+        }
+    }
 
     public record ReviewEdited(ScmEventPayload.ReviewData review, Set<String> changedFields, EventContext context)
             implements ReviewEvent {}

@@ -23,7 +23,12 @@ const TOOL_CHOICE_TEST_ERRORS: Record<ToolChoiceTestError, string> = {
 /** A newer server can name a class that this build does not know. */
 const TEST_ERROR_MESSAGES = new Map<string, string>(Object.entries(TOOL_CHOICE_TEST_ERRORS));
 
-function testErrorMessage(error: string | undefined): string {
+type Catalog = "instance" | "workspace";
+
+function testErrorMessage(error: string | undefined, catalog: Catalog): string {
+	if (error === "BUDGET" && catalog === "instance") {
+		return "The installation budget blocked this test. Check AI usage.";
+	}
 	return (
 		(error === undefined ? undefined : TEST_ERROR_MESSAGES.get(error)) ??
 		"The test was inconclusive."
@@ -34,10 +39,10 @@ function testErrorMessage(error: string | undefined): string {
  * Warns after a save whose tool-choice test did not finish. The save itself succeeded, so it is no
  * error, and a test that finished or did not run says nothing.
  */
-export function warnUntestedToolChoice(error: ToolChoiceTestError | undefined) {
+export function warnUntestedToolChoice(error: ToolChoiceTestError | undefined, catalog: Catalog) {
 	if (error !== undefined) {
 		toast.warning("Tool choice not tested", {
-			description: `${testErrorMessage(error)} The model is saved and stays not tested.`,
+			description: `${testErrorMessage(error, catalog)} The model is saved and stays not tested.`,
 		});
 	}
 }
@@ -51,6 +56,7 @@ export function toolChoiceTestState(
 		data?: LlmModelCapabilities;
 		error: unknown;
 	},
+	catalog: Catalog,
 ): ToolChoiceTestState {
 	if (probe.variables?.path.id !== modelId) {
 		return { status: "idle" };
@@ -72,7 +78,7 @@ export function toolChoiceTestState(
 			if (probe.data?.forcedToolChoice === undefined) {
 				return {
 					status: "failed",
-					message: `${testErrorMessage(probe.data?.error)} The previous result is kept.`,
+					message: `${testErrorMessage(probe.data?.error, catalog)} The previous result is kept.`,
 				};
 			}
 			return { status: "idle" };

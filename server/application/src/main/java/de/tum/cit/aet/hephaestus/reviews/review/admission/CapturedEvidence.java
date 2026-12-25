@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -153,6 +154,11 @@ final class CapturedEvidence {
                 };
             }
         return null;
+    }
+
+    /** Whether {@code kind} holds {@link LeftOutWords#MARKER} in place of words that their authors refuse. */
+    boolean leftWordsOut(SourceKind kind) {
+        return limitations(kind).contains(LeftOutWords.LIMITATION);
     }
 
     private SourceCaptureState.@Nullable Available whole(SourceKind kind) {

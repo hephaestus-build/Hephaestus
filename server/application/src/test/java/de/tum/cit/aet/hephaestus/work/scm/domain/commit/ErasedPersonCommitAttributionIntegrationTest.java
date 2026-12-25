@@ -79,10 +79,12 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     /** GitHub's noreply address names the person's native ID, which the tombstone keeps. */
     @Test
     void shouldResolveNoEmailToAnErasedPersonAndStillResolveALivePerson() {
-        assertThat(resolver.resolveByEmail(ERASED_NATIVE_ID + "+erased@users.noreply.github.com", provider))
+        assertThat(resolver.resolveByEmail(
+                        ERASED_NATIVE_ID + "+erased@users.noreply.github.com", provider, IdentityProviderType.GITHUB))
                 .as("the erased person's noreply address names nobody")
                 .isNull();
-        assertThat(resolver.resolveByEmail(LIVE_NATIVE_ID + "+live@users.noreply.github.com", provider))
+        assertThat(resolver.resolveByEmail(
+                        LIVE_NATIVE_ID + "+live@users.noreply.github.com", provider, IdentityProviderType.GITHUB))
                 .as("a live person's noreply address still resolves")
                 .isEqualTo(liveUser);
     }
@@ -132,6 +134,35 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         Map<String, @Nullable Object> swapped =
                 jdbc.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 2);
         assertThat(swapped).containsEntry("author_id", liveUser).containsEntry("committer_id", null);
+    }
+
+    @Test
+    void shouldKeepAnErasedAuthorOffAnExistingCommitWhenAPushArrives() {
+        String sha = "a".repeat(40);
+        var unknown = new CommitObservation.Actor(null, null);
+        new CommitObservation(repository, sha, "Stored", null, null, Instant.EPOCH, Instant.EPOCH, unknown, unknown)
+                .storeProviderCommit(commits, 0, 0, 0);
+
+        new CommitObservation(
+                        repository,
+                        sha,
+                        "Pushed",
+                        null,
+                        null,
+                        Instant.EPOCH,
+                        Instant.EPOCH,
+                        new CommitObservation.Actor(erasedUser, null),
+                        new CommitObservation.Actor(liveUser, null))
+                .storePush(commits, false, 1);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT author_id, committer_id, message FROM git_commit WHERE repository_id=? AND sha=?",
+                        repository,
+                        sha))
+                .containsEntry("author_id", null)
+                .containsEntry("committer_id", liveUser)
+                .as("a push that names the erased author also takes the message that they wrote")
+                .containsEntry("message", "");
     }
 
     @Test
@@ -205,11 +236,12 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://ghe.erasure.example"));
         restrict(Objects.requireNonNull(enterprise.getId()), LIVE_NATIVE_ID);
 
-        assertThat(erasedActors.erased(COMMIT_ID, ERASED_NATIVE_ID, null)).isTrue();
-        assertThat(erasedActors.erased(COMMIT_ID, null, ERASED_NATIVE_ID + "+erased@users.noreply.github.com"))
+        assertThat(erasedActors.erased(COMMIT_ID, ERASED_NATIVE_ID, null, false))
+                .isTrue();
+        assertThat(erasedActors.erased(COMMIT_ID, null, ERASED_NATIVE_ID + "+erased@users.noreply.github.com", false))
                 .as("an actor without an account, named by its noreply address")
                 .isTrue();
-        assertThat(erasedActors.erased(COMMIT_ID, LIVE_NATIVE_ID, null))
+        assertThat(erasedActors.erased(COMMIT_ID, LIVE_NATIVE_ID, null, false))
                 .as("restricted only on another provider")
                 .isFalse();
     }
@@ -238,7 +270,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(long providerId, long nativeId) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 providerId,

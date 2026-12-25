@@ -22,12 +22,10 @@ import {
 	gitHubPullRequestChanges,
 	gitHubPullRequestFiles,
 	gitHubRepositoryHome,
-	gitHubWorkList,
 	GITHUB_ORIGIN,
 	gitLabMergeRequest,
 	GITLAB_ORIGIN,
 	gitLabWorkItem,
-	gitLabWorkList,
 } from "./provider-pages.ts";
 
 // The Chrome APIs the suite reads, inside the extension's own contexts.
@@ -53,11 +51,7 @@ async function fulfilProviders(page: Page): Promise<void> {
 	await page.route(`${GITLAB_ORIGIN}/**`, async (route) => {
 		const url = new URL(route.request().url());
 		let body: string;
-		if (url.pathname.endsWith("/-/merge_requests")) {
-			body = gitLabWorkList("merge_requests");
-		} else if (/\/-\/(?:issues|work_items)$/u.test(url.pathname)) {
-			body = gitLabWorkList(url.pathname.endsWith("/work_items") ? "work_items" : "issues");
-		} else if (/\/-\/(?:issues|work_items)\//u.test(url.pathname)) {
+		if (/\/-\/(?:issues|work_items)\//u.test(url.pathname)) {
 			body = gitLabWorkItem("Login screen is missing");
 		} else {
 			body = gitLabMergeRequest(
@@ -70,9 +64,7 @@ async function fulfilProviders(page: Page): Promise<void> {
 	await page.route(`${GITHUB_ORIGIN}/**`, async (route) => {
 		const url = new URL(route.request().url());
 		let body = gitHubRepositoryHome();
-		if (/\/(?:pulls|issues)$/u.test(url.pathname)) {
-			body = gitHubWorkList(url.pathname.endsWith("/pulls") ? "pull" : "issues");
-		} else if (/\/pull\/\d+\/changes$/u.test(url.pathname)) {
+		if (/\/pull\/\d+\/changes$/u.test(url.pathname)) {
 			body = gitHubPullRequestChanges("Fix the flaky test");
 		} else if (/\/pull\/\d+\/files$/u.test(url.pathname)) {
 			body = gitHubPullRequestFiles("Fix the flaky test");

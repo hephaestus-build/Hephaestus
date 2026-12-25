@@ -5,17 +5,20 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemFingerprintReader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemHoldSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -44,14 +47,21 @@ public class ProductItemQuery {
     private static final Set<String> WORK_KINDS = Set.of("scm.issue", "scm.pull_request");
     private final ProductItemRepository rows;
     private final List<ItemSource> sources;
+    private final List<ItemHoldSource> holds;
     private final List<ItemUrlResolver> urlResolvers;
     private final List<ItemChecksSource> checks;
     private final ObjectMapper mapper;
     private final List<ItemFingerprintReader> fingerprintReaders;
     private final ScanScopes scanScopes;
+    private final ReviewWriters writers;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
         return rows.activeItem(workspaceId, itemId).map(row -> row.ref(workspaceId));
+    }
+
+    /** {@link #find}, also for an item that its source no longer shows. */
+    public Optional<ItemRef> findAlsoRemoved(long workspaceId, long itemId) {
+        return rows.items(workspaceId, List.of(itemId)).stream().findFirst().map(row -> row.ref(workspaceId));
     }
 
     /** {@link #find} for many items, keyed by item id; an item that is gone or elsewhere is absent. */
@@ -82,9 +92,39 @@ public class ProductItemQuery {
         return source(item).pin(item, version);
     }
 
+    /** The state of the work as it is now: {@link ItemWriterSource#currentState}, or what the pin of the item states. */
+    public Map<String, String> currentState(ItemRef item) {
+        var source = source(item);
+        return source instanceof ItemWriterSource written
+                ? written.currentState(item)
+                : source.pin(item, null).state();
+    }
+
+    /** Whether the pin of the item can fail for the AI choice of a person who wrote it. */
+    boolean pinReadsAiChoices(ItemRef item) {
+        return source(item) instanceof ItemWriterSource;
+    }
+
     /** The version, state and roles the occasion {@code eventId} recorded, as its source retained them. */
     public ItemSnapshot pinOccasion(ItemRef item, ItemVersion version, UUID eventId) {
         return source(item).pinOccasion(item, version, eventId);
+    }
+
+    /** {@link ItemHoldSource#hold}: the first reason that holds the item. */
+    public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
+        return holds.stream()
+                .flatMap(source -> source.hold(pinned, eventId).stream())
+                .findFirst();
+    }
+
+    /** {@link ReviewWriters#refusing}, for the source of the item. */
+    Set<Long> refusingWriters(ItemSnapshot pinned) {
+        return writers.refusing(source(pinned.item()), pinned);
+    }
+
+    /** {@link ItemSource#refusedForNow}, for the source of the item. */
+    public boolean refusedForNow(ItemRef item) {
+        return sources.stream().anyMatch(source -> source.supports(item) && source.refusedForNow(item));
     }
 
     private ItemSource source(ItemRef item) {
@@ -178,7 +218,7 @@ public class ProductItemQuery {
             } catch (ItemCaptureException unavailable) {
                 // Work that its source no longer shows, as current() named it; any other code is the read's failure.
                 if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED
-                        || unavailable.code() == ItemCaptureCode.ITEM_NOT_VISIBLE)
+                        || unavailable.code().shownToStaff() == ItemCaptureCode.ITEM_NOT_VISIBLE)
                     return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
                 throw unavailable;
             }
@@ -193,8 +233,9 @@ public class ProductItemQuery {
             log.info(
                     "Current source fingerprints unreadable: itemId={}, captureCode={}",
                     item.itemId(),
-                    unavailable.code());
-            return new FingerprintRead(Map.of(), unavailable.code().name());
+                    unavailable.code().shownToStaff());
+            return new FingerprintRead(
+                    Map.of(), unavailable.code().shownToStaff().name());
         }
     }
 

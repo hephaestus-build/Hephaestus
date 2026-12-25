@@ -1,19 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
-
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -37,8 +40,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -48,8 +54,6 @@ import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Enriches commits with unresolved author/committer by querying the database
@@ -114,12 +118,15 @@ public class CommitAuthorEnrichmentService {
             new ParameterizedTypeReference<>() {};
 
     private final CommitRepository commitRepository;
+    private final CommitContributorRepository contributorRepository;
     private final CommitIdentityResolutionRepository identityResolutions;
     private final CommitAuthorResolver authorResolver;
+    private final CommitErasure erasure;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubGraphQlSyncCoordinator graphQlSyncCoordinator;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubUserProcessor userProcessor;
+    private final SourceWrites sourceWrites;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
@@ -144,23 +151,31 @@ public class CommitAuthorEnrichmentService {
             @Nullable Long scopeId,
             Long providerId,
             @Nullable Repository repository) {
+        int coAuthors = scopeId == null ? 0 : enrichCoAuthors(repositoryId, nameWithOwner, scopeId, providerId);
+
         // Phase 1: Find all distinct unresolved emails from the database
         List<String> unresolvedAuthorEmails =
                 commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(repositoryId);
         List<String> unresolvedCommitterEmails =
                 commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(repositoryId);
 
+        // A noreply address can name an erased person without GitHub's answer. Their email leaves every commit.
+        Set<String> erasedEmails = Stream.concat(unresolvedAuthorEmails.stream(), unresolvedCommitterEmails.stream())
+                .distinct()
+                .filter(email -> erasure.removeIfErasedNoreply(providerId, email))
+                .collect(Collectors.toSet());
+
         // Filter out known-unresolvable emails (e.g., GitHub web-flow bot)
         unresolvedAuthorEmails = unresolvedAuthorEmails.stream()
-                .filter(e -> !UNRESOLVABLE_EMAILS.contains(e))
+                .filter(e -> !UNRESOLVABLE_EMAILS.contains(e) && !erasedEmails.contains(e))
                 .toList();
         unresolvedCommitterEmails = unresolvedCommitterEmails.stream()
-                .filter(e -> !UNRESOLVABLE_EMAILS.contains(e))
+                .filter(e -> !UNRESOLVABLE_EMAILS.contains(e) && !erasedEmails.contains(e))
                 .toList();
 
         if (unresolvedAuthorEmails.isEmpty() && unresolvedCommitterEmails.isEmpty()) {
             log.debug("No unresolved commit authors: repoId={}", repositoryId);
-            return 0;
+            return coAuthors;
         }
 
         log.debug(
@@ -234,7 +249,64 @@ public class CommitAuthorEnrichmentService {
                 enrichedByEmail,
                 enrichedByApi,
                 total);
-        return total;
+        return total + coAuthors;
+    }
+
+    /**
+     * Asks GitHub again for each co-author address that no user is linked to. The metadata enrichment asks once for each
+     * commit, so a person who adds the address to their account later is linked here. A review waits for that link.
+     */
+    private int enrichCoAuthors(Long repositoryId, String nameWithOwner, long scopeId, Long providerId) {
+        // A noreply address can name an erased person without GitHub's answer. Their email leaves every commit.
+        var unlinked = contributorRepository.findUnlinkedCoAuthors(repositoryId).stream()
+                .filter(coAuthor -> !erasure.removeIfErasedNoreply(providerId, coAuthor.email()))
+                .toList();
+        List<String> shas = unlinked.stream()
+                .map(CommitContributorRepository.UnlinkedCoAuthor::sha)
+                .distinct()
+                .toList();
+        if (shas.isEmpty()) return 0;
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        Map<String, String> emailToLogin = fetchCommitAuthorsBatched(
+                grant, nameWithOwner, scopeId, shas, ALL_AUTHORS_FIELD, this::extractCoAuthorLogins, providerId);
+        int linked = 0;
+        for (var coAuthor : unlinked) {
+            Long userId = authorResolver.resolveByLogin(emailToLogin.get(coAuthor.email()), providerId);
+            if (userId != null)
+                linked += sourceWrites.write(
+                        grant,
+                        () -> contributorRepository.backfillUserIdByEmail(coAuthor.email(), repositoryId, userId));
+        }
+        log.info(
+                "Asked GitHub again for co-authors: repoId={}, addresses={}, linkedRows={}",
+                repositoryId,
+                unlinked.size(),
+                linked);
+        return linked;
+    }
+
+    private void extractCoAuthorLogins(
+            ClientGraphQlResponse response,
+            List<String> batch,
+            Map<String, String> emailToLogin,
+            Map<String, @Nullable Long> emailToAccount,
+            Map<Long, GitHubUserDTO> usersToUpsert) {
+        for (int i = 0; i < batch.size(); i++) {
+            if (!(response.field("repository.commit" + i).getValue() instanceof Map<?, ?> commit)
+                    || !(commit.get("authors") instanceof Map<?, ?> authors)
+                    || !(authors.get("nodes") instanceof List<?> nodes)) continue;
+            for (Object node : nodes) {
+                if (!(node instanceof Map<?, ?> actor) || !(actor.get("email") instanceof String email)) continue;
+                if (namesNoAccount(response, i, actor)) emailToAccount.putIfAbsent(email, null);
+                UserSnapshot snapshot = snapshotOf(node);
+                if (snapshot == null) continue;
+                emailToLogin.putIfAbsent(email, snapshot.login());
+                if (snapshot.user() != null) {
+                    usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
+                    emailToAccount.putIfAbsent(email, snapshot.user().getDatabaseId());
+                }
+            }
+        }
     }
 
     /**
@@ -250,7 +322,7 @@ public class CommitAuthorEnrichmentService {
         int enriched = 0;
 
         for (String email : unresolvedAuthorEmails) {
-            Long userId = authorResolver.resolveByEmail(email, providerId);
+            Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
                 int updated = commitRepository.bulkUpdateAuthorIdFromStoredEmail(email, repositoryId, userId);
                 enriched += updated;
@@ -259,7 +331,7 @@ public class CommitAuthorEnrichmentService {
         }
 
         for (String email : unresolvedCommitterEmails) {
-            Long userId = authorResolver.resolveByEmail(email, providerId);
+            Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
                 int updated = commitRepository.bulkUpdateCommitterIdFromStoredEmail(email, repositoryId, userId);
                 enriched += updated;
@@ -306,20 +378,20 @@ public class CommitAuthorEnrichmentService {
             return 0;
         }
 
-        // Build reverse map: SHA → email (for GraphQL response extraction)
-        Map<String, String> shaToEmail = new HashMap<>();
+        // Build reverse map: SHA → emails (for GraphQL response extraction). One commit can represent two people.
+        Map<String, List<String>> shaToEmails = new HashMap<>();
         for (var entry : emailToRepSha.entrySet()) {
             String sha = entry.getValue();
             if (SHA_PATTERN.matcher(sha).matches()) {
-                shaToEmail.putIfAbsent(sha, entry.getKey());
+                shaToEmails.computeIfAbsent(sha, asked -> new ArrayList<>()).add(entry.getKey());
             }
         }
 
-        if (shaToEmail.isEmpty()) {
+        if (shaToEmails.isEmpty()) {
             return 0;
         }
 
-        List<String> validShas = new ArrayList<>(shaToEmail.keySet());
+        List<String> validShas = new ArrayList<>(shaToEmails.keySet());
 
         log.debug(
                 "Fetching {} representative commits via GraphQL: repoId={}, repo={}",
@@ -328,8 +400,16 @@ public class CommitAuthorEnrichmentService {
                 nameWithOwner);
 
         // Fetch commit authors in batches via GraphQL
-        Map<String, String> emailToLogin =
-                fetchCommitAuthorsBatched(nameWithOwner, scopeId, validShas, shaToEmail, providerId);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        Map<String, String> emailToLogin = fetchCommitAuthorsBatched(
+                grant,
+                nameWithOwner,
+                scopeId,
+                validShas,
+                "",
+                (response, batch, logins, accounts, users) ->
+                        extractLoginsFromResponse(response, batch, shaToEmails, logins, accounts, users),
+                providerId);
 
         // Bulk update: for each email → login, resolve login → user_id,
         // then update all commits with that email
@@ -343,7 +423,8 @@ public class CommitAuthorEnrichmentService {
             }
             Long userId = authorResolver.resolveByLogin(login, providerId);
             if (userId != null) {
-                int updated = commitRepository.bulkUpdateAuthorIdByEmail(email, repositoryId, userId);
+                int updated = sourceWrites.write(
+                        grant, () -> commitRepository.bulkUpdateAuthorIdByEmail(email, repositoryId, userId));
                 enriched += updated;
                 log.debug(
                         "Enriched {} commits author via GraphQL: userId={}, repoId={}", updated, userId, repositoryId);
@@ -358,7 +439,8 @@ public class CommitAuthorEnrichmentService {
             }
             Long userId = authorResolver.resolveByLogin(login, providerId);
             if (userId != null) {
-                int updated = commitRepository.bulkUpdateCommitterIdByEmail(email, repositoryId, userId);
+                int updated = sourceWrites.write(
+                        grant, () -> commitRepository.bulkUpdateCommitterIdByEmail(email, repositoryId, userId));
                 enriched += updated;
                 log.debug(
                         "Enriched {} commits committer via GraphQL: userId={}, repoId={}",
@@ -387,11 +469,21 @@ public class CommitAuthorEnrichmentService {
      * }
      * }</pre>
      *
+     * @param extraCommitField a field of each commit to read besides its author and its committer, or ""
+     * @param reader adds the logins, the accounts and the users of one answered batch
      * @return map from email to GitHub login
      */
     private Map<String, String> fetchCommitAuthorsBatched(
-            String nameWithOwner, Long scopeId, List<String> shas, Map<String, String> shaToEmail, Long providerId) {
+            SourceGrant grant,
+            String nameWithOwner,
+            Long scopeId,
+            List<String> shas,
+            String extraCommitField,
+            LoginReader reader,
+            Long providerId) {
         Map<String, String> emailToLogin = new HashMap<>();
+        // Null when GitHub answered that no account owns the email.
+        Map<String, @Nullable Long> emailToAccount = new HashMap<>();
         Map<Long, GitHubUserDTO> usersToUpsert = new HashMap<>();
         String[] parts = nameWithOwner.split("/", 2);
         if (parts.length != 2) {
@@ -420,51 +512,35 @@ public class CommitAuthorEnrichmentService {
             }
 
             fetchBatch(
-                    buildBatchQuery(owner, repoName, batch, ""),
+                    buildBatchQuery(owner, repoName, batch, extraCommitField),
                     scopeId,
                     nameWithOwner,
-                    response -> extractLoginsFromResponse(response, batch, shaToEmail, emailToLogin, usersToUpsert));
+                    response -> reader.read(response, batch, emailToLogin, emailToAccount, usersToUpsert));
         }
 
-        upsertUsers(usersToUpsert, nameWithOwner, providerId);
+        emailToAccount.forEach((email, account) -> {
+            if (erasure.removeIfErased(providerId, account, email)) emailToLogin.remove(email);
+        });
+
+        upsertUsers(grant, usersToUpsert, nameWithOwner, providerId);
 
         return emailToLogin;
     }
 
     /**
-     * Fetches a single batch of commit SHAs via GraphQL with full error handling.
-     * Follows the gold standard pattern: transport retry, GraphQL error classification,
-     * rate limit tracking, and exception classification.
+     * Reads a single batch of commit SHAs. An answer with a passing error, and a short limit, get another attempt.
      */
     private void fetchBatch(
             String queryString, Long scopeId, String nameWithOwner, Consumer<ClientGraphQlResponse> onResponse) {
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
-            boolean pendingPermit = false;
             try {
-                // Acquire circuit breaker permission
-                graphQlClientProvider.acquirePermission();
-                pendingPermit = true;
-
-                // Execute with Mono.defer() for transport retry coverage
-                var client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = Mono.defer(
-                                () -> client.document(queryString).execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying commit enrichment after transport error: repo={}, attempt={}, error={}",
-                                        nameWithOwner,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(GRAPHQL_TIMEOUT);
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_TIMEOUT);
+                ClientGraphQlResponse response =
+                        client.document(queryString).execute().block();
 
                 // Classify GraphQL errors
                 if (response == null || !response.isValid()) {
-                    pendingPermit = false;
-                    graphQlClientProvider.recordFailure(new IllegalStateException("Invalid GraphQL response"));
                     ClassificationResult classification = graphQlSyncCoordinator.classifyGraphQlErrors(response);
                     if (classification != null) {
                         if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
@@ -492,19 +568,10 @@ public class CommitAuthorEnrichmentService {
                     break;
                 }
 
-                // Track rate limit
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-                pendingPermit = false;
-                graphQlClientProvider.recordSuccess();
-
                 // Extract results from aliased fields
                 onResponse.accept(response);
                 break; // Success — exit retry loop
             } catch (Exception e) {
-                if (pendingPermit) {
-                    graphQlClientProvider.recordFailure(e);
-                }
-
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
@@ -525,13 +592,13 @@ public class CommitAuthorEnrichmentService {
 
     /**
      * Reads every actor of the given commits, for callers that need GitHub's answer for an email. Each batch is one read
-     * that {@link ProviderReply} classifies, so a throttle is never a miss, whatever form GitHub gives it. The read stops
-     * at the first throttle and reports the deadline to the job.
+     * that {@link ProviderReply} classifies, so a throttle is never a miss, whatever form GitHub gives it.
      *
-     * @return the actors per SHA, and the deadline when a throttle cut the read short; a SHA has no entry when GitHub
-     *     gave no answer for that commit
+     * @return the actors per SHA, and what stopped the read before GitHub had its say about each commit; a SHA has no entry
+     *     when GitHub gave no answer for that commit
      */
-    public CommitActors fetchCommitActors(String nameWithOwner, long scopeId, ActiveScm credential, List<String> shas) {
+    public CommitActors fetchCommitActors(
+            String nameWithOwner, long scopeId, ConnectionFencingToken connection, List<String> shas) {
         Map<String, List<CommitActor>> actors = new HashMap<>();
         String[] parts = nameWithOwner.split("/", 2);
         if (parts.length != 2) {
@@ -539,17 +606,33 @@ public class CommitAuthorEnrichmentService {
         }
         List<String> valid =
                 shas.stream().filter(sha -> SHA_PATTERN.matcher(sha).matches()).toList();
+        var credential = CredentialGeneration.of(connection);
         for (int start = 0; start < valid.size(); start += BATCH_SIZE) {
             List<String> batch = valid.subList(start, Math.min(start + BATCH_SIZE, valid.size()));
-            var reply = readActors(
-                    buildBatchQuery(parts[0], parts[1], batch, ALL_AUTHORS_FIELD), scopeId, credential, batch, actors);
-            if (reply instanceof ProviderReply.Throttled throttled) return new CommitActors(actors, throttled.until());
+            ProviderReply reply;
+            CommitIdentityStop stop;
+            try {
+                reply = readActors(
+                        buildBatchQuery(parts[0], parts[1], batch, ALL_AUTHORS_FIELD),
+                        scopeId,
+                        connection,
+                        batch,
+                        actors);
+                stop = CommitIdentityStop.after(reply, credential);
+            } catch (RuntimeException failure) {
+                reply = new ProviderReply.Failed(failure.getClass().getSimpleName());
+                stop = ProviderReply.causeOf(failure, InstallationSuspendedException.class) != null
+                                || ProviderReply.causeOf(failure, InstallationNotFoundException.class) != null
+                        ? CommitIdentityStop.credentialLost()
+                        : CommitIdentityStop.after(failure, credential);
+            }
             if (!(reply instanceof ProviderReply.Ok)) {
                 log.warn(
-                        "Stopped a commit actor read on the provider's reply: repo={}, reply={}",
+                        "Stopped a commit actor read on the provider's reply: repo={}, reply={}, stop={}",
                         nameWithOwner,
-                        reply.getClass().getSimpleName());
-                break;
+                        reply.getClass().getSimpleName(),
+                        stop == null ? null : stop.getClass().getSimpleName());
+                return new CommitActors(actors, stop);
             }
         }
         return new CommitActors(actors, null);
@@ -559,60 +642,28 @@ public class CommitAuthorEnrichmentService {
     private ProviderReply readActors(
             String queryString,
             long scopeId,
-            ActiveScm credential,
+            ConnectionFencingToken connection,
             List<String> batch,
             Map<String, List<CommitActor>> actors) {
-        var exchange = new ProviderReply.Exchange();
-        ClientGraphQlResponse response;
-        try {
-            graphQlClientProvider.acquirePermission();
-        } catch (CircuitBreakerOpenException open) {
-            // Nothing was asked: the questions wait, as for a throttle with no named deadline.
-            return new ProviderReply.Throttled(Instant.now().plus(ProviderReply.UNNAMED_WAIT));
-        }
-        try {
-            var client = graphQlClientProvider.forCredential(scopeId, credential, exchange);
-            response = Mono.defer(() -> client.document(queryString).execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError))
-                    .block(GRAPHQL_TIMEOUT);
-        } catch (RuntimeException failure) {
-            var refusal = ProviderReply.refusalOf(failure);
-            var reply = refusal != null
-                    ? ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
-                    : new ProviderReply.Failed(failure.getClass().getSimpleName());
-            if (reply instanceof ProviderReply.Throttled) graphQlClientProvider.recordSuccess();
-            else graphQlClientProvider.recordFailure(failure);
-            return reply;
-        }
+        var seen = new AtomicReference<ProviderReply.@Nullable Exchange>();
+        var client = graphQlClientProvider.forConnection(scopeId, connection, GRAPHQL_TIMEOUT, seen::set);
+        var response = client.document(queryString).execute().block();
         if (response == null) {
-            graphQlClientProvider.recordFailure(new IllegalStateException("No GraphQL response"));
-            return new ProviderReply.Failed("no response");
+            return new ProviderReply.Failed(ProviderReply.FailureKind.SERVER, "no response");
         }
-        graphQlClientProvider.trackRateLimit(scopeId, response);
         var reply = ProviderReply.classify(
-                ProviderReply.graphQlSignal(response, exchange, error -> commitAlias(error) != null), Instant.now());
+                ProviderReply.graphQlSignal(response, seen.get(), error -> commitAlias(error) != null), Instant.now());
         if (reply instanceof ProviderReply.Ok || reply instanceof ProviderReply.Throttled) {
-            graphQlClientProvider.recordSuccess();
             if (response.isValid()) extractActors(response, batch, actors, reply instanceof ProviderReply.Throttled);
-        } else {
-            graphQlClientProvider.recordFailure(new IllegalStateException("GraphQL reply " + reply));
         }
         return reply;
     }
 
     /**
-     * The actors that GitHub gave per SHA, and when GitHub lets the scope read again if a throttle cut the read short. A
-     * question without an answer then waits for that deadline: it is no miss, and spends no attempt.
+     * The actors that GitHub gave per SHA, and what stopped the read. With a stop, a question without an answer is no miss.
      */
     public record CommitActors(
-            Map<String, List<CommitActor>> bySha, @Nullable Instant throttledUntil) {
-        public boolean throttled() {
-            return throttledUntil != null;
-        }
-    }
+            Map<String, List<CommitActor>> bySha, @Nullable CommitIdentityStop stop) {}
 
     /**
      * The actors of each commit of an answered batch. An error under one commit's alias spoils only that commit, for
@@ -637,14 +688,8 @@ public class CommitAuthorEnrichmentService {
         }
         for (int i = 0; i < batch.size(); i++) {
             if (spoiled.contains("commit" + i)) continue;
-            ClientResponseField field = response.field("repository.commit" + i);
-            if (field.getValue() == null) {
-                continue;
-            }
-            Map<String, Object> commitData = field.toEntity(MAP_TYPE_REF);
-            if (commitData == null) {
-                continue;
-            }
+            // The value as GitHub sent it. The mapper of the client leaves out each null, and a null user is an answer.
+            if (!(response.field("repository.commit" + i).getValue() instanceof Map<?, ?> commitData)) continue;
             List<Object> found = new ArrayList<>();
             found.add(commitData.get("author"));
             found.add(commitData.get("committer"));
@@ -737,13 +782,13 @@ public class CommitAuthorEnrichmentService {
     private void extractLoginsFromResponse(
             ClientGraphQlResponse response,
             List<String> batch,
-            Map<String, String> shaToEmail,
+            Map<String, List<String>> shaToEmails,
             Map<String, String> emailToLogin,
+            Map<String, @Nullable Long> emailToAccount,
             Map<Long, GitHubUserDTO> usersToUpsert) {
         for (int i = 0; i < batch.size(); i++) {
             String sha = batch.get(i);
             String fieldPath = "repository.commit" + i;
-            String email = shaToEmail.get(sha);
 
             try {
                 ClientResponseField field = response.field(fieldPath);
@@ -757,23 +802,9 @@ public class CommitAuthorEnrichmentService {
                     continue;
                 }
 
-                if (email == null) {
-                    continue;
-                }
-                // The representative commit was chosen for one email. Its other actor is someone else.
-                for (String role : List.of("author", "committer")) {
-                    if (!actorHasEmail(commitData, role, email)) {
-                        continue;
-                    }
-                    UserSnapshot snapshot = extractUserSnapshot(commitData, role);
-                    if (snapshot != null) {
-                        emailToLogin.putIfAbsent(email, snapshot.login());
-                        if (snapshot.user() != null) {
-                            usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
-                        }
-                        break;
-                    }
-                }
+                // The commit represents these emails only. Another actor of it is someone else.
+                for (String email : shaToEmails.getOrDefault(sha, List.of()))
+                    extractLogin(response, i, commitData, email, emailToLogin, emailToAccount, usersToUpsert);
             } catch (Exception e) {
                 log.debug(
                         "Failed to extract login for commit: sha={}, error={}",
@@ -781,6 +812,54 @@ public class CommitAuthorEnrichmentService {
                         e.getClass().getSimpleName());
             }
         }
+    }
+
+    private void extractLogin(
+            ClientGraphQlResponse response,
+            int commit,
+            Map<String, Object> commitData,
+            String email,
+            Map<String, String> emailToLogin,
+            Map<String, @Nullable Long> emailToAccount,
+            Map<Long, GitHubUserDTO> usersToUpsert) {
+        for (String role : List.of("author", "committer")) {
+            if (!actorHasEmail(commitData, role, email)) {
+                continue;
+            }
+            UserSnapshot snapshot = extractUserSnapshot(commitData, role);
+            if (snapshot != null) {
+                emailToLogin.putIfAbsent(email, snapshot.login());
+                if (snapshot.user() != null) {
+                    usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
+                    emailToAccount.putIfAbsent(email, snapshot.user().getDatabaseId());
+                }
+                return;
+            }
+            // The value as GitHub sent it. The mapper of the client leaves out each null.
+            if (response.field("repository.commit" + commit).getValue() instanceof Map<?, ?> sent
+                    && sent.get(role) instanceof Map<?, ?> actor
+                    && namesNoAccount(response, commit, actor)) emailToAccount.putIfAbsent(email, null);
+        }
+    }
+
+    /**
+     * Whether GitHub says that no account owns the email of an actor of this commit of the batch. Without a whole answer
+     * a null user says nothing. The next run then asks again.
+     */
+    private static boolean namesNoAccount(ClientGraphQlResponse response, int commit, Map<?, ?> actor) {
+        return actor.containsKey("user") && actor.get("user") == null && isWhole(response, commit);
+    }
+
+    /**
+     * Whether GitHub answered about this commit of the batch in full. An error under the alias of another commit says
+     * nothing about it. An error without an alias can be about each commit, and a throttle can cut each of them short.
+     */
+    static boolean isWhole(ClientGraphQlResponse response, int commit) {
+        if (response.getErrors().isEmpty()) return true;
+        var reply = ProviderReply.classify(
+                ProviderReply.graphQlSignal(response, null, error -> commitAlias(error) != null), Instant.now());
+        return reply instanceof ProviderReply.Ok
+                && response.getErrors().stream().noneMatch(error -> ("commit" + commit).equals(commitAlias(error)));
     }
 
     private static boolean actorHasEmail(Map<String, Object> commitData, String role, String email) {
@@ -838,7 +917,8 @@ public class CommitAuthorEnrichmentService {
         }
     }
 
-    private void upsertUsers(Map<Long, GitHubUserDTO> usersToUpsert, String nameWithOwner, Long providerId) {
+    private void upsertUsers(
+            SourceGrant grant, Map<Long, GitHubUserDTO> usersToUpsert, String nameWithOwner, Long providerId) {
         if (usersToUpsert.isEmpty()) {
             return;
         }
@@ -848,8 +928,10 @@ public class CommitAuthorEnrichmentService {
                 continue;
             }
             try {
-                userProcessor.ensureExists(dto, providerId);
+                sourceWrites.writeWithRetry(grant, () -> userProcessor.ensureExists(dto, providerId));
                 processed++;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (Exception e) {
                 log.debug(
                         "Failed to upsert user from commit enrichment: repo={}, userNativeId={}, error={}",
@@ -884,6 +966,15 @@ public class CommitAuthorEnrichmentService {
             return User.Type.BOT;
         }
         return User.Type.USER;
+    }
+
+    private interface LoginReader {
+        void read(
+                ClientGraphQlResponse response,
+                List<String> batch,
+                Map<String, String> emailToLogin,
+                Map<String, @Nullable Long> emailToAccount,
+                Map<Long, GitHubUserDTO> usersToUpsert);
     }
 
     private record UserSnapshot(String login, @Nullable GitHubUserDTO user) {}

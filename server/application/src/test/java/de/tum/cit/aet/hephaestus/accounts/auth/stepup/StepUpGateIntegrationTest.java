@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +57,9 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private AuthProperties authProperties;
+
+    @Autowired
+    private InstallationConnections installationConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -309,52 +314,6 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     }
 
     /**
-     * A stale session must not change where practices come from: pointed at a repository that its holder can merge into,
-     * the practice repository would supply the criteria and scripts of every review (ADR 0118).
-     */
-    @Test
-    void aStaleAdminIsAskedToConfirmAccessBeforeChangingThePracticeRepository() {
-        Workspace workspace = workspace("stale-practice-repository");
-        Account admin = persistUser("Stale Admin Ada");
-        join(workspace, admin, Membership.WorkspaceRole.ADMIN);
-        String stale = tokenFor(admin, staleSignIn());
-        String root = "/workspaces/stale-practice-repository/practice-repository";
-
-        webTestClient
-                .put()
-                .uri(root)
-                .headers(h -> h.setBearerAuth(stale))
-                .bodyValue(Map.of("repositoryItemId", "1"))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        webTestClient
-                .delete()
-                .uri(root)
-                .headers(h -> h.setBearerAuth(stale))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        webTestClient
-                .put()
-                .uri(root + "/practices/any-practice/edited-in")
-                .headers(h -> h.setBearerAuth(stale))
-                .bodyValue(Map.of("editedIn", "REPOSITORY"))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-
-        assertThat(authEventRepository.findByAccountSince(
-                        persistedId(admin.getId()), Instant.now().minusSeconds(60)))
-                .filteredOn(event -> event.getEventType() == AuthEvent.EventType.PRACTICE_REPOSITORY_CHANGE)
-                .hasSize(3)
-                .allSatisfy(event -> assertThat(event.getResult()).isEqualTo(AuthEvent.Result.FAILURE));
-    }
-
-    /**
      * A stale session must not store or replace a workspace's own provider key: the connection decides where the
      * workspace's code and questions are sent. The same admin, signed in recently, connects the provider.
      */
@@ -557,6 +516,30 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void aStaleOwnerIsNotAskedToConfirmAccessForAnAccountWithoutAMembershipRecord() {
+        Workspace workspace = workspace("stale-owner-no-member");
+        Account owner = persistUser("Stale Owner Oda");
+        Account elsewhere = persistUser("Elsewhere Eli");
+        join(workspace, owner, Membership.WorkspaceRole.OWNER);
+
+        for (long account : List.of(persistedId(elsewhere.getId()), Long.MAX_VALUE)) {
+            webTestClient
+                    .post()
+                    .uri("/workspaces/stale-owner-no-member/members/assign")
+                    .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
+                    .bodyValue(Map.of("accountId", String.valueOf(account), "role", "OWNER"))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+
+        assertThat(authEventRepository.findByAccountSince(
+                        persistedId(owner.getId()), Instant.now().minusSeconds(60)))
+                .noneMatch(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_OWNER_CHANGE);
+    }
+
+    @Test
     void aFreshOwnerGrantsOwner() {
         Workspace workspace = workspace("fresh-owner-grant");
         Account owner = persistUser("Fresh Owner Flora");
@@ -702,7 +685,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         Account admin = persistAdmin("Stale Adopter Ada");
         long installationId = 7_700_001L;
         jdbc.update(
-                "INSERT INTO github_installation_request (installation_id, account_id, account_login, account_kind,"
+                "INSERT INTO github_installation (installation_id, account_id, account_login, account_type,"
                         + " status, received_at) VALUES (?, 7700002, 'stale-adoption', 'ORGANIZATION', 'PENDING', now())",
                 installationId);
 
@@ -718,11 +701,11 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
 
         assertThat(jdbc.queryForObject(
-                        "SELECT status FROM github_installation_request WHERE installation_id = ?",
+                        "SELECT status FROM github_installation WHERE installation_id = ?",
                         String.class,
                         installationId))
                 .isEqualTo("PENDING");
-        assertThat(workspaceRepository.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
     }
 
     /** Who runs the server is a promise to everyone who uses it, so a stale session cannot change it. */
@@ -751,6 +734,41 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .singleElement()
                 .extracting(AuthEvent::getResult)
                 .isEqualTo(AuthEvent.Result.FAILURE);
+    }
+
+    /** A confirmed address lets the server replace webhooks and tokens, so a stale session confirms and holds nothing. */
+    @Test
+    void aStaleAdminCannotConfirmTheAddressOrHoldProviderChanges() {
+        Account admin = persistAdmin("Stale Mover Mona");
+        long adminId = persistedId(admin.getId());
+        String token = tokenFor(admin, staleSignIn());
+        var before = jdbc.queryForList(
+                "SELECT public_address, provider_changes_held, version FROM instance_settings WHERE id = 1");
+
+        for (var request : List.of(
+                webTestClient
+                        .put()
+                        .uri("/admin/settings/public-address")
+                        .header("If-Match", "\"0\"")
+                        .headers(h -> h.setBearerAuth(token))
+                        .bodyValue(Map.of("address", "https://example.org")),
+                webTestClient.post().uri("/admin/settings/public-address/hold").headers(h -> h.setBearerAuth(token)))) {
+            request.exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody()
+                    .jsonPath("$.type")
+                    .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        }
+
+        assertThat(jdbc.queryForList(
+                        "SELECT public_address, provider_changes_held, version FROM instance_settings WHERE id = 1"))
+                .isEqualTo(before);
+        assertThat(authEventRepository.findByAccountSince(adminId, Instant.now().minusSeconds(60)))
+                .filteredOn(event -> event.getEventType() == AuthEvent.EventType.PUBLIC_ADDRESS_CONFIRMED
+                        || event.getEventType() == AuthEvent.EventType.PROVIDER_CHANGES_HELD)
+                .extracting(AuthEvent::getResult)
+                .containsExactly(AuthEvent.Result.FAILURE, AuthEvent.Result.FAILURE);
     }
 
     /** Stopping the restore checks is final, so a stale session cannot stop them. */

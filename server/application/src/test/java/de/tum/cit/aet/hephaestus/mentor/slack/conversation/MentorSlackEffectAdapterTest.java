@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -25,7 +26,7 @@ import com.slack.api.model.block.composition.MarkdownTextObject;
 import com.slack.api.model.block.composition.PlainTextObject;
 import com.slack.api.model.block.element.ButtonElement;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -61,6 +63,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
@@ -254,8 +257,21 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.AUTHORIZATION_CHANGED));
-        verify(slack).bind(ROUTE);
+        verify(slack).bind(ROUTE, ConnectionPurpose.WORK);
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
+    }
+
+    /** Also after an earlier write: the wait keeps its mark. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSpendNoAttemptWhileALockOfTheProofIsBusy(boolean afterEarlierWrite) {
+        var adapter = retracting();
+        when(runtime.check(REF, NO_READERS))
+                .thenThrow(new CannotAcquireLockException("Workspace lifecycle holds the guard"));
+
+        assertThat(adapter.execute(attempt(afterEarlierWrite)))
+                .isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+        verify(messages, never()).getIfAvailable();
     }
 
     @Test
@@ -441,6 +457,19 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).readPost(anyString(), anyInt());
     }
 
+    /** The reply is not among the pages that a readback gives, or it is so old that Slack may only hide it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDeleteForAnErasureAgainAtItsReceiptAfterAStartedDelete(boolean hidden) {
+        var adapter = connected();
+        String ts = hidden ? HIDDEN : RECENT;
+        retraction(RetractReason.ERASURE, ts);
+        lenient().when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), !hidden));
+        deletes(ts);
+
+        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Done(ts));
+    }
+
     @Test
     void shouldDeleteTheReplyThatReadbackFindsByItsDeliveryKey() {
         var adapter = connected();
@@ -490,13 +519,15 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).delete(anyString(), any());
     }
 
-    @Test
-    void shouldSettleAbsentWhenSlackHoldsNoSuchMessage() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSettleAbsentWhenSlackHoldsNoSuchMessage(boolean afterStartedDelete) {
         var adapter = connected();
         retraction(RetractReason.ERASURE, RECENT);
         failsAfterAdmission(new SlackSendException(7L, "D1", "message_not_found"));
 
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
+        assertThat(adapter.execute(attempt(afterStartedDelete)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
     }
 
     @ParameterizedTest
@@ -520,7 +551,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         else doThrow(limited).when(bound).delete(eq(RECENT), any());
 
         Duration after = Duration.ofSeconds(13);
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(after));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.NotWritten(after));
     }
 
     @ParameterizedTest
@@ -559,7 +590,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .when(bound)
                 .delete(eq(RECENT), any());
 
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(5)));
     }
 
     /**
@@ -587,7 +618,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = retracting();
         retraction(RetractReason.ERASURE, RECENT);
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenReturn(Optional.empty());
+        when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.empty());
 
         var result = adapter.execute(attempt(writeStarted));
 
@@ -614,17 +645,17 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var allowed = effect(EffectKind.RETRACT, retract(reason, RECENT), 3_600);
         when(runtime.check(REF, NO_READERS)).thenReturn(allowed);
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenThrow(new MissingCredentialKeyException("no key"));
+        when(slack.bind(eq(ROUTE), any())).thenThrow(new MissingCredentialKeyException("no key"));
 
         Duration wait = Duration.ofMinutes(5);
         assertThat(adapter.execute(attempt(writeStarted)))
-                .isEqualTo(keepsMarker ? new ActionResult.Reread(wait) : new ActionResult.Defer(wait));
+                .isEqualTo(keepsMarker ? new ActionResult.Reread(wait) : new ActionResult.NotWritten(wait));
     }
 
     @Test
     void shouldClaimNoCodeWhenSlackRefusesTheReadAfterAStartedDelete() {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, RECENT);
+        retraction(RetractReason.QUESTION_DELETED, RECENT);
         when(bound.readPost(ORIGINAL_KEY, 3)).thenThrow(new SlackSendException(7L, "D1", "token_revoked"));
 
         assertThat(adapter.execute(attempt(true)))
@@ -639,7 +670,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         retraction(RetractReason.ERASURE, RECENT);
         when(messages.getIfAvailable()).thenReturn(slack);
         CredentialUnreadableException unreadable = mock();
-        when(slack.bind(ROUTE)).thenThrow(unreadable);
+        when(slack.bind(eq(ROUTE), any())).thenThrow(unreadable);
 
         var result = adapter.execute(attempt(writeStarted));
 
@@ -661,20 +692,25 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDeferAfterAStartedDeleteWhenTheReplyIsStillThere() {
+    void shouldDeleteAgainWhenTheReplyIsStillThereAfterAStartedDelete() {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, RECENT);
+        retraction(RetractReason.QUESTION_DELETED, RECENT);
         found(false, RECENT);
 
-        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Absent(Duration.ofSeconds(2), false));
         verify(bound, never()).delete(anyString(), any());
+
+        deletes(RECENT);
+        assertThat(adapter.execute(attempt(false)))
+                .as("the attempt after the proof")
+                .isEqualTo(new ActionResult.Done(RECENT));
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldNotCallAReplyAbsentThatSlackMayOnlyHide(boolean afterStartedDelete) {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, HIDDEN);
+        retraction(afterStartedDelete ? RetractReason.QUESTION_DELETED : RetractReason.ERASURE, HIDDEN);
         if (afterStartedDelete) {
             found(false);
         } else {
@@ -763,7 +799,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.check(REF, OBSERVED)).thenReturn(new Proof.Refused(reason));
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
-        // A deferral clears the write marker, so a possible write keeps it and is read back again.
+        // The readback of a possible write spends its attempt.
         assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Reread(Duration.ofSeconds(2)));
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
@@ -781,7 +817,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(longs = {120, 1})
-    void shouldDeferAfterAStartedWriteWhenTheCompleteHistoryHoldsNoPost(long secondsLeft) {
+    void shouldPostAgainWhenTheCompleteHistoryHoldsNoPostOfAStartedWrite(long secondsLeft) {
         var adapter = ready();
         allow(effect(EffectKind.RECEIPT, new RenderProjection.FixedText(EffectKind.RECEIPT), secondsLeft));
         noPostYet();
@@ -789,9 +825,15 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(true)))
                 .isEqualTo(
                         secondsLeft > 2
-                                ? new ActionResult.Defer(Duration.ofSeconds(2))
+                                ? new ActionResult.Absent(Duration.ofSeconds(2), false)
                                 : new ActionResult.Cancelled(ActionStopReason.ABSENT));
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
+        if (secondsLeft <= 2) return;
+
+        delivers();
+        assertThat(adapter.execute(attempt(false)))
+                .as("the attempt after the proof")
+                .isEqualTo(new ActionResult.Done("101.000001"));
     }
 
     @ParameterizedTest
@@ -812,7 +854,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.observationTarget(REF))
                 .thenReturn(Optional.of(new ObservationTarget(REF, ROUTE, EffectKind.RETENTION_NOTICE, 3L, 5L)));
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
+        when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.of(bound));
         when(bound.observesAskerInDm()).thenThrow(new SlackSendException(7L, "D1", "not_in_channel"));
         var adapter = adapter();
 
@@ -832,6 +874,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                         7L,
                         ActionKind.MENTOR_EFFECT,
                         KEY,
+                        Wanted.PRESENT,
                         ActionState.CANCELLED,
                         ActionStopReason.EXPIRED,
                         null,
@@ -853,6 +896,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 7L,
                 ActionKind.MENTOR_EFFECT,
                 KEY,
+                Wanted.PRESENT,
                 ActionState.DONE,
                 ActionStopReason.COMPLETED,
                 "101.000001",
@@ -921,7 +965,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     private MentorSlackEffectAdapter ready() {
         claims();
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
+        when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.of(bound));
         when(bound.observesAskerInDm()).thenReturn(true);
         return adapter();
     }
@@ -945,7 +989,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     private MentorSlackEffectAdapter connected() {
         var adapter = retracting();
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
+        when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.of(bound));
         return adapter;
     }
 
@@ -1157,7 +1201,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.restoreReadback(REF))
                 .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, null)));
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenThrow(new MissingCredentialKeyException("gone"));
+        when(slack.bind(eq(ROUTE), any())).thenThrow(new MissingCredentialKeyException("gone"));
 
         assertThatExceptionOfType(MissingCredentialKeyException.class)
                 .isThrownBy(() -> adapter().check(restoreCheck(7L)));
@@ -1178,7 +1222,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.restoreReadback(REF))
                 .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, KEY, null)));
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
+        when(slack.bind(eq(ROUTE), any())).thenThrow(mock(CredentialUnreadableException.class));
 
         assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("CREDENTIAL_UNREADABLE"));
     }
@@ -1192,9 +1236,9 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new RestoreReadback(EffectKind.RETRACT, ROUTE, ORIGINAL_KEY, RECENT)));
         when(messages.getIfAvailable()).thenReturn(slack);
         if (failure.equals("credential")) {
-            when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
+            when(slack.bind(eq(ROUTE), any())).thenThrow(mock(CredentialUnreadableException.class));
         } else {
-            when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
+            when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.of(bound));
             when(bound.readPost(ORIGINAL_KEY, 3)).thenThrow(new SlackSendException(7L, "D1", failure));
         }
 
@@ -1210,7 +1254,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.restoreReadback(REF))
                 .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, KEY, runs ? RECENT : null)));
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenReturn(Optional.empty());
+        when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.empty());
 
         assertThat(adapter().check(restoreCheck(7L)))
                 .isEqualTo(runs ? new CheckResult.Located() : new CheckResult.Unprovable("NO_CONNECTION"));
@@ -1241,7 +1285,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF)).thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, key, receipt)));
         when(messages.getIfAvailable()).thenReturn(slack);
-        when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
+        when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.of(bound));
         return adapter();
     }
 
@@ -1386,8 +1430,69 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 1,
                 3L,
                 started,
+                false,
                 null,
                 BooleanSupplier::getAsBoolean,
                 null);
+    }
+
+    @Test
+    void shouldWithholdAnEffectOfAWorkspaceThatIsNotActive() {
+        when(proof.getIfAvailable()).thenReturn(runtime);
+        when(runtime.observationTarget(REF))
+                .thenReturn(Optional.of(new ObservationTarget(REF, ROUTE, EffectKind.ANSWER, 3L, 5L)));
+        when(messages.getIfAvailable()).thenReturn(slack);
+        when(slack.bind(ROUTE, ConnectionPurpose.WORK)).thenReturn(Optional.empty());
+        suspended();
+
+        assertThat(adapter().execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE));
+        assertThat(adapter().execute(attempt(true)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+    }
+
+    @Test
+    void shouldWithholdAnEffectWhenTheWorkspaceStopsBeforeTheSend() {
+        var adapter = ready();
+        when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
+        readyToPost();
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenThrow(new SlackSendException(7L, "D1", "no_active_slack_connection"));
+        suspended();
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE));
+    }
+
+    @Test
+    void shouldDeleteForAnErasureWhileTheWorkspaceIsNotActive() {
+        var adapter = connected();
+        retraction(RetractReason.ERASURE, RECENT);
+        deletes(RECENT);
+
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done(RECENT));
+        verify(slack).bind(ROUTE, ConnectionPurpose.PERSON_ERASURE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"3600, true", "60, false"})
+    void shouldKeepTheReplyToADeletedQuestionUntilTheWorkspaceResumes(long secondsLeft, boolean waits) {
+        var adapter = retracting();
+        var allowed = effect(EffectKind.RETRACT, retract(RetractReason.QUESTION_DELETED, RECENT), secondsLeft);
+        when(runtime.check(REF, NO_READERS)).thenReturn(allowed);
+        when(messages.getIfAvailable()).thenReturn(slack);
+        when(slack.bind(ROUTE, ConnectionPurpose.WORK)).thenReturn(Optional.empty());
+        suspended();
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(
+                        waits
+                                ? new ActionResult.NotWritten(Duration.ofMinutes(5))
+                                : new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE));
+    }
+
+    private void suspended() {
+        when(workspaces.findState(7L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(7L, "ase", "SUSPENDED", false)));
     }
 }

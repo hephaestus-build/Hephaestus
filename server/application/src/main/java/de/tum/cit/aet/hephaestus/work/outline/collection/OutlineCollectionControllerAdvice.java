@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import java.time.Duration;
+import java.time.Instant;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -27,7 +28,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * URI so clients can branch on the failure class instead of parsing titles.
  */
 @RestControllerAdvice(
-        basePackages = {"de.tum.cit.aet.hephaestus.connections.outline", "de.tum.cit.aet.hephaestus.work.outline"})
+        basePackages = {
+            "de.tum.cit.aet.hephaestus.connections.provider.outline",
+            "de.tum.cit.aet.hephaestus.work.outline"
+        })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class OutlineCollectionControllerAdvice {
 
@@ -39,18 +43,16 @@ public class OutlineCollectionControllerAdvice {
                 LoggingUtils.sanitizeForLog(exception.getMessage()));
     }
 
-    @ExceptionHandler(OutlineRateLimitedException.class)
-    ResponseEntity<ProblemDetail> handleRateLimited(OutlineRateLimitedException exception) {
+    @ExceptionHandler(ThrottleException.class)
+    ResponseEntity<ProblemDetail> handleRateLimited(ThrottleException exception) {
         ProblemDetail problem = ProblemType.OUTLINE_RATE_LIMITED.problem(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Outline is limiting requests",
                 "Outline is limiting how fast Hephaestus can send requests. Try again in a moment.");
-        ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE);
-        Duration retryAfter = exception.getRetryAfter();
-        if (retryAfter != null) {
-            response.header(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(1, retryAfter.toSeconds())));
-        }
-        return response.body(problem);
+        long seconds = Duration.between(Instant.now(), exception.until()).toSeconds();
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(0, seconds) + 1))
+                .body(problem);
     }
 
     @ExceptionHandler(OutlineApiException.class)

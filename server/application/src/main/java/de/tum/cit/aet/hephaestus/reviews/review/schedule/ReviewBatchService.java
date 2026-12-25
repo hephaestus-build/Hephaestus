@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLister;
@@ -99,7 +99,7 @@ public class ReviewBatchService {
         var descriptor = requireKind(request.itemKind());
         // A scan enumerates its root through a lister. Graph members, such as a pull request's reviews, do not.
         if (listers.stream().anyMatch(lister -> lister.containerKind().equals(descriptor.kind())))
-            throw new InvalidInputException("Use the scan API to review a repository.");
+            throw new InvalidInputException("Request a repository review to review a repository.");
         validateWindow(request.from(), request.to());
         if (request.budgetUsd() != null)
             throw new InvalidInputException("A dated-work batch does not take a scan budget.");
@@ -162,7 +162,7 @@ public class ReviewBatchService {
 
     /** A team's kind is never a batch's: its items are reviewed only for their team (ADR 0167 decision 1). */
     public ItemDescriptor requireKind(String kind) {
-        if (new ItemKind(kind).isTeamWork()) throw new InvalidInputException("Choose a reviewable item kind.");
+        if (new ItemKind(kind).isSubmittedWork()) throw new InvalidInputException("Choose a reviewable item kind.");
         return catalog.descriptorFor(new ItemKind(kind))
                 .filter(ItemDescriptor::reviewable)
                 .orElseThrow(() -> new InvalidInputException("Choose a reviewable item kind."));

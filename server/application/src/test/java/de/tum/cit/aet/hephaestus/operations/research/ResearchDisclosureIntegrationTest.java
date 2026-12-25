@@ -9,13 +9,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit.Days;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
-import de.tum.cit.aet.hephaestus.practices.BundledStandards;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -25,11 +26,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
@@ -101,6 +105,9 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ResearchDatasetRepository datasetRows;
 
     @Autowired
+    List<ResearchDatasetSource> sources;
+
+    @Autowired
     PlatformTransactionManager transactions;
 
     @Autowired
@@ -119,13 +126,16 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ResearchDisclosureAudit audit;
 
     @Autowired
+    RecoveredResearchPeriods periods;
+
+    @Autowired
     JsonMapper mapper;
 
     @Autowired
     PracticeVersionService versions;
 
     ConsentService consent;
-    ResearchDatasetSource source;
+    ResearchDatasetReader source;
     ResearchDisclosureRecorder recorder;
     Scenario course;
     Instant at;
@@ -136,8 +146,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetSource(datasetRows, consent);
-        recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR);
+        source = new ResearchDatasetReader(datasetRows, consent, sources);
+        recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR, periods);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
     }
@@ -183,7 +193,14 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         return authorize(snapshot, useUntil);
     }
 
-    private Released authorize(ResearchSnapshot snapshot, Instant useUntil) {
+    private Released authorize(ResearchSnapshot read, Instant useUntil) {
+        // The export of these cases names no bundled standard, whichever this release ships.
+        var snapshot = new ResearchSnapshot(
+                read.workspaceId(),
+                read.cutoff(),
+                read.question(),
+                read.grants(),
+                read.rows().withBundled(Map.of()));
         UUID id = UUID.randomUUID();
         var assembled = ResearchDatasetAssembler.assemble(
                 snapshot,
@@ -192,7 +209,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 at.plus(1, ChronoUnit.DAYS),
                 useUntil,
                 20,
-                Map.<String, BundledStandards.Standard>of(),
                 new ResearchDataset.StandardSource(
                         ResearchDisclosureService.CATALOG_RESOURCE, "0.0.0-development", "DEVELOPMENT", null),
                 ResearchPseudonyms.fresh(new SecureRandom()));
@@ -399,6 +415,29 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(released.keys().get(participant));
     }
 
+    /** The row names no participant, so a refusal could concern a person who gave no consent, or outlive a removal. */
+    @Test
+    void shouldExportAPracticeWithARefusedObservationWithoutTheRefusal() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
+        var result = data.result(course, ResultOutcome.MET, at);
+        // The first practice's result puts this review in the export. Only the second practice had a refusal.
+        data.withheldAtCreation(course, result);
+        var review = result.getReviewId();
+        assertThat(jdbc.update("""
+                        UPDATE review_practice SET status = 'DONE'
+                        WHERE workspace_id = ? AND review_id = ? AND status = 'QUEUED'
+                        """, workspace, review)).isOne();
+        assertThat(jdbc.update("""
+                        UPDATE review_item SET reason = 'met_on_incomplete_capture'
+                        WHERE workspace_id = ? AND review_id = ? AND state = 'WITHHELD'
+                        """, workspace, review)).isOne();
+
+        assertThat(snapshot(workspace).rows().reviewPractices())
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(row.reason()).isNull());
+    }
+
     @Test
     void shouldKeepTheParticipantsResultWithoutLabellingTheOtherPersonsChoice() {
         long participant = Objects.requireNonNull(course.account().getId());
@@ -511,6 +550,84 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
                 .isOne();
+    }
+
+    @Test
+    void shouldRefuseAReleaseThatWaitedWhileAnAdministratorReservedItsDays() throws Exception {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        long administrator = Objects.requireNonNull(course.account().getId());
+        decide(administrator, true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        var snapshot = snapshot(workspace);
+        LocalDate day = LocalDate.ofInstant(at, ZoneOffset.UTC);
+        var reservation = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> recorder.reserveDays(workspace, new Days(day, day), administrator));
+
+        var release = CompletableFuture.supplyAsync(
+                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)));
+        reservation.commitAfter(release);
+
+        assertThatThrownBy(release::join)
+                .hasCauseInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
+                .isZero();
+    }
+
+    @Test
+    void shouldReleaseDaysThatAnAdministratorMadeAvailableWhileTheReleaseWaited() throws Exception {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        long administrator = Objects.requireNonNull(course.account().getId());
+        decide(administrator, true, at.minus(10, ChronoUnit.DAYS));
+        data.result(course, ResultOutcome.NOT_MET, at);
+        var snapshot = snapshot(workspace);
+        LocalDate day = LocalDate.ofInstant(at, ZoneOffset.UTC);
+        Days reserved = new Days(day, day);
+        reserve(recorder, workspace, reserved, administrator);
+        var narrowing = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> recorder.narrowReservedDays(workspace, reserved, List.of(), administrator));
+
+        var release = CompletableFuture.supplyAsync(
+                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)));
+        narrowing.commitAfter(release);
+
+        assertThat(disclosures.findById(release.join().disclosure().getId())).isPresent();
+    }
+
+    @Test
+    void shouldKeepTheReservedDaysWhenAChangeCannotBeAudited() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        long administrator = Objects.requireNonNull(course.account().getId());
+        LocalDate day = LocalDate.ofInstant(at, ZoneOffset.UTC);
+        Days reserved = new Days(day, day);
+        var unaudited = new ResearchDisclosureRecorder(
+                disclosures, subjects, consent, mock(ResearchDisclosureAudit.class), journal, ANY_FLOOR, periods);
+
+        assertThatThrownBy(() -> reserve(unaudited, workspace, reserved, administrator))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("503");
+        assertThat(periods.overlaps(workspace, day, day.plusDays(1))).isFalse();
+
+        reserve(recorder, workspace, reserved, administrator);
+        assertThatThrownBy(() -> write(() -> {
+                    unaudited.narrowReservedDays(workspace, reserved, List.of(), administrator);
+                    return true;
+                }))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("503");
+        assertThat(periods.overlaps(workspace, day, day.plusDays(1))).isTrue();
+    }
+
+    private void reserve(ResearchDisclosureRecorder by, long workspace, Days days, long administrator) {
+        write(() -> {
+            by.reserveDays(workspace, days, administrator);
+            return true;
+        });
     }
 
     @Test
@@ -648,7 +765,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
         data.result(course, ResultOutcome.NOT_MET, at);
         recorder = new ResearchDisclosureRecorder(
-                disclosures, subjects, consent, audit, journal, new ResearchProperties(2));
+                disclosures, subjects, consent, audit, journal, new ResearchProperties(2), periods);
 
         assertThatThrownBy(() -> release(workspace, Instant.now().plus(30, ChronoUnit.DAYS)))
                 .isInstanceOf(ResearchTooFewParticipantsException.class);
@@ -675,7 +792,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(secondId, true, at.minus(10, ChronoUnit.DAYS));
         data.result(forPractice(second), ResultOutcome.NOT_MET, at);
         recorder = new ResearchDisclosureRecorder(
-                disclosures, subjects, consent, audit, journal, new ResearchProperties(2));
+                disclosures, subjects, consent, audit, journal, new ResearchProperties(2), periods);
         ResearchSnapshot snapshot = snapshot(workspace);
 
         decide(secondId, false, Instant.now());
@@ -974,7 +1091,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             erased.set(subjectRow(dataset));
         });
         var checking = new ResearchDisclosureRecorder(
-                disclosures, subjects, ledger, audit, mock(PrivacyJournal.class), ANY_FLOOR);
+                disclosures, subjects, ledger, audit, mock(PrivacyJournal.class), ANY_FLOOR, periods);
 
         var manifest = write(() -> checking.detectRemovals(Instant.now()));
 
@@ -1018,7 +1135,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             receipted.set(subjectRow(dataset));
         });
         var checking = new ResearchDisclosureRecorder(
-                disclosures, subjects, ledger, audit, mock(PrivacyJournal.class), ANY_FLOOR);
+                disclosures, subjects, ledger, audit, mock(PrivacyJournal.class), ANY_FLOOR, periods);
 
         var manifest = write(() -> checking.detectRemovals(removedAt.plusSeconds(1)));
 
@@ -1187,7 +1304,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var noProgram = ResearchConsentTestSupport.forOrganization(context, "");
         assertThat(noProgram.currentQuestion()).isEmpty();
         var remaining = new ResearchDisclosureRecorder(
-                disclosures, subjects, noProgram, audit, mock(PrivacyJournal.class), ANY_FLOOR);
+                disclosures, subjects, noProgram, audit, mock(PrivacyJournal.class), ANY_FLOOR, periods);
 
         assertThat(write(() -> remaining.detectRemovals(Instant.now())))
                 .singleElement()

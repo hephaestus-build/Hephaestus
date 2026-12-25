@@ -98,7 +98,7 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         return users.save(user);
     }
 
@@ -110,7 +110,7 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
         created.setNameWithOwner("link/" + name);
         created.setHtmlUrl("https://gitlab.com/link/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositories.save(created);
     }
 

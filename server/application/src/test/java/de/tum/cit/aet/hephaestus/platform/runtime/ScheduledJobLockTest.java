@@ -36,7 +36,7 @@ import org.springframework.util.ClassUtils;
  * Two server replicas share one database. Every {@code @Scheduled} method either takes a ShedLock, so that only one
  * replica runs it at a time, or is listed below with the reason it is safe on every replica. Every lock holds for a
  * floor below its ceiling, on a method that Spring can proxy. The rules read only the compiled classes and the lock
- * configuration, so they run with the architecture tests, in pull request CI and before a push.
+ * configuration, so they run with the architecture tests in pull request CI.
  * {@link ScheduledWorkAcrossReplicasIntegrationTest} proves the locks between two contexts.
  */
 @Tag("architecture")
@@ -54,7 +54,7 @@ class ScheduledJobLockTest {
             Map.entry("ActionBacklogSampler#sample", "LOCAL"),
             Map.entry("UnknownCostSampler#sample", "LOCAL"),
             Map.entry("ProviderEventConsumer#reap", "ROW"),
-            Map.entry("ProviderEventBacklogSampler#sample", "LOCAL"),
+            Map.entry("StoredGauges#sample", "LOCAL"),
             Map.entry("WalArchiveMonitor#sample", "LOCAL"),
             Map.entry("MaintenanceBarrierMonitor#sample", "LOCAL"),
             Map.entry("BackupScheduleMonitor#sample", "LOCAL"),
@@ -62,24 +62,21 @@ class ScheduledJobLockTest {
             Map.entry("OverduePublicationMeter#measure", "LOCAL"),
             Map.entry("RepositoryReadersMeter#measure", "LOCAL"),
             Map.entry("WorkspaceErasureOverdueMeter#measure", "LOCAL"),
+            Map.entry("ClosedWorkspaceOwnersMeter#measure", "LOCAL"),
+            Map.entry("OwnerlessWorkspaceMeter#measure", "LOCAL"),
             Map.entry("FeedbackDeliveryFreshness#sample", "LOCAL"),
             Map.entry("AgentRunReaper#reap", "ROW"),
             Map.entry("ConversationTurnQueueSampler#sample", "LOCAL"),
             Map.entry("ConversationRetentionSweeper#sampleDeadlineMargin", "LOCAL"),
             Map.entry("ConversationLiveHub#heartbeat", "LOCAL"),
-            Map.entry("ContributorService#evictContributorsCache", "LOCAL"),
             Map.entry("ReleaseCheckService#poll", "LOCAL"),
             Map.entry("GitHubAppSubscriptionMonitor#check", "LOCAL"),
             Map.entry("ReleaseHistory#report", "ROW"),
-            Map.entry("CredentialRotationService#rotateBatch", "ROW"),
+            Map.entry("CredentialReencryptionJob#rotateBatch", "ROW"),
             Map.entry("SyncJobService#refreshLeases", "LOCAL"),
             Map.entry("SyncJobService#flushBufferedProgress", "LOCAL"),
             Map.entry("SyncJobZombieSweeper#hourlySweep", "ROW"),
             Map.entry("SyncEventHub#sendHeartbeats", "LOCAL"),
-            Map.entry("OutlineRateLimitTracker#evictStaleEntries", "LOCAL"),
-            Map.entry("ScopedRateLimitTracker#evictStaleEntries", "LOCAL"),
-            Map.entry("GitLabRateLimitTracker#evictStaleEntries", "LOCAL"),
-            Map.entry("SlackRateLimitTracker#evictStaleEntries", "LOCAL"),
             Map.entry("ConversationFeedbackTtlSweeper#sweep", "ROW"),
             Map.entry("MentorReviewPass#run", "ROW"),
             Map.entry("MentorReviewRunner#tick", "ROW"),

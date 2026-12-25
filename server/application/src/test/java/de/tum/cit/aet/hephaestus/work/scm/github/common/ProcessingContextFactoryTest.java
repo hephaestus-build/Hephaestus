@@ -79,12 +79,12 @@ class ProcessingContextFactoryTest {
         void returnsEmpty_whenRepositoryFiltered() {
             String repoFullName = "ls1intum/artemis-ansible-collection";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(false);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(false);
 
             Optional<ProcessingContext> result = factory.forWebhookEvent(event);
 
             assertThat(result).isEmpty();
-            verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName);
+            verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName, 1L);
             verifyNoInteractions(repositoryRepository); // Should NOT query DB for filtered repos
         }
 
@@ -92,7 +92,7 @@ class ProcessingContextFactoryTest {
         void shouldReturnNoContextWhenTheGitHubProviderIsUnavailable() {
             String repoFullName = "ls1intum/Hephaestus";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
             when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                     .thenReturn(Optional.empty());
 
@@ -104,7 +104,7 @@ class ProcessingContextFactoryTest {
         void returnsEmpty_whenRepositoryNotInDatabase() {
             String repoFullName = "ls1intum/Hephaestus";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.empty());
 
@@ -120,7 +120,7 @@ class ProcessingContextFactoryTest {
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(null);
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.of(42L));
@@ -136,11 +136,11 @@ class ProcessingContextFactoryTest {
         void checksFilterBeforeDatabase() {
             String repoFullName = "ls1intum/some-repo";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(false);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(false);
 
             factory.forWebhookEvent(event);
 
-            verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName);
+            verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName, 1L);
             verifyNoInteractions(repositoryRepository);
         }
 
@@ -158,7 +158,10 @@ class ProcessingContextFactoryTest {
     class ForRelatedIssue {
 
         private final ProcessingContext delivering = ProcessingContext.forWebhook(
-                7L, TestEntities.repository(1L, "ls1intum/Hephaestus"), "blocked_by_added");
+                7L,
+                TestEntities.repository(1L, "ls1intum/Hephaestus"),
+                "blocked_by_added",
+                IdentityProviderType.GITHUB);
 
         @Test
         void shouldKeepTheDeliveringRepositoryWhenThePayloadNamesNone() {
@@ -175,7 +178,8 @@ class ProcessingContextFactoryTest {
             String repoFullName = "ls1intum/Artemis";
             Repository named = TestEntities.repository(2L, repoFullName);
             named.setOrganization(null);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, nativeId))
+                    .thenReturn(true);
             if (nativeId == null) {
                 when(repositoryRepository.findByNameWithOwnerAndProviderId(repoFullName, GITHUB_PROVIDER_ID))
                         .thenReturn(Optional.of(named));
@@ -214,7 +218,7 @@ class ProcessingContextFactoryTest {
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(TestEntities.organization(1L, orgLogin));
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByOrgLogin(orgLogin)).thenReturn(Optional.of(expectedScopeId));
@@ -236,7 +240,7 @@ class ProcessingContextFactoryTest {
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(null); // Personal repo - no org!
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.of(expectedScopeId));
@@ -259,7 +263,7 @@ class ProcessingContextFactoryTest {
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(TestEntities.organization(1L, orgLogin));
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByOrgLogin(orgLogin)).thenReturn(Optional.empty());
@@ -281,7 +285,7 @@ class ProcessingContextFactoryTest {
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(null);
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.empty());

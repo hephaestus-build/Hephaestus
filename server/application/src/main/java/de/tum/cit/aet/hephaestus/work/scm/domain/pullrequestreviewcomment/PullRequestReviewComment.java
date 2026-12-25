@@ -152,8 +152,8 @@ public class PullRequestReviewComment extends BaseGitServiceEntity {
      * The revision the comment was written against, or null when none is recorded. GitHub's original commit is the
      * revision originally reviewed; GitLab's is the comparison base, so its current commit is the reviewed head.
      */
-    public @Nullable String reviewedRevision() {
-        if (originalCommitId != null && !originalCommitId.isBlank() && provider.kind() == IntegrationKind.GITHUB) {
+    public @Nullable String reviewedRevision(IntegrationKind kind) {
+        if (originalCommitId != null && !originalCommitId.isBlank() && kind == IntegrationKind.GITHUB) {
             return originalCommitId;
         }
         return commitId == null || commitId.isBlank() ? null : commitId;

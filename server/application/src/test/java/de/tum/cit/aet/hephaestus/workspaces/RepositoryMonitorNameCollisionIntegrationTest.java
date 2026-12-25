@@ -4,16 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -40,12 +41,9 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         workspace.resume();
         workspaces.saveAndFlush(workspace);
         long installation = workspace.getId() + 10000;
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                Long.toString(installation),
-                new ConnectionConfig.GitHubAppConfig(installation, "old", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var original = monitor(workspace, "old/shared", 1);
         var target = monitor(workspace, "new/shared", 2);
@@ -73,11 +71,8 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspaces.saveAndFlush(workspace);
         var connection = new Connection(
-                workspace,
-                IntegrationKind.GITLAB,
-                "group",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var stale = monitor(workspace, "group/shared", 100);
         var replacement = repository("group/shared", 101);
@@ -102,7 +97,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
 
     private Repository repository(String name, long nativeId) {
         var repository = new Repository();
-        repository.setProvider(ensureGitLabProvider());
+        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         repository.setNativeId(nativeId);
         repository.setName(name.substring(name.indexOf('/') + 1));
         repository.setNameWithOwner(name);

@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -40,36 +42,27 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
                                 OR strpos(k.block -> 'arguments' ->> 'path', b.file) > 0)))))
             """;
 
-    /** Binds these sources of one archive file to the basis. A row that the basis already holds stays. */
+    /**
+     * Binds these sources of one archive file, or of one fetched document, to the basis: each id with the revision at
+     * its place. A row that the basis already holds stays.
+     */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO basis_source_edge (workspace_id, basis_id, turn_id, source_kind, source_id, via, file)
-            SELECT DISTINCT :workspaceId, :basisId, :turnId, :kind, s.id, 'ARCHIVE', :file
-            FROM unnest(CAST(:ids AS bigint[])) AS s(id)
+            INSERT INTO basis_source_edge
+                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
+            SELECT :workspaceId, :basisId, :turnId, :kind, s.id, :via, :file, s.revision
+            FROM unnest(CAST(:ids AS bigint[]), CAST(:revisions AS varchar[])) AS s(id, revision)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    int bindArchiveFile(
+    int bindDocument(
             @Param("workspaceId") long workspaceId,
             @Param("basisId") UUID basisId,
             @Param("turnId") UUID turnId,
             @Param("kind") String kind,
+            @Param("via") String via,
             @Param("file") String file,
-            @Param("ids") Long[] ids);
-
-    /** Binds the sources of one fetched document to the basis. A row that the basis already holds stays. */
-    @Modifying(flushAutomatically = true)
-    @Query(value = """
-            INSERT INTO basis_source_edge (workspace_id, basis_id, turn_id, source_kind, source_id, via, file)
-            SELECT DISTINCT :workspaceId, :basisId, :turnId, :kind, s.id, 'FETCH', ''
-            FROM unnest(CAST(:ids AS bigint[])) AS s(id)
-            ON CONFLICT DO NOTHING
-            """, nativeQuery = true)
-    int bindFetch(
-            @Param("workspaceId") long workspaceId,
-            @Param("basisId") UUID basisId,
-            @Param("turnId") UUID turnId,
-            @Param("kind") String kind,
-            @Param("ids") Long[] ids);
+            @Param("ids") Long[] ids,
+            @Param("revisions") String[] revisions);
 
     /**
      * Binds a loaded source to the basis at its revision. A row that the basis already holds stays, so a second load of
@@ -92,13 +85,15 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
 
     /**
      * The entries whose attempt read one of these sources, erased ones too: every entry of a basis that holds a row of
-     * one of them, when the attempt fetched or loaded it, or opened the row's archive file ({@link #READ_FILE}).
+     * one of them, when the attempt fetched or loaded it, or opened the row's archive file ({@link #READ_FILE}). A
+     * repository counts only when the attempt loaded it: a document names the people on the items that it holds.
      */
     @Query(value = """
             SELECT DISTINCT e.id FROM basis_source_edge b
             JOIN conversation_entry e ON e.basis_id = b.basis_id AND e.workspace_id = b.workspace_id
             WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
               AND b.source_id = ANY(CAST(:ids AS bigint[]))
+              AND (b.source_kind <> 'REPOSITORY' OR b.via = 'LOAD')
               AND
             """ + READ_FILE, nativeQuery = true)
     List<UUID> findEntriesThatRead(
@@ -150,6 +145,37 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             @Param("item") long item,
             @Param("version") String version);
 
+    /**
+     * Binds the person's goal, which the situation gave to the attempt. An attempt that reads a later goal names that
+     * one. An attempt that reads no goal any more keeps the earlier one, which its first context held.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO basis_source_edge
+                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
+            VALUES (:workspaceId, :basisId, :turnId, 'GOAL', 0, 'SITUATION', '', :goal)
+            ON CONFLICT (basis_id, file, source_id, source_kind, via)
+                DO UPDATE SET source_revision = excluded.source_revision
+            """, nativeQuery = true)
+    void bindGoal(
+            @Param("workspaceId") long workspaceId,
+            @Param("basisId") UUID basisId,
+            @Param("turnId") UUID turnId,
+            @Param("goal") String goal);
+
+    /** The goal that each of these bases read, if it read one. */
+    @Query(value = """
+            SELECT basis_id AS basis, source_revision AS goal FROM basis_source_edge
+            WHERE workspace_id = :workspaceId AND basis_id IN (:basisIds) AND source_kind = 'GOAL'
+            """, nativeQuery = true)
+    List<GoalRead> goalsOf(@Param("workspaceId") long workspaceId, @Param("basisIds") Collection<UUID> basisIds);
+
+    interface GoalRead {
+        UUID getBasis();
+
+        String getGoal();
+    }
+
     @Query(value = """
             SELECT * FROM basis_source_edge
             WHERE workspace_id = :workspaceId AND basis_id = :basisId AND source_kind = 'TEAM_EVIDENCE'
@@ -163,4 +189,25 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             """, nativeQuery = true)
     List<Long> findSourceIds(
             @Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId, @Param("kind") String kind);
+
+    /** The sources of this kind that any basis of the workspace holds. */
+    @Query(value = """
+            SELECT DISTINCT source_id AS id, source_revision AS revision FROM basis_source_edge
+            WHERE workspace_id = :workspaceId AND source_kind = :kind
+            """, nativeQuery = true)
+    List<SourceRead> findSources(@Param("workspaceId") long workspaceId, @Param("kind") String kind);
+
+    @Modifying
+    @Query(value = """
+            DELETE FROM basis_source_edge
+            WHERE workspace_id = :workspaceId AND source_kind = 'PERSON' AND source_id = ANY(CAST(:userIds AS bigint[]))
+            """, nativeQuery = true)
+    int deletePeople(@Param("workspaceId") long workspaceId, @Param("userIds") Long[] userIds);
+
+    interface SourceRead {
+        Long getId();
+
+        @Nullable
+        String getRevision();
+    }
 }

@@ -1,10 +1,9 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
-	getConnectionSyncStatusOptions,
 	getConnectionSyncStatusQueryKey,
 	listConnectionSyncJobsOptions,
 	listConnectionSyncJobsQueryKey,
@@ -13,7 +12,7 @@ import {
 	triggerSyncJobMutation,
 	updateConnectionSyncJobMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { SyncJob, TriggerSyncJobData } from "@/api/types.gen";
+import type { IntegrationNextAction, SyncJob, TriggerSyncJobData } from "@/api/types.gen";
 import {
 	returnedJobMessage,
 	type SyncTriggerType,
@@ -26,32 +25,11 @@ import type {
 	WorkspaceSyncStatusHeaderProps,
 } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { syncRead, useConnectionSyncStatus } from "./use-connection-sync-status";
 
 const JOBS_PAGE_SIZE = 10;
-
-/**
- * A sync read as its table shows it. A retryable failed refresh keeps the rows this key last read,
- * with the failure beside them. A refusal, or a read that never succeeded, shows no rows.
- */
-function syncRead<TData>(query: UseQueryResult<TData, unknown>) {
-	if (query.isRefetchError && queryErrorIsRetryable(query.error)) {
-		const refreshFailure: RefreshFailure = {
-			error: query.error,
-
-			...readRetry(query),
-		};
-		return { data: query.data, isError: false, refreshFailure };
-	}
-	return {
-		data: query.isError ? undefined : query.data,
-		isError: query.isError,
-		refreshFailure: undefined,
-	};
-}
 
 export interface ConnectionSyncOptions extends Pick<
 	WorkspaceSyncResourcesTableProps,
@@ -61,7 +39,7 @@ export interface ConnectionSyncOptions extends Pick<
 	/** Undefined while the provider's lookup has found no connection; every sync query waits on it. */
 	connectionId: number | undefined;
 	isConnectionActive: boolean;
-	credentialsUnreadableSince?: Date | null;
+	nextAction: IntegrationNextAction | undefined;
 	/** The lookup that finds the connection: the status header shows its loading and failure as its own. */
 	isConnectionLoading: boolean;
 	connectionError: unknown;
@@ -84,7 +62,7 @@ export function useConnectionSync({
 	workspaceSlug,
 	connectionId,
 	isConnectionActive,
-	credentialsUnreadableSince,
+	nextAction,
 	isConnectionLoading,
 	connectionError,
 	connectionReads,
@@ -105,13 +83,11 @@ export function useConnectionSync({
 	const hasConnection = connectionId != null;
 	const path = { workspaceSlug, connectionId: connectionId ?? -1 };
 
-	const statusQuery = useQuery({
-		...getConnectionSyncStatusOptions({ path }),
-		enabled: hasConnection,
-		refetchInterval: (query) =>
-			syncPollInterval(query.state.data?.activeJob != null, livePushUnavailable),
-	});
-	const status = statusQuery.data;
+	const { statusQuery, status } = useConnectionSyncStatus(
+		workspaceSlug,
+		connectionId,
+		livePushUnavailable,
+	);
 	const hasActiveJob = status?.activeJob != null;
 
 	const resourcesOptions = listConnectionSyncResourcesOptions({ path });
@@ -183,19 +159,15 @@ export function useConnectionSync({
 		},
 	});
 
-	// Sync and Backfill share one mutation, so the header learns which one is in flight from the
-	// variables rather than from a bare `isPending`. The wire type also admits `INITIAL`, which
-	// `triggerSyncOfType` never sends, so the in-flight value is narrowed back to what it can be.
+	// Sync and Backfill share one mutation. Only show a pending command for its original connection.
 	const isCurrentConnection = (target: TriggerSyncJobData["path"]) =>
 		target.workspaceSlug === workspaceSlug && target.connectionId === connectionId;
-	const pendingTriggerType =
+	const pendingType =
 		triggerSync.isPending && isCurrentConnection(triggerSync.variables.path)
 			? triggerSync.variables.body.type
-			: undefined;
-	const triggeringType: SyncTriggerType | null =
-		pendingTriggerType === "RECONCILIATION" || pendingTriggerType === "BACKFILL"
-			? pendingTriggerType
 			: null;
+	const triggeringType: SyncTriggerType | null =
+		pendingType === "RECONCILIATION" || pendingType === "BACKFILL" ? pendingType : null;
 
 	const triggerSyncOfType = (type: SyncTriggerType) => {
 		if (connectionId == null) {
@@ -224,7 +196,7 @@ export function useConnectionSync({
 		loading: isConnectionLoading || statusQuery.isLoading,
 		error: headerError,
 		isConnectionActive,
-		credentialsUnreadableSince,
+		nextAction,
 		triggeringType,
 		isCancelling: cancelJob.isPending && isCurrentConnection(cancelJob.variables.path),
 		onRetry: headerRetry?.onRetry,
@@ -260,7 +232,6 @@ export function useConnectionSync({
 			...readRetry(resourcesQuery),
 			resourceNoun,
 			resourceNounPlural,
-			syncIntervalSeconds: status?.syncIntervalSeconds,
 			expectedClassKeys,
 		} satisfies WorkspaceSyncResourcesTableProps,
 		jobHistoryProps: {

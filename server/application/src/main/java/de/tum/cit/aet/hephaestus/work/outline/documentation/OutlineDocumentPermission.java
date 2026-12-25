@@ -4,14 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -19,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,27 +27,27 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true)
 public class OutlineDocumentPermission {
     private final OutlineDocumentRepository documents;
-    private final ConnectionService connections;
+    private final OutlineSources connections;
     private final GitProviderRegistry providers;
     private final PersonIdentityResolver identities;
     private final AccountDirectory accounts;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final OutlineOriginPolicy origins;
 
     public OutlineDocumentPermission(
             OutlineDocumentRepository documents,
-            ConnectionService connections,
+            OutlineSources connections,
             GitProviderRegistry providers,
             PersonIdentityResolver identities,
             AccountDirectory accounts,
-            PersonProcessingSuppression suppression,
+            Removals removals,
             OutlineOriginPolicy origins) {
         this.documents = documents;
         this.connections = connections;
         this.providers = providers;
         this.identities = identities;
         this.accounts = accounts;
-        this.suppression = suppression;
+        this.removals = removals;
         this.origins = origins;
     }
 
@@ -67,12 +65,10 @@ public class OutlineDocumentPermission {
         var source = context(workspaceId, documentId);
         if (source.isEmpty()) return false;
         var connection = source.get().connection();
-        if (connection.getState() != IntegrationState.ACTIVE
-                || !(connection.getConfig() instanceof ConnectionConfig.OutlineConfig config)
-                || config.serverUrl() == null
-                || !origins.allows(config.serverUrl())) return false;
+        if (!connection.active() || connection.serverUrl() == null || !origins.allows(connection.serverUrl()))
+            return false;
         for (var identity : source.get().people()) {
-            if (suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId())) return false;
+            if (removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId())) return false;
             final Optional<Long> account;
             try {
                 account = identities.accountFor(identity);
@@ -81,7 +77,7 @@ public class OutlineDocumentPermission {
                 throw conflict;
             }
             if (account.isPresent()) {
-                if (suppression.isAccountSuppressed(account.get())) return false;
+                if (removals.removedAccounts(Set.of(account.get())).contains(account.get())) return false;
                 var profile = accounts.find(account.get());
                 if (profile.isEmpty()
                         || (audience == SourceReadAudience.PROCESSING
@@ -89,15 +85,22 @@ public class OutlineDocumentPermission {
                         || (profile.get().status() != Account.Status.ACTIVE
                                 && profile.get().status() != Account.Status.UNCLAIMED)) return false;
             }
+            // Only the choice counts across the addresses of a team: another account's status says nothing about this
+            // one.
+            if (audience == SourceReadAudience.PROCESSING
+                    && identities.accountsAtOtherAddresses(identity).stream().anyMatch(this::refusesAi)) return false;
         }
         return true;
     }
 
+    private boolean refusesAi(long accountId) {
+        return accounts.find(accountId)
+                .filter(profile -> profile.aiChoice() == AiChoice.NO_AI)
+                .isPresent();
+    }
+
     public boolean workspaceReadable(long workspaceId) {
-        return connections.findActiveConnections(workspaceId, IntegrationKind.OUTLINE).stream()
-                .map(Connection::getConfig)
-                .filter(ConnectionConfig.OutlineConfig.class::isInstance)
-                .map(ConnectionConfig.OutlineConfig.class::cast)
+        return connections.findActive(workspaceId).stream()
                 .anyMatch(config -> config.serverUrl() != null && origins.allows(config.serverUrl()));
     }
 
@@ -111,22 +114,20 @@ public class OutlineDocumentPermission {
                 .findAccess(workspaceId, documentId)
                 .filter(access -> access.workspaceId() == workspaceId && access.id() == documentId)
                 .flatMap(access -> connections
-                        .findInWorkspace(workspaceId, access.connectionId())
-                        .filter(connection -> connection.getKind() == IntegrationKind.OUTLINE)
+                        .find(workspaceId, access.connectionId())
                         .flatMap(connection -> {
-                            if (!(connection.getConfig() instanceof ConnectionConfig.OutlineConfig config)
-                                    || config.serverUrl() == null
-                                    || config.serverUrl().isBlank()) return Optional.empty();
+                            if (connection.serverUrl() == null
+                                    || connection.serverUrl().isBlank()) return Optional.empty();
                             return providers
-                                    .findProviderId("OUTLINE", config.serverUrl())
+                                    .findProviderId("OUTLINE", connection.serverUrl())
                                     .map(providerId -> new Context(
                                             connection,
                                             access.subjects().stream()
                                                     .map(subject -> new PersonIdentity(
-                                                            providerId, subject, connection.getInstanceKey()))
+                                                            providerId, subject, connection.teamId()))
                                                     .toList()));
                         }));
     }
 
-    private record Context(Connection connection, List<PersonIdentity> people) {}
+    private record Context(OutlineSource connection, List<PersonIdentity> people) {}
 }

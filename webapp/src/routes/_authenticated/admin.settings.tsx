@@ -1,18 +1,27 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { toast } from "@/lib/toast";
 
 import {
+	adminConfirmPublicAddressMutation,
 	adminGetInstanceSettingsOptions,
 	adminGetInstanceSettingsQueryKey,
 	adminGetOperatorStatementOptions,
 	adminGetOperatorStatementQueryKey,
+	adminGetPublicAddressOptions,
+	adminGetPublicAddressQueryKey,
+	adminGetRestoreBarrierInfiniteOptions,
+	adminHoldProviderChangesMutation,
+	adminHoldRestoreSendsMutation,
 	adminUpdateOperatorStatementMutation,
 	adminUpdateSilentModeMutation,
 	adminSendTestEmailMutation,
+	adminStopRestoreChecksMutation,
+	getEmailStatusOptions,
+	getEmailStatusQueryKey,
 	getOperatorStatementQueryKey,
 	getPublicActivityPolicyOptions,
 	getPublicActivityPolicyQueryKey,
@@ -23,6 +32,7 @@ import {
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
+import type { InstanceSettings, PublicAddress, RestoreBarrier } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
 import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
@@ -38,13 +48,24 @@ import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/admin/instance/InstancePublicUsageCard";
+import {
+	PublicAddressCard,
+	type PublicAddressCardState,
+	type PublicAddressChange,
+	type PublicAddressChangeOutcome,
+} from "@/areas/operations/admin/instance/PublicAddressCard";
+import {
+	RestoreBarrierCard,
+	type RestoreBarrierView,
+	type RestoreChange,
+	type RestoreChangeOutcome,
+} from "@/areas/operations/admin/instance/RestoreBarrierCard";
 import { SilentModeCard } from "@/areas/operations/admin/instance/SilentModeCard";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
-import { queryLoadState, readRetry } from "@/components/common/panel-state";
+import { panelState, queryLoadState, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import {
@@ -53,7 +74,32 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
+import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+const RESTORE_SENDS_PAGE = 50;
+
+/** The entity tag of the settings row is its version, which grows with each change. */
+function settingsRevision({ etag }: InstanceSettings) {
+	return Number(etag.replaceAll('"', ""));
+}
+
+/** The barrier of the first page, with the sends of every loaded page. */
+function restoreBarrierView(pages: RestoreBarrier[]): { barrier: RestoreBarrierView } {
+	const [first] = pages;
+	return {
+		barrier: {
+			state: first?.state ?? "NONE",
+			heldSince: first?.heldSince,
+			liftedAt: first?.liftedAt,
+			counts: first?.counts ?? [],
+			liftCounts: first?.liftCounts,
+			someNotListed: first?.someNotListed ?? false,
+			sends: pages.flatMap((page) => page.sends.content),
+		},
+	};
+}
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
 	head: instanceAdminHead("Instance settings"),
@@ -67,30 +113,51 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
-	// The statement, silent mode and the public usage switch are one settings row, and its version is
-	// the revision of each write. A change to one makes the revision that the others hold stale.
+	// The statement, silent mode, the public address and the two public switches are one settings row. Its version is the
+	// revision of each write except public usage. A change to one makes the revision that the others hold stale.
 	const refreshRevisions = async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() }),
 		]);
 	};
 
+	// Some changes ask for a recent sign-in; the refusal opens that ask instead of a toast.
+	const [challenge, setChallenge] = useState<StepUpChallenge>();
+	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const silentModeMutation = useMutation({
 		...adminUpdateSilentModeMutation(),
-		onSuccess: async (data) => {
-			toast.success(
-				data.silentModeEngaged
-					? "Silent mode is on. Workspace feedback and messages are withheld."
-					: "Silent mode is off. Workspace feedback and messages can go out again.",
-			);
-			// Like the public activity setting below, the saved state reaches the page only through a
-			// fresh read.
-			await refreshRevisions();
+		onSuccess: (data) => {
+			// The answer of the write is the confirmed setting, also when the reads after it fail or hang. A read that is
+			// refused by the time the change returns stays refused, and a read of a later change stays.
+			const readError = queryClient.getQueryState(settingsOptions.queryKey)?.error;
+			const read = queryClient.getQueryData(settingsOptions.queryKey);
+			const later =
+				read !== undefined && settingsRevision(read) > settingsRevision(data) ? read : undefined;
+			if (later === undefined && (readError == null || queryErrorIsRetryable(readError))) {
+				queryClient.setQueryData(settingsOptions.queryKey, data);
+			}
+			if (later !== undefined && later.silentModeEngaged !== data.silentModeEngaged) {
+				toast.info("Silent mode changed again after you saved it. Check the current state.");
+			} else {
+				toast.success(
+					data.silentModeEngaged
+						? "Silent mode is on. Workspace feedback and messages are withheld."
+						: "Silent mode is off. Workspace feedback and messages can go out again.",
+				);
+			}
+			void refreshRevisions();
 		},
-		onError: async (error) => {
+		onError: (error) => {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp) {
+				setChallenge(stepUp);
+				return;
+			}
 			if (problemStatusOf(error) === 412) {
-				await refreshRevisions();
+				void refreshRevisions();
 				toast.error("The instance settings changed. Check the current state, then try again.");
 				return;
 			}
@@ -99,8 +166,17 @@ function WorkspaceSettingsPage() {
 		},
 	});
 
+	const emailState = panelState(useQuery(getEmailStatusOptions()), (email) => ({
+		status: "ready" as const,
+		email,
+	}));
+
 	const testEmailMutation = useMutation({
 		...adminSendTestEmailMutation(),
+		// A test email is the newest email too.
+		onSettled: () => {
+			void queryClient.invalidateQueries({ queryKey: getEmailStatusQueryKey() });
+		},
 		// The card reports each outcome. Only a failed request gets a toast, so no outcome is reported twice.
 		onError: (error) => {
 			toast.error(problemDetailOf(error, "We could not send the test email. Try again."));
@@ -111,9 +187,6 @@ function WorkspaceSettingsPage() {
 	const policyQuery = useQuery(policyOptions);
 	const policyLoad = queryLoadState(policyQuery);
 	useQueryReadRefusal(policyOptions.queryKey, policyQuery.isError, policyQuery.error);
-	// Changing who may publish asks for a recent sign-in; the refusal opens that ask instead of a toast.
-	const [challenge, setChallenge] = useState<StepUpChallenge>();
-	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const policyMutation = useMutation({
 		...updatePublicActivityPolicyMutation(),
 		onSuccess: async (data) => {
@@ -131,7 +204,6 @@ function WorkspaceSettingsPage() {
 			);
 			// The saved setting reaches the card only through a fresh read, so a read that is refused
 			// by the time the change returns stays refused.
-			await queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
 			await refreshRevisions();
 		},
 		onError: (error) => {
@@ -140,9 +212,12 @@ function WorkspaceSettingsPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			void queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
 			void refreshRevisions();
-			toast.error(problemDetailOf(error, "We could not change public activity pages. Try again."));
+			toast.error(
+				problemStatusOf(error) === 412
+					? "The instance settings changed. Check the current state, then try again."
+					: problemDetailOf(error, "We could not change public activity pages. Try again."),
+			);
 		},
 	});
 	const retryPolicy = () => {
@@ -175,6 +250,8 @@ function WorkspaceSettingsPage() {
 			queryClient.setQueryData(adminGetOperatorStatementQueryKey(), data);
 			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
 			toast.success("Statement saved. People read it in their settings.");
 		},
 		onError: async (error) => {
@@ -214,6 +291,129 @@ function WorkspaceSettingsPage() {
 		};
 	} else if (statementQuery.isError) {
 		operatorStatement = { status: "error", error: statementQuery.error, ...retryStatement };
+	}
+
+	// Read on open, after a stop or hold, and on Refresh.
+	const barrierOptions = adminGetRestoreBarrierInfiniteOptions({
+		query: { size: RESTORE_SENDS_PAGE },
+	});
+	const barrierQuery = useInfiniteQuery({
+		...barrierOptions,
+		initialPageParam: { query: { cursor: undefined } },
+		getNextPageParam: ({ sends }) => nextCursorOf(sends),
+	});
+	useQueryReadRefusal(barrierOptions.queryKey, barrierQuery.isError, barrierQuery.error);
+	const barrierPausedNextPage = usePausedNextPage(
+		barrierOptions.queryKey,
+		barrierQuery.fetchStatus,
+	);
+	const restoreBarrier = infiniteListState(barrierQuery, restoreBarrierView, barrierPausedNextPage);
+	const [barrierOutcome, setBarrierOutcome] = useState<RestoreChangeOutcome>();
+	const rereadBarrier = async () =>
+		queryClient.invalidateQueries({ queryKey: barrierOptions.queryKey });
+	function barrierFailed(action: RestoreChange["action"], error: unknown) {
+		const stepUp = stepUpChallengeOf(error);
+		if (stepUp) {
+			setChallenge(stepUp);
+			return;
+		}
+		const status = problemStatusOf(error);
+		if (status === 409) {
+			setBarrierOutcome({ status: "changed", action });
+			void rereadBarrier();
+			return;
+		}
+		if (status === 503) {
+			setBarrierOutcome({ status: "unavailable", action });
+			return;
+		}
+		toast.error(
+			problemDetailOf(
+				error,
+				action === "hold"
+					? "We could not hold sends again. Try again."
+					: "We could not stop the checks. Try again.",
+			),
+		);
+	}
+	const stopMutation = useMutation({
+		...adminStopRestoreChecksMutation(),
+		onSuccess: (data) => {
+			setBarrierOutcome({ status: "stopped", ...data });
+			void rereadBarrier();
+		},
+		onError: (error) => barrierFailed("stop", error),
+	});
+	const holdMutation = useMutation({
+		...adminHoldRestoreSendsMutation(),
+		onSuccess: ({ marked }) => {
+			setBarrierOutcome({ status: "held", marked });
+			void rereadBarrier();
+		},
+		onError: (error) => barrierFailed("hold", error),
+	});
+
+	const addressOptions = adminGetPublicAddressOptions();
+	const addressQuery = useQuery(addressOptions);
+	useQueryReadRefusal(addressOptions.queryKey, addressQuery.isError, addressQuery.error);
+	const [addressOutcome, setAddressOutcome] = useState<PublicAddressChangeOutcome>();
+	function addressChanged(address: PublicAddress, status: "confirmed" | "held") {
+		// The answer of the write is the saved state with its new revision.
+		queryClient.setQueryData(adminGetPublicAddressQueryKey(), address);
+		setAddressOutcome({ status });
+		void refreshRevisions();
+	}
+	function addressFailed(action: PublicAddressChange["action"], error: unknown) {
+		const stepUp = stepUpChallengeOf(error);
+		if (stepUp) {
+			setChallenge(stepUp);
+			return;
+		}
+		const status = problemStatusOf(error);
+		if (status === 409 || status === 412) {
+			setAddressOutcome({ status: "changed" });
+			void refreshRevisions();
+			return;
+		}
+		if (status === 503) {
+			setAddressOutcome({ status: "unavailable", action });
+			return;
+		}
+		toast.error(
+			problemDetailOf(
+				error,
+				action === "hold"
+					? "We could not hold changes again. Try again."
+					: "We could not confirm the address. Try again.",
+			),
+		);
+	}
+	const confirmAddressMutation = useMutation({
+		...adminConfirmPublicAddressMutation(),
+		onSuccess: (data) => addressChanged(data, "confirmed"),
+		onError: (error) => addressFailed("move", error),
+	});
+	const holdChangesMutation = useMutation({
+		...adminHoldProviderChangesMutation(),
+		onSuccess: (data) => addressChanged(data, "held"),
+		onError: (error) => addressFailed("hold", error),
+	});
+	const retryAddress = readRetry(addressQuery);
+	const address =
+		addressQuery.isError && !queryErrorIsRetryable(addressQuery.error)
+			? undefined
+			: addressQuery.data;
+	let publicAddress: PublicAddressCardState = { status: "loading" };
+	if (address !== undefined) {
+		publicAddress = {
+			status: "ready",
+			address,
+			refreshFailure: addressQuery.isError
+				? { error: addressQuery.error, ...retryAddress }
+				: undefined,
+		};
+	} else if (addressQuery.isError) {
+		publicAddress = { status: "error", error: addressQuery.error, ...retryAddress };
 	}
 
 	const usagePolicyOptions = getPublicUsagePolicyOptions();
@@ -282,43 +482,51 @@ function WorkspaceSettingsPage() {
 		settingsQuery.isError && !queryErrorIsRetryable(settingsQuery.error)
 			? undefined
 			: settingsQuery.data;
-	let body: ReactNode;
-	if (settings !== undefined) {
-		body = (
-			<div className="space-y-4">
-				{settingsQuery.isError ? (
-					<QueryErrorAlert
-						error={settingsQuery.error}
-						title="We could not verify the current instance settings"
-						{...readRetry(settingsQuery)}
-					/>
-				) : null}
-				<SilentModeCard
-					key={settings.etag}
-					settings={settings}
-					pending={silentModeMutation.isPending}
-					releaseDisabled={settingsQuery.isError}
-					onEngage={(reason) => silentModeMutation.mutate({ body: { engaged: true, reason } })}
-					onRelease={() =>
-						silentModeMutation.mutate({
-							headers: { "If-Match": settings.etag },
-							body: { engaged: false },
-						})
+	// The brake does not wait for the first read, because a read that hangs never fails.
+	const body = (
+		<div className="space-y-4">
+			{settingsQuery.isError ? (
+				<QueryErrorAlert
+					error={settingsQuery.error}
+					title={
+						settings === undefined
+							? "We could not load instance settings"
+							: "We could not verify the current instance settings"
 					}
+					retrySubject="instance settings"
+					{...readRetry(settingsQuery)}
 				/>
-			</div>
-		);
-	} else if (settingsQuery.isError) {
-		body = (
-			<QueryErrorAlert
-				error={settingsQuery.error}
-				title="We could not load instance settings"
-				{...readRetry(settingsQuery)}
-			/>
-		);
-	} else {
-		body = <Skeleton className="h-52 w-full rounded-xl" />;
-	}
+			) : null}
+			{settings !== undefined ||
+			!settingsQuery.isError ||
+			queryErrorIsRetryable(settingsQuery.error) ? (
+				<SilentModeCard
+					settings={settings}
+					reading={settingsQuery.isPending}
+					pending={silentModeMutation.isPending}
+					releaseDisabled={settings === undefined || settingsQuery.isError}
+					onEngage={(reason, onSaved) =>
+						silentModeMutation.mutate({ body: { engaged: true, reason } }, { onSuccess: onSaved })
+					}
+					onRelease={(close) => {
+						if (settings !== undefined) {
+							silentModeMutation.mutate(
+								{ headers: { "If-Match": settings.etag }, body: { engaged: false } },
+								{
+									onSuccess: close,
+									onError: (error) => {
+										if (stepUpChallengeOf(error)) {
+											close();
+										}
+									},
+								},
+							);
+						}
+					}}
+				/>
+			) : null}
+		</div>
+	);
 
 	return (
 		<PageLayout>
@@ -330,6 +538,39 @@ function WorkspaceSettingsPage() {
 
 			<div className="space-y-4">
 				{body}
+				<RestoreBarrierCard
+					state={restoreBarrier}
+					outcome={barrierOutcome}
+					pending={stopMutation.isPending || holdMutation.isPending}
+					onRefresh={() => {
+						void barrierQuery.refetch();
+					}}
+					onConfirm={(change) => {
+						setBarrierOutcome(undefined);
+						const { heldSince } = change;
+						if (change.action === "hold") {
+							holdMutation.mutate({ body: { heldSince, liftedAt: change.liftedAt } });
+						} else {
+							stopMutation.mutate({ body: { heldSince } });
+						}
+					}}
+				/>
+				<PublicAddressCard
+					state={publicAddress}
+					outcome={addressOutcome}
+					pending={confirmAddressMutation.isPending || holdChangesMutation.isPending}
+					onConfirm={(change) => {
+						setAddressOutcome(undefined);
+						if (change.action === "hold") {
+							holdChangesMutation.mutate({});
+						} else {
+							confirmAddressMutation.mutate({
+								headers: { "If-Match": change.etag },
+								body: { address: change.address },
+							});
+						}
+					}}
+				/>
 				<InstanceOperatorStatementCard
 					state={operatorStatement}
 					onSave={(change) => {
@@ -340,13 +581,18 @@ function WorkspaceSettingsPage() {
 				/>
 				<InstancePublicActivityCard
 					state={publicActivity}
-					onAllowedChange={(allowed) => policyMutation.mutate({ body: { allowed } })}
+					onAllowedChange={(allowed) => {
+						if (policy !== undefined) {
+							policyMutation.mutate({ headers: { "If-Match": policy.etag }, body: { allowed } });
+						}
+					}}
 				/>
 				<InstancePublicUsageCard
 					state={publicUsage}
 					onAllowedChange={(allowed) => usagePolicyMutation.mutate({ body: { allowed } })}
 				/>
 				<InstanceEmailCard
+					state={emailState}
 					pending={testEmailMutation.isPending}
 					result={testEmailMutation.data}
 					onSendTest={(to) => testEmailMutation.mutate({ body: { to } })}

@@ -1,8 +1,11 @@
 import { packageName, type Sources, typeName } from "./paths.ts";
 import type { Names } from "./references.ts";
 
+import homes from "./homes.json" with { type: "json" };
 import mapping from "./mapping.json" with { type: "json" };
 
+/** The interface that a package publishes after a move, where the package gets a new name with its contents. */
+const declared: ReadonlyMap<string, string> = new Map(Object.entries(homes.interfaces));
 const info = "/package-info.java";
 const named =
 	/@(?:org\.springframework\.modulith\.)?NamedInterface\(\s*(?:(?:name|value)\s*=\s*)?"(?<name>[\w-]+)"\s*\)/u;
@@ -13,6 +16,8 @@ interface Member {
 	key: string;
 	destination: string;
 	annotation: string;
+	/** The package has another interface name after the move. */
+	renamed: boolean;
 }
 
 function grants(source: string, token: string, values: string[]) {
@@ -63,6 +68,18 @@ function allowedKeys(allowed: string) {
 	].map((match) => match[1] ?? "");
 }
 
+// Two interfaces can become one. The module then keeps one grant for it.
+function mergeGrants(keys: string[], replacements: Map<string, string[]>) {
+	const granted = new Set(keys.filter((key) => !replacements.has(key)));
+	for (const [key, values] of replacements) {
+		const added = values.filter((value) => !granted.has(value));
+		for (const value of added) {
+			granted.add(value);
+		}
+		replacements.set(key, added);
+	}
+}
+
 export function splitInterfaces(
 	files: Sources,
 	move: Names,
@@ -105,11 +122,13 @@ export function splitInterfaces(
 			}
 			const key = `${owner(file, false)}::${name}`;
 			const group = members.get(key) ?? [];
+			const projected = annotation === file ? name : (declared.get(relative(target(file))) ?? name);
 			group.push({
 				file,
 				key,
 				annotation,
-				destination: `${owner(target(file), true)}::${name}`,
+				destination: `${owner(target(file), true)}::${projected}`,
+				renamed: projected !== name,
 			});
 			members.set(key, group);
 		}
@@ -176,7 +195,7 @@ export function splitInterfaces(
 	const contracts = new Map<string, Member>();
 	const splits = new Set<string>();
 	for (const [key, group] of members) {
-		const split = new Set(group.map((m) => m.destination)).size > 1;
+		const split = new Set(group.map((m) => m.destination)).size > 1 || group.some((m) => m.renamed);
 		if (split) {
 			splits.add(key);
 		} else if (!earlier.has(key)) {
@@ -184,7 +203,8 @@ export function splitInterfaces(
 		}
 		for (const member of group) {
 			contracts.set(typeName(member.file), member);
-			if (!split) {
+			// Contents of several packages can meet in an interface that homes.json names.
+			if (!split || declared.has(relative(target(member.file)))) {
 				continue;
 			}
 			// A moved SPI must not join an unrelated interface of the same
@@ -231,6 +251,19 @@ export function splitInterfaces(
 	if (contracts.size > 0) {
 		collectDependencies();
 	}
+	// A description that moved here, or was here already, can declare the interface or take its new name.
+	function keptDescription(path: string, name: string | undefined, change: string) {
+		const kept = sources.find((source) => target(source) === path);
+		const present = named.exec(files.get(kept ?? "") ?? "")?.[1];
+		if (kept === undefined || present === undefined || name === undefined) {
+			return false;
+		}
+		if (present !== name && declared.has(relative(path))) {
+			reference("Modulith interface", kept, change, `"${present}"`, `"${name}"`);
+			return true;
+		}
+		return present === name;
+	}
 	function publish() {
 		for (const { file, key, destination, annotation } of contracts.values()) {
 			if (!splits.has(key) || key === destination) {
@@ -251,7 +284,7 @@ export function splitInterfaces(
 			}
 			const path = target(file).slice(0, target(file).lastIndexOf("/")) + info;
 			const generated = move.create?.get(path);
-			if (target(annotation) === path && destination.endsWith(key.slice(key.indexOf("::")))) {
+			if (keptDescription(path, name, `${key} -> ${destination}`)) {
 				continue;
 			}
 			if (
@@ -321,6 +354,7 @@ export function splitInterfaces(
 			}
 		}
 		includeImplicitUses();
+		mergeGrants(keys, replacements);
 		handled.set(file, new Set(replacements.keys()));
 		for (const [key, values] of replacements) {
 			const token = `"${key}"`;

@@ -9,6 +9,7 @@ import {
 	getIntegrationCatalogQueryKey,
 	getOpenWorkQueryKey,
 	getRepositoriesToMonitorOptions,
+	getSlackScopesOptions,
 	getStoppedGitLabProjectsOptions,
 	getWorkspaceQueryKey,
 	listConnectionSyncJobsQueryKey,
@@ -352,18 +353,16 @@ describe("useSyncEvents", () => {
 			[
 				{
 					kind: "OUTLINE",
-					connected: true,
-					connectable: true,
-					appInstallation: false,
+					nextAction: "SYNC",
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: CONNECTION_ID,
 					displayName: "Outline",
 				},
 				{
 					kind: "SLACK",
-					connected: true,
-					connectable: true,
-					appInstallation: false,
+					nextAction: "SYNC",
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: 99,
 					displayName: "Slack",
@@ -425,6 +424,31 @@ describe("useSyncEvents", () => {
 		const query = queryClient.getQueryCache().find({ queryKey: workspaceKey, exact: true });
 		assert(query, "Expected a cached query");
 		expect(predicate(query)).toBe(true);
+	});
+
+	it("reads the Slack permissions again after another admin reconnected Slack", async () => {
+		const answers = [{ missingScopes: ["channels:join"] }, { missingScopes: [] }];
+		server.use(
+			http.get(`*/workspaces/${WORKSPACE}/slack/scopes`, () => HttpResponse.json(answers.shift())),
+		);
+		const client = new QueryClient({
+			defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+		});
+		const { result } = renderHook(
+			() => {
+				useSyncEvents(WORKSPACE);
+				return useQuery(getSlackScopesOptions({ path: { workspaceSlug: WORKSPACE } }));
+			},
+			{ wrapper: wrapper(client) },
+		);
+		await vi.waitFor(() =>
+			expect(result.current.data?.missingScopes).toStrictEqual(["channels:join"]),
+		);
+
+		act(() => emitHint("connection"));
+		flushHintDebounce();
+
+		await vi.waitFor(() => expect(result.current.data?.missingScopes).toStrictEqual([]));
 	});
 
 	it("maps an activity hint to just the connection's status, not its whole history", () => {
@@ -504,9 +528,8 @@ describe("repository reads after a resources hint", () => {
 			catalog: [
 				{
 					kind: "GITLAB",
-					connected: true,
-					connectable: true,
-					appInstallation: false,
+					nextAction: "SYNC",
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: CONNECTION_ID,
 					displayName: "GitLab",
@@ -529,7 +552,7 @@ describe("repository reads after a resources hint", () => {
 			);
 			const firstStop = {
 				repositoryItemId: "9001",
-				nameWithOwner: "acme/platform/api",
+				pathWithNamespace: "acme/platform/api",
 				stopReceipt: "00000000-0000-4000-8000-000000000001",
 			} satisfies GitLabStoppedProject;
 			const secondStop = {

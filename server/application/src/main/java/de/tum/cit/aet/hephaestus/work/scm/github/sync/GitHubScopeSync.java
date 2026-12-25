@@ -1,13 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -18,16 +21,20 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Instant;
+import java.util.OptionalInt;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs one GitHub scope's full sync: the organization's issue types, then each repository with progress, rate-limit
- * waits and a cooperative cancel between repositories, then the head check-run reread, teams, sub-issues and issue
- * dependencies, and, on a {@code RECONCILIATION}, the deletion sweep. {@link GitHubDataSyncScheduler} runs it for each
- * scope on the cron; a manual job runs it through {@link #syncWorkspaceNow}.
+ * Runs one GitHub scope's full sync: the comparison with the App installation, the organization's issue types, then
+ * each repository with progress, rate-limit waits and a cooperative cancel between repositories, then the head
+ * check-run reread, teams, sub-issues and issue dependencies, and, on a {@code RECONCILIATION}, the deletion sweep.
+ * {@link GitHubDataSyncScheduler} runs it for each scope on the cron; a manual job runs it through {@link
+ * #syncWorkspaceNow}. When the token is replaced during a step, such as one repository, that step runs again and the
+ * sync goes on.
  *
  * @see GitHubDataSyncService
  */
@@ -38,36 +45,42 @@ public class GitHubScopeSync {
 
     private final SyncTargetProvider syncTargetProvider;
     private final SyncContextProvider syncContextProvider;
+    private final WorkspaceRepositoryMonitorService repositoryMonitors;
     private final GitHubDataSyncService dataSyncService;
     private final GitHubDeletionSweepService deletionSweepService;
     private final GitHubSubIssueSyncService subIssueSyncService;
     private final GitHubIssueTypeSyncService issueTypeSyncService;
     private final GitHubIssueDependencySyncService issueDependencySyncService;
     private final GitHubTeamSyncService teamSyncService;
-    private final RateLimitTracker rateLimitTracker;
+    private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubHeadCheckRunsReread headCheckRunsReread;
+    private final SourceWrites sourceWrites;
 
     public GitHubScopeSync(
             SyncTargetProvider syncTargetProvider,
             SyncContextProvider syncContextProvider,
+            WorkspaceRepositoryMonitorService repositoryMonitors,
             GitHubDataSyncService dataSyncService,
             GitHubDeletionSweepService deletionSweepService,
             GitHubSubIssueSyncService subIssueSyncService,
             GitHubIssueTypeSyncService issueTypeSyncService,
             GitHubIssueDependencySyncService issueDependencySyncService,
             GitHubTeamSyncService teamSyncService,
-            RateLimitTracker rateLimitTracker,
-            GitHubHeadCheckRunsReread headCheckRunsReread) {
+            GitHubGraphQlClientProvider graphQlClientProvider,
+            GitHubHeadCheckRunsReread headCheckRunsReread,
+            SourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites;
         this.headCheckRunsReread = headCheckRunsReread;
         this.syncTargetProvider = syncTargetProvider;
         this.syncContextProvider = syncContextProvider;
+        this.repositoryMonitors = repositoryMonitors;
         this.dataSyncService = dataSyncService;
         this.deletionSweepService = deletionSweepService;
         this.subIssueSyncService = subIssueSyncService;
         this.issueTypeSyncService = issueTypeSyncService;
         this.issueDependencySyncService = issueDependencySyncService;
         this.teamSyncService = teamSyncService;
-        this.rateLimitTracker = rateLimitTracker;
+        this.graphQlClientProvider = graphQlClientProvider;
     }
 
     /**
@@ -89,11 +102,13 @@ public class GitHubScopeSync {
      * live {@link SyncExecutionHandle} so this body reports coarse repos-done/repos-total progress and honors a
      * cooperative cancel between repositories — parity with the manual "Sync now" runner.
      */
-    void run(SyncSession session, @Nullable SyncExecutionHandle handle, SyncJobType type) {
+    void run(SyncSession scope, @Nullable SyncExecutionHandle handle, SyncJobType type) {
         try {
-            syncContextProvider.setContext(session.syncContext());
+            syncContextProvider.setContext(scope.syncContext());
 
-            log.info("Starting scope sync: scopeId={}", session.scopeId());
+            log.info("Starting scope sync: scopeId={}", scope.scopeId());
+
+            SyncSession session = followInstallation(scope, handle);
 
             Runnable syncTask = syncContextProvider.wrapWithContext(() -> {
                 // Report every phase boundary, not just the repository loop. A reconcile spends real
@@ -122,11 +137,11 @@ public class GitHubScopeSync {
                     // get synced even when rate limit is exhausted mid-loop. Without this,
                     // skipped repos would have stale/NULL sync timestamps and miss both
                     // incremental updates and historical backfill eligibility.
-                    if (rateLimitTracker.isCritical(session.scopeId())) {
+                    if (graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
                         log.info(
                                 "Rate limit critical during scheduled sync, waiting for reset: scopeId={}, remaining={}, totalRepos={}, reposProcessed={}, reposRemaining={}",
                                 session.scopeId(),
-                                rateLimitTracker.getRemaining(session.scopeId()),
+                                graphQlClientProvider.getRateLimitRemaining(session.scopeId()),
                                 session.syncTargets().size(),
                                 reposProcessed,
                                 session.syncTargets().size() - reposProcessed);
@@ -148,7 +163,7 @@ public class GitHubScopeSync {
                             break;
                         }
                     }
-                    if (!dataSyncService.syncSyncTarget(target)) {
+                    if (!again(session, () -> dataSyncService.syncSyncTarget(target))) {
                         reportWarning(handle);
                     }
                     reposProcessed++;
@@ -176,7 +191,7 @@ public class GitHubScopeSync {
 
                 // A read of check runs that lagged its hook is made up here: only a later suite or status of the
                 // head would read them again.
-                if (!rateLimitTracker.isCritical(session.scopeId())) {
+                if (!graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
                     for (SyncTarget target : session.syncTargets()) {
                         headCheckRunsReread.reread(session.scopeId(), target.repositoryNameWithOwner());
                     }
@@ -193,7 +208,7 @@ public class GitHubScopeSync {
 
                 // Sub-issues and dependencies are scope-level relationships that need issues/PRs to
                 // already exist; skip when rate limit is critically low to avoid wasting calls.
-                if (!rateLimitTracker.isCritical(session.scopeId())) {
+                if (!graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
                     reportPhase(
                             handle,
                             SyncPhase.ISSUES,
@@ -206,7 +221,7 @@ public class GitHubScopeSync {
                     log.warn(
                             "Skipped sub-issue and dependency sync: reason=rateLimitCritical, scopeId={}, remaining={}",
                             session.scopeId(),
-                            rateLimitTracker.getRemaining(session.scopeId()));
+                            graphQlClientProvider.getRateLimitRemaining(session.scopeId()));
                     reportWarning(handle);
                 }
 
@@ -224,7 +239,7 @@ public class GitHubScopeSync {
                 // and tombstone rows that were about to arrive.
                 // The sweep stops at its own checkpoints, between repositories and between listing pages.
                 if (type == SyncJobType.RECONCILIATION) {
-                    var sweep = deletionSweepService.sweepScope(session.scopeId(), handle);
+                    var sweep = again(session, () -> deletionSweepService.sweepScope(session.scopeId(), handle));
                     if (sweep.skipped()) {
                         // At least one repository's upstream listing could not be proven complete, so
                         // its deletions are still outstanding. Surface it rather than reporting a clean
@@ -240,16 +255,19 @@ public class GitHubScopeSync {
         } catch (InstallationNotFoundException e) {
             log.warn(
                     "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
-                    session.scopeId(),
+                    scope.scopeId(),
                     e.getInstallationId());
             if (handle != null) {
                 throw e;
             }
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", scope.scopeId());
+            if (handle != null) handle.reportCancelled();
         } catch (Exception e) {
             if (handle != null) {
-                throw new IllegalStateException("Failed to sync GitHub scope " + session.scopeId(), e);
+                throw new IllegalStateException("Failed to sync GitHub scope " + scope.scopeId(), e);
             }
-            log.error("Failed to sync scope: scopeId={}", session.scopeId(), e);
+            log.error("Failed to sync scope: scopeId={}", scope.scopeId(), e);
         } finally {
             syncContextProvider.clearContext();
         }
@@ -278,8 +296,8 @@ public class GitHubScopeSync {
     private void syncSubIssues(SyncSession session, @Nullable SyncExecutionHandle handle) {
         try {
             log.debug("Starting sub-issues sync: scopeId={}", session.scopeId());
-            subIssueSyncService.syncSubIssuesForScope(session.scopeId());
-        } catch (InstallationNotFoundException e) {
+            again(session, () -> subIssueSyncService.syncSubIssuesForScope(session.scopeId()));
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync sub-issues: scopeId={}", session.scopeId(), e);
@@ -295,21 +313,22 @@ public class GitHubScopeSync {
         }
 
         // Skip if rate limit is critically low to avoid wasting API calls
-        if (rateLimitTracker.isCritical(session.scopeId())) {
+        if (graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
             log.warn(
                     "Skipped team sync: reason=rateLimitCritical, scopeId={}, remaining={}",
                     session.scopeId(),
-                    rateLimitTracker.getRemaining(session.scopeId()));
+                    graphQlClientProvider.getRateLimitRemaining(session.scopeId()));
             reportWarning(handle);
             return;
         }
 
         try {
             log.debug("Starting team sync: scopeId={}", session.scopeId());
-            int teamCount = teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin);
-            syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
-            log.debug("Completed team sync: scopeId={}, teamCount={}", session.scopeId(), teamCount);
-        } catch (InstallationNotFoundException e) {
+            OptionalInt teams =
+                    again(session, () -> teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin));
+            if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
+            log.debug("Completed team sync: scopeId={}, teams={}", session.scopeId(), teams);
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync teams: scopeId={}", session.scopeId(), e);
@@ -320,8 +339,8 @@ public class GitHubScopeSync {
     private void syncIssueTypes(SyncSession session, @Nullable SyncExecutionHandle handle) {
         try {
             log.debug("Starting issue types sync: scopeId={}", session.scopeId());
-            issueTypeSyncService.syncIssueTypesForScope(session.scopeId());
-        } catch (InstallationNotFoundException e) {
+            again(session, () -> issueTypeSyncService.syncIssueTypesForScope(session.scopeId()));
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync issue types: scopeId={}", session.scopeId(), e);
@@ -332,8 +351,8 @@ public class GitHubScopeSync {
     private void syncIssueDependencies(SyncSession session, @Nullable SyncExecutionHandle handle) {
         try {
             log.debug("Starting issue dependencies sync: scopeId={}", session.scopeId());
-            issueDependencySyncService.syncDependenciesForScope(session.scopeId());
-        } catch (InstallationNotFoundException e) {
+            again(session, () -> issueDependencySyncService.syncDependenciesForScope(session.scopeId()));
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to sync issue dependencies: scopeId={}", session.scopeId(), e);
@@ -341,8 +360,37 @@ public class GitHubScopeSync {
         }
     }
 
+    private <T> T again(SyncSession session, Supplier<T> step) {
+        return sourceWrites.againAfterRenewal(session.scopeId(), IntegrationKind.GITHUB, step);
+    }
+
     private static boolean stops(@Nullable SyncExecutionHandle handle) {
         return handle != null && handle.stopsHere();
+    }
+
+    /**
+     * The scope after its monitors followed the GitHub App installation, because an event about a repository that the
+     * app gained or lost can be missed. A comparison that fails leaves the monitors as they are.
+     */
+    private SyncSession followInstallation(SyncSession scope, @Nullable SyncExecutionHandle handle) {
+        Long installationId = scope.installationId();
+        if (installationId == null) return scope;
+        if (!comparedWithInstallation(scope.scopeId(), installationId) && handle != null) {
+            handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
+        }
+        // A scope that ended in the meantime keeps its old targets: the sync of each one stops by itself.
+        return syncTargetProvider
+                .getSyncSession(scope.scopeId(), IntegrationKind.GITHUB)
+                .orElse(scope);
+    }
+
+    private boolean comparedWithInstallation(Long scopeId, long installationId) {
+        try {
+            return repositoryMonitors.ensureAllInstallationRepositoriesCovered(installationId, null, true);
+        } catch (Exception e) {
+            log.warn("Failed to compare repositories with the installation: scopeId={}", scopeId, e);
+            return false;
+        }
     }
 
     private static void reportWarning(@Nullable SyncExecutionHandle handle) {

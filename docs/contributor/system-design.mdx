@@ -83,14 +83,14 @@ A socket on a ball, or a dashed arrow from a socket to a ball, is one connection
 An event is an interface too: the part that listens to it provides it, and the part that publishes it requires it.
 A small square on the frame is a port. It passes a request from outside to the part that handles it.
 
-Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `delivery.spi`. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
+Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `delivery.spi`, in `connections.provider`, and in the types of Connections with the mark `spi`. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
 <SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: eight parts wired by their interfaces, with the ports /api, /webhooks, /internal/agent and /internal/llm.">
 
 | Part | Requires | From |
 | --- | --- | --- |
 | Web API, through the port `/api` | `ConversationService`, `ReviewService` | Conversation, review pipeline |
-| Provider events, through the port `/webhooks` | `IntegrationMessageHandler` | Integration adapters |
+| Provider events, through the port `/webhooks` | `ProviderEventHandler` | Integration adapters |
 | Integration adapters | `ConversationService`, `ItemEventRecorded` (an event that sync publishes). Provider APIs, through a port. | Conversation, review pipeline |
 | Review pipeline | The provider SPI (`ItemSource`, `SummaryWriter`, `LineNoteWriter`), `AgentActions`, `AgentRuns` | Integration adapters, action outbox, agent control |
 | Conversation | `AgentActions`, `AgentRuns` | Action outbox, agent control |
@@ -102,8 +102,8 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 
 | Part | What it owns | Code |
 | --- | --- | --- |
-| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests and feedback approvals reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentor.conversation.web` |
-| Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `connections.webhook`, `connections.consumer` |
+| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentor.conversation.web` |
+| Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `connections.webhook`, `connections.inbox` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryWriter` and `LineNoteWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | The provider folders of `connections`, `work`, `delivery`, `mentor`, `reviews` and `workspaces` |
 | Review pipeline | Selection, capture, admission, composition and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.feedback` |
 | Conversation | The conversation of each account, its turns and its digests ([Conversation runtime](./unified-pi-runtime)). | `mentor.conversation` |
@@ -140,7 +140,7 @@ Every `@Scheduled` method therefore does one of these:
 - It acts only on the memory, gauges or streams of its own process, so it must run on every replica.
 
 `ScheduledJobLockTest` lists each unlocked job with its reason.
-A new `@Scheduled` method fails that architecture test, in pull request CI and before a push, until it holds a lock or has a reason.
+A new `@Scheduled` method fails that architecture test in pull request CI until it holds a lock or has a reason.
 The same test refuses a floor under one second and a floor that is not below its ceiling.
 It also refuses a duration from a property and a method that Spring cannot proxy.
 
@@ -168,7 +168,7 @@ The provider adapters own provider identity, source sync, and provider-side oper
 GitLab, Slack, and Outline each have their own adapter. A deployment syncs one configured GitLab
 instance.
 Additional login providers do not create additional GitLab sync instances.
-[Provider resource repair](./provider-resource-repair.mdx) owns removal dispatch and adoption fencing across these adapters.
+[Provider resource cleanup](./provider-resource-cleanup.mdx) owns removal dispatch and adoption fencing across these adapters.
 
 Agent Runs owns the run queue, the sandboxes and the gateway. AI Models owns the LLM proxy.
 Practices owns the definitions. Reviews owns durable reviews, assignments, results and problems. The Mentor owns the feedback.
@@ -181,28 +181,83 @@ All twelve modules are closed. The architecture tests check their declared depen
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) lists the exceptions and the checks that prevent new ones.
 [Workspace context](./workspace-context) owns tenant enforcement.
 
+### Module borders
+
+The server moves from twelve modules to ten. [The ten modules](./modules/index.mdx) shows each of them, and what main has of it today.
+[ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the reasons and the rules for the borders. It supersedes ADR 0188 and ADR 0192, which the tests of the twelve modules still name.
+
+`server/application/src/test/resources/architecture/target-modules.tsv` lists the ten modules from low to high, and gives each package its module.
+This order is where the server goes ([#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479)), and not yet how it is packaged: `ModulithVerificationTest` still checks the twelve modules.
+`ModuleBordersArchTest` refuses each new use of a class of a higher module. The files in `borders/` beside the map list the uses that remain.
+
+If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
+After a rename, change the name in the line. Remove a line that has no use. `vp run gate:architecture-debt` refuses more uses of one module by another than the base has.
+
+The same lists hold the uses of the tables of other modules.
+`ModuleBordersArchTest` reads the SQL in the source. `ForeignKeyDirectionDatabaseTest` reads the functions, the triggers and the foreign keys of the migrated schema.
+
+The test counts the classes that use a table, and the tables whose triggers use it, not their statements. A new class that writes a table of another module is refused in both directions. A new class that reads one follows the rules for a class. A new foreign key to a table of a higher module is refused.
+
+If the owner of the table is lower, call its contract. If it is higher, declare an interface as above. Instead of a foreign key, store the plain ID. The comment of `TableUses` names the SQL that the test does not see.
+
+If a changed line of the map gives code to a module, the gate does not compare the uses by and of this module.
+To give code back to the module of the package around it, write that module in the line. If you only delete the line, the gate refuses the uses that appear.
+
+When all contracts of a module exist, set it to `closed` in the map and add the uses that remain to the lists. Then other modules can only add uses of its `contract` package and its annotations.
+
+A contract is an interface, a record or an enum of the package `contract` directly in the package of a module. It carries only plain values: IDs, text, numbers, times, lists, and records and enums of the same package.
+A contract has one form and no version. Change it together with its callers, in the same pull request.
+
+[`contracts.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/contributor/contracts.json) lists the contracts of all modules: the calls, what they take and what they answer. The build writes it from the code.
+`PlainCodeArchTest` fails when the file is old. Then copy the new file from the path in the message.
+
+The decisions of a module belong in its package `rules`. A rule gets each value, also the time, from the class that calls it. It uses no framework, database, file, clock or random source.
+It uses only its own package, the records, enums and sealed interfaces of a contract, and the types of Java that `PlainCode` lists. `PlainCodeArchTest` permits the annotations of JSpecify too, and refuses every other type. An enum that a rule decides on belongs in `rules` or in a contract.
+
+Thus a test can state a rule as a table of cases. For example:
+
+```java
+static boolean isLate(Instant due, Instant now) {
+    return now.isAfter(due.plus(Duration.ofHours(24)));
+}
+
+@ParameterizedTest
+@CsvSource({
+    "2026-01-01T00:00:00Z, 2026-01-02T00:00:00Z, false",
+    "2026-01-01T00:00:00Z, 2026-01-02T00:00:01Z, true"
+})
+void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
+    assertThat(isLate(due, now)).isEqualTo(late);
+}
+```
+
 ### The Mentor module
 
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, the Mentor.
-The `mentor` module owns the conversation, the feedback, the check-ins and the rules for contact.
+The `mentor` module owns the conversation, the feedback, the check-ins, the personal goal and the rules for contact.
 It hosts its own runs and owns their gateway routes and tools.
 
-Only Operations may depend on the Mentor.
+No other module may depend on the Mentor.
 `ModulithVerificationTest` checks every module's declaration.
-The Mentor cannot depend on Operations. Its Slack adapter uses Connections to receive events and read credentials.
+The Mentor can depend on Operations, and implements its part of the research export ([ADR 0192](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md)).
+Connections connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of the Mentor handles the messages.
 
 These tests apply the module rules:
 
 | Rule | Test |
 | --- | --- |
 | A module declares no dependency against the layers. | `ModulithVerificationTest` |
-| SQL reads no table of another module. The test reads string literals, joined literals and text blocks in the source, and the compiled `@Query` annotations. It also forbids SQL built at run time: plain JDBC, `JdbcClient`, `JdbcOperations` and `EntityManager.createNativeQuery`. | `TableOwnershipArchTest` |
+| No new published type other than interfaces, records, enums, annotations and exceptions. | `PublishedTypesArchTest` |
+| No new class uses a higher module, writes a table of another module, or reads a table of a higher or closed one. No new class of the platform uses a table of a module, and no new class of a module writes a table of the platform. | `ModuleBordersArchTest` |
+| A contract carries only plain values, a rule uses no framework, database, file or clock, and `contracts.json` lists each contract. | `PlainCodeArchTest` |
+| The Mentor's own code adds no SQL outside `@Query` annotations: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | No class uses an entity of another module, so no JPA association crosses a module. | `RepositoryOwnershipArchTest` |
-| Every table has an owner module, and a foreign key follows a declared module edge. | `ForeignKeyDirectionDatabaseTest` |
+| Another module, or another part of Connections, uses only the types of Connections that `connections-interfaces.tsv` lists for it. | `ConnectionsComponentsArchTest` |
+| Every table has an owner module, and no new foreign key points to a table of a higher module. | `ForeignKeyDirectionDatabaseTest` |
 | The Mentor's own code uses no source-control contract and no provider adapter. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
-| Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. | `ProviderCouplingArchTest` |
+| Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. The code that GitHub and GitLab share adds no provider name. | `ProviderCouplingArchTest` |
 | No new type outside the adapters is named `*Intake`, `*Ingress`, `*Scheduler` or `*Driver`, and no new `@Scheduled` method is in a domain module. | `EntryPointArchTest` |
 | An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
 | No new class calls an insert query for `mentor_event` or `mentor_request`. Keep provider names out of `mentor`. Only `MentorEffects` hands effects to the outbox. `MentorEffectKeys` computes delivery keys. | `MentorCoreArchTest` |
@@ -212,13 +267,13 @@ These tests apply the module rules:
 | Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
 | Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
 
-The rules for tables and entities allow no new exception for the Mentor.
+The rules for entities allow no new exception for the Mentor.
 The `moved-*.txt` lists hold the uses that the move to the twelve owners exposed.
 [ADR 0188 § Confirmation](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md#confirmation) names each list and its content.
 A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
 
 The files in `server/application/src/test/resources/architecture/` list existing violations.
-They cover SQL reads, entity uses, foreign keys, provider names, database clocks and direct JDBC access.
+They cover entity uses, provider names, database clocks and direct JDBC access. The lists in `borders/` cover classes, tables and foreign keys across a module border.
 Each entry must match the code. When you fix a violation, remove its entry or reduce its count.
 
 `MentoringLogFieldArchitectureTest` lists the framework dependencies and published ports that mentoring code can use.
@@ -233,9 +288,7 @@ This also applies to a renamed entry and the first entries in a new list.
 Removing another entry does not excuse a missing reason.
 
 The total for an existing list must not increase, even with a reason.
-The one exception is `split-foreign-keys.txt`. Modules that still declare each other need an entry for each new key between them.
-Each new key needs its own reason, and the gate refuses a reason that another entry already gives.
-The exception ends when the list is down to 10 entries.
+The one exception is a package move: some lists accept a use that it exposes ([rules](https://github.com/hephaestus-build/Hephaestus/blob/main/scripts/verticals/README.md#when-a-list-refuses-an-entry)).
 
 For example, write `Reader x2 | Both queries must lock the same row.` for a counted entry.
 For an entry without a count, write `Reader | The seal transaction must record the event.`
@@ -255,7 +308,7 @@ The ArchUnit rule freezes each pair of a caller and a nested type once.
 The list `private-scm-review-members.txt` tracks four links to `RequestedReviewer.ReviewState` and one to `PullRequestReviewComment.Side`.
 The list `legacy-scm-members.txt` tracks the other existing pairs.
 Remove an entry when you remove its last use. Do not add or replace an entry in either list.
-See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the proposed modules and the limits of the bytecode check.
+See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the limits of the bytecode check.
 
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.
@@ -264,7 +317,7 @@ Two more counts give estimates and do not affect the check.
 ### Events between modules
 
 The event publication registry stores each event that an `@ApplicationModuleListener` receives, in `event_publication`.
-Erasure reaches a stored event only through the core and activity stores of the [personal-data map](../admin/dsms/personal-data-map).
+Erasure reaches a stored event only through the core stores of the [personal-data map](../admin/dsms/personal-data-map).
 Every stored event, in every module, carries content only by reference.
 Every event that crosses the boundary of a mentoring module does too.
 
@@ -384,10 +437,6 @@ The account service owns the `account` update and the token revocation. It write
 
 `startErasureOnce` skips a deleting or deleted account. It keeps an existing deletion time and revokes tokens only when the update changes the row.
 
-For a support share, `ConversationSupportQuery` reads the turn and its messages in the caller's transaction.
-It checks the workspace and account before it returns any content.
-The support service checks who can share the turn and when the share expires.
-
 For a report about Hephaestus, the AI Models module defines `ProductFeedbackDrafts` and `ProductFeedbackDraftCalls`.
 The report service owns the draft and decides whether to file it.
 The Delivery module uses `ProductFeedbackNotificationQuery` to check the report again before an email retry.
@@ -397,11 +446,11 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | `accounts` | Sign-in, linked identities, profile, audit of configuration changes, account erasure and export | Customer/Supplier: it supplies the audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `agentruns` | Agent runs, their attempts and their sandboxes | Customer/Supplier: it runs the work that Reviews and the Mentor request. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `aimodels` | Permission and metering of model calls | Customer/Supplier: Reviews and the Mentor call models through Agent Runs. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `calibration` | The comparison of candidates and its report | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `calibration` | Trials of practice versions on real work | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `connections` | Installations, credential generations, the inbox for provider events, verified route headers and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `delivery` | Authorized effects, account notifications and their receipts | Customer/Supplier: modules that request an effect or a notification | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `mentor` | The personal mentor: its mailbox, requests, conversations, settings and feedback | Customer/Supplier: transports and evidence adapters through its interfaces | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `operations` | Instance settings, release information, feature flags, research disclosures and product reports | Customer/Supplier: Practices supplies bundled criteria and review digests. AI Models runs report drafts. SCM files the issue. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `operations` | Instance settings, release information, feature flags, research disclosures and product reports | Customer/Supplier: Reviews, the Mentor and Practices implement its contract for the research export. Reviews implements its contract for the usage counts. AI Models runs report drafts. SCM files the issue. It answers silent mode and the questions about the public address in `platform.egress`. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `platform` | The technical base: one package for each mechanism, such as `platform.security`, `platform.locks` and `platform.metrics` | Shared Kernel: it knows no owner | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `practices` | Definitions and versions of practices | Customer/Supplier: Reviews and Calibration read the definitions | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `reviews` | Admission, results and trial results of reviews | Customer/Supplier: Practices supplies definitions, Work supplies evidence and Agent Runs runs the review. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
@@ -409,7 +458,7 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | `workspaces` | Tenant lifecycle, membership and workspace policies | Customer/Supplier: product modules and the provider lifecycle | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 
 Each provider adapter is a folder of the owner that uses it. Work, Delivery and Connections each have a `scm/github` and a `scm/gitlab` folder.
-Apollon and Figma are in Work. Slack is mainly in the Mentor, and Outline is mainly in Work.
+Apollon and Figma are in Work. Connections has the Slack connection, and the Mentor has the Slack conversation. Outline is mainly in Work.
 [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) requires one adapter for each provider behind neutral contracts.
 
 The architecture tests guard provider isolation. [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) owns the declaration and repository-ownership rules.
@@ -420,14 +469,32 @@ Only the GitHub and GitLab adapters share the SCM mirror. Another module goes th
 ### Connection lifecycle
 
 The adapter checks the request and selects the connection flow.
-The manifest describes what the adapter supports.
+The manifest declares each `Capability` that the adapter supports, and gives a reason for each one that it lacks.
 It grants no access to a workspace or a resource.
+
+A tool that a workspace can connect registers a `ConnectableTool`, which also says whether this instance turns it on.
+`ConnectionStrategyCheck` stops the start of the server if a tool that is on lacks its `ConnectionStrategy`, or if a strategy has no `ConnectableTool`.
+
+A bean that carries out a capability implements `CapabilityImplementation`.
+`DeclaredCapabilitiesTest` compares the declarations of all adapters with these classes, and with the table in the user guide.
+`IntegrationFrameworkBootstrap` repeats the comparison for the beans of the instance, and stops the start of the server if they differ.
+`DeclaredWebhookRoutesIntegrationTest` also compares the declared event reception with the adapters that check deliveries.
+It also lists each webhook path that the security configuration opens.
+
+An adapter gets a shared address through a bean.
+A `WebhookSignatureVerifier` serves `/webhooks/{kind}` and the paths below it, and a `RedirectConnectionStrategy` serves `/oauth/callback/{kind}`.
+Each tool names its webhook paths in its `ConnectableTool`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.
+The verifier returns a `VerifiedEvent`, which names the sender of the event.
+`ConnectionLookup` compares the sender with the connections, so an adapter does not find the connections of an event.
+
+A `HeldResources` bean says what a connection holds at the provider, and which resources count as the same thing.
+Each kind needs one, also a kind that holds nothing there. The bean has no feature or role condition, and the server does not start without it.
 
 - GitHub App and Slack redirect the administrator to the provider.
   The callback completes the connection.
-- Outline checks the token and supplies the verified server address and team ID.
+- Outline checks the API key and supplies the verified server address and Outline workspace ID.
 - GitLab checks the new token against the original group.
-  The adapter specifies how to clear the old token metadata and group hook ID.
+  The connection then drops the old token metadata and group webhook ID.
 - The Figma plugin submits a selection.
   It does not install a workspace credential.
 
@@ -436,16 +503,18 @@ The adapter contract exposes the `ConnectionConfig` value used in both inline re
 The connection record and its repository stay internal.
 For an inline connection, the controller passes the result of the check to `ConnectionAdminService`.
 
-For a source reconnect, the service locks the workspace and checks that no other source remains connected.
+The service locks the workspace, so two connects of one workspace wait for each other.
+For a source reconnect, it checks that no other source remains connected.
 It checks resource ownership before it locks the connection.
 It then reads the connection again and rejects a change to its version or state.
-The service applies the rule from the adapter to the current configuration.
-This preserves the project exclusions.
+
+For GitLab, the service keeps the current configuration without the old token metadata and group webhook ID.
+The stopped projects are not part of the configuration. The module Workspaces stores them for each server.
 
 The service stores the encrypted credential and requests activation in the same transaction.
-`ConnectionService` owns the transition, audit record and events.
+`ConnectionLifecycle` owns the transition, audit record and events.
 Suspension retains the credential.
-A disconnect erases local data and records the work that remains at the provider.
+A disconnect ends access and records the work that remains at the provider. A second transaction erases the local data.
 A verified reinstall can reuse the row with a new lifecycle generation.
 
 ### Apollon snapshot indexer
@@ -471,7 +540,7 @@ It then issues its own session JWT in a cookie.
 Slack and Outline are link-only identity providers.
 [ADR 0187](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md) records the sign-in rules, including the decision to permit Figma sign-in.
 [Auth architecture](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) shows the request flow.
-[Instance administration](./instance-admin) describes the recent-sign-in gate and support shares.
+[Instance administration](./instance-admin) describes the recent-sign-in gate.
 
 ## Practice reviews
 
@@ -483,7 +552,7 @@ The sandbox pulls the `REVIEW` run through the gateway, then the `REVIEW_COMPOSE
 Admission checks every result before composition and delivery, and missing required capture produces no result.
 [Agent runs § A review in its sandbox](./agent-runs.mdx#a-review-in-its-sandbox) gives the execution and retry boundaries.
 
-Feedback on the work waits for a workspace admin's approval by default.
+No feedback waits for an approval.
 Delivery checks the feedback mode and silent mode again before it posts.
 Workspace review history gives no access to a member's private Practice profile or Hephaestus feedback ([ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0047-the-practice-profile-has-one-reader.md)).
 
@@ -600,12 +669,12 @@ A scan is a `SCAN` review, so it runs as `REVIEW` runs. A workspace runs one sca
 It pins the default branch of a monitored repository and records which practices and files it covered.
 Its report keeps the problems that it recorded and, separately, the count of problems that are still open.
 After the feedback retention period, the raw proof and its exports go, and the aggregate report stays.
-The [scan guide](/user/scans) describes how to run a scan and export its report.
+The [repository review guide](/user/repository-reviews) describes how to run one and export its report.
 
 ## Diagram map
 
 Each architecture diagram answers one question.
-Every structural view uses one legend. [Documentation guide § Structural maps in HyLiMo](./documentation-guide.mdx#structural-maps-in-hylimo) explains it.
+A structural view has a legend, or the text before it explains the lines. [Documentation guide § Structural maps in HyLiMo](./documentation-guide.mdx#structural-maps-in-hylimo) explains the notation.
 
 | Question | View | Page |
 | --- | --- | --- |
@@ -613,6 +682,9 @@ Every structural view uses one legend. [Documentation guide § Structural maps i
 | What runs, and what may each part reach? | Containers and trust boundaries | [Containers and trust boundaries](#containers-and-trust-boundaries) |
 | Where does each part run on a cluster, and who deploys and runs it? | Deployment | [Helm chart reference](/admin/helm-chart#where-each-part-runs-on-a-managed-cluster) |
 | Which part of the server owns which work? | Components of the server | [Components of the server](#components-of-the-server) |
+| Which part of Connections has which responsibility? | Components of Connections | [Connections](./connections.mdx#the-five-parts) |
+| Which modules does the server get, and which uses which? | Components of the server, the target | [The ten modules](./modules/index.mdx) |
+| Which parts does one module get, and which interfaces? | Components of one module, the target | The page of the module in [The ten modules](./modules/index.mdx) |
 | Where can a review stop, and why? | Review stages | [Practice review pipeline](./practice-review-pipeline.mdx) |
 | Who calls whom during one review? | Review sequence | [Practice review pipeline](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) |
 | How does one answer reach the app or Slack? | Turn sequence | [Conversation](#conversation) |

@@ -18,6 +18,7 @@ import { InfiniteListEnd } from "@/components/common/InfiniteListEnd";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -36,8 +37,8 @@ import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./
 import { ActivityEmpty, PEOPLE_EMPTY_ICON } from "./ActivityEmpty";
 import { ActivitySparkline } from "./ActivitySparkline";
 import { MemberAvatar } from "./MemberAvatar";
-import { competitionPositions, PEOPLE_COUNTS } from "./people-positions";
 import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
+import { PersonLastWork } from "./PersonLastWork";
 
 /**
  * The people once they are in, whether they are the previous period's while another loads, and why
@@ -64,6 +65,11 @@ export interface PeopleOrder {
 export interface ActivityPeopleTableProps {
 	state: PeopleTableState;
 	providerType: ProviderType;
+	/**
+	 * Members see each person's last work first, and weeks in the person's level. The public page
+	 * names no work in its list, and shows the weeks there.
+	 */
+	audience: "members" | "public";
 	order: PeopleOrder;
 	onOrderChange: (order: PeopleOrder) => void;
 	/** The repositories the table counts, by full path; none is every repository. */
@@ -73,6 +79,8 @@ export interface ActivityPeopleTableProps {
 	 * the person's page at the provider.
 	 */
 	personLink: (person: PeopleRow["person"]) => ReactElement;
+	/** The page's heading, which takes focus when a person's row leaves the table while its link has it. */
+	removedFocusId: string;
 	/** A sync is running, so an empty table may not stay empty. Public readers do not get this fact. */
 	syncing?: boolean;
 }
@@ -87,33 +95,40 @@ const fold = (text: string): string =>
 		.replaceAll(/\p{Mn}/gu, "")
 		.toLowerCase();
 
-const columnHelper = createColumnHelper<DataTableFeatures, PeopleRow>();
+/** A person, with all that `PersonCell` shows: that cell is one function and reads only its row. */
+interface TableRowData extends PeopleRow {
+	link: ActivityPeopleTableProps["personLink"];
+	removedFocusId: string;
+	/** Their first contribution to the workspace is in the range. */
+	first: boolean;
+}
 
-/**
- * The person stays in place while the figures scroll; above `sm`, the position stays too. Above
- * the `z-10` chips and lines, so a figure scrolling under never paints over a name.
- */
-const PINNED = "sticky z-20 bg-card";
+const columnHelper = createColumnHelper<DataTableFeatures, TableRowData>();
 
-/** Above `sm`, the position column's width is where the pinned person column starts. */
-const POSITION_WIDTH = "w-12 min-w-12";
+/** The count that each category column shows first and sorts by. */
+const CATEGORY_COUNTS = {
+	"pull-requests": (row) => row.counts.pullRequestsOpened,
+	reviews: (row) => row.counts.pullRequestsReviewed,
+	issues: (row) => row.counts.issuesOpened,
+} as const satisfies Record<CountedCategory, (row: PeopleRow) => number>;
 
 /** A number column fits its figures and leaves the rest of the row to the person. */
 const NUMBER_COLUMN = { numeric: true, className: "w-px" };
 
 /**
- * Everyone who contributed in the scope, one row per person, sorted in the browser by any count.
- * Sorted by a count, each row shows its position: two people with the same count share it, and the
- * next position skips (1, 2, 2, 4). A search hides rows but keeps their positions. The rows render a
+ * Everyone who contributed in the scope, one row per person, sorted in the browser by any column.
+ * People with equal values stay in name order, and no row has a position number. The rows render a
  * step at a time as the end scrolls into view.
  */
 export function ActivityPeopleTable({
 	state,
 	providerType,
+	audience,
 	order,
 	onOrderChange,
 	repo,
 	personLink,
+	removedFocusId,
 	syncing = false,
 }: ActivityPeopleTableProps) {
 	const [search, setSearch] = useState("");
@@ -127,21 +142,24 @@ export function ActivityPeopleTable({
 
 	// The table's `data`, in name order: the sorted row model keeps the data's order on a tie, so
 	// people with the same count stay in name order in either direction.
-	const data = useMemo(
-		() => [...(people ?? [])].sort((a, b) => nameOrder.compare(a.person.name, b.person.name)),
-		[people],
-	);
-	// Over every row, before the search: a search must not renumber what it leaves.
-	const positions = useMemo(() => competitionPositions(data, order.sort), [data, order.sort]);
+	const data = useMemo(() => {
+		const firstContributors = new Set(firstContributorIds);
+		return (people ?? [])
+			.map((row): TableRowData => ({
+				...row,
+				link: personLink,
+				removedFocusId,
+				first: firstContributors.has(row.person.id),
+			}))
+			.sort((a, b) => nameOrder.compare(a.person.name, b.person.name));
+	}, [people, firstContributorIds, personLink, removedFocusId]);
 	const sorting = useMemo<SortingState>(
 		() => [{ id: order.sort, desc: order.desc }],
 		[order.sort, order.desc],
 	);
 	const columns = useMemo(() => {
-		const firstContributors = new Set(firstContributorIds);
-		const positioned = order.sort !== "name";
 		const countColumn = (category: CountedCategory) =>
-			columnHelper.accessor(PEOPLE_COUNTS[category], {
+			columnHelper.accessor(CATEGORY_COUNTS[category], {
 				id: category,
 				header: () => <ActivityCountHeader category={category} providerType={providerType} />,
 				meta: NUMBER_COLUMN,
@@ -153,58 +171,61 @@ export function ActivityPeopleTable({
 					/>
 				),
 			});
-		return columnHelper.columns([
-			columnHelper.display({
-				id: "position",
-				header: () => (
-					<>
-						<span aria-hidden>#</span>
-						<span className="sr-only">Position</span>
-					</>
-				),
-				// Below `sm` the position gives its room to the figures; the order and its ties stay.
-				meta: {
-					numeric: true,
-					className: cn(POSITION_WIDTH, "left-0 pl-3", PINNED, "hidden sm:table-cell"),
-				},
-				cell: ({ row }) => (
-					<span className="text-muted-foreground">{positions.get(row.original.person.id)}</span>
-				),
-			}),
-			columnHelper.accessor((row) => row.person.name, {
-				id: "name" satisfies PeopleSort,
-				header: "Person",
-				sortDescFirst: false,
-				sortFn: (a, b) => nameOrder.compare(a.original.person.name, b.original.person.name),
-				meta: {
-					// The edge marks where the figures pass under the pinned columns.
-					className: cn("left-0 border-r", PINNED, positioned && "sm:left-12"),
-				},
-				cell: ({ row }) => (
-					<PersonCell
-						person={row.original.person}
-						link={personLink}
-						first={firstContributors.has(row.original.person.id)}
-					/>
-				),
-			}),
-			columnHelper.accessor(PEOPLE_COUNTS.contributions, {
-				id: "contributions" satisfies PeopleSort,
-				header: () => (
-					<>
-						<span className="sm:hidden">
-							Total<span className="sr-only"> contributions</span>
-						</span>
-						<span className="hidden sm:inline">Contributions</span>
-					</>
-				),
-				meta: NUMBER_COLUMN,
-				cell: ({ getValue }) => <Figure count={getValue()} strong />,
-			}),
+		const person = columnHelper.accessor((row) => row.person.name, {
+			id: "name" satisfies PeopleSort,
+			header: "Person",
+			sortDescFirst: false,
+			sortFn: (a, b) => nameOrder.compare(a.original.person.name, b.original.person.name),
+			meta: {
+				// The person stays in place while the figures scroll, above the `z-10` chips and lines. The
+				// edge marks where the figures pass under.
+				className: "sticky left-0 z-20 border-r bg-card",
+			},
+			cell: PersonCell,
+		});
+		const contributions = columnHelper.accessor((row) => row.counts.contributions, {
+			id: "contributions" satisfies PeopleSort,
+			header: () => (
+				<>
+					<span className="sm:hidden">
+						Total<span className="sr-only"> contributions</span>
+					</span>
+					<span className="hidden sm:inline">Contributions</span>
+				</>
+			),
+			meta: NUMBER_COLUMN,
+			cell: ({ getValue }) => <Figure count={getValue()} strong={audience === "public"} />,
+		});
+		const categories = [
 			countColumn("pull-requests"),
 			countColumn("reviews"),
 			countColumn("issues"),
-			columnHelper.accessor(PEOPLE_COUNTS["active-weeks"], {
+		];
+		if (audience === "members") {
+			return columnHelper.columns([
+				person,
+				columnHelper.accessor((row) => row.lastWork?.occurredAt.getTime(), {
+					id: "last-work" satisfies PeopleSort,
+					header: "Last work",
+					// No last work is not the oldest work, so it stays at the end in both directions.
+					sortUndefined: "last",
+					sortDescFirst: true,
+					cell: ({ row }) =>
+						row.original.lastWork ? (
+							<PersonLastWork lastWork={row.original.lastWork} providerType={providerType} />
+						) : (
+							<NoneMark />
+						),
+				}),
+				...categories,
+				contributions,
+			]);
+		}
+		return columnHelper.columns([
+			person,
+			contributions,
+			...categories,
+			columnHelper.accessor((row) => row.counts.activeWeeks, {
 				id: "active-weeks" satisfies PeopleSort,
 				header: () => (
 					<>
@@ -228,12 +249,15 @@ export function ActivityPeopleTable({
 					from && to && <ActivitySparkline weeks={row.original.weeks} span={{ from, to }} />,
 			}),
 		]);
-	}, [positions, providerType, from, to, firstContributorIds, order.sort, personLink]);
+	}, [audience, providerType, from, to]);
 
 	const table = useTable({
 		features: dataTableFeatures,
 		data,
 		columns,
+		// By person, not by index: a person who leaves the list must not hand their link, and the
+		// focus on it, to the next person.
+		getRowId: ({ person }) => String(person.id),
 		enableSortingRemoval: false,
 		onSortingChange: (updater) => {
 			const [next] = functionalUpdate(updater, sorting);
@@ -246,7 +270,7 @@ export function ActivityPeopleTable({
 			const next: unknown = functionalUpdate(updater, search);
 			setSearch(typeof next === "string" ? next : "");
 		},
-		globalFilterFn: (row: Row<DataTableFeatures, PeopleRow>, _columnId, filterValue) => {
+		globalFilterFn: (row: Row<DataTableFeatures, TableRowData>, _columnId, filterValue) => {
 			const needle: unknown = filterValue;
 			const { name, login } = row.original.person;
 			return (
@@ -257,7 +281,6 @@ export function ActivityPeopleTable({
 		state: {
 			sorting,
 			globalFilter: search,
-			columnVisibility: { position: order.sort !== "name" },
 			pagination: { pageIndex: 0, pageSize: shown },
 		},
 	});
@@ -324,11 +347,8 @@ export function ActivityPeopleTable({
 						aria-label="People"
 						aria-busy={state.status === "loading" || stale || undefined}
 						className={cn("sm:min-w-200", stale && STALE)}
-						// Reserve the pinned identity columns in the browser's logical scroll region.
-						containerClassName={cn(
-							"scroll-ps-41",
-							order.sort === "name" ? "sm:scroll-ps-61" : "sm:scroll-ps-73",
-						)}
+						// Reserve the pinned person column in the browser's logical scroll region.
+						containerClassName="scroll-ps-41 sm:scroll-ps-61"
 						// Native focus skips a button already inside the scrollport, even when a pinned cell covers it.
 						onFocusCapture={(event) => {
 							const { target } = event;
@@ -388,22 +408,21 @@ export function ActivityPeopleTable({
  * the pointer target. A person whose first contribution to the workspace is in the range is new here.
  *
  * The identity has a set width, so a long name wraps to two lines and is then cut, instead of widening
- * the pinned columns; the New marker sits on the login line, so it never takes room from the name.
+ * the pinned column; the New marker sits on the login line, so it never takes room from the name.
+ *
+ * The column names this function as its cell, not an inline one. `FlexRender` renders the cell function
+ * as a component, so a new function mounts every name again, and a focused link leaves. An inline cell
+ * that reads the first contributors is a new function when they change, as when a new person is hidden.
  */
-function PersonCell({
-	person,
-	link,
-	first,
-}: {
-	person: PeopleRow["person"];
-	link: ActivityPeopleTableProps["personLink"];
-	first: boolean;
-}) {
+function PersonCell({ row }: { row: Row<DataTableFeatures, TableRowData> }) {
+	const { person, link, removedFocusId, first } = row.original;
+	const linkRef = useFocusOnLeave(removedFocusId);
 	return (
 		<div className="flex w-36 items-center gap-3 sm:w-56">
 			<MemberAvatar user={person} />
 			<div className="min-w-0 flex-1">
 				<InlineLink
+					ref={linkRef}
 					render={link(person)}
 					className="line-clamp-2 font-medium break-words whitespace-normal after:absolute after:inset-0"
 				>

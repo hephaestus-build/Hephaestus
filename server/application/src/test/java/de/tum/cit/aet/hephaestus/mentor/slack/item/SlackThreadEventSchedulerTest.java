@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -64,7 +64,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     private ItemSnapshot snapshot(ItemVersion frozen) {
         return ItemFixtures.snapshot(item, Map.of())
                 .version(frozen)
-                .integration(new IntegrationRef(IntegrationKind.SLACK, 7L, "T1", 21L))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L))
                 .label(ItemFixtures.label()
                         .itemId(41L)
                         .title("Thread")
@@ -159,7 +159,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 .withPropertyValues(
                         RuntimeRole.SERVER_PROPERTY + "=true",
                         "hephaestus.integration.slack.enabled=true",
-                        "hephaestus.integration.slack.conversation-ingest.enabled=false")
+                        "hephaestus.integration.slack.channel-messages.enabled=false")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).doesNotHaveBean(SlackThreadEventScheduler.class);

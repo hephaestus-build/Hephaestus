@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,26 +20,21 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
-import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
-import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlFixture;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlConfig;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealth;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
@@ -48,13 +42,11 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -68,21 +60,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.mock.env.MockEnvironment;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -129,15 +116,10 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 mergeRequestProcessor,
                 discussionSyncService,
                 closingIssueClient,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 mock(GitLabApprovalClient.class),
                 projectAdmission);
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
@@ -207,7 +189,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.abortedError(0));
         assertThat(scriptedResponses).hasSize(1);
@@ -229,7 +211,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.backfillMergeRequests(SCOPE_ID, repository, null, 1))
                 .isEqualTo(BackfillBatchResult.abortedWithError());
@@ -252,11 +234,10 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .noneMatch(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"));
@@ -309,6 +290,53 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                         GitLabMergeRequestProcessor.SyncReviewerData::reviewState)
                 .startsWith(tuple("user100", "APPROVED"))
                 .endsWith(tuple("user3", null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {LISTING, "GetProjectMergeRequestsHistorical"})
+    void shouldHandOnTheMilestoneAsTheMergeRequestNamesIt(String document) {
+        List<Map<String, Object>> nodes = List.of(Map.of(
+                "id",
+                "gid://gitlab/MergeRequest/3003",
+                "iid",
+                "3",
+                "title",
+                "Add reviewers",
+                "state",
+                "opened",
+                "milestone",
+                Map.of(
+                        "id", "gid://gitlab/Milestone/801",
+                        "iid", "4",
+                        "title", "Sprint",
+                        "state", "closed",
+                        "webPath", "/groups/course/-/milestones/4",
+                        "groupMilestone", true)));
+        assertVendorCouldReturn(GITLAB, document, "project.mergeRequests.nodes", nodes);
+        scriptedResponses.add(response(nodes));
+
+        if (document.endsWith("Historical")) {
+            service.backfillMergeRequests(SCOPE_ID, repository(), null, 10);
+        } else {
+            service.syncMergeRequests(SCOPE_ID, repository(), null);
+        }
+
+        assertThat(synced())
+                .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::milestone)
+                .containsExactly(new GitLabMilestoneDTO(
+                        801L,
+                        4,
+                        "Sprint",
+                        null,
+                        "closed",
+                        null,
+                        "/groups/course/-/milestones/4",
+                        null,
+                        true,
+                        null,
+                        null,
+                        null,
+                        null));
     }
 
     @Test
@@ -369,7 +397,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 ? List.of(GraphQlResponses.error(
                         "Internal server error", "project", "mergeRequests", "nodes", 0, "headPipeline"))
                 : List.of();
-        when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(productionCodecClient(body(nodes, errors)));
+        var client = productionCodecClient(body(nodes, errors));
+        when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         PullRequest pr = new PullRequest();
         pr.setHeadRefOid(head);
         pr.observeHeadChecks(head, CheckState.SUCCESS, true, Instant.EPOCH);
@@ -633,7 +662,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
     }
 
     private void assertConcurrentWriteStayedLocal() {
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .filteredOn(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"))
@@ -648,7 +676,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                                     "integration.mirror.write.conflict",
                                     "error.type",
                                     PessimisticLockingFailureException.class.getName(),
-                                    "integration.scope.id",
+                                    "workspace.id",
                                     SCOPE_ID));
                     assertThat(event.getArgumentArray()).isNullOrEmpty();
                 });
@@ -835,39 +863,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .writeValueAsString(body);
     }
 
-    /**
-     * The GitLab GraphQL client that {@link GitLabGraphQlConfig} builds, answered with {@code body}. Its mapper omits
-     * null values and null map entries, as the application's mapper is configured to; this unit setup builds it here
-     * and does not load the application context. A last filter returns the body in place of the connector, so nothing
-     * leaves the test.
-     */
     private static HttpGraphQlClient productionCodecClient(String body) {
-        JsonMapper omittingNulls = JsonMapper.builder()
-                .changeDefaultPropertyInclusion(inclusion -> inclusion
-                        .withValueInclusion(JsonInclude.Include.NON_NULL)
-                        .withContentInclusion(JsonInclude.Include.NON_NULL))
-                .build();
-        var config = new GitLabGraphQlConfig(
-                new GitLabRateLimitTracker(new SimpleMeterRegistry()),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                Clock.systemUTC());
-        // The application's builder carries the credential health filter through its customizer.
-        var health = new GitLabCredentialHealthFilter(
-                new StaticListableBeanFactory().getBeanProvider(GitLabCredentialHealth.class));
-        var webClient =
-                config.gitLabGraphQlWebClient(omittingNulls, WebClient.builder().filter(health.filter()));
-        return config.gitLabGraphQlClient(
-                        webClient,
-                        new SilentModeGraphQlClientFactory(
-                                new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class))))
-                .mutate()
-                .url("https://gitlab.example.test/api/graphql")
-                .webClient(builder -> builder.filter((request, next) -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(body)
-                        .build())))
-                .build();
+        return GitLabGraphQlFixture.answering(HttpStatus.OK, body, new ArrayList<>());
     }
 
     /** The refusal comes from an erasure that committed during the write, so a second write reads it and succeeds. */
@@ -910,7 +907,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
                 .containsExactly("3", "3", "4", "5");
         assertThat(scriptedResponses).as("the pass reads the list to its end").isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .filteredOn(event -> event.getLevel().isGreaterOrEqual(Level.WARN))
                 .singleElement()
@@ -922,7 +918,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                                     "integration.mirror.write.refused",
                                     "error.type",
                                     "erased_reviewer",
-                                    "integration.scope.id",
+                                    "workspace.id",
                                     SCOPE_ID,
                                     "repository.id",
                                     7L,
@@ -965,7 +961,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 }));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(failed)
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
                 .isEqualTo(new RecentSyncResult(SyncResult.abortedError(1), null));

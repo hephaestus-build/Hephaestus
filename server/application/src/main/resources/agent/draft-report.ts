@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 
 import { isRecord } from "./conversation-host-protocol.ts";
-import type { KindRunner } from "./driver.ts";
+import type { KindRunner, RunOutcome } from "./driver.ts";
 import { asProviderConfig, reasoningSetting, registerRunProvider } from "./pi-provider.ts";
 import { openRunSession } from "./pi-session.ts";
 import { AGENT_DIR, WORKSPACE } from "./sandbox-paths.ts";
@@ -104,24 +104,7 @@ export const draftReport: KindRunner = async ({ assignment, gateway, signal }) =
 		const answer =
 			entry?.type === "message" && entry.message.role === "assistant" ? entry.message : null;
 		if (answer?.stopReason !== "stop") {
-			const error = answer?.errorMessage;
-			if (error?.includes("draft_capacity:") === true) {
-				return { leaseLost: false, outcome: "handed_on", cause: "model_capacity" };
-			}
-			if (error?.includes("draft_deadline:") === true) {
-				return { leaseLost: false, outcome: "completed", cause: "model_timeout" };
-			}
-			if (error?.includes("draft_quota:") === true) {
-				return { leaseLost: false, outcome: "completed", cause: "quota_exhausted" };
-			}
-			if (
-				error?.includes("draft_unavailable:") === true ||
-				error?.includes("upstream_stalled:") === true ||
-				error?.includes("upstream_paused:") === true
-			) {
-				return { leaseLost: false, outcome: "handed_on", cause: "model_unavailable" };
-			}
-			return { leaseLost: false, outcome: "completed", cause: "model_failed" };
+			return refusedDraft(answer?.errorMessage);
 		}
 		const text = answer.content
 			.flatMap((part) => (part.type === "text" ? [part.text] : []))
@@ -141,3 +124,27 @@ export const draftReport: KindRunner = async ({ assignment, gateway, signal }) =
 		session.dispose();
 	}
 };
+
+/** The outcome of a draft whose model call ended without an answer, by the proxy's refusal code. */
+function refusedDraft(error: string | undefined): RunOutcome {
+	if (error?.includes("draft_capacity:") === true) {
+		return { leaseLost: false, outcome: "handed_on", cause: "model_capacity" };
+	}
+	if (error?.includes("draft_deadline:") === true) {
+		return { leaseLost: false, outcome: "completed", cause: "model_timeout" };
+	}
+	if (error?.includes("draft_budget:") === true) {
+		return { leaseLost: false, outcome: "completed", cause: "budget_blocked" };
+	}
+	if (error?.includes("draft_quota:") === true) {
+		return { leaseLost: false, outcome: "completed", cause: "quota_exhausted" };
+	}
+	if (
+		error?.includes("draft_unavailable:") === true ||
+		error?.includes("upstream_stalled:") === true ||
+		error?.includes("upstream_paused:") === true
+	) {
+		return { leaseLost: false, outcome: "handed_on", cause: "model_unavailable" };
+	}
+	return { leaseLost: false, outcome: "completed", cause: "model_failed" };
+}

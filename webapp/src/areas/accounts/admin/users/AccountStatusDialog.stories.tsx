@@ -64,7 +64,7 @@ export const Saving = meta.story({
 
 /** An account without a display name is named generically. */
 export const NoName = meta.story({
-	args: { user: { ...active, displayName: undefined } },
+	args: { user: { ...active, displayName: "" } },
 	play: async () => {
 		await screen.findByRole("alertdialog", { name: "Block this account?" });
 	},

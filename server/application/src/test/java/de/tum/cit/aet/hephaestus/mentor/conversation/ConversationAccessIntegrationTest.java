@@ -72,7 +72,7 @@ class ConversationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest
     void setUp() {
         member = persistUser("mentor");
         // Hephaestus answers nobody who has not chosen an AI.
-        accounts.setAiChoice(accountId(member), AiChoice.CLOUD);
+        accounts.setAiChoice(accountId(member), AiChoice.CLOUD, "2026-12-23");
     }
 
     private Workspace workspace(String slug) {
@@ -208,7 +208,7 @@ class ConversationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .uri("/workspaces/{slug}/onboarding/me/ai-choice", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(MEMBER))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("choice", "NO_AI"))
+                .bodyValue(Map.of("choice", "NO_AI", "wordingVersion", "2026-12-23"))
                 .exchange()
                 .expectStatus()
                 .isOk()

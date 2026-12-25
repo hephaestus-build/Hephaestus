@@ -61,6 +61,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -79,15 +80,17 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             resideInAnyPackage("..reviews.result..", "..reviews.reviewoutput..");
     private static final DescribedPredicate<JavaClass> MARKED_RAW = DescribedPredicate.describe(
             "marked as raw observation access", type -> type.isAnnotatedWith(RawObservationAccess.class));
-    static final DescribedPredicate<JavaClass> DIRECT_RAW_READER = DescribedPredicate.describe(
-            "a direct reader of raw observations", AssessmentBoundaryArchitectureTest::readsDirectly);
-    private static final DescribedPredicate<JavaClass> RAW_ACCESS = DIRECT_RAW_READER.or(DescribedPredicate.describe(
-            "raw observation data or an indirect reader of it",
-            type -> carriesRawData(type, new HashSet<>())
-                    || (type.getPackageName().startsWith(BASE_PACKAGE + ".")
-                            && (returnsRawData(type)
-                                    || type.getAllMethods().stream().anyMatch(method -> readsRawQuery(method, type))
-                                    || callsRawQuery(type)))));
+    static final DescribedPredicate<JavaClass> DIRECT_RAW_READER = oncePerClass(DescribedPredicate.describe(
+            "a direct reader of raw observations", AssessmentBoundaryArchitectureTest::readsDirectly));
+    private static final DescribedPredicate<JavaClass> RAW_ACCESS =
+            oncePerClass(DIRECT_RAW_READER.or(DescribedPredicate.describe(
+                    "raw observation data or an indirect reader of it",
+                    type -> carriesRawData(type, new HashSet<>())
+                            || (type.getPackageName().startsWith(BASE_PACKAGE + ".")
+                                    && (returnsRawData(type)
+                                            || type.getAllMethods().stream()
+                                                    .anyMatch(method -> readsRawQuery(method, type))
+                                            || callsRawQuery(type))))));
     // SealedReviewReads exists for the team seal alone. It returns only the rows of a team review, which name no
     // person. The team seal hands no row on: its commit check returns ids and outcomes to its one caller.
     private static final DescribedPredicate<JavaClass> TEAM_SEAL_COMMIT = named(".mentor.runtime.TeamSealCommit");
@@ -142,7 +145,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .or(assignableTo(PersonDataContributor.class))
             .or(assignableTo(AccountAbsorptionContributor.class));
     // The ledger subscriber uses a JDBC statement for LISTEN and a ping. It does not fetch rows.
-    private static final ArchRule DECLARED_SQL = TableOwnershipArchTest.checkedSqlOnly(
+    private static final ArchRule DECLARED_SQL = DeclaredSqlArchTest.checkedSqlOnly(
             CONSUMER.and(not(PRIVACY_ADAPTER).or(assignableTo(ContentSource.class))),
             assignableTo(PreparedStatement.class).or(assignableTo(ResultSet.class)));
     private static final ArchRule RAW_METHODS = noClasses()
@@ -277,6 +280,13 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         assertThat(failures)
                 .anySatisfy(failure ->
                         assertThat(failure).contains(consumer.getName()).containsAnyOf(target + ">", target + "."));
+    }
+
+    /** A rule asks about the target of every dependency, so it asks about most classes many times. */
+    private static DescribedPredicate<JavaClass> oncePerClass(DescribedPredicate<JavaClass> predicate) {
+        Map<JavaClass, Boolean> answers = new ConcurrentHashMap<>();
+        return DescribedPredicate.describe(
+                predicate.getDescription(), type -> answers.computeIfAbsent(type, predicate::test));
     }
 
     private static boolean readsDirectly(JavaClass type) {

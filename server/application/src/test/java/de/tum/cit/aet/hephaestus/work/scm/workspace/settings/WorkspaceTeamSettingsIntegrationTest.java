@@ -96,8 +96,11 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         User owner = persistUser("team-settings-owner-" + System.nanoTime());
         String org = "team-settings-org-" + System.nanoTime();
         workspace = createWorkspace("team-settings-" + System.nanoTime(), "Team settings", org, AccountType.ORG, owner);
-        linkSyncedOrganization(org);
-        team = createTeam("platform", org);
+        // The organization has another login than the workspace stored.
+        String login = org + "-now";
+        workspace.setOrganizationId(organization(login).getId());
+        workspace = workspaceRepository.save(workspace);
+        team = createTeam("platform", login);
         repository = createRepository(org + "/service");
         label = createLabel("backend", repository);
         connectActivitySource(workspace, ensureGitHubProvider());
@@ -167,10 +170,11 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldListTeamsWithAConstantNumberOfReadsAndNoReadThatPairsRepositoriesWithMembers() {
         staff(team, repository);
         var small = requests.measure(webTestClient, client -> listedTeams(client));
-        Team second = createTeam("web", team.getOrganization());
-        Team third = createTeam("data", team.getOrganization());
-        staff(second, createRepository(team.getOrganization() + "/web"));
-        staff(third, createRepository(team.getOrganization() + "/data"));
+        String login = Objects.requireNonNull(team.getOrganizationLogin());
+        Team second = createTeam("web", login);
+        Team third = createTeam("data", login);
+        staff(second, createRepository(login + "/web"));
+        staff(third, createRepository(login + "/data"));
 
         var larger = requests.measure(webTestClient, client -> listedTeams(client));
 
@@ -492,14 +496,20 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .orElseThrow();
     }
 
-    private void linkSyncedOrganization(String login) {
+    private Organization organization(String login) {
+        long providerId = Objects.requireNonNull(ensureGitHubProvider().getId());
+        return organizationRepository
+                .findByLoginIgnoreCaseAndProviderId(login, providerId)
+                .orElseGet(() -> storeOrganization(login, providerId));
+    }
+
+    private Organization storeOrganization(String login, long providerId) {
         Organization organization = new Organization();
         organization.setNativeId(nativeIds.incrementAndGet());
         organization.setLogin(login);
         organization.setHtmlUrl("https://github.com/" + login);
-        organization.setProvider(ensureGitHubProvider());
-        workspace.setOrganizationId(organizationRepository.save(organization).getId());
-        workspace = workspaceRepository.save(workspace);
+        organization.setProviderId(providerId);
+        return organizationRepository.save(organization);
     }
 
     private Team createTeam(String name, String organization) {
@@ -507,11 +517,11 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         created.setNativeId(nativeIds.incrementAndGet());
         created.setName(name);
         created.setSlug(name);
-        created.setOrganization(organization);
+        created.setOrganization(organization(organization));
         created.setDescription("Team " + name);
         created.setHtmlUrl("https://github.com/orgs/" + organization + "/teams/" + name);
         created.setPrivacy(Team.Privacy.VISIBLE);
-        created.setProvider(ensureGitHubProvider());
+        created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         return teamRepository.save(created);
     }
 
@@ -525,7 +535,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         created.setPushedAt(Instant.now());
         created.setCreatedAt(Instant.now());
         created.setUpdatedAt(Instant.now());
-        created.setProvider(ensureGitHubProvider());
+        created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         return repositoryRepository.save(created);
     }
 
@@ -540,7 +550,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     private Label createLabel(String name, Repository owner) {
         Label created = new Label();
         created.setNativeId(nativeIds.incrementAndGet());
-        created.setProvider(ensureGitHubProvider());
+        created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         created.setName(name);
         created.setColor("0366d6");
         created.setDescription("Label " + name);

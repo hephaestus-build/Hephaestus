@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -235,7 +236,16 @@ class FollowService {
                         && !Boolean.TRUE.equals(transactions.execute(status -> freeze(feedbackId, publicRepository))))
                     return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
                 String type = issues.issueTypes(publicRepository).contains(plan.type()) ? plan.type() : null;
-                if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+                var refused = new AtomicBoolean();
+                boolean begun = attempt.fence().beginWrite(() -> {
+                    // The same decision again, under the report's lock: GitHub answered several reads since the plan.
+                    var now = plan(feedbackId);
+                    refused.set(now == null || now.refusal() != null);
+                    return !refused.get();
+                });
+                // The next plan carries the refusal, so the maintainer gets the comment that says why.
+                if (refused.get()) return publish(attempt, feedbackId);
+                if (!begun) return new ActionResult.Abandoned();
                 fenced = true;
                 issue = issues.create(publicRepository, plan.title(), plan.body(), type);
             } else if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
@@ -273,7 +283,11 @@ class FollowService {
             meters.promotion("published");
             return new ActionResult.Done(published.url());
         } catch (ProductFeedbackIssues.Held held) {
+            // An earlier call of this attempt can have created the issue, so this is no proof that nothing was written.
             return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends. Before a write that spends no attempt.
+            throw limited;
         } catch (RuntimeException failed) {
             meters.failed(failed);
             meters.promotion("failed");
@@ -347,9 +361,10 @@ class FollowService {
                             since));
             if (published.isPresent()) return new Promotion(recipient, published.get(), false);
         }
-        String privateName = destinations.current().getPrivateRepository();
-        if (privateName == null) return null;
-        var privateRepository = issues.repository(privateName).orElseThrow(PrivateDestinationUnreachable::new);
+        var destination = destinations.current();
+        if (destination.getPrivateRepository() == null) return null;
+        var privateRepository =
+                destination.reachPrivateRepository(issues).orElseThrow(PrivateDestinationUnreachable::new);
         return issues.findByMarker(privateRepository, marker, since)
                 .map(moved -> new Promotion(privateRepository, moved, true))
                 .orElse(null);

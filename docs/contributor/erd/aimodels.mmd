@@ -24,6 +24,15 @@ erDiagram
         BIGINT updated_by_account_id FK
         NUMERIC(10,2) personal_monthly_budget_usd
         NUMERIC(10,2) personal_account_monthly_budget_usd
+        NUMERIC(10,2) new_workspace_monthly_llm_budget_usd
+        BOOLEAN new_workspace_llm_budget_unlimited "NOT NULL"
+    }
+
+    LlmBudget {
+        VARCHAR(32) purse PK
+        NUMERIC(12,2) monthly_usd
+        VARCHAR(16) origin
+        BIGINT version "NOT NULL"
     }
 
     LlmCallPermit {
@@ -81,6 +90,7 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         VARCHAR(32) connection_platform
+        TIMESTAMPTZ key_refused_at
     }
 
     LlmModel {
@@ -169,6 +179,7 @@ erDiagram
         TIMESTAMPTZ settle_after
         BIGINT applied_instance_model_id
         BIGINT payer_account_id FK
+        TIMESTAMPTZ ended_at
     }
 
     PersonalModelAssignment {
@@ -190,6 +201,7 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         VARCHAR(32) connection_platform
+        TIMESTAMPTZ key_refused_at
     }
 
     WorkspaceLlmModel {

@@ -12,7 +12,13 @@ import type {
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
-import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
+import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
+import {
+	ROUTE_RENDER_WAIT,
+	loadRouteCode,
+	renderRouteAt,
+	testQueryClient,
+} from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.
 beforeAll(
@@ -38,6 +44,8 @@ const bugReport = {
 	heldBySilentMode: false,
 	allowPublic: false,
 } satisfies Wire<FeedbackItem>;
+
+const report = (id: string, message: string) => ({ ...bugReport, id, message });
 
 const resolvedNote = {
 	id: "f1f1f1f1-0000-0000-0000-000000000004",
@@ -166,7 +174,9 @@ describe("instance product feedback destinations", () => {
 					totalPages: 1,
 				}),
 			),
-			http.get("*/admin/email/status", () => HttpResponse.json({ configured: false })),
+			http.get("*/admin/email/status", () =>
+				HttpResponse.json({ configured: false, waitingForRetry: 0 }),
+			),
 			http.post(`*/admin/product-feedback/${bugReport.id}/file`, () => {
 				filed.push(bugReport.id);
 				return new HttpResponse(null, { status: 204 });
@@ -222,6 +232,7 @@ describe("instance product feedback destinations", () => {
 			dailyDraftLimit: 20,
 			paused: false,
 			newNoticeVersion: true,
+			acceptAnotherRepository: false,
 		});
 		// The saved answer reseeds the form: the box is clear again for the next notice.
 		await waitFor(() =>
@@ -356,6 +367,41 @@ describe("instance product feedback route", () => {
 		await screen.findByText(bugReport.message);
 		expect(requested.at(-1)).toBe("ALL");
 		expect(screen.getByText("2 pieces of feedback.")).not.toBeNull();
+	});
+
+	it("opens page 2 again when it exists again after its last report was resolved", async () => {
+		const first = report("f1f1f1f1-0000-0000-0000-000000000011", "On page 1");
+		let pages = [[first], [report("f1f1f1f1-0000-0000-0000-000000000012", "Last on page 2")]];
+		server.use(
+			http.get("*/admin/product-feedback", ({ request }) => {
+				const index = Number(new URL(request.url).searchParams.get("page"));
+				return HttpResponse.json({
+					content: pages.slice(index, index + 1).flat(),
+					page: index,
+					size: 1,
+					totalElements: pages.length,
+					totalPages: pages.length,
+				});
+			}),
+			http.patch("*/admin/product-feedback/:feedbackId", () => {
+				pages = [[first]];
+				return HttpResponse.json({ ...bugReport, resolvedAt: "2026-09-11T10:00:00.000Z" });
+			}),
+		);
+		const client = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
+		renderRouteAt("/admin/feedback", client);
+		const user = userEvent.setup();
+		await screen.findByText("On page 1", undefined, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("button", { name: "Go to next page" }));
+		await screen.findByText("Last on page 2");
+		await user.click(screen.getByRole("button", { name: "Mark resolved" }));
+		await screen.findByText("On page 1");
+
+		pages = [[first], [report("f1f1f1f1-0000-0000-0000-000000000013", "New on page 2")]];
+		await client.refetchQueries({ type: "active" });
+		await user.click(await screen.findByRole("button", { name: "Go to next page" }));
+
+		await screen.findByText("New on page 2");
 	});
 
 	it("shows when a held report becomes public and what the model drafted", async () => {

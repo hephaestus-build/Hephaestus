@@ -1,18 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Question;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService.CommitActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
@@ -35,20 +36,19 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     @Mock
     private CommitAuthorEnrichmentService commits;
 
-    @Mock
-    private ActiveScm credential;
+    private final SourceConnection connection = gitHubApp(1L, 1L);
 
     @Mock
     private GitHubUserProcessor users;
 
     @Mock
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     private GitHubCommitIdentityProvider provider;
 
     @BeforeEach
     void setUp() {
-        provider = new GitHubCommitIdentityProvider(commits, users, suppression);
+        provider = new GitHubCommitIdentityProvider(commits, users, removals);
     }
 
     private static GitHubUserDTO account(long databaseId) {
@@ -56,9 +56,9 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     private Map<Question, Answer> ask(List<CommitActor> actors) {
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(SHA, actors), null));
-        return provider.answer("o/r", 7L, 9L, credential, Set.of(QUESTION)).answers();
+        return provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION)).answers();
     }
 
     @Test
@@ -106,7 +106,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldNotCreateAUserForAnErasedAccount() {
-        when(suppression.isSuppressed(7L, "2", null)).thenReturn(true);
+        when(removals.isRemoved(7L, "2", null)).thenReturn(true);
 
         var answers = ask(List.of(new CommitActor("someone@example.com", account(2L), true)));
 
@@ -116,23 +116,23 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldGiveNoAnswerWhenGitHubDoesNotReturnTheCommit() {
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), null));
 
-        assertThat(provider.answer("o/r", 7L, 9L, credential, Set.of(QUESTION)).answers())
+        assertThat(provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION)).answers())
                 .isEmpty();
     }
 
     @Test
     void shouldDeferEveryUnansweredCommitOfAThrottledReadThoughTheQuotaLooksFree() {
         // A secondary limit, or a throttle answered with HTTP 200, while the tracked primary quota still has room.
-        Instant deadline = Instant.now().plus(Duration.ofMinutes(3));
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
-                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), deadline));
+        var pause = new Pause(Instant.now().plus(Duration.ofMinutes(3)), new CredentialGeneration(1L, 0L));
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
+                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), pause));
 
-        var batch = provider.answer("o/r", 1L, 9L, credential, Set.of(QUESTION));
+        var batch = provider.answer("o/r", 1L, 9L, connection, Set.of(QUESTION));
         assertThat(batch.answers()).isEmpty();
-        assertThat(batch.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(0L, 0L)));
+        assertThat(batch.stop()).isEqualTo(pause);
     }
 
     @Test
@@ -141,22 +141,22 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
         local.setId(3L);
         when(users.ensureExists(any(), any())).thenReturn(local);
         Question committer = new Question(SHA, "committer@example.com");
-        Instant deadline = Instant.now().plus(Duration.ofMinutes(3));
+        var pause = new Pause(Instant.now().plus(Duration.ofMinutes(3)), new CredentialGeneration(1L, 0L));
         // Under the throttle, the committer's null user is no answer, and the author's account is one.
-        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+        when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
                 .thenReturn(new CommitAuthorEnrichmentService.CommitActors(
                         Map.of(
                                 SHA,
                                 List.of(
                                         new CommitActor("someone@example.com", account(2L), true),
                                         new CommitActor("committer@example.com", null, false))),
-                        deadline));
+                        pause));
 
-        var mixed = provider.answer("o/r", 7L, 9L, credential, new LinkedHashSet<>(List.of(QUESTION, committer)));
-        var answered = provider.answer("o/r", 7L, 9L, credential, Set.of(QUESTION));
+        var mixed = provider.answer("o/r", 7L, 9L, connection, new LinkedHashSet<>(List.of(QUESTION, committer)));
+        var answered = provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION));
         assertThat(mixed.answers()).containsExactlyEntriesOf(Map.of(QUESTION, new Answer.Account(3L, 2L)));
         assertThat(answered.answers()).isEqualTo(mixed.answers());
-        assertThat(mixed.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(0L, 0L)));
+        assertThat(mixed.stop()).isEqualTo(pause);
         assertThat(answered.stop()).isEqualTo(mixed.stop());
     }
 }

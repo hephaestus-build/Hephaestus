@@ -7,6 +7,7 @@ import { themeColor } from "@/stories/theme-color";
 
 import { type Deferred, deferred } from "@/test/async";
 import { AddCollectionDialog } from "./AddCollectionDialog";
+import { OUTLINE_COLLECTION_READERS } from "./outline-collection-readers";
 
 const meta = preview.meta({
 	component: AddCollectionDialog,
@@ -101,6 +102,9 @@ export const PopulatedSearchable = meta.story({
 		const dialog = await screen.findByRole("dialog");
 
 		const mirrored = await within(dialog).findByRole("option", { name: /engineering/iu });
+		await expect(dialog).toHaveAccessibleDescription(
+			expect.stringContaining(OUTLINE_COLLECTION_READERS),
+		);
 		await expect(mirrored).toHaveAttribute("data-disabled");
 		within(dialog).getByText(/already mirrored/iu);
 
@@ -234,7 +238,10 @@ export const RegisteringSequentially = meta.story({
 		const dialog = await screen.findByRole("dialog");
 		await userEvent.click(await within(dialog).findByRole("option", { name: /product/iu }));
 		await userEvent.click(within(dialog).getByRole("option", { name: /design system/iu }));
-		await userEvent.click(within(dialog).getByRole("button", { name: /add 2 collections/iu }));
+		await userEvent.type(
+			within(dialog).getByRole("searchbox", { name: "Search Outline collections" }),
+			"{Enter}",
+		);
 
 		await expectSettledVisible(await within(dialog).findByText(/adding 1 of 2…/iu));
 		await expect(args.onRegister).toHaveBeenCalledOnce();

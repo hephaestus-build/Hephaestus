@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -22,20 +21,20 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineRosterIdentityResolver {
-    private final ConnectionService connections;
+    private final OutlineSources connections;
     private final GitProviderRegistry providers;
     private final MembershipRoster memberships;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
 
     public OutlineRosterIdentityResolver(
-            ConnectionService connections,
+            OutlineSources connections,
             GitProviderRegistry providers,
             MembershipRoster memberships,
-            PersonDataWriteFence fence) {
+            Removals removals) {
         this.connections = connections;
         this.providers = providers;
         this.memberships = memberships;
-        this.fence = fence;
+        this.removals = removals;
     }
 
     /** The Outline instance of a connection: its identity provider and its team. */
@@ -56,10 +55,10 @@ public class OutlineRosterIdentityResolver {
         if (subjects.isEmpty()) return;
         Instance instance = instance(document.getWorkspaceId(), document.getConnectionId());
         // The whole ordered lock set first, as a later single hold cannot invert the order.
-        if (fence.holdForWrite(subjects.stream().map(instance::identity).toList())) return;
+        if (removals.holdForWrite(subjects.stream().map(instance::identity).toList())) return;
         Set<String> refused = new LinkedHashSet<>();
         for (String subject : subjects) {
-            if (!fence.holdForWrite(List.of(instance.identity(subject)))) refused.add(subject);
+            if (!removals.holdForWrite(List.of(instance.identity(subject)))) refused.add(subject);
         }
         String creator = document.getCreatedBySubject();
         if (creator != null && refused.contains(creator)) {
@@ -99,13 +98,11 @@ public class OutlineRosterIdentityResolver {
     private record Endpoint(String serverUrl, @Nullable String team) {}
 
     private Endpoint endpoint(long workspaceId, long connectionId) {
-        var connection = connections.findInWorkspace(workspaceId, connectionId).orElseThrow();
-        if (!(connection.getConfig() instanceof ConnectionConfig.OutlineConfig config))
-            throw new IllegalArgumentException("Document requires an Outline connection");
-        String serverUrl = config.serverUrl();
+        var connection = connections.find(workspaceId, connectionId).orElseThrow();
+        String serverUrl = connection.serverUrl();
         if (serverUrl == null || serverUrl.isBlank())
             throw new IllegalArgumentException("Outline server URL is required");
-        return new Endpoint(serverUrl, connection.getInstanceKey());
+        return new Endpoint(serverUrl, connection.teamId());
     }
 
     public void recordAuthors(OutlineDocument document) {

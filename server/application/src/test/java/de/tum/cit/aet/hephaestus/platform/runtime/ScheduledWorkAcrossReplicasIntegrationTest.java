@@ -3,18 +3,20 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateNonceCleanupJob;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedelivery;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
-import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedelivery;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -51,6 +53,9 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceRepository workspaces;
 
+    @Autowired
+    private AccountRepository accounts;
+
     private static ConfigurableApplicationContext secondReplica;
 
     @Autowired
@@ -75,7 +80,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
                 TestSecurityConfig.class,
                 TestAsyncConfiguration.class,
                 SharedEventRecorder.class,
-                StubInstallationRepositoryEnumerator.class,
+                StubInstallationRepositoryListing.class,
                 SharedTestDoubles.class,
                 AgentHandlerTestDoubles.class);
         application.setAdditionalProfiles("test");
@@ -156,7 +161,9 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
                     nonce,
                     workspace.getId(),
                     IntegrationKind.GITHUB,
-                    Instant.now().minus(Duration.ofDays(3650)));
+                    Instant.now().minus(Duration.ofDays(3650)),
+                    Objects.requireNonNull(
+                            accounts.save(new Account("Nonce admin")).getId()));
             SimpleLock held = secondLocks
                     .lock(new LockConfiguration(Instant.now(), name, Duration.ofMinutes(1), Duration.ZERO))
                     .orElseThrow();

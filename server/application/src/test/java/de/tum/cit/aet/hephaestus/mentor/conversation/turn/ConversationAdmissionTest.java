@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetExhaustedException;
+import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmUnpricedUsageBlockedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -38,8 +39,8 @@ class ConversationAdmissionTest extends BaseUnitTest {
     private final RunModelStarts models = mock(RunModelStarts.class);
     private final RunModelBudgets budgets = mock(RunModelBudgets.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final ConversationAdmission admission = new ConversationAdmission(
-            routes, preferences, mock(PersonProcessingSuppression.class), models, budgets, meters);
+    private final ConversationAdmission admission =
+            new ConversationAdmission(routes, preferences, mock(Removals.class), models, budgets, meters);
 
     private static final ModelTarget TARGET = new ModelTarget(UsageFundingSource.WORKSPACE, 8L, 9L, 1L);
     private static final ModelRoute ROUTE =
@@ -60,7 +61,7 @@ class ConversationAdmissionTest extends BaseUnitTest {
     void shouldRunTheTurnWithTheAdmittedModelAndPriceWhenItsPurseMaySpend() {
         when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
         when(models.admit(ROUTE)).thenReturn(ADMITTED);
-        when(budgets.verdict(1L, UsageFundingSource.WORKSPACE)).thenReturn(LlmBudgetBlockReason.NONE);
+        when(budgets.verdict(1L, ROUTE.admittedAs(ADMITTED))).thenReturn(LlmBudgetBlockReason.NONE);
 
         var config = admission.admit(1L, 20L);
 
@@ -78,7 +79,7 @@ class ConversationAdmissionTest extends BaseUnitTest {
     void shouldRefuseTheTurnAndCountItWhenTheAdmittedConnectionsPurseIsSpent() {
         when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
         when(models.admit(ROUTE)).thenReturn(ADMITTED);
-        when(budgets.verdict(1L, UsageFundingSource.WORKSPACE)).thenReturn(LlmBudgetBlockReason.EXHAUSTED);
+        when(budgets.verdict(1L, ROUTE.admittedAs(ADMITTED))).thenReturn(LlmBudgetBlockReason.EXHAUSTED);
 
         assertThatThrownBy(() -> admission.admit(1L, 20L)).isInstanceOf(LlmBudgetExhaustedException.class);
         assertThat(meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
@@ -90,9 +91,32 @@ class ConversationAdmissionTest extends BaseUnitTest {
     void shouldRefuseTheTurnWhenThePolicyBlocksUnpricedUsage() {
         when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
         when(models.admit(ROUTE)).thenReturn(ADMITTED);
-        when(budgets.verdict(1L, UsageFundingSource.WORKSPACE)).thenReturn(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
+        when(budgets.verdict(1L, ROUTE.admittedAs(ADMITTED))).thenReturn(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
 
         assertThatThrownBy(() -> admission.admit(1L, 20L)).isInstanceOf(LlmUnpricedUsageBlockedException.class);
+    }
+
+    /** The admitted model's own provider pays, so the refusal names the workspace admin who chooses its cap. */
+    @Test
+    void shouldRefuseAPaidTurnWhenNobodyChoseTheBudgetAndNameWhoChooses() {
+        when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
+        when(models.admit(ROUTE)).thenReturn(ADMITTED);
+        when(budgets.verdict(1L, ROUTE.admittedAs(ADMITTED))).thenReturn(LlmBudgetBlockReason.NOT_CHOSEN);
+
+        assertThatThrownBy(() -> admission.admit(1L, 20L))
+                .isInstanceOf(LlmBudgetNotChosenException.class)
+                .hasMessage("Nobody has chosen a monthly cap for this workspace's own AI provider. "
+                        + "A workspace admin chooses an amount or No limit under AI usage.");
+        assertThat(meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
+                        .count())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldNameTheInstanceAdminWhenNobodyChoseTheSharedModelBudget() {
+        assertThat(new LlmBudgetNotChosenException(UsageFundingSource.INSTANCE))
+                .hasMessage("Nobody has chosen a monthly budget for this workspace's shared AI models. "
+                        + "An instance admin chooses an amount or No limit under AI usage.");
     }
 
     /**

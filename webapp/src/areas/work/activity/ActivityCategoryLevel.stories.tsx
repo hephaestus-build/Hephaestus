@@ -11,10 +11,17 @@ import { Stateful } from "@/stories/stateful";
 import { categoryChartStateOf } from "./activity-category-chart";
 import { categoryLevel } from "./activity-search";
 import { ActivityCategoryLevel } from "./ActivityCategoryLevel";
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 
-const onCopy = fn(async () => {
-	/* the copy is the route's */
-});
+const copy: CopyWorkActionProps = {
+	open: false,
+	onOpenChange: fn(),
+	state: { status: "loading" },
+	onCopy: fn(),
+};
+
+const onRetryChart = fn();
+const onRetryTimeline = fn();
 
 const reviews = WORK_LOG.flatMap((item) => {
 	const actions = item.actions.filter((action) => action.kind.startsWith("REVIEW_"));
@@ -39,7 +46,7 @@ const meta = preview.meta({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore: fn(),
-			onCopy,
+			copy,
 		},
 		subject: { people: "one", login: "ada" },
 	},
@@ -71,8 +78,8 @@ export const Default = meta.story({
 		await expect(panel.getByRole("heading", { level: 2, name: "Reviews" })).toBeVisible();
 		await expect(panel.getByText("Last 30 days · Ada Lovelace")).toBeVisible();
 		await expect(panel.getByRole("figure")).toHaveAccessibleName(/reviewed\. Busiest week/u);
-		await userEvent.click(panel.getByRole("button", { name: "Copy as Markdown" }));
-		await expect(onCopy).toHaveBeenCalledOnce();
+		await userEvent.click(panel.getByRole("button", { name: "Copy as text" }));
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
 	},
 });
 
@@ -85,13 +92,13 @@ export const Empty = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore: fn(),
-			onCopy,
+			copy,
 		},
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("No activity in this range")).toBeVisible();
-		await expect(panel.queryByRole("button", { name: "Copy as Markdown" })).not.toBeInTheDocument();
+		await expect(panel.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
 	},
 });
 
@@ -108,6 +115,48 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.queryByRole("figure")).not.toBeInTheDocument();
-		await expect(panel.queryByRole("button", { name: "Copy as Markdown" })).not.toBeInTheDocument();
+		await expect(panel.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
+	},
+});
+
+/** The chart and the timeline are two reads: each names its own failure and has its own Retry. */
+export const Failed = meta.story({
+	args: {
+		chart: {
+			status: "error",
+			error: new Error("Network down"),
+			pending: false,
+			onRetry: onRetryChart,
+		},
+		workLog: {
+			status: "error",
+			error: new Error("Network down"),
+			pending: false,
+			onRetry: onRetryTimeline,
+		},
+	},
+	play: async ({ userEvent }) => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("We could not load the chart")).toBeVisible();
+		await expect(panel.getByText("We could not load activity")).toBeVisible();
+		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
+		const retries = panel.getAllByRole("button", { name: "Retry" });
+		await expect(retries).toHaveLength(2);
+		for (const retry of retries) {
+			await userEvent.click(retry);
+		}
+		await expect(onRetryChart).toHaveBeenCalledOnce();
+		await expect(onRetryTimeline).toHaveBeenCalledOnce();
+	},
+});
+
+/** Nobody by the owner's login contributed in the period, so there is no chart and no timeline. */
+export const Absent = meta.story({
+	args: { absent: true },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("No activity in this range")).toBeVisible();
+		await expect(panel.queryByRole("figure")).not.toBeInTheDocument();
+		await expect(panel.queryByRole("heading", { name: "Timeline" })).not.toBeInTheDocument();
 	},
 });

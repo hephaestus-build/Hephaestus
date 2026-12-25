@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,9 +41,6 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     private ItemIndexService itemIndex;
 
     @Autowired
-    private WorkRestoreTarget targets;
-
-    @Autowired
     private RestoreCheckStore restoreChecks;
 
     @ParameterizedTest
@@ -51,9 +48,9 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     void shouldSkipALaterCopyWhenTheCanonicalTargetWasRead(
             IdentityProviderType providerKind, boolean pullRequest, String providerTarget) {
         createReviewOn(mirrorWork(providerKind, pullRequest));
-        var target = targets.restoreTarget(workspace.getId(), itemId).orElseThrow();
-        assertThat(target.providerTarget()).isEqualTo(providerTarget);
-        assertThat(target.targetCreatedAt()).isEqualTo(AT);
+        var target = workEvidence.work(workspace.getId(), itemId).orElseThrow();
+        assertThat(target.target()).isEqualTo(providerTarget);
+        assertThat(target.createdAt()).isEqualTo(AT);
         UUID feedbackId =
                 piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null).getId();
         String lane = FeedbackSendQueue.lane(feedbackId) + ":"
@@ -95,7 +92,7 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
         connectActivitySource(workspace, provider);
         var repository = new Repository();
         repository.setNativeId(5151L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("restore");
         repository.setNameWithOwner("feedback-org/restore");
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
@@ -107,7 +104,7 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
 
         Issue work = pullRequest ? new PullRequest() : new Issue();
         work.setNativeId(8720L);
-        work.setProvider(provider);
+        work.setProviderId(Objects.requireNonNull(provider.getId()));
         work.setRepository(stored);
         work.setTitle("Work restored from the mirror");
         work.setNumber(23);

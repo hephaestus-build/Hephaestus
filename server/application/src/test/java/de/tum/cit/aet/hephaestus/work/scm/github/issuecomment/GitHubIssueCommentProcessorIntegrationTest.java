@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityScope;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityWorkCursor;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -38,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
@@ -46,6 +50,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigInteger;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -54,10 +59,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.hibernate.Hibernate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.Limit;
@@ -81,6 +89,9 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubIssueCommentProcessor processor;
+
+    @Autowired
+    private GitHubIssueProcessor issueProcessor;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -149,7 +160,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + TEST_ORG_ID);
         org.setHtmlUrl("https://github.com/" + TEST_ORG_LOGIN);
-        org.setProvider(githubProvider);
+        org.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository
@@ -164,7 +175,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(githubProvider);
+        testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -181,7 +192,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         // Create issue
         testIssue = new Issue();
         testIssue.setNativeId(TEST_ISSUE_ID);
-        testIssue.setProvider(githubProvider);
+        testIssue.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testIssue.setNumber(42);
         testIssue.setTitle("Test Issue");
         testIssue.setState(Issue.State.OPEN);
@@ -193,7 +204,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext createContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository);
+        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITHUB);
     }
 
     private GitHubCommentDTO createCommentDTO(Long id, String body) {
@@ -219,13 +230,13 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositoryRepository.save(repository);
     }
 
     private <T extends Issue> T stored(T work, Repository repository, int number, long nativeId) {
         work.setNativeId(nativeId);
-        work.setProvider(repository.getProvider());
+        work.setProviderId(repository.getProviderId());
         work.setNumber(number);
         work.setTitle("Work " + number);
         work.setState(Issue.State.OPEN);
@@ -249,7 +260,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     private IssueComment storedComment(Issue parent, long nativeId) {
         var comment = new IssueComment();
         comment.setNativeId(nativeId);
-        comment.setProvider(parent.getProvider());
+        comment.setProviderId(parent.getProviderId());
         comment.setIssue(parent);
         comment.setBody("Comment " + nativeId);
         comment.setHtmlUrl(parent.getHtmlUrl() + "#issuecomment-" + nativeId);
@@ -328,7 +339,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(Objects.requireNonNull(processor.process(
                                     createCommentDTO(5L, "Comment 5"),
                                     42,
-                                    ProcessingContext.forSync(testWorkspace.getId(), gitlabRepository)))
+                                    ProcessingContext.forSync(
+                                            testWorkspace.getId(), gitlabRepository, IdentityProviderType.GITLAB)))
                             .getIssue())
                     .isNotNull()
                     .extracting(Issue::getId)
@@ -482,7 +494,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             // Create initial comment
             IssueComment existing = new IssueComment();
             existing.setNativeId(TEST_COMMENT_ID);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             existing.setBody("Original body");
             existing.setHtmlUrl("https://github.com/test");
             existing.setCreatedAt(Instant.now());
@@ -514,7 +526,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             // Create initial comment with matching data
             IssueComment existing = new IssueComment();
             existing.setNativeId(TEST_COMMENT_ID);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             existing.setBody("Same body");
             existing.setHtmlUrl(
                     "https://github.com/" + TEST_REPO_FULL_NAME + "/issues/42#issuecomment-" + TEST_COMMENT_ID);
@@ -630,6 +642,21 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getIssue().getId()).isEqualTo(createdIssue.getId());
         }
 
+        @Test
+        void shouldStoreNoStubForAnIssueThatGitHubDeleted() {
+            GitHubIssueDTO issueDto = createIssueDTOForNewIssue(NEW_ISSUE_ID, false);
+            issueProcessor.processDeleted(issueDto, createContext());
+
+            assertThat(processor.processWithParentCreation(
+                            createCommentDTO(TEST_COMMENT_ID, "Written before the deletion"),
+                            issueDto,
+                            createContext()))
+                    .isNull();
+
+            assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 100))
+                    .isEmpty();
+        }
+
         /** A stub names no erased person as assignee (#6188), in the session as in the database. */
         @Test
         void shouldAssignNoErasedPersonToAStub() {
@@ -641,7 +668,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     githubProvider.getId(),
                     "erased-assignee"));
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     githubProvider.getId(),
@@ -792,7 +819,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             // Create comment to delete
             IssueComment existing = new IssueComment();
             existing.setNativeId(TEST_COMMENT_ID);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             existing.setBody("To be deleted");
             existing.setHtmlUrl("https://github.com/test");
             existing.setCreatedAt(Instant.now());
@@ -821,7 +848,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             // Create comment with bidirectional relationship set up
             IssueComment existing = new IssueComment();
             existing.setNativeId(TEST_COMMENT_ID);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             existing.setBody("Comment to test bidirectional sync");
             existing.setHtmlUrl("https://github.com/test");
             existing.setCreatedAt(Instant.now());
@@ -843,6 +870,64 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
         }
 
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldNotStoreADeletedItemAgain(boolean storedBefore) {
+            GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Deleted on GitHub");
+            if (storedBefore)
+                assertThat(processor.process(dto, 42, createContext())).isNotNull();
+            processor.delete(TEST_COMMENT_ID, createContext());
+            eventListener.clear();
+
+            assertThat(processor.process(dto, 42, createContext())).isNull();
+
+            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                    .isEmpty();
+            assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
+                    .isEmpty();
+            assertThat(processor.process(createCommentDTO(TEST_COMMENT_ID + 1, "Still there"), 42, createContext()))
+                    .isNotNull();
+        }
+
+        @Test
+        void shouldDeleteTheCommentThatASyncStoresAtTheSameTime() {
+            CompletableFuture<Void> deletion = transactionTemplate.execute(status -> {
+                processor.process(createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext());
+                var waiting = CompletableFuture.runAsync(() -> processor.delete(TEST_COMMENT_ID, createContext()));
+                awaitSessionThatWaitsForThisOne();
+                return waiting;
+            });
+            Objects.requireNonNull(deletion).join();
+
+            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldNotStoreTheCommentThatAnEventDeletesAtTheSameTime() {
+            CompletableFuture<Boolean> skipped = transactionTemplate.execute(status -> {
+                processor.delete(TEST_COMMENT_ID, createContext());
+                var waiting = CompletableFuture.supplyAsync(() -> processor.process(
+                                createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext())
+                        == null);
+                awaitSessionThatWaitsForThisOne();
+                return waiting;
+            });
+
+            assertThat(Objects.requireNonNull(skipped).join()).isTrue();
+            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                    .isEmpty();
+        }
+
+        private void awaitSessionThatWaitsForThisOne() {
+            Integer holder = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            holder)));
+        }
+
         @Test
         void shouldHandleNullCommentId() {
             processor.delete(null, createContext());
@@ -862,10 +947,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCommitRemainingCommentsAcrossPagesWhenInputProviderIsDetached() {
+    void shouldCommitRemainingCommentsAcrossPagesOfARepositoryFromAnEarlierTransaction() {
         Repository detachedRepository = Objects.requireNonNull(transactionTemplate.execute(
                 status -> repositoryRepository.findById(testRepository.getId()).orElseThrow()));
-        assertThat(Hibernate.isInitialized(detachedRepository.getProvider())).isFalse();
+        assertThat(detachedRepository.getProviderId()).isEqualTo(githubProviderId());
         Issue detachedIssue = new Issue();
         detachedIssue.setId(testIssue.getId());
         detachedIssue.setNumber(testIssue.getNumber());
@@ -874,7 +959,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         var provider = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(RequestSpec.class);
-        when(provider.forScope(testWorkspace.getId())).thenReturn(client);
+        when(provider.forScope(eq(testWorkspace.getId()), any())).thenReturn(client);
         when(provider.getRateLimitRemaining(testWorkspace.getId())).thenReturn(5000);
         when(client.documentName("GetIssueComments")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
@@ -888,7 +973,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 applicationContext.getBean(GitHubExceptionClassifier.class),
                 applicationContext.getBean(GitHubGraphQlSyncCoordinator.class),
                 repositoryRepository,
-                transactionTemplate);
+                SourceWritesFixture.over(transactionTemplate));
 
         Integer count = transactionTemplate.execute(
                 status -> service.syncRemainingComments(testWorkspace.getId(), detachedIssue, "embedded-page")

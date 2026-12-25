@@ -1,0 +1,68 @@
+package de.tum.cit.aet.hephaestus.work.itemevent;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@PersonDataStores({"item_event", "item_event_evidence", "item_event_requester"})
+public class ItemEventPersonDataCatalog implements PersonDataCatalog {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+
+    @Override
+    public List<PersonDataContributor> contributors() {
+        return List.of(
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "item_event",
+                        "item_event",
+                        "t.actor_user_id = ANY(:users)",
+                        "id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,reason,decided_at,last_attempted_at,retry_at,requested_by_id,actor_user_id",
+                        "id",
+                        "actor_user_id=NULL",
+                        400),
+                // Retained occasion evidence copies words and people beyond the actor. It is selected by every person
+                // it copied, by mirror user or by the native identity it keeps, so a person whose mirror row is gone
+                // is still found. The personal export lists the occasion, not the other people's words. Erasure
+                // leaves only the statement that the record was erased and its fixed expiry, which names no person
+                // and still bounds the copies made from it.
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "item_event_evidence",
+                        "item_event",
+                        "jsonb_typeof(t.evidence->'participants')='array' AND EXISTS (SELECT 1 FROM"
+                                + " jsonb_array_elements(t.evidence->'participants') p"
+                                + " WHERE CAST(p->>'userId' AS bigint) = ANY(:users)"
+                                + " OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))"
+                                + " AS i(\"providerId\" bigint,subject text,\"teamId\" text)"
+                                + " WHERE CAST(p->'identity'->>'providerId' AS bigint)=i.\"providerId\""
+                                + " AND p->'identity'->>'subject'=i.subject))",
+                        "id,workspace_id,item_id,name,occurred_at,found_by,evidence_expires_at",
+                        "id",
+                        "evidence=jsonb_build_object('unretained','ERASED')",
+                        400),
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "item_event_requester",
+                        "item_event",
+                        "t.requested_by_id = :account",
+                        "id,workspace_id,item_id,name,state,occurred_at,requested_by_id",
+                        "id",
+                        "requested_by_id=NULL",
+                        400));
+    }
+}

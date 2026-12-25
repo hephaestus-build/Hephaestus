@@ -23,7 +23,7 @@ function header(source: string) {
 }
 
 function remap(name: string, move: Move) {
-	const match = /^(?<type>[\w.]+?\.[A-Z][\w$]*)/u.exec(name)?.groups?.type;
+	const match = /^(?<type>[\w.]+?\.[A-Z]\w*)/u.exec(name)?.groups?.type;
 	if (match === undefined) {
 		return name;
 	}

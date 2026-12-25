@@ -13,7 +13,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -39,7 +41,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullReq
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -52,6 +54,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
@@ -129,7 +132,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         lenient().when(syncProperties.extendedGraphqlTimeout()).thenReturn(Duration.ofSeconds(30));
         lenient().when(syncProperties.paginationThrottle()).thenReturn(Duration.ZERO);
 
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(graphQlClient);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(graphQlClient);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(5000);
         lenient().when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false);
 
@@ -149,7 +152,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 reviewCommentSyncService,
                 issueCommentProcessor,
                 issueCommentSyncService,
-                transactionTemplate,
+                SourceWritesFixture.over(transactionTemplate),
                 syncProperties,
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
                 exceptionClassifier,
@@ -260,11 +263,10 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(repositoryRepository.findById(REPO_ID)).thenReturn(Optional.of(repository));
             when(pullRequestProcessor.process(any(), any())).thenReturn(createPullRequest());
 
-            boolean refreshed = service.refreshPullRequest(SCOPE_ID, repository, PR_NUMBER);
+            boolean refreshed = service.refreshPullRequest(SCOPE_ID, repository, PR_NUMBER, EventAttempt.none());
 
             assertThat(refreshed).isTrue();
             verify(requestSpec).variable("number", PR_NUMBER);
-            verify(graphQlClientProvider).trackRateLimit(SCOPE_ID, response);
             ArgumentCaptor<GitHubPullRequestDTO> captor = ArgumentCaptor.forClass(GitHubPullRequestDTO.class);
             verify(pullRequestProcessor).process(captor.capture(), any(ProcessingContext.class));
             assertThat(captor.getValue().number()).isEqualTo(PR_NUMBER);
@@ -276,10 +278,45 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
 
-            boolean refreshed = service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER);
+            boolean refreshed =
+                    service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventAttempt.none());
 
             assertThat(refreshed).isFalse();
             verify(pullRequestProcessor, never()).process(any(), any());
+        }
+    }
+
+    @Nested
+    class UnknownCounts {
+
+        @BeforeEach
+        void githubIsAway() {
+            when(graphQlClient.documentName("GetPullRequestByNumber")).thenReturn(requestSpec);
+            when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
+            when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
+        }
+
+        @Test
+        void shouldReadEachListedPullRequestByNumberAlsoAfterOneFailed() {
+            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
+                    .thenReturn(List.of(7, 9));
+
+            service.readUnknownCounts(SCOPE_ID, createRepository());
+
+            verify(requestSpec).variable("number", 7);
+            verify(requestSpec).variable("number", 9);
+        }
+
+        @Test
+        void shouldStopWhenTheRateLimitIsCritical() {
+            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
+                    .thenReturn(List.of(7, 9));
+            when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false, true);
+
+            service.readUnknownCounts(SCOPE_ID, createRepository());
+
+            verify(requestSpec).variable("number", 7);
+            verify(requestSpec, never()).variable("number", 9);
         }
     }
 

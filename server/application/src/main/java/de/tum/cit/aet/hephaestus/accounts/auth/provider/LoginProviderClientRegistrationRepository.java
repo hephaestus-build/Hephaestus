@@ -4,7 +4,6 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityProviderCatalog;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -41,7 +40,7 @@ public class LoginProviderClientRegistrationRepository
     private final OidcDiscovery discovery;
 
     private final String callbackBase;
-    private final PinnedOAuthApp.Registration app;
+    private final FigmaApp.Registration app;
     private final AuthProperties authProperties;
     public static final String PINNED_PROVIDER = "hephaestus.pinned-provider";
 
@@ -70,7 +69,7 @@ public class LoginProviderClientRegistrationRepository
             ScmServerEndpointPolicy scmEndpoints,
             SystemSecrets secrets,
             OidcDiscovery discovery,
-            PinnedOAuthApp.Registration app,
+            FigmaApp.Registration app,
             AuthProperties authProperties) {
         this.app = app;
         this.authProperties = authProperties;

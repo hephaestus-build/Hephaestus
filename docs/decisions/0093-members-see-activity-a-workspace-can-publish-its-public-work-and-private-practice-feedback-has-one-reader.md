@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)
+**Amended by:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md)
 
 **Supersedes:** [ADR 0045](0045-activity-counts-work-and-never-ranks-people.md), [ADR 0047](0047-the-practice-profile-has-one-reader.md), [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md)
 
@@ -145,3 +145,13 @@ No architecture rule covers rules 18 and 24. Code review catches a user paramete
 - [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md#considered-options): a public read of the whole workspace, and opt-in for people without an account. Rule 9 now hides them by default.
 - [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md#considered-options): an email with a notice period, and a banner on every page.
 - [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md#access): `Cache-Control: public, max-age=60`.
+
+## Update — 2026-12-24: the public page is on the instance host
+
+[ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) supersedes ADR 0155.
+The public activity page of a workspace is under `/w/<slug>` on the instance host.
+
+## Update — 2026-12-24: the overview shows the work first, and nobody has a position
+
+[ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) replaces rule 4, and rule 5 for Workspace activity. Positions also go from the public page, so rule 14 has none to compute.
+`people-positions.ts` and its test are deleted.

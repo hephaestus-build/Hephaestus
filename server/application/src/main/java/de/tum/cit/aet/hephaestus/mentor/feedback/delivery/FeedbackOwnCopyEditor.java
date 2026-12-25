@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
@@ -42,9 +44,15 @@ public class FeedbackOwnCopyEditor {
     private final List<LineNoteWriter> notes;
     private final FeedbackSendTransactions transactions;
     private final FeedbackVisibilityService visibility;
+    private final FeedbackTargetResolver targets;
     private final Clock clock;
 
-    public void edit(
+    /**
+     * Returns the limit that stopped the edit, or null if the edit did all that it can or the writes are
+     * {@linkplain FirstWrite#busy() busy}. The copies that it did not start stay planned, and the next attempt goes on
+     * with them.
+     */
+    public ProviderReply.@Nullable ThrottleException edit(
             FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
         var row = attempt.feedback();
         long workspace = row.getWorkspaceId();
@@ -62,18 +70,18 @@ public class FeedbackOwnCopyEditor {
             // not write. A started write needs the predecessor's copies to read it back.
             if (previousFeedback.isEmpty()
                     && attempt.copies().stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED))
-                return;
+                return null;
             if (previousFeedback
                     .orElseThrow()
                     .getComposition()
                     .path("humanControlled")
-                    .asBoolean()) return;
+                    .asBoolean()) return null;
             owned = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace, previous);
         }
         var matching = readers.stream()
                 .filter(reader -> reader.kind() == target.integration().kind())
                 .toList();
-        if (matching.size() != 1) return;
+        if (matching.size() != 1) return null;
         var reader = matching.getFirst();
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED)
@@ -89,12 +97,27 @@ public class FeedbackOwnCopyEditor {
                         workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.LINEAGE_CLOSED);
                 continue;
             }
+            if (!started && copies.removalAskedOfComment(workspace, feedbackId, prior.nativeRef())) {
+                transactions.withholdCopies(
+                        workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.REACTED_DISAGREE);
+                continue;
+            }
             var comment = new FeedbackSendTransactions.EditedComment(prior.nativeRef(), prior.url());
             if (started && copy.getEditedRef() == null)
                 transactions.nameEditedComment(workspace, feedbackId, owner, copy.getId(), comment);
             var readAt = clock.instant();
             var marker = started ? Objects.requireNonNull(copy.getWriteMarker()) : prior.marker();
-            var observed = read(reader, target, copy, prior, marker);
+            var reading = targets.current(target);
+            CopyReadback observed;
+            try {
+                observed = read(reader, reading, copy, prior, marker);
+                if (!started && observed.allowsEdit() && copy.getKind() != FeedbackCopyKind.SUMMARY)
+                    reader.checkEditLimit(reading);
+            } catch (RuntimeException failure) {
+                var limit = limitOf(failure);
+                if (limit == null) throw failure;
+                return limit;
+            }
             if (started) {
                 if (observed.status().confirmed()) confirmed(copy, prior, owner);
                 else if (observed.status() == CopyReadback.Status.GONE)
@@ -106,24 +129,53 @@ public class FeedbackOwnCopyEditor {
                 // The cutoff can pass during the read; then the closed lineage is why no edit follows.
                 var reason = closedToEdits(workspace, previous)
                         ? FeedbackStopReason.LINEAGE_CLOSED
-                        : FeedbackStopReason.DELIVERY_UNCONFIRMED;
+                        : observed.status() == CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT
+                                ? FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT
+                                : FeedbackStopReason.DELIVERY_UNCONFIRMED;
                 transactions.withholdCopies(workspace, feedbackId, owner, List.of(copy.getId()), reason);
                 continue;
             }
-            if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment)))
+            if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment))) {
+                if (writes.busy()) return null;
                 continue;
-            var update = update(attempt, target, copy, prior);
+            }
+            var editing = targets.current(target);
+            CopyUpdateReceipt update;
+            try {
+                update = update(attempt, editing, copy, prior);
+            } catch (OutboundEgressSuppressedException held) {
+                // The lost post that an adopted copy edits is still on the work, so that copy stays unconfirmed.
+                if (adopted)
+                    transactions.unconfirmed(
+                            workspace,
+                            feedbackId,
+                            owner,
+                            copy.getId(),
+                            "Hephaestus held back the edit of the copy found on the work.");
+                else transactions.withholdEdit(workspace, feedbackId, owner, copy.getId(), null);
+                continue;
+            }
             if (!copy.getId().equals(update.copyId())
                     || (update.externalRef() != null && !prior.nativeRef().equals(update.externalRef())))
                 throw new IllegalArgumentException("A quiet edit must keep its original provider reference.");
+            if (update.kind() == CopyUpdateKind.LIMITED) {
+                transactions.editLimited(workspace, feedbackId, owner, copy.getId());
+                // The receipt has no time. The client knows it, and the read of the next attempt waits for it.
+                return new ProviderReply.ThrottleException(clock.instant());
+            }
             if (update.kind() == CopyUpdateKind.GONE) {
                 transactions.absent(workspace, feedbackId, owner, copy.getId(), clock.instant());
                 continue;
             }
+            // The lost post that an adopted copy edits is still on the work, so that copy is not withheld as absent.
+            if (update.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT && !adopted) {
+                transactions.withholdEdit(
+                        workspace, feedbackId, owner, copy.getId(), FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+                continue;
+            }
             if (update.kind() == CopyUpdateKind.EDITED && !adopted) {
                 // A mutation can acknowledge the original id without proving that the new revision is visible.
-                var revision = read(reader, target, copy, prior, Objects.requireNonNull(copy.getWriteMarker()));
-                if (revision.status().confirmed()) {
+                if (showsTheEdit(reader, editing, copy, prior)) {
                     confirmed(copy, prior, owner);
                     continue;
                 }
@@ -134,9 +186,27 @@ public class FeedbackOwnCopyEditor {
                     owner,
                     copy.getId(),
                     update.kind() == CopyUpdateKind.UNSUPPORTED
+                                    || update.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT
                             ? "The provider refused to edit the copy found on the work."
                             : "The provider did not confirm the corrected copy.");
         }
+        return null;
+    }
+
+    private static boolean showsTheEdit(
+            FeedbackCopyReader reader, FeedbackTarget target, FeedbackCopy copy, Prior prior) {
+        try {
+            return read(reader, target, copy, prior, Objects.requireNonNull(copy.getWriteMarker()))
+                    .status()
+                    .confirmed();
+        } catch (RuntimeException failure) {
+            if (limitOf(failure) == null) throw failure;
+            return false;
+        }
+    }
+
+    private static ProviderReply.@Nullable ThrottleException limitOf(RuntimeException failure) {
+        return ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
     }
 
     private static CopyReadback read(

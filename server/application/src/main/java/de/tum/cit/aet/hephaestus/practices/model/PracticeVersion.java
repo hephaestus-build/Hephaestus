@@ -104,22 +104,26 @@ public class PracticeVersion {
     }
 
     /**
-     * Whether this version was saved to be tried, beside the practice's current version. It never becomes current, and
-     * history views leave it out (ADR 0118 decision 7).
+     * Whether this version was saved as a proposal, beside the practice's current version. It never becomes current, and
+     * history views leave it out (ADR 0118 decision 7). The column is called {@code tried}, but it says nothing about a
+     * trial.
      */
     @ColumnDefault("false")
     @Column(name = "tried", nullable = false, updatable = false)
-    private boolean tried;
+    private boolean proposed;
 
     /**
-     * When an admin took this tried version out of the proposals; null while it waits there. Saving the same definition
+     * When an admin took this proposed version out of the proposals; null while it waits there. Saving the same definition
      * again clears it. The version and its trials stay either way.
      */
     @Column(name = "dismissed_at", updatable = false)
     private @Nullable Instant dismissedAt;
 
-    /** The commit of the practice repository that the definition was read at; null for a version edited in Hephaestus. */
-    @Column(name = "source_commit", length = 64, updatable = false)
+    /**
+     * The commit that the definition was read at, when it came from a repository; null for every other version. No
+     * version gets one now (ADR 0199).
+     */
+    @Column(name = "source_commit", length = 64, insertable = false, updatable = false)
     private @Nullable String sourceCommit;
 
     /**
@@ -161,14 +165,12 @@ public class PracticeVersion {
             int number,
             JsonNode definition,
             @Nullable Long createdByAccountId,
-            boolean tried,
-            @Nullable String sourceCommit,
+            boolean proposed,
             String identityKey,
             String comparabilityClass) {
         this.identityKey = Objects.requireNonNull(identityKey);
         this.comparabilityClass = Objects.requireNonNull(comparabilityClass);
-        this.tried = tried;
-        this.sourceCommit = sourceCommit;
+        this.proposed = proposed;
         this.practice = Objects.requireNonNull(practice);
         this.workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
         if (number < 1 || !definition.isObject()) {

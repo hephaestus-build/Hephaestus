@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.TeamReviewRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.TeamReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamReviewRequests;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -70,6 +72,7 @@ public class TeamReviewController {
         return reviews.history(workspace.id(), teamProjectId, reader(), cursor, size);
     }
 
+    @RateLimited(RateLimit.REVIEW_REQUEST)
     @PostMapping("/team-projects/{teamProjectId}/reviews")
     @Operation(
             operationId = "requestTeamReview",
@@ -120,11 +123,11 @@ public class TeamReviewController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
-    public TeamReviewRequestedDTO requestTeamReview(
+    public ReviewRequestedDTO requestTeamReview(
             WorkspaceContext workspace,
             @PathVariable UUID teamProjectId,
             @Valid @RequestBody TeamReviewRequestDTO body) {
-        return new TeamReviewRequestedDTO(
+        return new ReviewRequestedDTO(
                 requests.request(workspace.id(), teamProjectId, reader(), body.versionId(), body.setupId()));
     }
 

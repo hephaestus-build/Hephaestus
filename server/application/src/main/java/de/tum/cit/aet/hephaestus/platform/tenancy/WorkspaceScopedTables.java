@@ -38,7 +38,7 @@ public class WorkspaceScopedTables {
             "workspace_slug_history",
             "workspace_slug_reservation",
             // GitHub App installations before an instance admin decides whether they get a workspace
-            "github_installation_request",
+            "github_installation",
             "user",
             // Synced upstream identity (workspace linked separately via FK)
             "organization",
@@ -53,8 +53,6 @@ public class WorkspaceScopedTables {
             "issued_jwt",
             "jwt_signing_key",
             "system_secret",
-            // Signatures of the instance's Slack app, held until a signed request can no longer arrive again.
-            "slack_request_claim",
             // Instance keys that sign the provenance records of generated text.
             "provenance_signing_key",
             // Installed-client sessions and their single-use sign-in handoffs;
@@ -90,9 +88,6 @@ public class WorkspaceScopedTables {
             "mentor_owner",
             "mentor_request",
             "mentor_source",
-            // A person's support share: it belongs to the person and its one recipient, not to the workspace it
-            // names (ADR 0164).
-            "support_share",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",
@@ -102,7 +97,7 @@ public class WorkspaceScopedTables {
             "privacy_journal_backup_horizon",
             "privacy_journal_prune_floor",
             // ADR 0101: pseudonymous unresolved removal identities have no workspace/person pointer.
-            "provider_resource_repair",
+            "provider_resource_operation",
             "identity_restriction",
             // Account-scoped consent evidence; spans workspaces
             "consent_decision",
@@ -129,6 +124,7 @@ public class WorkspaceScopedTables {
             "notification_subscription",
             // Instance LLM-config catalog — app_admin-owned, curated, shared across all
             // workspaces
+            "llm_budget",
             "llm_connection",
             // Instance-curated models behind a catalog connection; global, not
             // tenant-scoped
@@ -175,6 +171,7 @@ public class WorkspaceScopedTables {
             "commit_file_change",
             "commit_identity_resolution",
             "commit_pull_request",
+            "deleted_item",
             "git_commit",
             "issue",
             "issue_assignee",

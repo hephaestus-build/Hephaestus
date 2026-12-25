@@ -1,0 +1,130 @@
+---
+title: Works agreement
+description: What a works council or staff representation needs to know about Hephaestus, and text that you can adapt for an agreement.
+page_type: reference
+---
+
+This page collects what an employer and a staff representation need for an agreement about Hephaestus.
+It names the purposes, what admins can see, what Hephaestus deletes and when, and how to check each point.
+It also holds text that you can adapt.
+It is not legal advice.
+In Germany, a works council co-determines technical devices that are designed to monitor the behavior or performance of employees ([§ 87(1) no. 6 BetrVG](https://www.gesetze-im-internet.de/betrvg/__87.html)).
+Courts can read "designed" as "able to", so the purpose alone does not settle the question.
+Ask your legal adviser what applies to you before people use Hephaestus.
+
+## Purposes
+
+[Intended purpose](./intended-purpose) states what Hephaestus is for: feedback that helps developers grow in the practices that their team values.
+The same page lists the uses that Hephaestus is not designed for, such as appraisal, ranking, and decisions about pay or employment.
+Hephaestus cannot stop a person from using what they see for another purpose.
+An agreement can forbid it.
+
+## What admins can see
+
+No admin screen shows a person's conversation, and a person cannot share it with an admin in Hephaestus.
+No admin screen shows a person's Practice profile, the text of feedback on a practice page, or a person's answers to feedback.
+No filter selects practice results by person, and no setting changes this.
+The one file that holds answers to feedback is a research dataset.
+It holds them only for people who allowed research use, and never a **Disagree**.
+
+Some information about a person stays visible to admins. Include it in the agreement:
+
+| What | Who sees it | Limit |
+| --- | --- | --- |
+| Practice results, with outcome, severity and summary | Workspace admins and owners | **Observations** and **Problems** show operational reviews and reviews of the admin's own teams, without names. The observations of personal reviews show only as counts by outcome, beside the work and in the **Overview** figures. The next row covers the feedback written from them. The provider shows who wrote the work. |
+| Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Feedback written for the work names the developer and can show the text, also when Hephaestus did not post it. Feedback on a practice page shows no name and no text. Both include feedback from personal reviews, but leave out the observations behind it. |
+| Feedback that Hephaestus posted on the work | Everyone who can see that work | Hephaestus posts it only when a workspace admin turned on work copies. |
+| Activity: pull requests, reviews, issues and comments | Members of the workspace | Only for repositories that Hephaestus can confirm every member may read. A person's open work shows to each member who may read that repository. People who choose it also show on a [public activity page](/user/public-activity). |
+| Counts of people | Members and admins | A view that names nobody shows a count only from 5 people. [Counts of people](./intended-purpose#counts-of-people) lists the exceptions and what the floor does not stop. |
+| Sign-ins and other security events, with IP address and browser | Instance admins, who can export them | 12 months |
+| A research dataset: practice results, answers to feedback except a **Disagree**, and ratings, with a code in place of the name | Instance admins, who export it | Only people who allowed research use. The file is still personal data. [Research program](./research-program) gives the rules. |
+| A product feedback report, with the reporter's name and email address | Instance admins | The text, the page, the workspace and the release. If GitHub filing is on, the report also goes to the AI provider, and a private report goes to a private GitHub repository. A report becomes a public issue only with the person's permission. |
+| A scan report, which quotes repository files | Workspace admins and owners, and an instance admin who opens the workspace | A quote can contain a name. [SARIF export](/user/scans) requires a public repository and further checks. |
+| How many records a person has in each store | The instance admin who prepares an erasure | Counts only, no content |
+
+A person who operates the server can reach the database, the logs and the backups.
+Hephaestus cannot limit that access, so the agreement must name who has it and for which tasks.
+[Who can see what](/user/privacy#who-can-see-what) gives the full list in the words that each member reads.
+
+## Deletion periods
+
+[Data retention](./data-retention) lists every store with its period, its setting, and what deletes it.
+Attach the version of your release to the agreement, together with the values that you changed.
+These periods concern people the most:
+
+| Data | Period | Can the operator change it? |
+| --- | --- | --- |
+| Conversations | 400 days after each entry is written | Yes, with `HEPHAESTUS_FEEDBACK_RETENTION` |
+| Feedback and practice results | 400 days | Yes, with the same setting |
+| Slack messages and threads | 30 days for each connection | No |
+| Security events | 12 months | No |
+| Configuration audit | 365 days | No |
+
+Backups and logs have their own periods.
+[Backups](./data-retention#backups) and [Logs and traces](./data-retention#logs-and-traces) describe them.
+
+## What a person can do alone
+
+- [Make their AI choice](/user/privacy#your-ai-choice). **No AI** stops new reviews and feedback about them. The other answers limit which models answer their questions.
+- [Download their data](/user/privacy#get-a-copy-of-your-data).
+- [Delete their account, or ask for a wider erasure](/user/privacy#delete-your-account-or-request-wider-erasure).
+- [Change what Hephaestus does with their data](/user/privacy#your-choices-and-right-to-object). An objection to the processing goes to the privacy contact of the instance.
+
+Admins do not see a person's AI choice.
+[Answer an access or erasure request](./person-data-requests) gives the steps for a request that comes to the operator.
+
+## Ways to check the agreement
+
+A staff representation can check each point without access to a person's content:
+
+| Question | Where to look |
+| --- | --- |
+| Which workspace settings changed, when, and who changed them? | **Instance administration → Audit**, configuration changes |
+| Which instance settings changed, such as silent mode, public pages and the instance's AI models? | The same page, authentication events |
+| Which retention period and research organization are set? | The environment or Helm values of the server. The employer must show them, because no audit records a change to them. |
+| Which sources are connected? | The connections of each workspace. The authentication event **GitHub installation adopted** shows when an instance admin adopted a GitHub App installation. No audit page shows when another source was added. |
+| Did an instance admin open a workspace that they are not a member of? | The same page, authentication events of the type **Workspace reached as instance admin** |
+| Who runs the server, and is it the employer? | **User settings → Who runs this server**, which each signed-in person can read |
+| Which release runs, and what changed in it? | **Instance administration → Overview**, and the [release notes](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) |
+| Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. They do not look inside the research dataset file ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
+
+The audit names the admins who acted.
+An instance admin opens it, so agree on who shows it to the staff representation and how often.
+
+## Text to adapt
+
+Replace each placeholder in square brackets.
+Delete a line that is not true for your instance.
+
+```md
+### Agreement on the use of Hephaestus
+
+**Purpose.** [Employer] provides Hephaestus so that developers get feedback on their own work and
+learn from it. Nobody uses Hephaestus, its results, its feedback or its logs to appraise, rank or
+compare employees, or to decide pay, promotion, the allocation of work, discipline or employment.
+
+**Use in breach of the purpose.** [Employer] does not rely on information from Hephaestus that was
+obtained or used in breach of this agreement in a measure against an employee.
+
+**Access.** Admin roles are held by [roles or names]. Access to the server, its database, its logs
+and its backups is held by [roles or names], only to operate the instance and to answer requests of
+the people concerned.
+
+**Settings.** The settings on the date of this agreement are attached. [Employer] tells
+[staff representation] before it changes the retention periods, connects another source, changes the
+AI provider, or turns on work copies, public activity pages or research use.
+
+**Deletion.** The attached retention list applies. Backups are deleted after [period].
+
+**Checks.** [Staff representation] can see the audit, the record of admin access to workspaces, the
+connected sources and the server's retention and research values [interval], and on request when it has a reason. It can consult an expert. It gets no
+content of an employee's conversations, practice profile or private feedback.
+
+**Information.** Before they first use Hephaestus, employees get this agreement and the privacy
+notice. Use of the conversation is voluntary. Nobody is asked why they use it or do not use it.
+```
+
+## Related pages
+
+- [Data-protection documentation](./dsms) holds the record of processing, the personal-data map and the processor checklist.
+- [Legal pages](./legal-pages) gives the notice texts for optional features.

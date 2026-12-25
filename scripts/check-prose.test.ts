@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { globSync } from "node:fs";
 import {
 	readFile,
 	mkdtemp,
@@ -51,7 +52,33 @@ import {
 	prepareVale,
 	parseValeAlerts,
 	valeAlerts,
+	type ValeAlert,
 } from "./lib/vale.ts";
+
+const samples = globSync(".vale/fixtures/**/*.{md,mdx}").map((file) => file.replaceAll("\\", "/"));
+const sampleRuns = new Map<string, Promise<Map<string, ValeAlert[]>>>();
+
+/** The alerts of one committed sample. Vale reads all samples in one run for each level. */
+async function sampleAlerts(
+	file: string,
+	level: "error" | "suggestion" = "error",
+): Promise<ValeAlert[]> {
+	// A run says nothing about a file that it did not read.
+	assert.ok(samples.includes(file), `${file} is a committed sample`);
+	const run =
+		sampleRuns.get(level) ??
+		(async () => {
+			const vale = await prepareVale();
+			try {
+				return valeAlerts(vale, samples, level);
+			} finally {
+				await vale.dispose();
+			}
+		})();
+	sampleRuns.set(level, run);
+	const alerts = await run;
+	return alerts.get(file) ?? [];
+}
 
 await test("STE paths are explicit, unique, and grow only", () => {
 	assert.deepEqual(parsePaths('["docs/user/test.mdx"]'), ["docs/user/test.mdx"]);
@@ -78,11 +105,11 @@ await test("STE paths are explicit, unique, and grow only", () => {
 	}
 	assert.deepEqual(
 		parsePaths(
-			'[".github/DISCUSSION_TEMPLATE/ideas.yml", ".claude/skills/composition-patterns/metadata.json"]',
+			'[".github/DISCUSSION_TEMPLATE/ideas.yml", ".claude/skills/vendored-pack/metadata.json"]',
 		),
-		[".github/DISCUSSION_TEMPLATE/ideas.yml", ".claude/skills/composition-patterns/metadata.json"],
+		[".github/DISCUSSION_TEMPLATE/ideas.yml", ".claude/skills/vendored-pack/metadata.json"],
 	);
-	assert.throws(() => parsePaths('[".claude/skills/composition-patterns/other.json"]'));
+	assert.throws(() => parsePaths('[".claude/skills/vendored-pack/other.json"]'));
 	assert.deepEqual(parsePaths('["server/application/src/main/resources/messages.properties"]'), [
 		"server/application/src/main/resources/messages.properties",
 	]);
@@ -479,96 +506,83 @@ for (const scenario of [
 }
 
 await test("word replacements apply to decision records", async () => {
-	const vale = await prepareVale();
-	try {
-		const filename = ".vale/fixtures/docs/decisions/words.md";
-		const alerts = (valeAlerts(vale, [filename], "error").get(filename) ?? []).filter(
-			(alert) => alert.Check === "STE.Words",
-		);
-		assert.equal(alerts.length, 1);
-		assert.equal(alerts[0]?.Line, 2);
-	} finally {
-		await vale.dispose();
-	}
+	const all = await sampleAlerts(".vale/fixtures/docs/decisions/words.md");
+	const alerts = all.filter((alert) => alert.Check === "STE.Words");
+	assert.equal(alerts.length, 1);
+	assert.equal(alerts[0]?.Line, 2);
 });
 
 await test("each Vale rule has a passing sample, a failing sample, and a repair message", async () => {
-	const vale = await prepareVale();
-	try {
-		const rules = [
-			"SentenceLength",
-			"ProcedureLength",
-			"ParagraphLength",
-			"Words",
-			"Contractions",
-			"Semicolons",
-			"PassiveVoice",
-			"IngForms",
-			"Vocabulary",
-			"Timeless",
-		];
-		for (const rule of rules) {
-			const good = `.vale/fixtures/${rule}-good.md`;
-			const bad = `.vale/fixtures/${rule}-bad.md`;
-			assert.equal(
-				(valeAlerts(vale, [good]).get(good) ?? []).some((alert) => alert.Check === `STE.${rule}`),
-				false,
-				`${rule}: good sample`,
-			);
-			const alerts = valeAlerts(vale, [bad]).get(bad) ?? [];
-			const alert = alerts.find((item) => item.Check === `STE.${rule}`);
-			assert.ok(alert, `${rule}: bad sample`);
-			assert.match(alert.Message, /Write|write|Use|use|Name|Split/u);
-			assert.equal(
-				alert.Severity,
-				["PassiveVoice", "IngForms", "Vocabulary", "Timeless"].includes(rule)
-					? "suggestion"
-					: "error",
-			);
-		}
-		assert.deepEqual(
-			[...valeAlerts(vale, [".vale/fixtures/markup-good.mdx"], "error").values()].flat(),
-			[],
-		);
-		assert.ok(
-			[...valeAlerts(vale, [".vale/fixtures/markup-bad.mdx"], "error").values()]
-				.flat()
-				.some((alert) => alert.Check === "STE.Words"),
-		);
+	const rules = [
+		"SentenceLength",
+		"ProcedureLength",
+		"ParagraphLength",
+		"Words",
+		"Contractions",
+		"Semicolons",
+		"PassiveVoice",
+		"IngForms",
+		"Vocabulary",
+		"Timeless",
+	];
+	for (const rule of rules) {
+		const good = await sampleAlerts(`.vale/fixtures/${rule}-good.md`, "suggestion");
 		assert.equal(
-			[...valeAlerts(vale, [".vale/fixtures/markup-bad.mdx"], "error").values()]
-				.flat()
-				.filter((alert) => alert.Check === "STE.Words").length,
-			4,
+			good.some((alert) => alert.Check === `STE.${rule}`),
+			false,
+			`${rule}: good sample`,
 		);
-		const license = await readFile(".vale/OpenSTE-LICENSE.txt", "utf8");
-		assert.match(license, /MIT License/u);
-		assert.match(license, /Copyright \(c\) 2026 openSTE.org/u);
-	} finally {
-		await vale.dispose();
+		const bad = await sampleAlerts(`.vale/fixtures/${rule}-bad.md`, "suggestion");
+		const alert = bad.find((item) => item.Check === `STE.${rule}`);
+		assert.ok(alert, `${rule}: bad sample`);
+		assert.match(alert.Message, /Write|write|Use|use|Name|Split/u);
+		assert.equal(
+			alert.Severity,
+			["PassiveVoice", "IngForms", "Vocabulary", "Timeless"].includes(rule)
+				? "suggestion"
+				: "error",
+			`${rule}: severity`,
+		);
 	}
+	assert.deepEqual(await sampleAlerts(".vale/fixtures/markup-good.mdx"), []);
+	const markup = await sampleAlerts(".vale/fixtures/markup-bad.mdx");
+	assert.equal(markup.filter((alert) => alert.Check === "STE.Words").length, 4);
+	const license = await readFile(".vale/OpenSTE-LICENSE.txt", "utf8");
+	assert.match(license, /MIT License/u);
+	assert.match(license, /Copyright \(c\) 2026 openSTE.org/u);
 });
 
+const sampleChecks = async (file: string) => {
+	const alerts = await sampleAlerts(file);
+	return alerts.map(({ Check }) => Check);
+};
+
 await test("user docs allow positive contractions and refuse negative ones, apologies and exclamations", async () => {
-	const vale = await prepareVale();
-	try {
-		const checks = (file: string) =>
-			(valeAlerts(vale, [file], "error").get(file) ?? []).map(({ Check }) => Check);
-		assert.deepEqual(checks(".vale/fixtures/docs/user/NegativeContractions-good.md"), []);
-		assert.deepEqual(checks(".vale/fixtures/docs/user/NegativeContractions-bad.md"), [
-			"STE.NegativeContractions",
-		]);
-		assert.deepEqual(checks(".vale/fixtures/Contractions-bad.md"), ["STE.Contractions"]);
-		assert.deepEqual(checks(".vale/fixtures/docs/user/ProductVoice-good.md"), []);
-		assert.deepEqual(checks(".vale/fixtures/docs/user/ProductVoice-bad.md"), [
-			"STE.Exclamation",
-			"STE.ProductVoice",
-			"STE.Please",
-			"STE.Exclamation",
-		]);
-	} finally {
-		await vale.dispose();
-	}
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/NegativeContractions-good.md"), []);
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/NegativeContractions-bad.md"), [
+		"STE.NegativeContractions",
+	]);
+	assert.deepEqual(await sampleChecks(".vale/fixtures/Contractions-bad.md"), ["STE.Contractions"]);
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/ProductVoice-good.md"), []);
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/ProductVoice-bad.md"), [
+		"STE.Exclamation",
+		"STE.ProductVoice",
+		"STE.Please",
+		"STE.Exclamation",
+	]);
+});
+
+const providerWordLines = async (file: string) => {
+	const alerts = await sampleAlerts(file);
+	return alerts
+		.filter(({ Check }) => Check === "ProductCopy.ProviderWords")
+		.map(({ Line }) => Line);
+};
+
+await test("a workspace of Slack or Outline is not called a team, except in a decision record", async () => {
+	assert.deepEqual(await providerWordLines(".vale/fixtures/ProviderWords-good.md"), []);
+	assert.deepEqual(await providerWordLines(".vale/fixtures/ProviderWords-bad.md"), [1, 3, 5]);
+	assert.deepEqual(await providerWordLines(".vale/fixtures/docs/decisions/provider-words.md"), []);
 });
 
 await test("catalog messages use the product voice, and only a support reply may say please", async () => {
@@ -779,17 +793,11 @@ await test("skill metadata checks its abstract and ignores machine fields", asyn
 });
 
 await test("an exact-source exception affects only its named rule and span", async () => {
-	const vale = await prepareVale();
-	try {
-		const alerts = valeAlerts(vale, [".vale/fixtures/quoted-source-scope.md"], "error");
-		const list = [...alerts.values()].flat();
-		assert.equal(list.filter(({ Check }) => Check === "STE.Contractions").length, 1);
-		assert.equal(list.find(({ Check }) => Check === "STE.Contractions")?.Line, 11);
-		assert.equal(list.filter(({ Check }) => Check === "STE.Words").length, 1);
-		assert.equal(list.find(({ Check }) => Check === "STE.Words")?.Line, 7);
-	} finally {
-		await vale.dispose();
-	}
+	const list = await sampleAlerts(".vale/fixtures/quoted-source-scope.md");
+	assert.equal(list.filter(({ Check }) => Check === "STE.Contractions").length, 1);
+	assert.equal(list.find(({ Check }) => Check === "STE.Contractions")?.Line, 11);
+	assert.equal(list.filter(({ Check }) => Check === "STE.Words").length, 1);
+	assert.equal(list.find(({ Check }) => Check === "STE.Words")?.Line, 7);
 });
 
 void test("retired terms fail on shipped docs, UI text, and server messages", async () => {
@@ -814,6 +822,8 @@ void test("retired terms fail on shipped docs, UI text, and server messages", as
 				"Hephaestus is your mentor.",
 				"",
 				"Hephaestus is an AI mentor. Read about your mentorship.",
+				"",
+				"Connect the Slack team.",
 			].join("\n"),
 			[ui]: [
 				"// View as user",
@@ -822,6 +832,8 @@ void test("retired terms fail on shipped docs, UI text, and server messages", as
 				'  <button aria-label={"Per-person " + "results for admins"} />',
 				"  <button>Send nudges</button>",
 				'  <button title="Hephaestus as mentor" />',
+				"  <button>Connect the Slack workspace</button>",
+				"  <button>Connect the Outline team</button>",
 				"</>;",
 			].join("\n"),
 			[server]: [
@@ -832,10 +844,11 @@ void test("retired terms fail on shipped docs, UI text, and server messages", as
 				'    String detail = "Per-person results for admins are off."; ',
 				'    String reason = "This nudge expired."; ',
 				'    String help = "Hephaestus is the mentor."; ',
+				'    String refusal = "This key belongs to another Outline team."; ',
 				"}",
 			].join("\n"),
 			[catalog]: "nudge.key=Get feedback.\ncontact.notice=Send a \\u006eudge.\n",
-			"docs/decisions/0001-example.md": "View as user",
+			"docs/decisions/0001-example.md": "View as user in a Slack team",
 			"webapp/src/components/FeedbackActions.test.tsx": 'const label = "View as user";',
 			"extension/src/api/types.gen.ts": 'const label = "View as user";',
 		};
@@ -845,9 +858,9 @@ void test("retired terms fail on shipped docs, UI text, and server messages", as
 		}
 		const findings = productCopyFindings(vale, root, productCopyPaths(root));
 		const expected = {
-			[docs]: [3, 6, 8, 10],
-			[ui]: [3, 4, 5, 6],
-			[server]: [4, 5, 6, 7],
+			[docs]: [3, 6, 8, 10, 14],
+			[ui]: [3, 4, 5, 6, 8],
+			[server]: [4, 5, 6, 7, 8],
 			[catalog]: ["contact.notice"],
 		};
 		assert.deepEqual(

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
 
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+import type { GitHubInstallation } from "@/api/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { GitHubIcon } from "@/components/icons/brand";
@@ -19,7 +19,7 @@ import { asDate, formatDate } from "@/lib/dates";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export interface AdminGitHubInstallationsTableProps {
-	installations: GitHubInstallationRequest[];
+	installations: GitHubInstallation[];
 	loading: boolean;
 	/** The list could not be read: a refusal, or a first read that failed. No installation is listed. */
 	loadFailure?: ReadRetry & { error: unknown };
@@ -27,18 +27,28 @@ export interface AdminGitHubInstallationsTableProps {
 	refreshFailure?: RefreshFailure;
 	/** Installations with a decision on its way to the server. Their actions wait for it. */
 	deciding: ReadonlySet<number>;
-	onAdopt: (installation: GitHubInstallationRequest) => void;
-	onDecline: (installation: GitHubInstallationRequest) => void;
+	onAdopt: (installation: GitHubInstallation) => void;
+	onDecline: (installation: GitHubInstallation) => void;
 }
 
-type InstallationStatus = GitHubInstallationRequest["status"];
+type InstallationStatus = GitHubInstallation["status"];
 
 /** The one home of each status in words, keyed on the wire's enum so a new status fails the build here. */
 const STATUS_LABELS: Record<InstallationStatus, string> = {
-	PENDING: "Waiting for approval",
+	PENDING: "Waiting",
 	DECLINED: "Declined",
 	ADOPTED: "Adopted",
 };
+
+const WAITING_LABELS: Record<NonNullable<GitHubInstallation["waitsFor"]>, string> = {
+	APPROVAL: "Waiting for approval",
+	CONNECTION: "Waiting for a connection",
+	DELETION: "Waiting for a deletion",
+};
+
+function statusLabel({ status, waitsFor }: GitHubInstallation): string {
+	return waitsFor === undefined ? STATUS_LABELS[status] : WAITING_LABELS[waitsFor];
+}
 
 const STATUS_VARIANTS: Record<InstallationStatus, "outline" | "secondary" | "destructive"> = {
 	PENDING: "outline",
@@ -46,7 +56,7 @@ const STATUS_VARIANTS: Record<InstallationStatus, "outline" | "secondary" | "des
 	ADOPTED: "secondary",
 };
 
-const ACCOUNT_KIND_LABELS: Record<GitHubInstallationRequest["accountKind"], string> = {
+const ACCOUNT_TYPE_LABELS: Record<GitHubInstallation["accountType"], string> = {
 	USER: "Personal account",
 	ORGANIZATION: "Organization",
 };
@@ -55,7 +65,7 @@ const ACCOUNT_KIND_LABELS: Record<GitHubInstallationRequest["accountKind"], stri
  * A personal account's login is removed when its adopted workspace is deleted or the person is erased. The record
  * stays, so the row still says what it was.
  */
-function accountOf(installation: GitHubInstallationRequest): string {
+function accountOf(installation: GitHubInstallation): string {
 	return installation.accountLogin ?? "Removed personal account";
 }
 
@@ -84,7 +94,7 @@ function InstallationsTableHeader() {
 }
 
 interface InstallationActionsProps {
-	installation: GitHubInstallationRequest;
+	installation: GitHubInstallation;
 	deciding: boolean;
 	onAdopt: () => void;
 	onDecline: () => void;
@@ -115,15 +125,18 @@ function InstallationActions({
 	}
 	return (
 		<div className="flex justify-end gap-2">
-			<Button
-				size="sm"
-				disabled={deciding}
-				aria-label={`Adopt the installation on ${login}`}
-				onClick={onAdopt}
-			>
-				<Check aria-hidden />
-				Adopt
-			</Button>
+			{/* The server refuses an adoption until the deletion ends. */}
+			{installation.waitsFor !== "DELETION" && (
+				<Button
+					size="sm"
+					disabled={deciding}
+					aria-label={`Adopt the installation on ${login}`}
+					onClick={onAdopt}
+				>
+					<Check aria-hidden />
+					Adopt
+				</Button>
+			)}
 			{installation.status === "PENDING" && (
 				<Button
 					variant="outline"
@@ -142,7 +155,8 @@ function InstallationActions({
 
 /**
  * GitHub App installations that an instance admin decides on. Adopting one creates its workspace, with the
- * admin as its owner. A declined installation stays listed, so it can still be adopted.
+ * admin as its owner, or continues the workspace that the account already has. A declined installation stays
+ * listed, so it can still be adopted.
  */
 export function AdminGitHubInstallationsTable({
 	installations,
@@ -187,13 +201,20 @@ export function AdminGitHubInstallationsTable({
 				<TableBody>
 					{installations.map((installation) => (
 						<TableRow key={installation.installationId}>
-							<TableCell className="font-medium">{accountOf(installation)}</TableCell>
+							<TableCell className="font-medium">
+								{accountOf(installation)}
+								{installation.joinsWorkspace && (
+									<p className="text-sm font-normal text-muted-foreground">
+										Already has a workspace
+									</p>
+								)}
+							</TableCell>
 							<TableCell className="text-muted-foreground">
-								{ACCOUNT_KIND_LABELS[installation.accountKind]}
+								{ACCOUNT_TYPE_LABELS[installation.accountType]}
 							</TableCell>
 							<TableCell>
 								<Badge variant={STATUS_VARIANTS[installation.status]}>
-									{STATUS_LABELS[installation.status]}
+									{statusLabel(installation)}
 								</Badge>
 							</TableCell>
 							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">

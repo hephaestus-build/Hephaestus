@@ -296,7 +296,7 @@ function feedback(
 		readAt: null,
 		response: null,
 		unverifiedHistory: false,
-		copy: { state: "POSTED", deadline: null },
+		copy: { state: "POSTED", deadline: null, removable: true },
 		whatGoodLooksLike: null,
 		whyItMatters: null,
 		withdrawn: false,
@@ -413,7 +413,7 @@ const membership = (role: WorkspaceMembership["role"]) =>
 		joinedAt: daysAgo(120),
 	});
 
-const onboarding: WorkspaceOnboarding = {
+export const onboarding: WorkspaceOnboarding = {
 	...workspaceOnboarding("Orbit Labs"),
 	aiChoice: "IN_HOUSE_ONLY",
 	aiOptions: [
@@ -431,6 +431,8 @@ const onboarding: WorkspaceOnboarding = {
 		},
 	],
 	enabled: true,
+	// A returning reader, who hid Get started, so no button or line covers or moves a page.
+	getStartedHidden: true,
 };
 
 const consent: ConsentStatus = {
@@ -462,28 +464,25 @@ const workspaceDetail: Wire<Workspace> = {
 
 const integrations: IntegrationCatalogEntry[] = [
 	{
-		connectable: true,
-		appInstallation: true,
+		nextAction: "SYNC",
+		managedAtProvider: true,
 		credentialsStored: false,
-		connected: true,
 		connectionId: 1,
 		connectionState: "ACTIVE",
 		displayName: "GitHub",
 		kind: "GITHUB",
 	},
 	{
-		connectable: true,
-		appInstallation: false,
+		nextAction: "CONNECT",
+		managedAtProvider: false,
 		credentialsStored: false,
-		connected: false,
 		displayName: "Slack",
 		kind: "SLACK",
 	},
 	{
-		connectable: true,
-		appInstallation: false,
+		nextAction: "CONNECT",
+		managedAtProvider: false,
 		credentialsStored: false,
-		connected: false,
 		displayName: "Outline",
 		kind: "OUTLINE",
 	},
@@ -496,7 +495,7 @@ const githubSync: Wire<ConnectionSyncStatus> = {
 	health: "HEALTHY",
 	resourceCounts: { total: 12, errored: 0, pending: 0, stale: 0 },
 	backfillSupported: true,
-	syncIntervalSeconds: 3600,
+	freshness: "FRESH",
 	lastSuccessfulSyncAt: new Date(NOW.getTime() - 4 * 60_000).toISOString(),
 	lastEventProcessedAt: new Date(NOW.getTime() - 60_000).toISOString(),
 };
@@ -552,6 +551,7 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
 	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
+	http.get(`${ws}/failed-events`, () => HttpResponse.json({ content: [] })),
 	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
 	http.get(`${ws}/practices`, () => HttpResponse.json(feedbackModes.practices)),
 	http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),

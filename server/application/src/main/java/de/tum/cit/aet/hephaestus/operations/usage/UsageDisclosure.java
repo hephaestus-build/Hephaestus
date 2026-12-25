@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.usage;
 
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.Map;

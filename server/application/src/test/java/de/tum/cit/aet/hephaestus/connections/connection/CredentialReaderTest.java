@@ -12,19 +12,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,14 +51,9 @@ class CredentialReaderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
-        connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                TEAM_ID,
-                new ConnectionConfig.SlackConfig(TEAM_ID, "hephaestus-test", null, Set.of()));
+        connection = new Connection(7L, IntegrationKind.SLACK, new SlackConfig(TEAM_ID, "hephaestus-test", null));
         ReflectionTestUtils.setField(connection, "id", 55L);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
     }
 
     /** Runs each record where the assertion can see it; the pool that runs it in production is wiring. */
@@ -95,7 +87,7 @@ class CredentialReaderTest extends BaseUnitTest {
         var recorder = mock(TaskExecutor.class);
         var converter = new CredentialBundleConverter(KEY_A);
         connection.setCredentials(TOKEN, converter);
-        ReflectionTestUtils.setField(connection, "credentialsRotationFailedAt", NOW);
+        ReflectionTestUtils.setField(connection, "credentialsReencryptionFailedAt", NOW);
 
         assertThat(readerWith(converter, recorder).readWithoutRecording(connection))
                 .contains(TOKEN);
@@ -108,7 +100,7 @@ class CredentialReaderTest extends BaseUnitTest {
     /** The lane production writes the record on: one worker, a queue of 64, and a discard beyond that. */
     private static ThreadPoolTaskExecutor productionRecorder() {
         ThreadPoolTaskExecutor recorder =
-                (ThreadPoolTaskExecutor) new SpringAsyncConfig().credentialReadabilityExecutor();
+                (ThreadPoolTaskExecutor) new CredentialReadabilityConfiguration().credentialReadabilityExecutor();
         recorder.initialize();
         return recorder;
     }
@@ -171,26 +163,6 @@ class CredentialReaderTest extends BaseUnitTest {
 
         assertThat(readerWith(converter).credentialsOf(connection)).contains(TOKEN);
         verify(connectionRepository, never()).markCredentialsReadable(any(), any(), any());
-    }
-
-    @Test
-    void shouldResolveABearerTokenOnlyForTheExactActiveInstallation() {
-        var converter = new CredentialBundleConverter(KEY_A);
-        connection.setCredentials(TOKEN, converter);
-        var reader = readerWith(converter);
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(7L, IntegrationKind.SLACK, TEAM_ID))
-                .thenReturn(Optional.of(connection));
-
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
-                .isEmpty();
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
-                .contains(TOKEN);
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, "TNEW"))
-                .isEmpty();
-        assertThat(reader.findActiveBearerToken(8L, IntegrationKind.SLACK, TEAM_ID))
-                .isEmpty();
     }
 
     @Test

@@ -45,12 +45,12 @@ class WorkspaceOnboardingLinks {
                             .anyMatch(link -> type.equals(registry.providerTypeName(link.providerId()))
                                     && Objects.equals(
                                             origin(registry.providerServerUrl(link.providerId())), origin(server))
-                                    && team.equals(link.teamKey()));
+                                    && team.equals(link.providerTeamId()));
             long id = connection.id();
             String name = connection.displayName();
             result.add(new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
                     id,
-                    name == null || name.isBlank() ? type.equals("SLACK") ? "Slack" : "Outline" : name,
+                    name == null || name.isBlank() ? connection.kind().displayName() : name,
                     type,
                     provider == null ? null : provider.registrationId(),
                     connection.teamName(),

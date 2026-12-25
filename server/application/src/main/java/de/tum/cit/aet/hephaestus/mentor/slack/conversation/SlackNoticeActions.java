@@ -4,13 +4,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,29 +29,56 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class SlackNoticeActions {
     private final AgentActions actions;
+    private final ActionRevisions revisions;
     private final ObjectMapper mapper;
     private final GitProviderRegistry providers;
 
     @Transactional
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
+        String source = teamId + ":" + notice.channelId() + ":" + notice.messageTs();
+        actions.enqueue(request(workspaceId, teamId, userId, accountId, notice, source));
+    }
+
+    /**
+     * The fixed reply that points to human help. Another notice to the same message does not hold it back. An edit does
+     * not repeat it while the outbox keeps the earlier one, unless that one failed or was cancelled. The repeated reply
+     * looks for the earlier one in Slack first.
+     *
+     * @param messageTs the message itself, also when {@code notice} answers an edit of it
+     */
+    @Transactional
+    public void reply(long workspaceId, String teamId, String userId, SlackNotice notice, String messageTs) {
+        String source = teamId + ":" + notice.channelId() + ":" + messageTs + ":support";
+        revisions.enqueueAgain(
+                request(workspaceId, teamId, userId, null, notice.answering(messageTs), source),
+                Duration.ZERO,
+                Set.of(ActionState.FAILED, ActionState.CANCELLED));
+    }
+
+    /** @param source what the notice answers. A second notice with the same source is not sent. */
+    private ActionRequest request(
+            long workspaceId,
+            String teamId,
+            String userId,
+            @Nullable Long accountId,
+            SlackNotice notice,
+            String source) {
         var recipient = new PersonIdentity(
                 providers.resolveProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL),
                 userId,
                 teamId);
-        String key = "slack_notice:" + workspaceId + ":" + recipient.teamId() + ":" + notice.channelId() + ":"
-                + notice.messageTs();
-        actions.enqueue(new ActionRequest(
+        return new ActionRequest(
                 ActionKind.SLACK_NOTICE,
                 workspaceId,
                 "slack_dm:" + workspaceId + ":" + notice.channelId(),
-                key,
-                notice.deliveryKey(workspaceId, teamId),
+                "slack_notice:" + workspaceId + ":" + source,
+                DeliveryKeys.key(DeliveryKeys.Kind.NOTIFY, workspaceId, "slack:" + source, notice.channelId()),
                 mapper.valueToTree(notice),
                 accountId,
                 3,
                 Instant.now().plus(Duration.ofDays(1)),
                 recipient,
                 new RestoreScope.SourceTime(
-                        Objects.requireNonNullElse(SlackTs.toInstant(notice.messageTs()), Instant.EPOCH))));
+                        Objects.requireNonNullElse(SlackTs.toInstant(notice.messageTs()), Instant.EPOCH)));
     }
 }

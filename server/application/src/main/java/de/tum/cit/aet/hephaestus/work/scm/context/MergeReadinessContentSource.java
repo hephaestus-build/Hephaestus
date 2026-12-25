@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
@@ -126,9 +127,10 @@ public class MergeReadinessContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        ConversationContextRequest req = request;
+        ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
+        nameItems(request.sources(), payload, OUTPUT_KEY);
         try {
-            files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(buildPayload(req.workspaceId(), req.developerId())));
+            files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {
             throw new IllegalStateException("Failed to serialize merge readiness context", e);
         }
@@ -143,9 +145,18 @@ public class MergeReadinessContentSource implements ContentSource {
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public Optional<JsonNode> read(
             long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
-        return pullRequestIdOf(path)
-                .map(id ->
-                        inspectPayload(workspaceId, accountId, id, repository -> sources.repository(repository, path)));
+        return pullRequestIdOf(path).map(id -> {
+            ObjectNode document =
+                    inspectPayload(workspaceId, accountId, id, repository -> sources.repository(repository, path));
+            nameItems(sources, document, path);
+            return document;
+        });
+    }
+
+    /** The pull requests, with the words of everyone who has a role on them, and the issues that they close. */
+    private static void nameItems(ConversationContextRequest.Sources sources, JsonNode document, String file) {
+        ScmContextJson.nameItems(sources, document, "pullRequestId", file);
+        ScmContextJson.nameItems(sources, document, "issueId", file);
     }
 
     public static Optional<Long> pullRequestIdOf(String key) {
@@ -284,7 +295,7 @@ public class MergeReadinessContentSource implements ContentSource {
     private ObjectNode describe(
             long workspaceId, ScmConversationWorkQuery.Actors actors, PullRequest pr, boolean change) {
         // Only a whole provider read can establish what is absent from a discussion.
-        var kind = pr.getProvider().kind();
+        var kind = Objects.requireNonNull(actors.kind());
         boolean notReadWhole =
                 ScmDiscussionSource.limitation(kind, pr.getDiscussionReadWhole(), pr.getDiscussionUnstoredNotes())
                         != null;
@@ -296,7 +307,9 @@ public class MergeReadinessContentSource implements ContentSource {
         node.put("url", pr.getHtmlUrl());
         node.put("state", pr.getState().name());
         node.put("isDraft", pr.isDraft());
-        node.put("isMerged", pr.isMerged());
+        if (pr.mergeKnown()) {
+            node.put("isMerged", pr.isMerged());
+        }
         if (pr.getMergedAt() != null) {
             node.put("mergedAt", pr.getMergedAt().toString());
         }
@@ -325,11 +338,14 @@ public class MergeReadinessContentSource implements ContentSource {
         Instant checkedAt = pr.getHeadCheckObservedAt();
         node.put("checksObservedAt", checkedAt == null ? "UNKNOWN" : checkedAt.toString());
         if (change) {
-            putChange(node, pr);
+            putChange(node, pr, kind);
         }
 
         List<PullRequestReview> recent = reviewRepository.findRecentByPullRequestIdWithAuthor(
-                pr.getId(), Set.of(PullRequestReview.State.PENDING), PageRequest.of(0, MAX_REVIEWS_READ));
+                pr.getId(),
+                kind == IntegrationKind.GITLAB,
+                Set.of(PullRequestReview.State.PENDING),
+                PageRequest.of(0, MAX_REVIEWS_READ));
         ArrayNode reviews = node.putArray("latestReviews");
         Set<Long> seen = new HashSet<>();
         boolean reviewsCut = recent.size() == MAX_REVIEWS_READ;
@@ -504,7 +520,7 @@ public class MergeReadinessContentSource implements ContentSource {
      * says whether the list can be whole; an absent file is never inferred. Sums per file over the commits, not the
      * provider's diff, and no code.
      */
-    private void putChange(ObjectNode node, PullRequest pr) {
+    private void putChange(ObjectNode node, PullRequest pr, IntegrationKind kind) {
         RecentAuthoredWorkContentSource.putRepository(node, pr);
         node.put("baseRef", pr.getBaseRefName());
         node.put("headRef", pr.getHeadRefName());
@@ -519,7 +535,8 @@ public class MergeReadinessContentSource implements ContentSource {
                     entry.put("login", request.getUser().getLogin());
                     entry.put(
                             "awaitingVerdict",
-                            awaiting.contains(request.getUser().getId()));
+                            (kind != IntegrationKind.GITLAB && request.getReviewState() == null)
+                                    || awaiting.contains(request.getUser().getId()));
                     RequestedReviewer.ReviewState state = request.getReviewState();
                     if (state != null) {
                         entry.put("reviewState", state.name());
@@ -533,7 +550,10 @@ public class MergeReadinessContentSource implements ContentSource {
         Instant reviewersObservedAt = pr.getReviewersObservedAt();
         node.put("reviewersObservedAt", reviewersObservedAt == null ? "UNKNOWN" : reviewersObservedAt.toString());
 
-        node.put("commitsOnProvider", pr.getCommits());
+        if (pr.countsKnown()) {
+            node.put("commitsOnProvider", pr.getCommits());
+            node.put("changedFilesOnProvider", pr.getChangedFiles());
+        }
         List<Commit> commits = queryRepository.findCommitsOfPullRequest(pr.getId(), PageRequest.of(0, MAX_COMMITS + 1));
         ArrayNode commitArray = node.putArray("commits");
         for (Commit commit : commits.subList(0, Math.min(commits.size(), MAX_COMMITS))) {
@@ -571,12 +591,12 @@ public class MergeReadinessContentSource implements ContentSource {
         ArrayNode fileArray = node.putArray("files");
         files.values().stream().limit(MAX_FILES).forEach(fileArray::add);
         filesCut |= files.size() > MAX_FILES;
-        node.put("changedFilesOnProvider", pr.getChangedFiles());
         node.put(
                 "filesCoverage",
                 coverage.getCaptured() == 0
                         ? "NOT_CAPTURED"
                         : coverage.getCaptured() == coverage.getStored()
+                                        && pr.countsKnown()
                                         && coverage.getStored() >= pr.getCommits()
                                         && !filesCut
                                 ? "COMPLETE"

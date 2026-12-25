@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.milestone;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestone;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestoneConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.dto.GitHubMilestoneDTO;
@@ -43,9 +44,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for synchronizing GitHub milestones via GraphQL API.
@@ -66,7 +64,7 @@ public class GitHubMilestoneSyncService {
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     public GitHubMilestoneSyncService(
@@ -77,7 +75,7 @@ public class GitHubMilestoneSyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.milestoneRepository = milestoneRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
@@ -85,7 +83,7 @@ public class GitHubMilestoneSyncService {
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -112,13 +110,14 @@ public class GitHubMilestoneSyncService {
         String owner = parsedName.get().owner();
         String name = parsedName.get().name();
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         List<FetchedMilestone> fetched = new ArrayList<>();
         // The processor lets a read begun after a milestone's last write settle an equal version.
         Instant readStartedAt = Instant.now();
         boolean complete;
         int pagesProcessed;
         try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
             int milestonesReceived = 0;
             int reportedTotalCount = -1;
             String cursor = null;
@@ -136,30 +135,14 @@ public class GitHubMilestoneSyncService {
                     break;
                 }
 
-                final String currentCursor = cursor;
-                final int currentPage = pageCount;
-                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(GET_MILESTONES_DOCUMENT)
-                                        .variable("owner", owner)
-                                        .variable("name", name)
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        LARGE_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying milestone sync after transport error: repoName={}, page={}, attempt={}, error={}",
-                                                safeNameWithOwner,
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                                GET_MILESTONES_DOCUMENT)
+                        .variable("owner", owner)
+                        .variable("name", name)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -184,15 +167,20 @@ public class GitHubMilestoneSyncService {
                     break;
                 }
 
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
-
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
                             scopeId, "milestone sync", "repoName", safeNameWithOwner, log)) {
                         break;
                     }
+                }
+
+                if (!GitHubListedPage.belongsTo(graphQlResponse, "repository.databaseId", repository.getNativeId())) {
+                    log.warn(
+                            "Stopped milestone listing: reason=repositoryIdNotConfirmed, repoName={}, page={}",
+                            safeNameWithOwner,
+                            pageCount);
+                    break;
                 }
 
                 GHMilestoneConnection response =
@@ -213,8 +201,12 @@ public class GitHubMilestoneSyncService {
                 }
 
                 var pageInfo = response.getPageInfo();
-                hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+                if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "repository.milestones")) {
+                    // The page does not say that it is the last one, so the list is not known to be whole.
+                    break;
+                }
+                hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+                cursor = pageInfo.getEndCursor();
                 retryAttempt = 0;
             }
 
@@ -233,7 +225,7 @@ public class GitHubMilestoneSyncService {
 
             complete = syncCompletedNormally;
             pagesProcessed = pageCount;
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {
@@ -246,7 +238,7 @@ public class GitHubMilestoneSyncService {
         }
 
         // Stale milestones are removed only after a complete listing: an aborted one (rate limit, error,
-        // pagination limit) would delete milestones that still exist.
+        // pagination limit, another repository on the name) would delete milestones that still exist.
         if (!complete) {
             log.warn(
                     "Skipped stale milestone removal: reason=incompleteSync, repoName={}, pagesProcessed={}",
@@ -254,8 +246,8 @@ public class GitHubMilestoneSyncService {
                     pagesProcessed);
         }
         // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
-        int totalSynced = Objects.requireNonNull(transactionTemplate.execute(
-                status -> writeMilestones(scopeId, repositoryId, fetched, complete, readStartedAt)));
+        int totalSynced = sourceWrites.write(
+                grant, () -> writeMilestones(scopeId, repositoryId, fetched, complete, readStartedAt));
 
         log.info(
                 "Completed milestone sync: repoName={}, milestoneCount={}, complete={}, scopeId={}",
@@ -276,8 +268,8 @@ public class GitHubMilestoneSyncService {
         if (repository == null) {
             return 0;
         }
-        ProcessingContext context =
-                ProcessingContext.forSync(scopeId, repository).withObservedAt(readStartedAt);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB)
+                .withObservedAt(readStartedAt);
         Set<Integer> syncedNumbers = new HashSet<>();
         int synced = 0;
         for (FetchedMilestone entry : fetched) {

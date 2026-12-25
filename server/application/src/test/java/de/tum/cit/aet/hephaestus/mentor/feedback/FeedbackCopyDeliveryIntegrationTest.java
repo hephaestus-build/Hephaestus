@@ -1,20 +1,25 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -172,12 +177,56 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
         assertThat(children().get(1).getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
         assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThat(current().getDeliveredAt()).isNotNull();
+        var first = current().getDeliveredAt();
+        assertThat(first).isNotNull();
         provider.noteFailure = Failure.NONE;
         store.retry(workspace.getId(), feedbackId, developerId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
         newSender().send(workspace.getId(), feedbackId);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(current().getDeliveredAt()).isEqualTo(first);
+        assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.noteCreates).isEqualTo(1);
+    }
+
+    /** The summary was posted before an admin stopped the practice, and its note was not. */
+    @Test
+    void shouldNotSendTheRestOfPartlyPostedFeedbackWhenItsPracticeWasStopped() {
+        prepare(true);
+        provider.noteFailure = Failure.NOT_SENT;
+        sender.send(workspace.getId(), feedbackId);
+        provider.noteFailure = Failure.NONE;
+        store.retry(workspace.getId(), feedbackId, developerId);
+        when(gate.stoppedSinceReview(any())).thenReturn(true);
+
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.noteCreates).isZero();
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    @Test
+    void shouldRestoreThePostedCopyButRefuseTheRetryOfAFailedOneWhenThePracticeWasStopped() {
+        prepare(true);
+        provider.noteFailure = Failure.NOT_SENT;
+        sender.send(workspace.getId(), feedbackId);
+        provider.noteFailure = Failure.NONE;
+        when(gate.stoppedSinceReview(any())).thenReturn(true);
+
+        assertThatThrownBy(() -> store.retry(workspace.getId(), feedbackId, developerId))
+                .hasMessageContaining("cannot be retried");
+        withdraw();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        restore();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(provider.noteCreates).isZero();
     }
 
     @Test
@@ -199,11 +248,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(provider.noteCreates).isZero();
         var first = current().getDeliveredAt();
         provider.beforeNotes = null;
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore this guidance."));
+        restore();
         due();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().get(0).getState()).isEqualTo(FeedbackCopyState.POSTED);
@@ -219,7 +264,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @Test
-    void shouldNotReportDeliveryUntilARetriedSiblingCopyPosts() {
+    void shouldKeepPostedFeedbackUnconfirmedWhenNoReadFoundItsNote() {
         prepare(true);
         provider.noteFailure = Failure.BEFORE_CREATE;
         sender.send(workspace.getId(), feedbackId);
@@ -228,14 +273,40 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         settledWrites();
         due();
         newSender().send(workspace.getId(), feedbackId);
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThat(current().getDeliveredAt()).isEqualTo(first);
-        provider.noteFailure = Failure.NONE;
-        store.retry(workspace.getId(), feedbackId, developerId);
         assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(current().getDeliveredAt()).isEqualTo(first);
-        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.FAILED);
+        refuseRetry(feedbackId);
+    }
+
+    @Test
+    void shouldCountTheAgeOnlyOfFeedbackThatStillWaitsForItsComment() {
+        prepare(false);
+        assertThat(waitsAsTheOldest()).as("planned").isTrue();
+
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(waitsAsTheOldest()).as("its write has no known result yet").isTrue();
+
+        provider.physical.clear();
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(waitsAsTheOldest()).as("it ended, and nothing more comes").isFalse();
+    }
+
+    /** Whether the freshness reads this feedback when it is older than all other feedback of the instance. */
+    private boolean waitsAsTheOldest() {
+        Instant oldest = Instant.parse("1971-01-01T00:00:00Z");
+        return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
+            status.setRollbackOnly();
+            jdbc.update("UPDATE feedback SET created_at = ? WHERE id = ?", Timestamp.from(oldest), feedbackId);
+            Double age = feedback.oldestWaitingOnWorkSeconds();
+            return age != null && age > Duration.between(oldest, Instant.now()).toSeconds() - 3_600;
+        }));
     }
 }

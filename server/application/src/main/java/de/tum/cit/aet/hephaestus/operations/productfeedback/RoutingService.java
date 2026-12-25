@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -222,12 +222,16 @@ class RoutingService {
         }
     }
 
-    /** The recipient as GitHub reports it now; a private destination that is public is refused. */
+    /** The recipient as GitHub reports it now; a private destination that is public, or another repository, is refused. */
     private ProductFeedbackIssues.@Nullable Repository freeze(String name, FilingRoute route) {
         try {
-            var found = issues.repository(name).orElse(null);
-            if (found == null || (route == FilingRoute.PRIVATE && !found.isPrivate())) return null;
-            return found;
+            return route == FilingRoute.PRIVATE
+                    ? destinations
+                            .current()
+                            .reachPrivateRepository(issues)
+                            .filter(ProductFeedbackIssues.Repository::isPrivate)
+                            .orElse(null)
+                    : issues.repository(name).orElse(null);
         } catch (RuntimeException failed) {
             log.warn(
                     "Product feedback destination lookup failed: error={}",

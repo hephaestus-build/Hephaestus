@@ -206,13 +206,13 @@ public class ReviewAttemptResults {
             return null;
         }
         if (ResultAdmissionService.isAdmitted(measured) && reviewRuns.composes(measured)) {
-            boolean handedOn =
-                    outputs.handOnToCompose(jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result));
+            boolean handedOn = outputs.handOnToCompose(
+                    jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result, receivedAt));
             if (unprepared) workspaceUnprepared(job, handedOn ? "STAGED_KEPT" : "OWNERSHIP_LOST");
             return null;
         }
 
-        ReviewJobStatus terminalStatus = outputs.persistTerminalState(jobId, fence, agentResult, result);
+        ReviewJobStatus terminalStatus = outputs.persistTerminalState(jobId, fence, agentResult, result, receivedAt);
         if (terminalStatus != null) forgetCompositionInputs(job);
         if (unprepared) workspaceUnprepared(job, terminalStatus == null ? "OWNERSHIP_LOST" : terminalStatus.name());
         return terminalStatus;
@@ -284,8 +284,8 @@ public class ReviewAttemptResults {
 
     /** Ends an attempt whose provider stayed unavailable past the outage window. Settlement reads its outcome. */
     private void endProviderUnavailable(ReviewJob job, AgentRunFence fence) {
-        JsonNode output = objectMapper.createObjectNode().put("outcome", RefusalOutcome.PROVIDER_UNAVAILABLE.name());
-        Integer ended = transactionTemplate.execute(status -> terminal.refuse(job.getId(), fence, output));
+        Integer ended = transactionTemplate.execute(
+                status -> terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null));
         if (ended != null && ended > 0)
             log.warn("The model provider stayed unavailable past the review's outage window: jobId={}", job.getId());
     }
@@ -304,8 +304,8 @@ public class ReviewAttemptResults {
                 refuse(
                         job,
                         fence,
-                        new RefusedExecution(
-                                RefusalOutcome.WORKSPACE_REFUSED,
+                        RefusalOutcome.WORKSPACE_REFUSED,
+                        new RefusalDetails(
                                 RefusalReason.WORKSPACE_BUDGET_EXCEEDED,
                                 exceeded.getBody().getProperties()),
                         "workspace_budget_exceeded");
@@ -313,18 +313,17 @@ public class ReviewAttemptResults {
         }
     }
 
-    private void refuse(ReviewJob job, AgentRunFence fence, RefusedExecution refusal, String reason) {
+    private void refuse(
+            ReviewJob job, AgentRunFence fence, RefusalOutcome outcome, RefusalDetails refusal, String reason) {
         // What earlier attempts staged is sealed and composed; the open practices keep the refusal's reason.
         if (keptStaged(job, fence, ReviewStopReason.EVIDENCE_TOO_LARGE)) return;
-        JsonNode output = objectMapper.valueToTree(refusal);
-        Integer refused = transactionTemplate.execute(status -> terminal.refuse(job.getId(), fence, output));
+        JsonNode details = objectMapper.valueToTree(refusal);
+        Integer refused = transactionTemplate.execute(status -> terminal.refuse(job.getId(), fence, outcome, details));
         if (refused != null && refused > 0) ReviewRefusalRecorder.record(meterRegistry, "execution", reason);
     }
 
-    private record RefusedExecution(
-            RefusalOutcome outcome,
-            @Nullable RefusalReason reasonCode,
-            @Nullable Map<String, Object> details) {}
+    private record RefusalDetails(
+            RefusalReason reasonCode, @Nullable Map<String, Object> details) {}
 
     private enum RefusalReason {
         WORKSPACE_BUDGET_EXCEEDED
@@ -345,17 +344,18 @@ public class ReviewAttemptResults {
                     failure.getClass().getName(),
                     failure);
         } else {
+            var shown = preparation.shownToStaff();
             // Bounded facts only, as on the job row: an exception message can name a private path or repository.
             log.error(
                     "Review preparation failed: jobId={}, stage={}, kind={}, reason={}, captureCode={}, capturedAt={},"
                             + " exceptionTypes={}",
                     job.getId(),
-                    preparation.stage().name(),
-                    preparation.kind().name(),
-                    preparation.reason().name(),
-                    preparation.captureCode(),
-                    preparation.capturedAt(),
-                    preparation.exceptionTypes());
+                    shown.stage().name(),
+                    shown.kind().name(),
+                    shown.reason().name(),
+                    shown.captureCode(),
+                    shown.capturedAt(),
+                    shown.exceptionTypes());
             // Only a repair of the record helps, so an operator counts it apart from a capture that can pass.
             if (preparation.captureCode() == ItemCaptureCode.STORED_RECORD_INVALID)
                 ReviewRefusalRecorder.record(meterRegistry, "execution", ItemCaptureCode.STORED_RECORD_INVALID.name());

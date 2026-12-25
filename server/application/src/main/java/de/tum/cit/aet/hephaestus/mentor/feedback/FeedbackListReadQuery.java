@@ -72,15 +72,15 @@ public class FeedbackListReadQuery {
                         .collect(Collectors.toMap(
                                 FeedbackQueryRepository.LocationRow::getId,
                                 FeedbackQueryRepository.LocationRow::getLocation));
-        var facts = facts(workspaceId, page.getContent());
+        var facts = facts(workspaceId, page.getContent(), content);
         return page.map(row -> summary(row, Objects.requireNonNull(locations.get(row.getId())), facts));
     }
 
-    public ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location) {
-        return summary(row, location, facts(row.getWorkspaceId(), List.of(row)));
+    public ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location, TeamContent content) {
+        return summary(row, location, facts(row.getWorkspaceId(), List.of(row), content));
     }
 
-    private Facts facts(long workspaceId, List<Feedback> feedback) {
+    private Facts facts(long workspaceId, List<Feedback> feedback, TeamContent content) {
         var ids = feedback.stream().map(Feedback::getId).toList();
         var copyFacts = copies.copyCounts(workspaceId, ids, StaffStopReasons.NOT_SENT_AGAIN).stream()
                 .collect(Collectors.groupingBy(
@@ -101,14 +101,13 @@ public class FeedbackListReadQuery {
                                 .map(Feedback::getDeveloperId)
                                 .distinct()
                                 .toList()),
-                basis.readAll(workspaceId, ids),
+                basis.readAll(workspaceId, ids, content),
                 copyFacts,
                 visibility.withdrawnAt(workspaceId, ids).keySet());
     }
 
     /**
-     * Only feedback on the work names its developer, as the work itself does, and approving it authorizes a comment to
-     * them. No other staff read names a person (ADR 0125).
+     * Only feedback on the work names its developer, as the work itself does. No other staff read names a person (ADR 0125).
      */
     private static boolean named(Feedback row) {
         return row.getDestination() == FeedbackDestination.ON_WORK;

@@ -99,7 +99,7 @@ public class GitLabLabelProcessor {
 
         if (isNew) {
             label.setNativeId(LabelIdUtils.generateDeterministicId(repository.getId(), dto.title()));
-            label.setProvider(repository.getProvider());
+            label.setProviderId(repository.getProviderId());
         }
         label.setName(dto.title());
         if (dto.color() != null) {

@@ -27,6 +27,7 @@ import { ActionChips } from "./ActionChip";
 import { goneWork, workOf } from "./activity-kind-defs";
 import { STALE } from "./activity-tones";
 import { ActivityEmpty, HistoryMark } from "./ActivityEmpty";
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { PeopleStack } from "./PeopleStack";
 import { goneWorkVisual, workStateVisual } from "./work-state-defs";
 
@@ -41,14 +42,14 @@ export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOcc
 
 /**
  * A work log once its first page is in: the work loaded so far, the paging, whether it is the
- * previous range's standing in while the range just chosen loads. A supplied `onCopy` copies every
- * page; without that capability, the region offers no copy action.
+ * previous range's standing in while the range just chosen loads. A supplied `copy` offers the whole
+ * range as text; without it, the region offers no copy action.
  */
 export type ActivityWorkLogState = PanelState<
 	{
 		items: ActivityWorkLogItem[];
 		stale: boolean;
-		onCopy?: () => Promise<void>;
+		copy?: CopyWorkActionProps;
 		/** A sync is running, so an empty list may not stay empty. */
 		syncing?: boolean;
 	} & MorePages
@@ -91,7 +92,7 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 				<span className="sr-only">Loading activity…</span>
 				<div aria-hidden className="space-y-2">
 					<Skeleton className="h-4 w-24" />
-					<RowsSkeleton rows={SKELETON_ROWS} />
+					<WorkLogRowsSkeleton rows={SKELETON_ROWS} />
 				</div>
 			</div>
 		);
@@ -128,7 +129,17 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 			{groupByDay(state.items).map(({ day, items }) => (
 				<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
 					{items.map((item) => (
-						<WorkLogRow key={item.id} item={item} providerType={providerType} subject={subject} />
+						<WorkLogRow
+							key={item.id}
+							item={item}
+							providerType={providerType}
+							subject={subject}
+							when={
+								<time dateTime={item.lastOccurredAt.toISOString()}>
+									{formatTime(item.lastOccurredAt)}
+								</time>
+							}
+						/>
 					))}
 				</DayGroup>
 			))}
@@ -152,13 +163,13 @@ function DayGroupSkeleton({ rows }: { rows: number }) {
 	return (
 		<div aria-hidden data-loading-row className="flex flex-col gap-2">
 			<Skeleton className="h-4 w-24" />
-			<RowsSkeleton rows={rows} />
+			<WorkLogRowsSkeleton rows={rows} />
 		</div>
 	);
 }
 
-/** Rows in the shape of the log's own, for its first page and for each page after. */
-function RowsSkeleton({ rows }: { rows: number }) {
+/** Rows in the shape of the log's own, while they load. */
+export function WorkLogRowsSkeleton({ rows }: { rows: number }) {
 	return (
 		<div className="overflow-hidden rounded-xl border bg-card">
 			{Array.from({ length: rows }, (_, index) => (
@@ -188,14 +199,17 @@ function DayGroup({ label, children }: { label: string; children: ReactNode }) {
 	);
 }
 
-function WorkLogRow({
+/** One pull request or issue: its link and place, what happened on it, whose work that was, and when. */
+export function WorkLogRow({
 	item,
 	providerType,
 	subject,
+	when,
 }: {
 	item: ActivityWorkLogItem;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
+	when: ReactNode;
 }) {
 	const { work } = item;
 	const kinds = item.actions.map((action) => action.kind);
@@ -236,12 +250,9 @@ function WorkLogRow({
 						aria-label="People"
 					/>
 				)}
-				<time
-					dateTime={item.lastOccurredAt.toISOString()}
-					className="w-16 text-right text-xs text-muted-foreground tabular-nums"
-				>
-					{formatTime(item.lastOccurredAt)}
-				</time>
+				<span className="min-w-16 text-right text-xs text-muted-foreground tabular-nums">
+					{when}
+				</span>
 			</ItemActions>
 		</Item>
 	);

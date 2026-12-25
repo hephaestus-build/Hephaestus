@@ -9,13 +9,21 @@ on:
   workflow_call:
     inputs:
       commit:
-        description: The commit whose images the Docker jobs published under its tag
+        description: The commit whose tag names each image that `built-images` does not
         type: string
         required: true
       queue:
-        description: Add the roll job, the lowest minor on amd64 and kind with Calico
+        description: Add the roll job and the legs of `variants`
         type: boolean
         default: false
+      variants:
+        description: Whether the queue's legs include the lowest minor on amd64 and kind with Calico
+        type: boolean
+        default: true
+      built-images:
+        description: Digests that this run's build pushed, a JSON object keyed by image name; any other image resolves by the commit tag
+        type: string
+        default: ""
       image-digests:
         description: Captured release image digests as an object keyed by image name; empty resolves the commit tag
         type: string
@@ -33,7 +41,7 @@ on:
         type: boolean
         default: false
       backup-drill:
-        description: Qualify replacement-storage recovery on the latest amd64 leg
+        description: Add the job that qualifies replacement-storage recovery on the latest minor on amd64
         type: boolean
         default: false
       history-drill:
@@ -48,9 +56,8 @@ on:
 permissions: {}
 
 env:
-  # The schema sources of kubeconform, at pinned commits.
-  KUBERNETES_SCHEMAS: https://raw.githubusercontent.com/yannh/kubernetes-json-schema/f7d855e49c34b039c9ef2196444910275e31e09e
-  CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/501527ab9c40c827144c8f45945b25a023e344ce/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # Leg names use the distribution, minor and architecture. Each summary records the pinned image.
 # The lowest amd64 minor uses the small profile; other legs use dev. Only the latest uses gVisor.
@@ -77,18 +84,18 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
-        if: ${{ !(env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true') }}
+        if: ${{ !(env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false') }}
         with:
           install: "none"
       - uses: ./.github/actions/setup-toolchain
-        if: env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true'
+        if: env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false'
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-helm
       - uses: ./.github/actions/setup-kubernetes-tools
       # The render runs `helm lint --strict` on each set of values before it renders them.
       - name: Lint the chart and validate every rendered resource on the lowest and the latest Kubernetes
-        if: env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true'
+        if: env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false'
         run: |
           set -euo pipefail
           node scripts/kubernetes-cluster.ts render > manifests.yaml
@@ -96,18 +103,22 @@ jobs:
           { echo "---"; cat deploy/platform/hephaestus-cluster-admin.yaml; } >> manifests.yaml
           # No public catalog carries the agent-sandbox kinds: their schemas come from the pinned definitions.
           node scripts/crd-schemas.ts deploy/platform/k3s-agent-sandbox.yaml platform-schemas
-          # Recursive CRD schemas are in the local-reference catalog, not the standalone catalog.
+          # The other schemas are in the repository, so this step needs no network. update-kubernetes-schemas.ts writes them.
+          schemas=scripts/kubernetes-schemas
           for version in 1.35.0 1.37.0; do
-            kubeconform -strict -summary -kubernetes-version "$version" \
-              -schema-location "$KUBERNETES_SCHEMAS/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
-              -schema-location "$KUBERNETES_SCHEMAS/{{.NormalizedKubernetesVersion}}-local/{{.ResourceKind}}{{.KindSuffix}}.json" \
-              -schema-location "platform-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-              -schema-location "$CRD_SCHEMAS" manifests.yaml
+            if ! kubeconform -strict -summary -kubernetes-version "$version" \
+              -schema-location "$schemas/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
+              -schema-location "$schemas/definitions/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+              -schema-location "platform-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" manifests.yaml; then
+              echo "::error title=Chart validation::kubeconform refused a resource on Kubernetes $version. For a kind without a schema, run node scripts/update-kubernetes-schemas.ts and commit the result."
+              exit 1
+            fi
           done
 
       - name: Resolve this run's images
         env:
           RELEASE_IMAGE_DIGESTS: ${{ inputs.image-digests }}
+          BUILT_IMAGES: ${{ inputs.built-images }}
           COMMIT: ${{ inputs.commit }}
         run: |
           if [ -n "$RELEASE_IMAGE_DIGESTS" ]; then
@@ -158,7 +169,7 @@ jobs:
       # turn-roll installs its own release with the fake provider. Installing it first here would
       # wait for the same application twice and extend the queue's critical path.
       - name: Install, upgrade and verify
-        if: env.DRILLS != 'true'
+        if: env.DRILLS == 'false'
         env:
           COMMIT: ${{ inputs.commit }}
         run: |
@@ -190,14 +201,17 @@ jobs:
           # shellcheck disable=SC2086
           node scripts/kubernetes-cluster.ts turn-removal --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES \
             --set "release.version=v0.0.1-cluster" --pod-cidr 10.42.0.0/16
-      # k3s gives Pods 10.42.0.0/16, where the drill's S3 server runs.
-      # Nightly and relevant pull requests opt in; merge groups keep the destructive drill off their path.
+      # k3s gives Pods 10.42.0.0/16, where the drill's S3 server runs. The drill installs its own source release.
       - name: Back up, then restore to a point in time
-        if: ${{ inputs.backup-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true' }}
-        run: node scripts/kubernetes-cluster.ts backup-drill --work "$RUNNER_TEMP/kubernetes-cluster" --pod-cidr 10.42.0.0/16
+        if: ${{ env.DRILLS == 'restore' }}
+        run: |
+          set -euo pipefail
+          if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
+          # shellcheck disable=SC2086 # PROFILES is a list of flags.
+          node scripts/kubernetes-cluster.ts backup-drill --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES --pod-cidr 10.42.0.0/16
       # A node that joins gets the agent image from the DaemonSet, and its first sandbox pulls nothing.
       - name: Start a sandbox on a new node without an image pull
-        if: ${{ env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true' }}
+        if: ${{ env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
         run: |
           set -euo pipefail
           if [ "$GVISOR" = true ]; then set -- --gvisor "$RUNNER_TEMP/gvisor"; fi
@@ -210,7 +224,7 @@ jobs:
         run: node scripts/kubernetes-memory-drill.ts release-images.tsv
       # Last: after `kubectl rollout undo`, a Helm change to the server conflicts (ci-cd.mdx § Release history drill).
       - name: Record release history through a restart and two rollbacks
-        if: ${{ inputs.history-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true' }}
+        if: ${{ inputs.history-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
         run: node scripts/release-history-drill.ts
       - wait-all: true
       - name: Record the cluster state
@@ -253,9 +267,27 @@ jobs:
       DRILLS: "true"
     steps: *k3d-steps
 
+  # The nightly run opts in, and so does each cluster run of a change to the drill's inputs.
+  k3d-restore:
+    name: k3s 1.37 amd64 restore
+    if: inputs.backup-drill && !inputs.drills-only
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    env:
+      KUBERNETES_MINOR: "1.37"
+      NODE_IMAGE: docker.io/rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
+      KUBERNETES_ARCH: amd64
+      PROFILES: --profile dev
+      GVISOR: "true"
+      DRILLS: "restore"
+    steps: *k3d-steps
+
   k3d-1-35-amd64:
     name: k3s 1.35 amd64
-    if: inputs.queue && !inputs.drills-only
+    if: inputs.queue && inputs.variants && !inputs.drills-only
     permissions:
       contents: read
       actions: read
@@ -291,7 +323,7 @@ jobs:
 
   calico:
     name: "kind 1.35 Calico"
-    if: inputs.queue && !inputs.drills-only
+    if: inputs.queue && inputs.variants && !inputs.drills-only
     permissions:
       contents: read
       packages: read
@@ -318,6 +350,7 @@ jobs:
       - name: Resolve this run's images
         env:
           RELEASE_IMAGE_DIGESTS: ${{ inputs.image-digests }}
+          BUILT_IMAGES: ${{ inputs.built-images }}
           COMMIT: ${{ inputs.commit }}
         run: |
           if [ -n "$RELEASE_IMAGE_DIGESTS" ]; then

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -43,10 +44,9 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties.BackfillProperties;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties.FilterProperties;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider.SyncContext;
 import java.time.Duration;
 import java.time.Instant;
@@ -424,7 +424,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
 
             var provider = mock(GitLabGraphQlClientProvider.class);
             when(provider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
-            when(provider.forScope(SCOPE_ID)).thenReturn(ScriptedGraphQlClient.of(request -> {
+            when(provider.forScope(eq(SCOPE_ID), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
                 assertThat(request.document()).isEqualTo(kind.document);
                 assertThat(request.variables()).containsEntry("fullPath", REPO).containsKey("after");
                 String after = (String) request.variables().get("after");
@@ -434,12 +434,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             }));
 
             var handler = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
-            var properties = new GitLabProperties(
-                    "https://gitlab.example.test",
-                    Duration.ofSeconds(30),
-                    Duration.ofSeconds(60),
-                    Duration.ZERO,
-                    Duration.ofMinutes(5));
+            var properties = new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO);
             services = () -> new GitLabHistoricalBackfillService(
                     targets,
                     repositories,
@@ -474,7 +469,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
         private GitLabIssueSyncService issueReader(
                 GitLabGraphQlClientProvider provider,
                 GitLabGraphQlResponseHandler handler,
-                GitLabProperties properties,
+                GitLabSyncProperties properties,
                 GitLabProjectAdmission admission) {
             var processor = mock(GitLabIssueProcessor.class);
             lenient().when(processor.processFromSync(any(), any())).thenAnswer(invocation -> {
@@ -490,7 +485,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
         private GitLabMergeRequestSyncService mergeRequestReader(
                 GitLabGraphQlClientProvider provider,
                 GitLabGraphQlResponseHandler handler,
-                GitLabProperties properties,
+                GitLabSyncProperties properties,
                 GitLabProjectAdmission admission) {
             var processor = mock(GitLabMergeRequestProcessor.class);
             lenient().when(processor.processFromSync(any(), any())).thenAnswer(invocation -> {

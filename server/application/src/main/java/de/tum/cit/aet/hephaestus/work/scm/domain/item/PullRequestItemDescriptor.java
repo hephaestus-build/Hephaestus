@@ -144,6 +144,7 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
                         "scm.inline-review-comments",
                         "scm.general-review-comments"),
                 Set.of(ScmItemEvents.FILE),
-                Set.of(RepositoryTreeContentSource.KIND));
+                Set.of(RepositoryTreeContentSource.KIND),
+                true);
     }
 }

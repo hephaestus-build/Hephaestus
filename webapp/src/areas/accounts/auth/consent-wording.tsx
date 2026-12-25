@@ -17,17 +17,7 @@ import { LegalLink } from "@/areas/accounts/auth/LegalLinks";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
-/**
- * The version of every consent string in this file. This bundle is the archive: what an account
- * accepted is whichever release published the version on their ledger row.
- * `ConsentService.WORDING_VERSION` holds the version currently shown for new decisions.
- *
- * The consent page refuses to render the form when the server reports a different one, and the
- * settings switch submits this one, because words on screen that the server does not know cannot
- * be truthfully accepted. Change any string below, or the strings of the consent page and the
- * research section in User settings, and this moves, in the same commit as the server's.
- */
-export const WORDING_VERSION = "2026-10-31";
+// Change any string below, and `WORDING_VERSION` in `consent-wording-version.ts` moves in the same commit.
 
 /**
  * What the reader needs before accepting, and nothing else. It names no operator: who runs this

@@ -19,7 +19,7 @@ Each switch stops one kind of work:
 
 | Switch | What it stops | What continues |
 | --- | --- | --- |
-| Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries and GitLab token rotation. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
+| Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
 | `sandbox.enabled: false` | Practice reviews and conversation turns. The chart sets `AGENT_ENABLED` from this value. | The API, sync and provider deliveries |
 | `sandbox.conversationTurns: 0` | New conversation turns | Practice reviews |
@@ -38,6 +38,8 @@ Silent mode holds back GitLab token rotation and the email that warns of an expi
 4. Select **Turn on silent mode**.
 
    The **Silent mode** card shows **On**.
+   If the card shows **Unknown**, Hephaestus could not read the setting. You can still turn silent mode on.
+   If you did not confirm your passkey in the last 6 hours, Hephaestus can ask for it. Then repeat steps 2 to 4, and type the reason again.
    On-work feedback that a review sends while silent mode is on stays withheld.
 
 :::tip
@@ -51,13 +53,13 @@ A budget stops the model calls of one workspace.
 The model proxy also refuses the next call of a review that already runs.
 
 1. For the shared models of a workspace, open **Instance administration → AI usage**.
-   In the row of the workspace, select **Set budget** or **Change budget**, and set the budget to $0.
+   In the row of the workspace, select **Choose budget** or **Change budget**, and set the budget to $0.
 2. For a workspace that uses its own provider, a workspace admin sets the provider cap to $0.
-   The cap is under **AI usage → Set provider cap** in the workspace administration.
+   The cap is under **AI usage → Choose provider cap** or **Change provider cap** in the workspace administration.
 3. To stop every model on one connection, open **Instance administration → AI models**.
    Turn off **Active** for the connection, and select **Turn off connection**.
-4. To stop new reviews in a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.
-   Reviews that already run can finish.
+4. To stop the reviews of a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.
+   No new review starts. A running review ends before its next source read or model call.
 
 To stop all model calls at once, stop reviews and conversations, as the next section describes.
 
@@ -95,8 +97,9 @@ Revoke the leaked value at its provider, then give Hephaestus a new one.
 | Leaked credential | Replace it |
 | --- | --- |
 | GitHub App private key or client secret | [GitHub App keys](./secret-custody#github-app-keys) |
-| Slack signing secret or client secret | [Slack secrets](./secret-custody#slack-secrets) |
-| `WEBHOOK_SECRET` | [Webhook secret](./secret-custody#webhook-secret) |
+| Slack signing secret | [After a disclosure of the Slack signing secret](./secret-custody#after-a-disclosure-of-the-slack-signing-secret) |
+| Slack client secret | [Slack client secret](./secret-custody#slack-client-secret) |
+| `GITHUB_WEBHOOK_SECRET` | [After a disclosure of the webhook secret](./secret-custody#after-a-disclosure-of-the-webhook-secret) |
 | Client secret of a login provider | [Login provider secrets](./secret-custody#login-provider-secrets) |
 | Database password | [Database passwords](./secret-custody#database-passwords) |
 | GitHub or GitLab token of a workspace | Revoke it at the provider. A workspace admin enters a new token, as [Replace a refused token](/user/workspace#replace-a-refused-token) describes. |
@@ -153,6 +156,7 @@ Record the action in your incident record.
 4. Enter `turn off`.
 5. Select **Turn off silent mode**.
 
+   Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat steps 2 to 5.
    Feedback that was withheld while silent mode was on stays withheld.
    [Product reports](./product-feedback) that waited then go to GitHub.
 

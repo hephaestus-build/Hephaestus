@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { WorkspaceProviderRepairs } from "@/routes/_authenticated/-provider-repairs";
+import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
 import { OutlineConnectCard } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
@@ -21,7 +21,7 @@ import { workspaceAdminHead } from "@/lib/page-title";
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/outline")(
 	{
 		validateSearch: z.object({
-			repairConnection: z.number().int().positive().optional().catch(undefined),
+			cleanupConnection: z.number().int().positive().optional().catch(undefined),
 		}),
 		head: workspaceAdminHead("Outline"),
 		remountDeps: ({ params }) => params.workspaceSlug,
@@ -32,15 +32,16 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 function OutlineIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const outline = useOutlineIntegration(slug);
-	const repairId = Route.useSearch().repairConnection ?? outline.repairConnectionId;
+	const cleanupId = Route.useSearch().cleanupConnection ?? outline.cleanupConnectionId;
 	const { connectionId, hasConnection } = outline;
+	const notEnabled = outline.connectCardProps.noActionReason === "NOT_ENABLED";
 
 	return (
 		<PageLayout>
 			<PageHeader
 				icon={<OutlineIcon className="size-6" />}
 				title="Outline"
-				description="Mirror Outline collections so their documents reach practice reviews as context."
+				description="Mirror Outline collections so that Hephaestus can use their documents in its answers."
 			/>
 
 			{outline.isLoading && <Skeleton className="h-48 w-full" />}
@@ -66,19 +67,19 @@ function OutlineIntegrationPage() {
 
 					{hasConnection && (
 						<WorkspaceConnectionStateNotice
-							connectionState={outline.connectionState}
-							credentialsUnreadableSince={outline.credentialsUnreadableSince}
-							credentialRecovery={
-								outline.isConnectionActive
-									? "Enter a new key under Replace API key below"
-									: "Resume the connection, then enter a new key under Replace API key"
-							}
+							problem={outline.problem}
+							kind="OUTLINE"
 							displayName="Outline"
+							notEnabled={notEnabled}
 						/>
 					)}
 
 					{hasConnection && (
-						<WorkspaceSyncStatusHeader label="Outline" {...outline.syncStatusHeaderProps} />
+						<WorkspaceSyncStatusHeader
+							label="Outline"
+							notEnabled={notEnabled}
+							{...outline.syncStatusHeaderProps}
+						/>
 					)}
 
 					{hasConnection && (
@@ -101,11 +102,11 @@ function OutlineIntegrationPage() {
 			)}
 
 			{hasConnection && <WorkspaceJobHistoryCard {...outline.jobHistoryProps} />}
-			{typeof repairId === "number" && (
-				<WorkspaceProviderRepairs
-					key={`${slug}/${repairId}`}
+			{typeof cleanupId === "number" && (
+				<WorkspaceProviderResourceCleanups
+					key={`${slug}/${cleanupId}`}
 					workspaceSlug={slug}
-					connectionId={repairId}
+					connectionId={cleanupId}
 				/>
 			)}
 		</PageLayout>

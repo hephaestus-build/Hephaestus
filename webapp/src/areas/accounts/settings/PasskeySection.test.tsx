@@ -164,7 +164,9 @@ describe("PasskeySection", () => {
 	it("shows a retry control when settings cannot load", () => {
 		render(<PasskeySection retryPending={false} {...props} error="Could not load passkeys." />);
 		expect(screen.getByRole("alert").textContent).toContain("Could not load passkeys.");
-		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry" }).disabled).toBe(false);
+		const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry (passkeys)" });
+		expect(retry.textContent).toBe("Retry");
+		expect(retry.disabled).toBe(false);
 	});
 	it("does not permit enrollment in an unsupported browser", async () => {
 		render(

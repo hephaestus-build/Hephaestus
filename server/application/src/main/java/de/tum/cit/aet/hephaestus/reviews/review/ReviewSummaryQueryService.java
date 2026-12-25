@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -47,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -55,6 +57,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -97,6 +100,7 @@ public class ReviewSummaryQueryService {
      * @param setupId the review setup whose history to list (ADR 0167 decision 4), or null for every review
      * @param trialRequesterId the reader, whose own trials alone the page lists
      */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewSummaryDTO> list(
             long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, Pageable page) {
         // The readable teams decide which rows sort and filter by their UTC day, and what a practice
@@ -107,6 +111,7 @@ public class ReviewSummaryQueryService {
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public long count(long workspaceId, ReviewFilterParams filter, long accountId) {
         return reviews.countMatching(workspaceId, filter, accountId, pageReferences.teamContent(workspaceId));
     }
@@ -216,7 +221,7 @@ public class ReviewSummaryQueryService {
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
                             review.getStopReason(),
                             shown ? practices : List.of(),
-                            shown ? reads.resultCounts(review.getId(), null) : null,
+                            shown ? reads.resultCounts(review, null) : null,
                             feedback,
                             Math.toIntExact(jobs.values().stream()
                                     .mapToLong(Long::longValue)
@@ -267,6 +272,9 @@ public class ReviewSummaryQueryService {
         final Map<Long, PracticeVersionFacts> versionById;
         final Map<UUID, List<PracticeScriptRunDTO>> scriptsByReview;
         final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> memberCounts = new HashMap<>();
+        /** The reason of each done practice whose run produced only refused candidates. */
+        final Map<UUID, Map<Long, String>> candidateRefusals;
+
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
         final Map<UUID, ReviewFeedbackCountsDTO> feedback;
         final ReviewReferences.PageRefs refs;
@@ -299,6 +307,7 @@ public class ReviewSummaryQueryService {
                     .collect(Collectors.toSet());
             versionById = practices.versions(ws, versionIds);
             scriptsByReview = scripts.forReviews(ws, ids);
+            candidateRefusals = members.candidateRefusals(ws, ids, null);
             members.practiceCounts(ws, ids)
                     .forEach(row -> memberCounts
                             .computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
@@ -311,12 +320,16 @@ public class ReviewSummaryQueryService {
                     .filter(review -> review.getKind() != ReviewKind.SCAN)
                     .map(Review::getId)
                     .toList();
-            if (!itemReviews.isEmpty())
-                reviews.itemResultCounts(ws, itemReviews).forEach(this::addResults);
-            if (!scans.isEmpty()) reviews.scanResultCounts(ws, scans).forEach(this::addResults);
             var content = !onMemberRoutes && page.stream().anyMatch(r -> r.getAudience() == ReviewAudience.TEAM)
                     ? pageReferences.teamContent(ws)
                     : null;
+            var counted = onMemberRoutes ? admittedTeams(page) : content == null ? TeamContent.NONE : content;
+            var teams = counted.teamsParameter();
+            var ended = counted.endedReviewsParameter();
+            if (!itemReviews.isEmpty())
+                reviews.itemResultCounts(ws, itemReviews, teams, ended).forEach(this::addResults);
+            if (!scans.isEmpty())
+                reviews.scanResultCounts(ws, scans, teams, ended).forEach(this::addResults);
             // The member routes show the feedback states that a developer can see.
             feedback = feedbackCounts.byReview(ws, ids, content == null ? TeamContent.NONE : content, onMemberRoutes);
             refs = pageReferences.read(ws, page, content);
@@ -365,14 +378,29 @@ public class ReviewSummaryQueryService {
             });
         }
 
+        /** On the member routes the guard admitted every review, and an ended version's counts are never projected. */
+        private static TeamContent admittedTeams(List<Review> page) {
+            return new TeamContent(
+                    page.stream()
+                            .map(Review::getAudienceTeamId)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet()),
+                    Set.of());
+        }
+
         private void addResults(ReviewRepository.PracticeResultCounts row) {
             results.computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
                     .put(row.getPracticeId(), row);
         }
 
-        /** The review's result counts, of one practice or, with {@code practiceId} null, of all of them. */
-        ReviewResultCountsDTO resultCounts(UUID reviewId, @Nullable Long practiceId) {
-            var byPractice = results.getOrDefault(reviewId, Map.of());
+        /**
+         * The review's result counts, of one practice or, with {@code practiceId} null, of all of them. Null for a
+         * personal review, whose results staff do not read: zeros would say that it recorded none.
+         */
+        @Nullable
+        ReviewResultCountsDTO resultCounts(Review review, @Nullable Long practiceId) {
+            if (review.getAudience() == ReviewAudience.PERSONAL) return null;
+            var byPractice = results.getOrDefault(review.getId(), Map.of());
             var rows = practiceId == null
                     ? byPractice.values()
                     : Optional.ofNullable(byPractice.get(practiceId)).stream().toList();
@@ -464,8 +492,7 @@ public class ReviewSummaryQueryService {
                 s.audience(),
                 s.reviewedVersion(),
                 s.coverage(),
-                s.change(),
-                List.of());
+                s.change());
     }
 
     public ReviewUsageDTO usage(long ws, UUID id) {
@@ -497,6 +524,10 @@ public class ReviewSummaryQueryService {
     private static List<ReviewPracticeDTO> practices(Review review, List<ReviewPractice> rows, SummaryReads reads) {
         var counts = reads.memberCounts.getOrDefault(review.getId(), Map.of());
         var scriptRows = reads.scriptsByReview.getOrDefault(review.getId(), List.of());
+        // The refusal of an observation is a part of what a review found.
+        var refusals = review.getAudience() == ReviewAudience.PERSONAL
+                ? Map.<Long, String>of()
+                : reads.candidateRefusals.getOrDefault(review.getId(), Map.of());
         return rows.stream()
                 .map(a -> {
                     var p = Objects.requireNonNull(reads.practicesById.get(a.getPracticeId()));
@@ -505,18 +536,22 @@ public class ReviewSummaryQueryService {
                     return new ReviewPracticeDTO(
                             p.slug(),
                             practiceName(v),
-                            p.editedIn(),
                             a.getPracticeVersionId() == null
                                     ? null
                                     : a.getPracticeVersionId().toString(),
                             v == null ? null : v.number(),
                             a.getStatus(),
-                            ReviewWithholdings.shownToStaff(a.getReason()),
+                            ReviewWithholdings.shownToStaff(
+                                    review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
                             itemCounts,
-                            reads.resultCounts(review.getId(), a.getPracticeId()),
+                            reads.resultCounts(review, a.getPracticeId()),
                             scriptRows.stream()
                                     .filter(run -> run.practiceId().equals(Long.toString(a.getPracticeId())))
                                     .max(Comparator.comparingInt(PracticeScriptRunDTO::attempt))
+                                    // The runner writes into the error why it refused an observation.
+                                    .map(run -> review.getAudience() == ReviewAudience.PERSONAL
+                                            ? run.ofPersonalReview()
+                                            : run)
                                     .orElse(null),
                             a.getLevel());
                 })

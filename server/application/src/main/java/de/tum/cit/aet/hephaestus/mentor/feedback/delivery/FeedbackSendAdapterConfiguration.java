@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRestoreCheck;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,22 +13,17 @@ class FeedbackSendAdapterConfiguration {
 
     @Bean
     FeedbackSendAdapter deliverFeedbackAdapter(
-            FeedbackSendService sender,
-            FeedbackSendTransactions transactions,
-            CardCommandSettlement commands,
-            FeedbackRestoreCheck restore) {
-        return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sender, transactions, commands, restore);
+            FeedbackSendService sender, FeedbackSendTransactions transactions, FeedbackRestoreCheck restore) {
+        return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sender, transactions, restore);
     }
 
     @Bean
-    FeedbackSendAdapter editFeedbackAdapter(
-            FeedbackSendService sender, FeedbackSendTransactions transactions, CardCommandSettlement commands) {
-        return new FeedbackSendAdapter(ActionKind.EDIT_FEEDBACK, sender, transactions, commands, null);
+    FeedbackSendAdapter editFeedbackAdapter(FeedbackSendService sender, FeedbackSendTransactions transactions) {
+        return new FeedbackSendAdapter(ActionKind.EDIT_FEEDBACK, sender, transactions, null);
     }
 
     @Bean
-    FeedbackSendAdapter retractFeedbackAdapter(
-            FeedbackSendService sender, FeedbackSendTransactions transactions, CardCommandSettlement commands) {
-        return new FeedbackSendAdapter(ActionKind.RETRACT_FEEDBACK, sender, transactions, commands, null);
+    FeedbackSendAdapter retractFeedbackAdapter(FeedbackSendService sender, FeedbackSendTransactions transactions) {
+        return new FeedbackSendAdapter(ActionKind.RETRACT_FEEDBACK, sender, transactions, null);
     }
 }

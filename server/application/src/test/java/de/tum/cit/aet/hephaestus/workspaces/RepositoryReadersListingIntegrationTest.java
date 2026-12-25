@@ -7,14 +7,15 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import java.time.Duration;
 import java.time.Instant;
@@ -64,10 +66,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionRepository connections;
 
     @Autowired
-    private IntegrationAttentionService attention;
+    private ConnectionProblemRecorder recorder;
 
     @Autowired
     private RepositorySyncTargets provider;
+
+    @Autowired
+    private RepositorySyncScope syncScope;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -79,7 +84,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private WorkspacePersonDataCatalog catalog;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -181,7 +186,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             listed(target, reader);
             assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
-            provider.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId));
+            syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId));
             assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
             provider.recordRepositoryLoss(read(target));
@@ -498,7 +503,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long erased = readerNativeId();
         long stays = readerNativeId();
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 gitHub,
@@ -535,9 +540,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
         var erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            fence.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
+            removals.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     gitHub,
@@ -571,7 +576,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long stays = readerNativeId();
         ReadersRead slow = read(monitor);
 
-        provider.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId));
+        syncScope.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId));
         provider.recordRepositoryReaders(slow, new ReaderListing.Listed(Set.of(removed, stays)));
 
         assertThat(readers(monitor)).isEmpty();
@@ -596,7 +601,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             removal = CompletableFuture.runAsync(
-                    () -> provider.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId)));
+                    () -> syncScope.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId)));
             awaitBlockedBy(holder, "the removal waits for the listing's monitor lock");
         } finally {
             release.countDown();
@@ -703,7 +708,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var before = read(monitor);
         long unaffected = generation(other);
 
-        jdbc.update("UPDATE connection SET attention_problem = ? WHERE workspace_id = ?", problem, scope(monitor));
+        // A warning that permits the sync does not hide the problem that stops it.
+        jdbc.update(
+                "UPDATE connection SET problems = jsonb_build_object('WEBHOOK_UNAVAILABLE',"
+                        + " jsonb_build_object('revision', 1), ?, jsonb_build_object('revision', 2))"
+                        + " WHERE workspace_id = ?",
+                problem.equals("CREDENTIAL_REVOKED") ? "CREDENTIAL_REFUSED" : problem,
+                scope(monitor));
         var during = read(monitor);
         assertThat(generation(monitor)).isGreaterThan(before.generation());
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED " + problem);
@@ -721,7 +732,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .isTrue();
 
         var inFlight = read(monitor);
-        jdbc.update("UPDATE connection SET attention_problem = NULL WHERE workspace_id = ?", scope(monitor));
+        jdbc.update("UPDATE connection SET problems = '{}' WHERE workspace_id = ?", scope(monitor));
         assertThat(generation(monitor)).isGreaterThan(inFlight.generation());
         provider.recordRepositoryReaders(inFlight, new ReaderListing.Listed(Set.of(11L)));
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
@@ -741,6 +752,23 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
+    void shouldStopTheSyncUntilTheLastBlockingProblemEnds() {
+        var monitor = monitor("two-problems");
+        long connection = Objects.requireNonNull(read(monitor).credential()).connectionId();
+        recorder.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        recorder.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
+
+        recorder.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
+        listed(monitor, 11L);
+        assertThat(readers(monitor)).isEmpty();
+
+        recorder.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, true);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
+    }
+
+    @Test
     void shouldLockMonitorsInRemovalOrderWhenGitHubSuspendsTheInstallation() throws Exception {
         var higher = monitor("removal-order");
         long workspace = scope(higher);
@@ -755,6 +783,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(readers(lower)).containsExactly(reader);
         long higherGeneration = generation(higher);
         long lowerGeneration = generation(lower);
+        HeapOrder.store("repository_to_monitor", List.of(higher.getId(), lower.getId()));
 
         // Pause the removal at its first lock. A suspension that takes the smaller monitor id first
         // now holds the second row that the removal needs, and neither transaction can commit.
@@ -768,14 +797,19 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                     lower.getId());
             holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
-            provider.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
+            syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
         }));
         CompletableFuture<Integer> suspension;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            suspension = CompletableFuture.supplyAsync(() -> jdbc.update(
-                    "UPDATE connection SET attention_problem = 'PROVIDER_SUSPENDED' WHERE workspace_id = ?",
-                    workspace));
+            suspension = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(transactions.execute(status -> {
+                jdbc.execute("SET LOCAL enable_indexscan = off");
+                jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                return jdbc.update(
+                        "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
+                                + " ?",
+                        workspace);
+            })));
             awaitBlockedBy(holder, "the suspension waits for the removal's first monitor");
         } finally {
             release.countDown();
@@ -805,6 +839,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             assertThat(provider.deferUnavailableRepository(workspace, monitor.getId()))
                     .isTrue();
         }
+        HeapOrder.store("repository_to_monitor", List.of(higher.getId(), lower.getId()));
 
         // Pause suspension at its first monitor. A heap scan would hold the higher native id while waiting here.
         var suspension = HeldTransaction.holdIn(
@@ -818,7 +853,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                             workspace,
                             lower.getId());
                 },
-                () -> attention.report(connection, workspace, Problem.PROVIDER_SUSPENDED, false));
+                () -> recorder.report(connection, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false));
         var recheck = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL enable_indexscan = off");
             jdbc.execute("SET LOCAL enable_bitmapscan = off");
@@ -863,11 +898,28 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long workspace = scope(monitor);
         var insert = holdScopeInsert(monitor);
         var revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
-                "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?", workspace));
+                "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id = ?",
+                workspace));
         insert.commitAfter(revocation, () -> assertThat(revocation).isCompleted());
         assertThat(revocation.get()).isOne();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         assertThat(readers(monitor)).isEmpty();
+        assertScopeSaved(monitor);
+    }
+
+    @Test
+    void shouldSaveGeneratedPathsWhileAReviewScopeInsertIsUncommitted() throws Exception {
+        var monitor = monitor("paths-during-scope");
+        long workspace = scope(monitor);
+        var paths = List.of("build/**");
+        var insert = holdScopeInsert(monitor);
+        // The insert holds a key share lock on the workspace and on the monitor. Only the monitor lock is under test.
+        var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
+                status -> commands.patchGeneratedPaths(workspace, Map.of(monitor.getId(), paths))));
+        insert.commitAfter(edit, () -> assertThat(edit).isCompleted());
+
+        assertThat(monitors.findById(monitor.getId()).orElseThrow().getGeneratedPaths())
+                .isEqualTo(paths);
         assertScopeSaved(monitor);
     }
 
@@ -931,7 +983,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                             workspace,
                             higher.getId());
                     jdbc.update(
-                            "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?",
+                            "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE"
+                                    + " workspace_id = ?",
                             workspace);
                 });
         var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
@@ -960,7 +1013,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var release = new CountDownLatch(1);
         var revocation = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             jdbc.update(
-                    "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?", workspace);
+                    "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
+                            + " ?",
+                    workspace);
             holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
@@ -992,7 +1047,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
-                    "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?",
+                    "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
+                            + " ?",
                     workspace));
             awaitBlockedBy(holder, "the revocation waits for the listing's connection lock");
         } finally {
@@ -1044,8 +1100,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         CompletableFuture<Void> removal;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            removal =
-                    CompletableFuture.runAsync(() -> provider.recordRepositoryReadersStale(gitHub, repositoryNativeId));
+            removal = CompletableFuture.runAsync(
+                    () -> syncScope.recordRepositoryReadersStale(gitHub, repositoryNativeId));
             awaitBlockedBy(holder, "the team removal waits for the listing's monitor lock");
         } finally {
             release.countDown();
@@ -1094,8 +1150,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private long team() {
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
-                INSERT INTO team(id,native_id,provider_id,name,slug,organization)
-                VALUES (?,?,?,'Readers',?,'course') RETURNING id
+                INSERT INTO team(id,native_id,provider_id,name,slug,organization_missing_since)
+                VALUES (?,?,?,'Readers',?,now()) RETURNING id
                 """, Long.class, mirrorId(), readerNativeId(), gitHub, "readers-" + repositoryNativeId));
     }
 

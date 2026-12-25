@@ -16,9 +16,8 @@ class CommitObservationTest extends BaseUnitTest {
     private CommitRepository commits;
 
     @ParameterizedTest
-    @CsvSource({"false,0,", "false,,", "false,3,3", "true,3,"})
-    void shouldOmitLineCountsOnEveryPushAndAllStatisticsOnFallback(
-            boolean fallback, @Nullable Integer files, @Nullable Integer expectedFiles) {
+    @CsvSource({"false,0,0", "false,,0", "false,3,3", "true,3,0"})
+    void shouldPassTheFileCountOfAPushExceptOnFallback(boolean fallback, @Nullable Integer files, int expectedFiles) {
         var push = new CommitObservation(
                 7L,
                 "sha",
@@ -32,24 +31,6 @@ class CommitObservationTest extends BaseUnitTest {
 
         push.storePush(commits, fallback, files);
 
-        verify(commits)
-                .upsertCommit(
-                        eq("sha"),
-                        eq("Subject"),
-                        eq(null),
-                        eq("https://example.com/commit/sha"),
-                        eq(Instant.EPOCH),
-                        eq(Instant.EPOCH),
-                        eq(null),
-                        eq(null),
-                        eq(expectedFiles),
-                        any(Instant.class),
-                        eq(7L),
-                        eq(1L),
-                        eq(null),
-                        eq("author@example.com"),
-                        eq("committer@example.com"),
-                        eq(null),
-                        eq(false));
+        verify(commits).upsertPushedCommit(eq(push), eq(expectedFiles), any(Instant.class));
     }
 }

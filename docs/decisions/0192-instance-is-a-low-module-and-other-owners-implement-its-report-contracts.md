@@ -1,6 +1,6 @@
 # ADR 0192: Instance is a low module, and other owners implement its report contracts
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md)
 **Date:** 2026-12-20
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-20.
@@ -64,3 +64,13 @@ Reconsider this decision if Instance needs a dependency beyond Accounts and Work
 ## Sources
 
 - [Spring Modulith verification](https://docs.spring.io/spring-modulith/reference/verification.html) defines the checks for cycles, exposed interfaces and permitted dependencies.
+
+## Update — 2026-12-23: silent mode lies in the platform
+
+The coordinator decided this update.
+
+- **The query for silent mode lies in `platform.egress`,** not in an interface of Instance.
+  Delivery reads silent mode before each send, and Instance still uses Delivery to file a report and to send its notification.
+  An interface of Instance would close that circle.
+- The questions about the public address of the instance lie beside it. Connections asks them before it changes a provider.
+- Instance still owns these settings and answers the interfaces.

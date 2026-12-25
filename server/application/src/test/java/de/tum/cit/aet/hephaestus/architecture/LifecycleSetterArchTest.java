@@ -47,7 +47,7 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("CommitIdentityResolution.state", "integration: resolver writes it directly"),
             Map.entry("Feedback.state", "practices: feedback store writes it directly"),
             Map.entry("FeedbackCopy.state", "practices: send service writes it directly"),
-            Map.entry("GitHubInstallationRequest.status", "integration: installation flow"),
+            Map.entry("GitHubInstallation.status", "integration: installation flow"),
             Map.entry("ItemEvent.state", "practices: item event decisions"),
             Map.entry("McpClientGrant.status", "core: MCP client grants"),
             Map.entry("ConversationTurn.status", "conversation: turn service writes it directly"),
@@ -55,7 +55,7 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("PersonEvidenceCopy.state", "core: evidence custody"),
             Map.entry("ProductFeedbackFiling.state", "productfeedback: filing service"),
             Map.entry("TeamDecision.state", "project: an append-only record; a new record supersedes it"),
-            Map.entry("ProviderResourceRepair.state", "integration: repair worker"),
+            Map.entry("ProviderResourceOperation.state", "integration: repair worker"),
             Map.entry("ScriptRun.status", "agent: script runs"),
             Map.entry("SyncJob.status", "integration: sync jobs"));
 
@@ -65,8 +65,7 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
 
     /**
      * Covers enum fields named exactly {@code status} or {@code state}, declared or inherited. A lifecycle under another
-     * name, such as {@code ReviewJob.processingStatus}, or stored as a string, such as {@code ProviderEventRow.state},
-     * is not seen.
+     * name, such as {@code ReviewJob.processingStatus}, or stored as a string is not seen.
      */
     @Test
     void storedStatusesDeclareTheirTransitions() {

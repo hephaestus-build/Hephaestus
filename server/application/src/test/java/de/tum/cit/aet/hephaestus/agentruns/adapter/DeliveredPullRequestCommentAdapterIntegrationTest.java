@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -164,7 +165,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     void shouldIdentifyARecordedGitHubReviewWithoutUsingItsBodyOrAnotherWorkspacesReceipt() {
         var work = pullRequest(ensureGitHubProvider(), 93_001L, 7);
         var review = new PullRequestReview();
-        review.setProvider(work.getProvider());
+        review.setProviderId(work.getProviderId());
         review.setPullRequest(work);
         review.setNativeId(8_001L);
         review.setState(PullRequestReview.State.COMMENTED);
@@ -185,7 +186,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     private PullRequest pullRequest(IdentityProvider provider, long nativeId, int number) {
         Repository project = new Repository();
         project.setNativeId(nativeId);
-        project.setProvider(provider);
+        project.setProviderId(Objects.requireNonNull(provider.getId()));
         project.setName("project-" + nativeId);
         project.setNameWithOwner("team/project-" + nativeId);
         project.setHtmlUrl(provider.getServerUrl() + "/team/project-" + nativeId);
@@ -193,7 +194,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         project = repositories.save(project);
         PullRequest work = new PullRequest();
         work.setNativeId(nativeId);
-        work.setProvider(provider);
+        work.setProviderId(Objects.requireNonNull(provider.getId()));
         work.setRepository(project);
         work.setNumber(number);
         work.setTitle("Provider work");
@@ -208,7 +209,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     private void general(PullRequest work, long nativeId, String body) {
         IssueComment comment = new IssueComment();
         comment.setNativeId(nativeId);
-        comment.setProvider(work.getProvider());
+        comment.setProviderId(work.getProviderId());
         comment.setIssue(work);
         comment.setAuthor(owner);
         comment.setAuthorAssociation(AuthorAssociation.MEMBER);
@@ -221,12 +222,12 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         PullRequestReviewThread thread = new PullRequestReviewThread();
         thread.setNativeId(nativeId);
         thread.setNodeId("thread-" + nativeId);
-        thread.setProvider(work.getProvider());
+        thread.setProviderId(work.getProviderId());
         thread.setPullRequest(work);
         thread = threads.save(thread);
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(nativeId);
-        comment.setProvider(work.getProvider());
+        comment.setProviderId(work.getProviderId());
         comment.setPullRequest(work);
         comment.setThread(thread);
         comment.setPath("src/A.java");

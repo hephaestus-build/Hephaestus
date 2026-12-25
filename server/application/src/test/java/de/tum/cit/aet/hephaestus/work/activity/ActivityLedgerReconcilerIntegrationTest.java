@@ -8,28 +8,20 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,8 +29,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -52,15 +44,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.PayloadApplicationEvent;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
@@ -74,28 +60,25 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
-    private WorkspaceRepository workspaces;
+    private IdentityProviderLookup identityProviders;
 
     @Autowired
-    private ConnectionRepository connections;
+    private WorkspaceRepository workspaces;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private PullRequestRepository pullRequests;
-
-    @Autowired
-    private ApplicationContext applicationContext;
-
-    @Autowired
     private ActivityScmFacts users;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     private ActivityLedgerReconciler reconciler;
     private WorkspaceActorSelector actorSelector;
@@ -134,7 +117,12 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         actorSelector = mock(WorkspaceActorSelector.class);
         when(actorSelector.connectedProviderId(workspaceId)).thenReturn(Optional.of(providerId));
         reconciler = new ActivityLedgerReconciler(
-                ledgerRepository, new ActivityPersonWriteAdmission(users, fence), transactions, actorSelector);
+                ledgerRepository,
+                new ActivityPersonWriteAdmission(users, removals),
+                transactions,
+                actorSelector,
+                identityProviders,
+                workspaceLocks);
     }
 
     private long author(long nativeId, String login) {
@@ -194,65 +182,6 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                         ActivityEvent.buildKey(ActivityEventType.ISSUE_CREATED, issue, at),
                         ActivityEvent.buildKey(ActivityEventType.REVIEW_CHANGES_REQUESTED, review, at));
     }
-
-    @Test
-    void shouldCommitActivityOnTheProducerWhenItsQueueIsFull() throws Exception {
-        long prId = issue("PULL_REQUEST", 1, authorId);
-        // Delivery rechecks the source, so the workspace needs the active connection that it reads from.
-        var connection = new Connection(
-                workspaces.findById(workspaceId).orElseThrow(),
-                IntegrationKind.GITHUB,
-                "GitHub",
-                new ConnectionConfig.GitHubPatConfig(
-                        "repair", providers.findById(providerId).orElseThrow().getServerUrl(), Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        connections.saveAndFlush(connection);
-        try (var context = new AnnotationConfigApplicationContext()) {
-            context.setParent(applicationContext);
-            context.getEnvironment().setActiveProfiles("default");
-            context.register(
-                    SpringAsyncConfig.class,
-                    ActivityTransactionConfiguration.class,
-                    ActivityEventListener.class,
-                    ActivityFactDelivery.class);
-            context.refresh();
-            var pool = context.getBean("activityExecutor", ThreadPoolTaskExecutor.class);
-            var started = new CountDownLatch(2);
-            var release = new CountDownLatch(1);
-            Runnable block = () -> {
-                started.countDown();
-                try {
-                    release.await();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            };
-            try {
-                pool.execute(block);
-                pool.execute(block);
-                assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
-                for (int i = 0; i < 500; i++) pool.execute(() -> {});
-                new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                    var pr = pullRequests.findById(prId).orElseThrow();
-                    var event = new ScmDomainEvent.PullRequestCreated(
-                            ScmEventPayload.PullRequestData.from(pr),
-                            EventContext.from(ProcessingContext.forSync(
-                                    workspaceId, Objects.requireNonNull(pr.getRepository()))));
-                    // Dispatch locally so the parent test context does not record the event a second time.
-                    context.getBean("applicationEventMulticaster", ApplicationEventMulticaster.class)
-                            .multicastEvent(new PayloadApplicationEvent<>(context, event));
-                });
-                assertThat(jdbc.queryForList(
-                                "SELECT event_key FROM activity_event WHERE workspace_id=?", String.class, workspaceId))
-                        .containsExactly(ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, prId, at));
-            } finally {
-                release.countDown();
-            }
-        }
-    }
-
-    @EnableTransactionManagement
-    static class ActivityTransactionConfiguration {}
 
     private long reviewComment(long pr, long review, long thread, long nativeId, @Nullable Long parent) {
         return Objects.requireNonNull(jdbc.queryForObject(
@@ -333,16 +262,21 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var writerPid = new AtomicInteger();
-        var observedFence = mock(PersonDataWriteFence.class);
-        when(observedFence.holdForWrite(any())).thenAnswer(invocation -> {
+        var observed = mock(Removals.class);
+        when(observed.holdForWrite(any())).thenAnswer(invocation -> {
             writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            return fence.holdForWrite(invocation.getArgument(0));
+            return removals.holdForWrite(invocation.getArgument(0));
         });
         reconciler = new ActivityLedgerReconciler(
-                ledgerRepository, new ActivityPersonWriteAdmission(users, observedFence), transactions, actorSelector);
+                ledgerRepository,
+                new ActivityPersonWriteAdmission(users, observed),
+                transactions,
+                actorSelector,
+                identityProviders,
+                workspaceLocks);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                fence.holdForErasure(List.of(new PersonIdentity(providerId, "2", null)));
+                removals.holdForErasure(List.of(new PersonIdentity(providerId, "2", null)));
                 locked.countDown();
                 try {
                     if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Erasure timed out");
@@ -374,6 +308,23 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRestoreNothingWhenTheWorkspaceLeavesTheRepositoryWhileTheRepairWaits() throws Exception {
+        issue("PULL_REQUEST", 1, authorId);
+        var erasure = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> assertThat(workspaceLocks.lock(workspaceId)).isPresent(),
+                () -> jdbc.update("DELETE FROM repository_to_monitor WHERE id = ?", monitorId));
+
+        var repair = CompletableFuture.supplyAsync(() -> reconciler.reconcileRepository(workspaceId, repositoryId));
+        erasure.commitAfter(repair);
+
+        assertThat(repair.get(20, TimeUnit.SECONDS)).isZero();
+        assertThat(jdbc.queryForList("SELECT id FROM activity_event WHERE workspace_id=?", UUID.class, workspaceId))
+                .isEmpty();
+    }
+
+    @Test
     void shouldNotRestoreSuppressedErasedOrSoftDeletedWork() {
         issue("PULL_REQUEST", 1, authorId);
         issue("ISSUE", 2, null);
@@ -384,6 +335,23 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
         assertThat(jdbc.queryForList("SELECT id FROM activity_event WHERE workspace_id=?", UUID.class, workspaceId))
                 .isEmpty();
+    }
+
+    /** The write admission leaves an erased author out before. The statement refuses them also without it. */
+    @Test
+    void shouldInsertNothingForAnErasedAuthorThatTheAdmissionLetThrough() {
+        issue("ISSUE", 1, authorId);
+        long otherAuthor = author(3, "other");
+        long last = issue("ISSUE", 2, otherAuthor);
+        databaseTestUtils.erase(providerId, "2", "");
+        var chunk = new ActivityLedgerRepository.Chunk("GITHUB", "ISSUE", 0, last);
+        Integer inserted = new TransactionTemplate(transactions)
+                .execute(status ->
+                        ledgerRepository.insertChunk(workspaceId, repositoryId, chunk, List.of(authorId, otherAuthor)));
+        assertThat(inserted).isOne();
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_id FROM activity_event WHERE workspace_id=?", Long.class, workspaceId))
+                .containsExactly(otherAuthor);
     }
 
     private String event(long workspace, ActivityEventType type, String targetType, long target) {
@@ -500,6 +468,39 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                         ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, converted, at),
                         approval,
                         deletedIssue);
+    }
+
+    @Test
+    void shouldReplaceTheCloseOfMergedWorkByItsMergeAndKeepEveryOtherClose() {
+        long pr = issue("PULL_REQUEST", 1, authorId);
+        long declined = issue("PULL_REQUEST", 2, authorId);
+        for (long id : new long[] {pr, declined}) {
+            jdbc.update(
+                    "UPDATE issue SET state='CLOSED',closed_at=? WHERE id=?", Timestamp.from(at.plusSeconds(1)), id);
+        }
+        reconciler.reconcileRepository(workspaceId, repositoryId);
+        // Reopened, and merged later. A partial payload stored the merge without its flag.
+        jdbc.update("UPDATE issue SET closed_at=? WHERE id=?", Timestamp.from(at.plusSeconds(5)), pr);
+        jdbc.update(
+                "INSERT INTO activity_event SELECT (jsonb_populate_record(e, jsonb_build_object("
+                        + "'id', gen_random_uuid(), 'event_key', ?::text, 'occurred_at', ?::timestamptz))).*"
+                        + " FROM activity_event e WHERE e.workspace_id=? AND e.event_key=?",
+                ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(5)),
+                Timestamp.from(at.plusSeconds(5)),
+                workspaceId,
+                ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(1)));
+        jdbc.update("UPDATE issue SET merged_at=? WHERE id=?", Timestamp.from(at.plusSeconds(5)), pr);
+
+        reconciler.reconcileRepository(workspaceId, repositoryId);
+        assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
+
+        assertThat(keys(workspaceId))
+                .containsExactlyInAnyOrder(
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, pr, at),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(1)),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_MERGED, pr, at.plusSeconds(5)),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, declined, at),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, declined, at.plusSeconds(1)));
     }
 
     @Test

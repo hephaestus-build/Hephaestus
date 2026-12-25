@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.StandingReview;
@@ -27,6 +28,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -60,6 +62,7 @@ public class OpenWorkService {
     private final ActivityScopeResolver scopes;
     private final ActivityPeopleService people;
     private final WorkspaceRepositoryMonitors monitors;
+    private final IdentityProviderLookup providers;
 
     /**
      * The open work of the member {@code login}, only from repositories that the account {@code reader} may read (ADR
@@ -115,8 +118,33 @@ public class OpenWorkService {
                                         .toList())));
     }
 
+    private Map<Long, List<ReviewerDTO>> reviewers(List<PullRequest> pullRequests) {
+        if (pullRequests.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> ids = pullRequests.stream().map(PullRequest::getId).collect(Collectors.toSet());
+        var reviews = workItems.findStandingReviews(ids).stream()
+                .collect(Collectors.groupingBy(StandingReview::getPullRequestId));
+        var requests = workItems.findRequestedReviewers(ids).stream()
+                .collect(Collectors.groupingBy(ReviewRequest::getPullRequestId));
+        var instances = providers.requireByIds(
+                pullRequests.stream().map(PullRequest::getProviderId).collect(Collectors.toSet()));
+        Map<Long, List<ReviewerDTO>> reviewers = new HashMap<>();
+        for (PullRequest pullRequest : pullRequests) {
+            var instance = Objects.requireNonNull(instances.get(pullRequest.getProviderId()));
+            reviewers.put(
+                    pullRequest.getId(),
+                    reviewersOf(
+                            pullRequest.getAuthor(),
+                            reviews.getOrDefault(pullRequest.getId(), List.of()),
+                            requests.getOrDefault(pullRequest.getId(), List.of()),
+                            instance.type() == IdentityProviderType.GITLAB));
+        }
+        return reviewers;
+    }
+
     /**
-     * Each pull request's reviewers besides its author, listed by {@link ReviewerState}, then by name.
+     * The reviewers besides the author, listed by {@link ReviewerState}, then by name.
      *
      * <ul>
      *   <li>GitHub lists only the reviewers it is waiting for, so a listed reviewer is REQUESTED.
@@ -126,40 +154,32 @@ public class OpenWorkService {
      *   <li>Anyone else reviewing stands where their latest verdict left them, or their latest comment when they
      *       gave no verdict.
      * </ul>
+     *
+     * @param keepsReviewersListed whether the provider keeps a reviewer listed after they reviewed, as GitLab does
      */
-    private Map<Long, List<ReviewerDTO>> reviewers(List<PullRequest> pullRequests) {
-        if (pullRequests.isEmpty()) {
-            return Map.of();
-        }
-        Set<Long> ids = pullRequests.stream().map(PullRequest::getId).collect(Collectors.toSet());
-        Map<Long, Map<Long, ReviewerDTO>> reviewed = new HashMap<>();
-        workItems.findStandingReviews(ids).stream()
+    static List<ReviewerDTO> reviewersOf(
+            @Nullable User author,
+            List<StandingReview> reviews,
+            List<ReviewRequest> requests,
+            boolean keepsReviewersListed) {
+        Map<Long, ReviewerDTO> byUser = new HashMap<>();
+        reviews.stream()
                 .sorted(STANDING)
-                .forEach(review -> reviewed.computeIfAbsent(review.getPullRequestId(), id -> new HashMap<>())
-                        .put(review.getReviewer().getId(), reviewer(review.getReviewer(), state(review))));
-        Map<Long, List<ReviewRequest>> requested = workItems.findRequestedReviewers(ids).stream()
-                .collect(Collectors.groupingBy(ReviewRequest::getPullRequestId));
-        Map<Long, List<ReviewerDTO>> reviewers = new HashMap<>();
-        for (PullRequest pullRequest : pullRequests) {
-            boolean gitLab = pullRequest.getProvider().getType() == IdentityProviderType.GITLAB;
-            Map<Long, ReviewerDTO> byUser = new HashMap<>(reviewed.getOrDefault(pullRequest.getId(), Map.of()));
-            for (ReviewRequest request : requested.getOrDefault(pullRequest.getId(), List.of())) {
-                User user = request.getReviewer();
-                ReviewState stated = request.getReviewState();
-                if (stated != null) {
-                    byUser.put(user.getId(), reviewer(user, state(stated)));
-                } else if (!gitLab || !byUser.containsKey(user.getId())) {
-                    byUser.put(user.getId(), reviewer(user, ReviewerState.REQUESTED));
-                }
+                .forEach(review -> byUser.put(
+                        review.getReviewer().getId(), reviewer(review.getReviewer(), state(review.getState()))));
+        for (ReviewRequest request : requests) {
+            User user = request.getReviewer();
+            ReviewState stated = request.getReviewState();
+            if (stated != null) {
+                byUser.put(user.getId(), reviewer(user, state(stated)));
+            } else if (!keepsReviewersListed || !byUser.containsKey(user.getId())) {
+                byUser.put(user.getId(), reviewer(user, ReviewerState.REQUESTED));
             }
-            User author = pullRequest.getAuthor();
-            if (author != null) {
-                byUser.remove(author.getId());
-            }
-            reviewers.put(
-                    pullRequest.getId(), byUser.values().stream().sorted(LISTED).toList());
         }
-        return reviewers;
+        if (author != null) {
+            byUser.remove(author.getId());
+        }
+        return byUser.values().stream().sorted(LISTED).toList();
     }
 
     private static ReviewerDTO reviewer(User user, ReviewerState state) {
@@ -176,8 +196,8 @@ public class OpenWorkService {
         };
     }
 
-    private static ReviewerState state(StandingReview review) {
-        return switch (review.getState()) {
+    private static ReviewerState state(PullRequestReview.State verdict) {
+        return switch (verdict) {
             case APPROVED -> ReviewerState.APPROVED;
             case CHANGES_REQUESTED -> ReviewerState.CHANGES_REQUESTED;
             default -> ReviewerState.COMMENTED;

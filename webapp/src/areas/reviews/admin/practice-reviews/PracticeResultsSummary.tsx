@@ -2,11 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
 
 import { cn } from "cn";
-import type { PracticeEditedIn, ReviewPracticeCounts } from "@/api/types.gen";
-import {
-	practiceSetupLevel,
-	practiceSetupLevelFor,
-} from "@/areas/practices/admin/practices/practice-search";
+import type { ReviewPracticeCounts } from "@/api/types.gen";
+import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-search";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import { STALE } from "@/areas/work/activity/activity-tones";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -30,8 +27,6 @@ export interface PracticeResultsSummaryProps {
 	workspaceSlug: string;
 	practiceSlug: string;
 	practiceName: string | undefined;
-	/** Where the practice is edited, or `undefined` while unknown: the link then opens its panel. */
-	editedIn: PracticeEditedIn | undefined;
 	rangeLabel: string;
 	counts: PanelState<{ counts?: ReviewPracticeCounts; stale: boolean }>;
 }
@@ -40,7 +35,6 @@ export function PracticeResultsSummary({
 	workspaceSlug,
 	practiceSlug,
 	practiceName,
-	editedIn,
 	rangeLabel,
 	counts: state,
 }: PracticeResultsSummaryProps) {
@@ -66,6 +60,7 @@ export function PracticeResultsSummary({
 					{name}
 				</h2>
 				<p className="text-xs text-muted-foreground">{rangeLabel}</p>
+				<p className="text-xs text-muted-foreground">Personal reviews are not counted.</p>
 				<p className="text-sm">
 					<InlineLink
 						className="font-medium"
@@ -73,22 +68,12 @@ export function PracticeResultsSummary({
 							<Link
 								to="/w/$workspaceSlug/admin/practices"
 								params={{ workspaceSlug }}
-								search={detailSearch(
-									editedIn === undefined
-										? practiceSetupLevel(practiceSlug)
-										: practiceSetupLevelFor(practiceSlug, editedIn),
-								)}
+								search={detailSearch(practiceFormLevel(practiceSlug))}
 							/>
 						}
 					>
-						{editedIn === "HEPHAESTUS" ? (
-							<>
-								<PencilIcon aria-hidden className="mr-1 inline size-3.5" />
-								Edit in Practice setup
-							</>
-						) : (
-							"Open in Practice setup"
-						)}
+						<PencilIcon aria-hidden className="mr-1 inline size-3.5" />
+						Edit in Practice setup
 					</InlineLink>
 				</p>
 			</div>
@@ -121,7 +106,7 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 	if (state.counts === undefined) {
 		return (
 			<p className="max-w-sm text-sm text-muted-foreground">
-				No review recorded an observation about this practice in these days.
+				No observations to count for this practice in these days.
 			</p>
 		);
 	}

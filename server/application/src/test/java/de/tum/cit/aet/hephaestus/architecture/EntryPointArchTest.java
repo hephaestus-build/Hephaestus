@@ -22,7 +22,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
 
     /** The code of the providers and their families translates a provider's own doors. The neutral ports do not. */
     private static final Pattern ADAPTER = Pattern.compile(Pattern.quote(BASE_PACKAGE)
-            + "\\.[a-z]+\\.(?:scm|slack|outline|figma|apollon|chat|docs|submission)(?:\\..*)?");
+            + "\\.[a-z]+\\.(?:provider\\.[a-z]+|scm|slack|outline|figma|apollon|chat|docs|submission)(?:\\..*)?");
 
     private static final List<String> DOMAIN_MODULES = List.of(
             "practices",
@@ -58,9 +58,9 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
         assertThat(entryPoints(fixtures)).containsExactly(ReviewIntake.class.getName());
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".mentor.slack.webhook").matches())
                 .isTrue();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.consumer").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.inbox").matches())
                 .isFalse();
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.identity").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".accounts.identity").matches())
                 .isFalse();
         assertThat(scheduled(fixtures)).containsExactly(Sweeps.class.getName() + ".sweep");
         assertThat(List.of(

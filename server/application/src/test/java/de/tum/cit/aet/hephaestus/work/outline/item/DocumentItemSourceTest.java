@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -10,12 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -34,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -50,16 +47,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
-    private final ConnectionService connections = mock(ConnectionService.class);
+    private final OutlineSources connections = mock(OutlineSources.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
     private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null);
     private final OutlineDocument document = new OutlineDocument();
+    private final OutlineSource connection =
+            new OutlineSource(21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
     private DocumentItemSource source;
 
     @BeforeEach
@@ -74,16 +72,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     private void readyDocument() {
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-a",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", 21L);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.of(connection));
+        when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
+        when(connections.findActive(7L)).thenReturn(List.of(connection));
         document.setId(19L);
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
@@ -91,7 +81,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         document.setTitle("Document");
         document.setBodyMarkdown("Full body");
         when(documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(7L, 19L)).thenReturn(true);
-        when(documents.findByWorkspaceIdAndIdForProjection(7L, 19L)).thenReturn(Optional.of(document));
+        when(documents.findByWorkspaceIdAndIdForProjection(7L, connection, 19L)).thenReturn(Optional.of(document));
         when(permission.identities(7L, 19L)).thenReturn(List.of());
         when(permission.permits(7L, 19L)).thenReturn(true);
     }
@@ -101,7 +91,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
         readyDocument();
         when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
         var pinned = source.pin(item, null);
-        assertThat(Objects.requireNonNull(pinned.integration()).instanceKey()).isEqualTo("team-a");
+        assertThat(Objects.requireNonNull(pinned.integration()).providerAccountId())
+                .isEqualTo("team-a");
         var capture = source.capture(pinned, request());
         assertThat(new String(
                         Objects.requireNonNull(capture.files().get(DocumentContentSource.BODY_KEY)),
@@ -126,7 +117,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     void shouldWithholdEvidenceWhenAnyCreatorEditorOrCollaboratorIsDenied() {
         readyDocument();
         var pinned = source.pin(item, null);
-        when(documents.findByWorkspaceIdAndIdForProjection(7L, 19L)).thenReturn(Optional.empty());
+        when(documents.findByWorkspaceIdAndIdForProjection(7L, connection, 19L)).thenReturn(Optional.empty());
         when(documents.existsByWorkspaceIdAndId(7L, 19L)).thenReturn(true);
         var capture = source.capture(pinned, request());
         assertThat(capture.files()).isEmpty();
@@ -136,6 +127,17 @@ class DocumentItemSourceTest extends BaseUnitTest {
                 .containsEntry(
                         DocumentContentSource.SOURCE,
                         new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED));
+    }
+
+    @Test
+    void shouldReadNoDocumentOfAnOutlineThatIsNoLongerConnected() {
+        readyDocument();
+        var pinned = source.pin(item, null);
+        when(connections.findActive(7L)).thenReturn(List.of());
+        when(documents.existsByWorkspaceIdAndId(7L, 19L)).thenReturn(true);
+        clearInvocations(documents);
+        assertThat(source.capture(pinned, request()).files()).isEmpty();
+        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
     }
 
     @Test
@@ -181,9 +183,21 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAnswerAsForADocumentItsPeopleWithheldWhenItsCreatorRefuses() {
+        readyDocument();
+        var pinned = source.pin(item, null);
+        when(permission.permits(7L, 19L)).thenReturn(false);
+        var withheld = catchThrowableOfType(ItemCaptureException.class, () -> source.pin(item, null));
+
+        assertThat(catchThrowableOfType(ItemCaptureException.class, () -> source.hasOtherWriters(pinned, Set.of())))
+                .hasMessage(withheld.getMessage())
+                .returns(withheld.code(), ItemCaptureException::code);
+    }
+
+    @Test
     void shouldSayADocumentOfADisconnectedOutlineIsNotVisible() {
         readyDocument();
-        when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.empty());
+        when(connections.find(7L, 21L)).thenReturn(Optional.empty());
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
@@ -207,7 +221,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         when(permission.permits(7L, 19L)).thenReturn(true);
         assertThat(source.kinds()).containsExactly(DocumentEvents.DOCUMENT);
         assertThat(source.permits(item, purpose)).isTrue();
-        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), anyLong());
+        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
         verify(projection, never()).documentById(anyLong(), anyLong());
     }
 
@@ -339,6 +353,6 @@ class DocumentItemSourceTest extends BaseUnitTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.2.0", 3);
     }
 }

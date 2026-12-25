@@ -15,11 +15,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -35,7 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStor
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -46,18 +49,14 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
-import java.sql.DriverManager;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
-import liquibase.database.core.PostgresDatabase;
-import liquibase.database.jvm.JdbcConnection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -105,6 +104,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentRepository documents;
 
     @Autowired
+    private OutlineSources outlineSources;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -141,6 +143,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationTurnContextStore context;
+
+    @Autowired
+    private OutlineAccess outlineAccess;
 
     @Autowired
     private OutlineMirrorRetentionService retention;
@@ -328,47 +333,16 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     void oldOutlineWritersCannotCreateAnUnselectableConnectionOrProvider() {
         var fixture = fixture(true);
         assertThatThrownBy(() -> jdbc.update("""
-                INSERT INTO connection (workspace_id,kind,state,instance_key,config,created_at,updated_at,version)
-                VALUES (?, 'OUTLINE','ACTIVE','late-team','{"type":"OUTLINE","serverUrl":"https://outline-instance.example.test/"}',now(),now(),0)
+                INSERT INTO connection (workspace_id,kind,state,credentials_associated_data,provider_team_id,server_url,config,created_at,updated_at,version)
+                VALUES (?, 'OUTLINE','ACTIVE','late-team','late-team','https://outline-instance.example.test/','{"mode":"OUTLINE"}',now(),now(),0)
                 """, fixture.first().document().getWorkspaceId()))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_outline_connection_origin");
+                .hasMessageContaining("ck_connection_origin");
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO identity_provider(type,server_url,created_at) VALUES ('OUTLINE',?,now())",
                         "https://late-outline.example.test/"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_outline_identity_origin");
-    }
-
-    @Test
-    void upgradeBackfillsCanonicalKeysForStoredConnectionsAndAliases() throws Exception {
-        var admin = PostgreSQLTestContainer.administrator();
-        try (var connection = DriverManager.getConnection(admin.jdbcUrl(), admin.username(), admin.password());
-                var sql = connection.createStatement()) {
-            connection.setAutoCommit(false);
-            sql.execute(
-                    "CREATE TEMP TABLE connection(id bigint,kind text,config jsonb,outline_origin text) ON COMMIT DROP");
-            sql.execute(
-                    "CREATE TEMP TABLE identity_provider(id bigint,type text,server_url text,outline_origin text) ON COMMIT DROP");
-            sql.execute("""
-                    INSERT INTO connection VALUES (1,'OUTLINE',
-                        '{"serverUrl":"https://outline-instance.example.test/"}',null)
-                    """);
-            sql.execute("""
-                    INSERT INTO identity_provider VALUES (2,'OUTLINE','HTTPS://OUTLINE-INSTANCE.EXAMPLE.TEST:443/',null)
-                    """);
-            var database = new PostgresDatabase();
-            database.setConnection(new JdbcConnection(connection));
-            new OutlineOriginBackfillChange().execute(database);
-            try (var keys = sql.executeQuery(
-                    "SELECT outline_origin FROM connection UNION ALL SELECT outline_origin FROM identity_provider")) {
-                assertThat(keys.next()).isTrue();
-                assertThat(keys.getString(1)).isEqualTo(ORIGIN);
-                assertThat(keys.next()).isTrue();
-                assertThat(keys.getString(1)).isEqualTo(ORIGIN);
-            }
-            connection.commit();
-        }
     }
 
     /**
@@ -388,6 +362,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         FROM jsonb_each(selections_json::jsonb))::text
                 WHERE id=?
                 """, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
         service.run(request);
         var stopped = service.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -413,6 +388,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 UPDATE person_data_request SET selections_json=jsonb_set(
                     selections_json::jsonb,'{outline_document}','{"rows":[]}'::jsonb)::text WHERE id=?
                 """, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
         service.run(request);
         var stopped = service.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -511,6 +487,54 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertCopy(fixture.control(), fixture.control().answer(), false);
     }
 
+    /** The same user of the team counts at each Outline server, and no turn could read a server connected later. */
+    @Test
+    void shouldCompleteWhenAnotherOutlineServerIsConnectedAfterTheSelection() {
+        var fixture = fixture(true);
+        UUID request = admit(fixture, Key.TEAM);
+        // From here the erasure keeps its selection.
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
+        providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.OUTLINE, "https://later-outline.example.test"));
+
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().toolResult(), true);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
+        assertCopy(fixture.second(), fixture.second().answer(), false);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /** A selection that lacks a source which a turn names would leave that turn's copies, so it stops until a Resume. */
+    @Test
+    void shouldStopUntilAResumeWhenTheSelectionLacksASourceThatATurnNames() {
+        var fixture = fixture(true);
+        UUID request = admit(fixture, Key.TEAM);
+        String rows = "{" + ConversationEntryRepository.COPIES_PERSON_DATA_STORE + ",rows}";
+        jdbc.update("""
+                UPDATE person_data_request SET selections_json = jsonb_set(selections_json::jsonb, ?::text[],
+                    (SELECT jsonb_agg(jsonb_set(row_key, '{columns,outline_sources}', '"[]"'))
+                       FROM jsonb_array_elements(selections_json::jsonb #> ?::text[]) row_key))::text
+                WHERE id = ?
+                """, rows, rows, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
+
+        service.run(request);
+
+        var stopped = service.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataSelectionIncomplete.FAILURE_CODE);
+        assertCopy(fixture.first(), fixture.first().answer(), false);
+
+        service.requestErasure(request, fixture.admin(), true, false);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
     /**
      * The workspace of the person's documents is selected before any turn there read one. A turn that binds a document
      * between the preview and the request's start is erased, and the erasure does not stop for it.
@@ -545,8 +569,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void tombstone(OutlineDocument document) {
-        retention.tombstone(
-                document.getWorkspaceId(), document.getConnectionId(), document.getDocumentId(), Instant.now(), null);
+        var grant = outlineAccess.require(document.getWorkspaceId());
+        assertThat(retention.tombstone(grant, document.getDocumentId(), Instant.now(), null, null, EventAttempt.none()))
+                .isTrue();
     }
 
     /** A later turn of the same conversation, whose basis reads the example's answer, and the answer it stores. */
@@ -605,6 +630,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             case DOCUMENT ->
                 assertThat(documents.findByWorkspaceIdAndIdForProjection(
                                 example.document().getWorkspaceId(),
+                                source(example.document()),
                                 example.document().getId()))
                         .hasValueSatisfying(document ->
                                 assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
@@ -615,11 +641,19 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    private OutlineSource source(OutlineDocument document) {
+        return outlineSources
+                .find(document.getWorkspaceId(), document.getConnectionId())
+                .filter(OutlineSource::active)
+                .orElseThrow();
+    }
+
     private void assertReadable(Example example) {
         var document = example.document();
-        assertThat(documents.findByWorkspaceIdAndIdForProjection(document.getWorkspaceId(), document.getId()))
+        assertThat(documents.findByWorkspaceIdAndIdForProjection(
+                        document.getWorkspaceId(), source(document), document.getId()))
                 .hasValueSatisfying(found -> assertThat(found.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
-        assertThat(documents.searchByRelevance(document.getWorkspaceId(), "canary", 10))
+        assertThat(documents.searchByRelevance(document.getWorkspaceId(), source(document), "canary", 10))
                 .extracting(OutlineDocument::getId)
                 .contains(document.getId());
     }
@@ -682,36 +716,43 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         long otherProviderId = Objects.requireNonNull(otherProvider.getId());
         link.setProviderId(otherProviderId);
         link.setProviderUserKey(UUID.randomUUID().toString());
-        link.setTeamKey("team-control");
+        link.setProviderTeamId("team-control");
         identities.saveAndFlush(link);
         long colleagueId = Objects.requireNonNull(colleague.getId());
         String subject = UUID.randomUUID().toString();
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("outline-" + UUID.randomUUID()));
-        var membership = new Membership();
-        membership.setWorkspace(workspace);
-        membership.setId(new Membership.Id(workspace.getId(), colleagueId));
-        memberships.saveAndFlush(membership);
+        // A workspace holds one Outline connection, so each example has a workspace of its own.
+        var first = workspaceOf(colleagueId);
+        var second = workspaceOf(colleagueId);
+        var control = workspaceOf(colleagueId);
 
         return new Fixture(
                 Objects.requireNonNull(provider.getId()),
                 subject,
                 adminId,
-                example(workspace, ORIGIN + "/", TEAM_ONE, subject, colleagueId, copies),
-                // A basis reads its conversation's history, so bound attempts keep apart in their own conversations.
+                example(first, ORIGIN + "/", TEAM_ONE, subject, colleagueId, copies),
                 example(
-                        workspace,
+                        second,
                         ORIGIN,
                         TEAM_TWO,
                         subject,
-                        reader(workspace, otherProviderId, copies, colleagueId),
+                        reader(second, otherProviderId, copies, colleagueId),
                         copies),
                 example(
-                        workspace,
+                        control,
                         OTHER_ORIGIN,
                         "team-control",
                         subject,
-                        reader(workspace, otherProviderId, copies, colleagueId),
+                        reader(control, otherProviderId, copies, colleagueId),
                         copies));
+    }
+
+    private Workspace workspaceOf(long memberId) {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("outline-" + UUID.randomUUID()));
+        var membership = new Membership();
+        membership.setWorkspace(workspace);
+        membership.setId(new Membership.Id(workspace.getId(), memberId));
+        memberships.saveAndFlush(membership);
+        return workspace;
     }
 
     /** A colleague of its own, with an identity: the person-data write fence admits no account without one. */
@@ -722,7 +763,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         link.setAccount(reader);
         link.setProviderId(provider);
         link.setProviderUserKey(UUID.randomUUID().toString());
-        link.setTeamKey("team-control");
+        link.setProviderTeamId("team-control");
         identities.saveAndFlush(link);
         long accountId = Objects.requireNonNull(reader.getId());
         var membership = new Membership();
@@ -734,12 +775,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     private Example example(
             Workspace workspace, String url, String team, String subject, long accountId, Copies copies) {
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                team,
-                new ConnectionConfig.OutlineConfig(url, null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(url, team));
+
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var document = new OutlineDocument();
         document.setWorkspaceId(workspace.getId());
@@ -780,8 +818,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "UPDATE conversation_turn SET outline_context = jsonb_build_array(jsonb_build_object("
                             + "'origin', CAST(? AS text), 'team', CAST(? AS text))) WHERE id = ?",
-                    Objects.requireNonNull(connection.getOutlineOrigin()),
-                    Objects.requireNonNull(connection.getInstanceKey()),
+                    Objects.requireNonNull(connection.getOrigin()),
+                    Objects.requireNonNull(connection.getProviderAccountId()),
                     turn.getId());
         }
         var tool = ConversationLedgerFixtures.toolResult(
@@ -878,10 +916,14 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         "OUTLINE",
                         "state",
                         "ACTIVE",
-                        "outline_origin",
+                        "origin",
                         "https://outline-copy.example.test",
+                        "server_url",
+                        "https://outline-copy.example.test",
+                        "provider_team_id",
+                        "outline-copy-team",
                         "config",
-                        "{\"type\":\"OUTLINE\",\"serverUrl\":\"https://outline-copy.example.test\",\"enabledStreams\":[]}"));
+                        "{\"mode\":\"OUTLINE\"}"));
         for (int n = 0; n < 3; n++) {
             var fields = new HashMap<String, Object>();
             fields.put("id", 995703L + n);
@@ -932,13 +974,14 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT body_markdown FROM outline_document WHERE id=995705", String.class))
                 .isEqualTo("Unrelated body canary");
         // The documents are the team's: Hephaestus still reads all three, now without the person.
-        assertThat(documents.findForProjection(995701L, Pageable.unpaged()))
+        var source = outlineSources.findActive(995701L).getFirst();
+        assertThat(documents.findForProjection(995701L, source, Pageable.unpaged()))
                 .extracting(OutlineDocument::getId)
                 .containsExactlyInAnyOrder(995703L, 995704L, 995705L);
-        assertThat(documents.findByWorkspaceIdAndIdForProjection(995701L, 995703L))
+        assertThat(documents.findByWorkspaceIdAndIdForProjection(995701L, source, 995703L))
                 .hasValueSatisfying(
                         document -> assertThat(document.getUpdatedBySubject()).isNull());
-        assertThat(documents.searchByRelevance(995701L, "body", 10))
+        assertThat(documents.searchByRelevance(995701L, source, "body", 10))
                 .extracting(OutlineDocument::getId)
                 .containsExactlyInAnyOrder(995703L, 995704L, 995705L);
     }

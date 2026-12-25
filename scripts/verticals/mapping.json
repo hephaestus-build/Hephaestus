@@ -176,10 +176,6 @@
 			"to": "shared:audit"
 		},
 		{
-			"path": "java:integration/core/connection/OutlineOriginBackfillChange.java",
-			"to": "shared:migrations"
-		},
-		{
 			"path": "java:practices/spi/PracticeLevel.java",
 			"to": "owner:practices"
 		},
@@ -190,10 +186,6 @@
 		{
 			"path": "java:integration/core/spi/CopyCapability.java",
 			"to": "owner:work"
-		},
-		{
-			"path": "java:practices/model/ResultSourceKindsChange.java",
-			"to": "shared:migrations"
 		},
 		{
 			"path": "java:integration/core/connection/IdentityProviderType.java",
@@ -1357,10 +1349,6 @@
 		},
 		{
 			"path": "test:testconfig",
-			"to": "shared:test-harness"
-		},
-		{
-			"path": "test:performance",
 			"to": "shared:test-harness"
 		},
 		{

@@ -56,8 +56,8 @@ import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
-/** The reads that list an account among the people or the automation. */
-const ACTIVITY_READS = new Set(["getActivityPeople", "getActivityPerson"]);
+/** The reads that list an account among the people or the automation, or only the work of people. */
+const ACTIVITY_READS = new Set(["getActivityPeople", "getActivityPerson", "getActivityWork"]);
 
 /** Where an account's classification is filed while it saves; the workspace follows it. */
 const AUTOMATION_MUTATION_KEY = ["activity-automation"] as const;
@@ -70,6 +70,8 @@ interface VisibilityChange {
 	request: Options<UpdatePublicActivityObjectionData>;
 	subject: { login: string; name: string };
 }
+
+const HEADING_ID = "workspace-activity-heading";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/workspace-activity")({
 	component: WorkspaceActivity,
@@ -118,7 +120,6 @@ function WorkspaceActivity() {
 	const timeline = useActivityWork({
 		...scope,
 		workspace: true,
-		enabled: search.view === "timeline",
 		copy: {
 			title: workspaceWorkTitle(search.team, facets.data?.teams, workspace?.displayName),
 			providerType,
@@ -299,6 +300,7 @@ function WorkspaceActivity() {
 	return (
 		<>
 			<WorkspaceActivityPage
+				headingId={HEADING_ID}
 				syncing={syncing}
 				view={search.view}
 				onViewChange={(view) => setView({ view })}
@@ -321,6 +323,7 @@ function WorkspaceActivity() {
 			<ActivityDetailDrawer
 				stack={detailStack}
 				onClose={stackControls.close}
+				removedFocusId={HEADING_ID}
 				pageLabel="Workspace activity"
 				providerType={providerType}
 				period={period}

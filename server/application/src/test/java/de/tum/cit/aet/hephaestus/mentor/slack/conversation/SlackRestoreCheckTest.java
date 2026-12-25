@@ -12,9 +12,8 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
@@ -86,9 +87,10 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> true, () -> false));
+                EgressGuards.of(() -> true, () -> false),
+                mock(SlackReplyRemoval.class));
         notices = new SlackNoticeAdapter(
-                posts, beans.getBeanProvider(SlackOnboardingService.class), mock(ConnectionService.class), mapper);
+                posts, beans.getBeanProvider(SlackOnboardingService.class), mock(SlackConnections.class), mapper);
         consent = new SlackConsentAdapter(posts, mock(SlackChannelActivation.class), slack, mapper);
     }
 
@@ -100,7 +102,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @Test
     void shouldFindAReplyWhenHistoryHoldsItsDeliveryKey() {
         history(DM, null).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             assertThat(match.test(replyMarker(REPLY_KEY))).isTrue();
             assertThat(match.test(replyMarker(DeliveryKeys.key(Kind.SLACK, WORKSPACE, "another reply"))))
                     .isFalse();
@@ -162,7 +164,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     void shouldFindANoticeWhenItsThreadHoldsItsOwnNoticeMarker() {
         String thread = "95.1";
         history(DM, thread).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             assertThat(match.test(message(SlackConversationPosts.noticeMetadata(NOTICE_KEY))))
                     .isTrue();
             assertThat(match.test(replyMarker(NOTICE_KEY))).isFalse();
@@ -182,7 +184,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @Test
     void shouldFindAConsentAnnouncementWithAMicrosecondReceiptWhenItsMarkerMatches() {
         history(CHANNEL, null).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             assertThat(match.test(consentNotice(NOTICE_KEY, "Another notice"))).isFalse();
             assertThat(match.test(consentNotice(CONSENT_KEY, SlackConsentBlocks.activationFallbackText())))
                     .isTrue();
@@ -195,7 +197,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @Test
     void shouldNotEnableAChannelWhoseAnnouncementSaysThatEarlierHistoryIsNotRead() {
         history(CHANNEL, null).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(5);
+            Predicate<Message> match = invocation.getArgument(2);
             assertThat(match.test(consentNotice(CONSENT_KEY, "Hephaestus does not read earlier history.")))
                     .isTrue();
             return new SlackMessageService.Matches(List.of(FOUND_TS), false);
@@ -219,7 +221,10 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     }
 
     private OngoingStubbing<SlackMessageService.Matches> history(String channel, @Nullable String thread) {
-        return when(client.readRestoreMessages(eq(WORKSPACE), eq(TEAM), eq(channel), eq(thread), eq(SOURCE_TS), any()));
+        return when(client.readOwnMessages(
+                eq(new SlackMessageService.History(WORKSPACE, TEAM, channel, thread, SOURCE_TS)),
+                eq(ConnectionPurpose.RESTORE_READBACK),
+                any()));
     }
 
     private static Message replyMarker(String key) {
@@ -252,7 +257,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     }
 
     private ActionCheck reply(ConversationSlackReplies.@Nullable ReplyRoute route) {
-        var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route);
+        var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route, null);
         var check = check(ActionKind.SLACK_POST, ConversationSlackReplies.replyKey(QUESTION), REPLY_KEY, payload, null);
         when(replies.payload(check.payload())).thenReturn(payload);
         return check;

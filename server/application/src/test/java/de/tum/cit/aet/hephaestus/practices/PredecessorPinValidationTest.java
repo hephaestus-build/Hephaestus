@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalogTestRegistries;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The check that a catalog definition and a folder of the practice repository pass keeps a predecessor pin only while
+ * The check that a catalog definition passes keeps a predecessor pin only while
  * every source that the definition reads is unchanged. The save API keeps the strict check.
  */
 class PredecessorPinValidationTest extends BaseUnitTest {

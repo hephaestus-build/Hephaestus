@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.reactive.function.client.WebClient;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -19,9 +19,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @Configuration
 public class LoginProviderConfiguration {
-    private final PinnedOAuthApp app;
+    private final FigmaApp app;
 
-    public LoginProviderConfiguration(PinnedOAuthApp app) {
+    public LoginProviderConfiguration(FigmaApp app) {
         this.app = app;
     }
 
@@ -33,7 +33,7 @@ public class LoginProviderConfiguration {
             ScmServerEndpointPolicy scmEndpoints,
             SystemSecrets secrets,
             OidcDiscovery oidcDiscovery) {
-        var seed = authProperties.loginProviders().get(app.registrationId());
+        var seed = authProperties.loginProviders().get(FigmaApp.REGISTRATION_ID);
         return new LoginProviderClientRegistrationRepository(
                 loginProviderRepository,
                 authProperties.apiBaseUrl(),
@@ -46,7 +46,8 @@ public class LoginProviderConfiguration {
     }
 
     @Bean
-    public OidcDiscovery oidcDiscovery(ScmServerEndpointPolicy scmEndpoints, ObjectMapper objectMapper) {
-        return new OidcDiscovery(scmEndpoints, objectMapper);
+    public OidcDiscovery oidcDiscovery(
+            ScmServerEndpointPolicy scmEndpoints, WebClient.Builder clients, ObjectMapper objectMapper) {
+        return new OidcDiscovery(scmEndpoints, clients, objectMapper);
     }
 }

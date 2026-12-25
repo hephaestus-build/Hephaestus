@@ -4,13 +4,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -26,31 +39,51 @@ class ModulithVerificationTest {
     // out of the import itself: Modulith ignores classes through a view of its import, which would keep every
     // generated class in the one architecture JVM.
     private static final List<String> VENDOR_MODELS = List.of(
-            "/work/scm/github/graphql/model/", "/work/scm/gitlab/graphql/model/", "/connections/outline/client/model/");
-
-    /**
-     * The eight classes that a released changelog names keep their old packages. Modulith would read each package as a
-     * module. {@code IntegrationStructuralRulesTest} allows exactly these classes there.
-     */
-    private static final List<String> FROZEN_MIGRATIONS = List.of("/hephaestus/core/", "/hephaestus/integration/");
+            "/work/scm/github/graphql/model/",
+            "/work/scm/gitlab/graphql/model/",
+            "/connections/provider/outline/client/model/");
 
     private static final ApplicationModules MODULES = ApplicationModules.of(
             Application.class,
             location -> ImportOption.Predefined.DO_NOT_INCLUDE_TESTS.includes(location)
-                    && VENDOR_MODELS.stream().noneMatch(location::contains)
-                    && FROZEN_MIGRATIONS.stream().noneMatch(location::contains));
+                    && VENDOR_MODELS.stream().noneMatch(location::contains));
+
+    /** Modulith reads every class of a module again for each question about its dependencies. */
+    private static final Map<String, List<ApplicationModuleDependency>> DEPENDENCIES = new ConcurrentHashMap<>();
+
+    /** What verification found: the most expensive reading, and two test classes check it. */
+    private static final class Verdict {
+        private static final Set<HiddenType> HIDDEN = hiddenTypes();
+        private static final List<String> VIOLATIONS =
+                MODULES.detectViolations().getMessages();
+    }
 
     @Test
     void modulesAreCycleFreeAndRespectNamedInterfaces() {
         verify();
     }
 
+    @Test
+    void shouldExposeSlackContractsWithoutPublishingTheConnectionStore() {
+        var connections = MODULES.getModuleByName("connections").orElseThrow();
+        assertThat(connections.isExposed(SlackConnections.class)).isTrue();
+        assertThat(connections.isExposed(SlackAccess.class)).isTrue();
+        assertThat(connections.isExposed(SlackCalls.class)).isTrue();
+        assertThat(connections.isExposed(SlackGrants.class)).isFalse();
+        assertThat(connections.isExposed(SlackBotTokenRevocationService.class)).isFalse();
+        assertThat(connections.isExposed(SlackOAuthClient.class)).isFalse();
+        // Modulith follows public constructors. Exposing a service can hide its callers from the debt report.
+        assertThat(connections.isExposed(ConnectionService.class)).isFalse();
+        assertThat(connections.isExposed(Connection.class)).isFalse();
+        assertThat(connections.isExposed(ConnectionRepository.class)).isFalse();
+    }
+
     static void verify() {
-        var hidden = hiddenTypes();
+        var hidden = Verdict.HIDDEN;
         LegacyBoundaryBaseline.assertMatches(
                 "hidden-types", hidden.stream().map(HiddenType::line).collect(Collectors.toSet()));
         var listed = hidden.stream().map(HiddenType::message).collect(Collectors.toSet());
-        assertThat(MODULES.detectViolations().getMessages())
+        assertThat(Verdict.VIOLATIONS)
                 .as("Only a type in hidden-types.txt may stay outside the interfaces of its closed module")
                 .allMatch(message -> listed.contains(message.lines().findFirst().orElse("")));
     }
@@ -72,9 +105,9 @@ class ModulithVerificationTest {
         for (var module : MODULES) {
             String name = module.getIdentifier().toString();
             dependencies(name)
-                    .filter(dependency -> module.contains(dependency.getSourceType()))
                     .filter(dependency -> !dependency.getTargetModule().isOpen()
                             && !dependency.getTargetModule().isExposed(dependency.getTargetType()))
+                    .filter(dependency -> module.contains(dependency.getSourceType()))
                     .forEach(dependency -> hidden.add(new HiddenType(
                             name,
                             LegacyBoundaryBaseline.counted(dependency.getSourceType(), dependency.getTargetType()),
@@ -93,13 +126,43 @@ class ModulithVerificationTest {
         assertThat(layerViolations(declaredDependencies())).isEmpty();
     }
 
+    /**
+     * {@code ConnectionsStartsAloneIntegrationTest} starts the declared modules, so only this rule finds a declared one
+     * whose beans neither Connections nor a module below it needs any more. A module that is used for its types alone
+     * is such a module.
+     */
+    @Test
+    void shouldDeclareForConnectionsOnlyModulesWhoseBeansAreNeeded() {
+        var declared = declaredDependencies();
+
+        assertThat(withAllBelow(
+                        "connections",
+                        module -> Objects.requireNonNull(declared.get(module)).stream()
+                                .map(ModulithVerificationTest::moduleOf)))
+                .isEqualTo(withAllBelow(
+                        "connections",
+                        module -> MODULES.getModuleByName(module)
+                                .orElseThrow()
+                                .getBootstrapDependencies(MODULES)
+                                .map(needed -> needed.getIdentifier().toString())));
+    }
+
+    private static Set<String> withAllBelow(String module, Function<String, Stream<String>> below) {
+        var found = new HashSet<String>();
+        var next = new ArrayDeque<>(List.of(module));
+        while (!next.isEmpty()) {
+            String name = next.remove();
+            if (found.add(name)) below.apply(name).forEach(next::add);
+        }
+        return found;
+    }
+
     /** A layer that names no module would leave every rule that reads the layers with nothing to check. */
     @Test
     void shouldNameOnlyModulesThatExistAsMentoringLayers() {
         var modules = declaredDependencies().keySet();
         assertThat(missing(MentoringModules.LAYERS, modules)).isEmpty();
-        assertThat(missing(MentoringModules.ABOVE, modules)).isEmpty();
-        assertThat(missing(MentoringModules.ABOVE, Set.of("mentor")))
+        assertThat(missing(List.of("operations"), Set.of("mentor")))
                 .as("a renamed module is reported")
                 .containsExactly("operations");
     }
@@ -129,10 +192,10 @@ class ModulithVerificationTest {
     }
 
     @Test
-    void shouldRefuseADependencyOfAMentoringModuleOnAModuleAboveIt() {
+    void shouldLetTheMentorDependOnInstanceAndRefuseTheReverse() {
         assertThat(layerViolations(
                         Map.of("mentor", List.of("platform", "operations::spi"), "operations", List.of("mentor::spi"))))
-                .containsExactly("mentor -> operations::spi");
+                .containsExactly("operations -> mentor::spi");
         assertThat(layerViolations(Map.of("mentor", List.of("aimodels::spi"), "aimodels", List.of("mentor::spi"))))
                 .containsExactly("aimodels -> mentor::spi");
     }
@@ -142,11 +205,16 @@ class ModulithVerificationTest {
     }
 
     static Stream<ApplicationModuleDependency> dependencies(String module) {
-        return MODULES.getModuleByName(module).orElseThrow().getDirectDependencies(MODULES).stream();
+        return DEPENDENCIES
+                .computeIfAbsent(
+                        module,
+                        name -> MODULES.getModuleByName(name).orElseThrow().getDirectDependencies(MODULES).stream()
+                                .toList())
+                .stream();
     }
 
     /** Each module's declared dependencies, as {@code module} or {@code module::interface}. */
-    static Map<String, List<String>> declaredDependencies() {
+    private static Map<String, List<String>> declaredDependencies() {
         Map<String, List<String>> declared = new TreeMap<>();
         for (var module : MODULES) {
             declared.put(
@@ -160,7 +228,7 @@ class ModulithVerificationTest {
     }
 
     /** The module that a declared dependency names: {@code mentor::spi} names {@code mentor}. */
-    static String moduleOf(String dependency) {
+    private static String moduleOf(String dependency) {
         int named = dependency.indexOf("::");
         return named < 0 ? dependency : dependency.substring(0, named);
     }

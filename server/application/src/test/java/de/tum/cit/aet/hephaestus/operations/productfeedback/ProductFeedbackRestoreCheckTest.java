@@ -25,9 +25,10 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Repository;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,10 +36,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
 import org.springframework.context.ApplicationEventPublisher;
@@ -52,6 +56,10 @@ import tools.jackson.databind.json.JsonMapper;
 class ProductFeedbackRestoreCheckTest {
     private static final Repository PUBLIC = new Repository(1, "R_pub", "org/public", 9, false);
     private static final Repository PRIVATE = new Repository(2, "R_priv", "org/private", 9, true);
+
+    /** Another private repository that took the name of the private destination. */
+    private static final Repository NAME_TAKEN = new Repository(77, "R_other", "org/private", 9, true);
+
     private static final ProductFeedbackIssues.Issue ISSUE =
             new ProductFeedbackIssues.Issue(7, "I_7", "https://github.com/org/public/issues/7");
     private static final Instant SINCE = Instant.parse("2026-12-01T10:00:00Z");
@@ -91,10 +99,15 @@ class ProductFeedbackRestoreCheckTest {
     @BeforeEach
     void configureDestinations() {
         destination.setPublicRepository(PUBLIC.fullName());
-        destination.setPrivateRepository(PRIVATE.fullName());
+        destination.setPrivateRepository(PRIVATE.fullName(), PRIVATE.id());
         when(destinations.current()).thenReturn(destination);
         when(issues.repository(PUBLIC.fullName())).thenReturn(Optional.of(PUBLIC));
         when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.of(PRIVATE));
+    }
+
+    /** The app cannot reach the private repository, or its name leads to one with another ID. */
+    static Stream<Optional<Repository>> answersWithoutThePrivateRepository() {
+        return Stream.of(Optional.empty(), Optional.of(NAME_TAKEN));
     }
 
     // FILE_ISSUE
@@ -118,11 +131,13 @@ class ProductFeedbackRestoreCheckTest {
         assertThat(fileCheck()).isEqualTo(new CheckResult.Absent());
     }
 
-    @Test
-    void shouldProveNothingAboutTheFiledIssueWhenThePrivateRepositoryIsUnreachable() {
-        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.empty());
+    @ParameterizedTest
+    @MethodSource("answersWithoutThePrivateRepository")
+    void shouldProveNothingAboutTheFiledIssueWhenThePrivateRepositoryIsUnreachable(Optional<Repository> answer) {
+        when(issues.repository(PRIVATE.fullName())).thenReturn(answer);
 
         assertThat(fileCheck()).isEqualTo(new CheckResult.Unknown());
+        verify(issues, never()).findByMarker(eq(NAME_TAKEN), anyString(), any());
     }
 
     @Test
@@ -164,6 +179,7 @@ class ProductFeedbackRestoreCheckTest {
                 null,
                 ActionKind.FILE_ISSUE,
                 "file_issue:" + reportId + ":" + filing.getAttempt(),
+                Wanted.PRESENT,
                 ActionState.DONE,
                 ActionStopReason.COMPLETED,
                 fileRef(PRIVATE),
@@ -508,14 +524,16 @@ class ProductFeedbackRestoreCheckTest {
         verify(issues, never()).create(any(), anyString(), anyString(), any());
     }
 
-    @Test
-    void shouldNotCreateThePublicIssueWhenThePrivateRepositoryIsUnreachable() {
+    @ParameterizedTest
+    @MethodSource("answersWithoutThePrivateRepository")
+    void shouldNotCreateThePublicIssueWhenThePrivateRepositoryIsUnreachable(Optional<Repository> answer) {
         publishable();
-        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.empty());
+        when(issues.repository(PRIVATE.fullName())).thenReturn(answer);
 
         assertThat(publish()).isInstanceOf(ActionResult.Retry.class);
         verify(issues, never()).create(any(), anyString(), anyString(), any());
         verify(updates, never()).comment(any(), anyLong(), anyString());
+        verify(issues, never()).findByMarker(eq(NAME_TAKEN), anyString(), any());
     }
 
     @Test
@@ -625,11 +643,13 @@ class ProductFeedbackRestoreCheckTest {
                 .isEqualTo(new CheckResult.Unprovable(CleanupService.MARKER_REMOVED));
     }
 
-    @Test
-    void shouldProveNothingAboutTheScrubWhenThePrivateRepositoryIsUnreachable() {
-        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.empty());
+    @ParameterizedTest
+    @MethodSource("answersWithoutThePrivateRepository")
+    void shouldProveNothingAboutTheScrubWhenThePrivateRepositoryIsUnreachable(Optional<Repository> answer) {
+        when(issues.repository(PRIVATE.fullName())).thenReturn(answer);
 
         assertThat(cleanupCheck(cleanup(ISSUE.number()))).isEqualTo(new CheckResult.Unknown());
+        verify(issues, never()).findByMarker(eq(NAME_TAKEN), anyString(), any());
     }
 
     @Test
@@ -956,9 +976,11 @@ class ProductFeedbackRestoreCheckTest {
         assertThat(row.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
     }
 
-    @Test
-    void shouldRetryAPromotionRecordWhenThePrivateDestinationThatMayHoldItsMoveIsUnreachable() {
-        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.empty());
+    @ParameterizedTest
+    @MethodSource("answersWithoutThePrivateRepository")
+    void shouldRetryAPromotionRecordWhenThePrivateDestinationThatMayHoldItsMoveIsUnreachable(
+            Optional<Repository> answer) {
+        when(issues.repository(PRIVATE.fullName())).thenReturn(answer);
         var row = promotion(erased(filedPrivately()), promotionMarker(PRIVATE_ISSUE));
 
         assertThat(scrub(row)).isInstanceOf(ActionResult.Retry.class);
@@ -966,6 +988,7 @@ class ProductFeedbackRestoreCheckTest {
         verify(issues).findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE);
         verify(cleanups, never()).deleteById(any());
         assertThat(row.getManualStep()).isNull();
+        verify(issues, never()).findByMarker(eq(NAME_TAKEN), anyString(), any());
     }
 
     @Test
@@ -986,6 +1009,56 @@ class ProductFeedbackRestoreCheckTest {
 
         verify(issues, never()).findByMarker(eq(renamedAway), anyString(), any());
         verify(updates).edit(PRIVATE, MOVED_AGAIN.number(), CleanupService.ERASED, CleanupService.ERASED + ".");
+    }
+
+    @Test
+    void shouldScrubAPublicIssueWhereItIsWhenThePrivateNameLeadsToAnotherRepository() {
+        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.of(NAME_TAKEN));
+        var row = publicRecord(erased(publicFiled()));
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+
+        verify(updates, never()).transfer(any(), any());
+        verify(updates)
+                .edit(
+                        argThat(public_()),
+                        eq(ISSUE.number()),
+                        eq(CleanupService.ERASED),
+                        eq(CleanupService.ERASED + "."));
+        assertThat(row.getRepositoryId()).isEqualTo(PUBLIC.id());
+    }
+
+    @Test
+    void shouldNotScrubARecordKeptByThePrivateNameInAnotherRepository() {
+        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.of(NAME_TAKEN));
+        when(issues.findByMarker(NAME_TAKEN, reportId.toString(), SINCE)).thenReturn(Optional.of(ISSUE));
+        var row =
+                new ProductFeedbackCleanup(PRIVATE.fullName(), null, null, reportId, null, true, SINCE, Instant.now());
+        when(cleanups.findById(row.getId())).thenReturn(Optional.of(row));
+
+        assertThat(cleanupCheck(row)).isEqualTo(new CheckResult.Unknown());
+        assertThat(scrub(row)).isInstanceOf(ActionResult.Retry.class);
+
+        assertThat(row.getRepositoryId()).isNull();
+        verifyNoInteractions(updates);
+    }
+
+    // MAKE PRIVATE
+
+    @Test
+    void shouldMoveNoIssueWhenThePrivateNameLeadsToAnotherRepository() {
+        when(issues.repository(PRIVATE.fullName())).thenReturn(Optional.of(NAME_TAKEN));
+        var transfers = mock(IssueTransfers.class);
+        var filing = publicFiled();
+        filing.setIssueUrl(ISSUE.url());
+
+        assertThatThrownBy(() -> myReports(filing, transfers).makePrivate(1L, reportId))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getReason())
+                                .isEqualTo("The private repository is unreachable or not private."));
+
+        verifyNoInteractions(transfers);
     }
 
     @Test
@@ -1096,16 +1169,11 @@ class ProductFeedbackRestoreCheckTest {
         return action(ActionKind.TRANSFER_ISSUE, "transfer_issue:" + reportId + ":I_7:1", payload);
     }
 
-    /**
-     * The move that the reporter's <b>Make private</b> asks for, as {@link MyReportsService#makePrivate} builds it. Its
-     * {@code since} is the test's, so the reads match the stubs.
-     */
-    private TransferIssueAdapter.Payload movePayload(ProductFeedbackFiling filing) {
+    private MyReportsService myReports(ProductFeedbackFiling filing, IssueTransfers transfers) {
         when(filings.maintenanceBarrierLifted()).thenReturn(true);
         when(filings.findById(reportId)).thenReturn(Optional.of(filing));
         report();
-        var transfers = mock(IssueTransfers.class);
-        var service = new MyReportsService(
+        return new MyReportsService(
                 filings,
                 feedback,
                 consents,
@@ -1118,6 +1186,15 @@ class ProductFeedbackRestoreCheckTest {
                 transactions,
                 mock(ProductFeedbackMeters.class),
                 Clock.systemUTC());
+    }
+
+    /**
+     * The move that the reporter's <b>Make private</b> asks for, as {@link MyReportsService#makePrivate} builds it. Its
+     * {@code since} is the test's, so the reads match the stubs.
+     */
+    private TransferIssueAdapter.Payload movePayload(ProductFeedbackFiling filing) {
+        var transfers = mock(IssueTransfers.class);
+        var service = myReports(filing, transfers);
         // No attempt runs here: the test runs the move's attempts itself.
         assertThatThrownBy(() -> service.makePrivate(1L, reportId)).isInstanceOf(ResponseStatusException.class);
         var payload = ArgumentCaptor.forClass(TransferIssueAdapter.Payload.class);
@@ -1194,6 +1271,7 @@ class ProductFeedbackRestoreCheckTest {
                 2,
                 1,
                 writeStarted,
+                false,
                 null,
                 proof -> true,
                 null);
@@ -1284,6 +1362,7 @@ class ProductFeedbackRestoreCheckTest {
                                 mapper.valueToTree(new PublishReportAdapter.Payload(reportId)),
                                 attempt,
                                 1,
+                                false,
                                 false,
                                 null,
                                 proof -> true,

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
@@ -45,5 +46,21 @@ class ResultFactsQueryIntegrationTest extends BaseIntegrationTest {
                 .extracting(ResultFacts::id)
                 .containsExactlyInAnyOrder(named.getId(), unnamed.getId());
         assertThat(query.facts(own.workspace().getId(), List.of())).isEmpty();
+    }
+
+    @Test
+    void shouldLetStaffReadOnlyOperationalResultsOfTheWorkspaceWithoutATeam() {
+        var own = data.scenario();
+        var personal = data.result(own, ResultOutcome.NOT_MET, Instant.now());
+        var operational = data.operationalResult(data.onOtherWork(own), ResultOutcome.NOT_MET, Instant.now());
+        var foreign = data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, Instant.now());
+
+        assertThat(query.readableByStaff(
+                        own.workspace().getId(),
+                        List.of(personal.getId(), operational.getId(), foreign.getId()),
+                        TeamContent.NONE))
+                .containsExactly(operational.getId());
+        assertThat(query.readableByStaff(own.workspace().getId(), List.of(), TeamContent.NONE))
+                .isEmpty();
     }
 }

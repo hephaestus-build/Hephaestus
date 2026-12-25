@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
-**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits.
+**Amended by:** [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md): the repository part ends. Decisions 2 to 5 no longer apply, and decision 1 and decisions 6 to 13 hold ([update of 2026-12-24](#update--2026-12-24-no-repository-edits-practices)). The [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first. The [amendment of 2026-12-22 on stopping](#amendment-of-2026-12-22-an-admin-stops-a-practice-and-resumes-it) adds a stopped state. It changes decision 7. The [amendment of 2026-12-24](#amendment-of-2026-12-24-tried-is-about-the-question) says when a practice counts as tried. It changes the amendments of 2026-12-09 and 2026-12-15. The [amendment of 2026-12-24 on queries](#amendment-of-2026-12-24-queries-name-the-state-and-no-filter-hides-drafts) (accepted, the coordinator 2026-12-24) removes the filter that hid drafts. It changes decision 7 and the amendment of 2026-12-22 on stopping.
 
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
@@ -92,7 +92,7 @@ However, standing still counts observations of practices in feedback mode Off.
 
 - An observation sealed in Off neither counts nor hides a live observation in standing ([ADR 0085, update of 2026-11-16](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)).
 - A later change of the mode does not change the classification of an earlier observation.
-- Admin views show every observation.
+- Admin views show an observation of a practice in Off as they show any other. Since December 2026, they leave out the observations of personal reviews ([ADR 0125, amendment of 2026-12-06](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), item 5).
 
 ### Trials
 
@@ -162,7 +162,7 @@ However, standing still counts observations of practices in feedback mode Off.
 - Bad: anyone who can merge into the default branch of the practice repository changes what judges people. That person also ships practice scripts that run in the review sandbox and spend the AI budget.
   - An MCP client reads that criteria text as configuration.
   - The admin docs say so. Branch protection is the control.
-- Bad: an MCP client with `practices:write` reads trial output, which an admin's model then processes. ADR 0110's update limits it to work whose people all chose **Cloud**.
+- Bad: an MCP client with `practices:write` reads trial output, which an admin's model then processes. Until its [update of 2026-12-23](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md#update--2026-12-23-a-trial-shows-its-full-result-to-the-admin-who-runs-it), ADR 0110 limited it to work whose people all chose **Cloud**.
 - After 1.0, each with its own trigger:
   - snapshot cases in files;
   - try on a local diff;
@@ -184,10 +184,7 @@ Not enforced. Each other rule gets its check in the pull request that ships it, 
 - decision 6: a standing test that skips an observation sealed in Off;
 - decision 7: `DraftPracticeFilterArchTest` fails on a native read of practices that names no state, and `PracticeDraftControllerIntegrationTest` fails when selection or the practice catalog sees a draft, or when a tried version becomes current or enters the history.
 
-Decisions 2–5 are enforced for Sync now:
-
-- `PracticeRepositorySyncTest` fails when an invalid or unreadable folder changes a practice, when a removed folder does not add Reviewed by Nobody, when a folder changes a practice edited in Hephaestus, when a second sync of the same commit writes, when a version that cannot be retired stops the other folders, or when a sync applies under a setting that changed or after another sync that finished while it read.
-- `PracticeRepositorySyncIntegrationTest` fails when a new or taken-over practice is not edited in the repository with feedback mode Off and the commit on its version, when a restored folder does not add a version, when a tried review digest is reported as untried, when a version on an older source contract stops the sync, or when a practice moved to the repository while the folders were read is retired.
+Decisions 2 to 5 ended on 2026-12-24, and their tests with them.
 
 Decisions 8 and 9 are enforced:
 
@@ -284,9 +281,8 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   The staging writes the same files that a capture writes: a checkout with its witnesses, the record and the folder index.
   So the runner and admission cannot tell a case from captured work, and they do not change.
 - **A case trial returns its full trial output.**
-  The fields are those of ADR 0110, update of 2026-11-16.
-  That update keeps the output of work attributed to nobody out, because no one chose **Cloud** for it.
-  A synthetic case is about no one, so no AI choice applies to it, and the admin and the admin's MCP client see the full output.
+  The fields are those of ADR 0110, as every trial returns them since its update of 2026-12-23.
+  A synthetic case is about no one, so no AI choice applies to it.
 
 Rejected: a synthetic item row for each case.
 It would leak into item queries, profiles and erasure inventories.
@@ -300,13 +296,12 @@ The team AI rule decides whether a model reads the board, as in a team review.
 With the rule off, the trial ends with `TEAM_AI_NOT_PERMITTED` before a model call.
 The web app and the admin's MCP client show the outcome, problems and citations only while that rule permits it and the admin still belongs to the team.
 Each member's AI choice does not apply, because the board is the team's shared work.
-ADR 0110 asks each person's **Cloud** choice because it is that person's own work.
 The team's own review pages do not list the trial or open it, because a trial is the admin's experiment and no review of the team.
 When the version ends, the trial shows nothing that it found, as with the results of a team review ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
 The cleanup of ended versions then clears the trial report, because the report can quote the version.
 
 Not enforced yet. The pull request that runs a case as a trial adds these checks:
-the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
+the CHECK row tests, EnumColumnConstraintIntegrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
 It also adds a refusal test for each write on a `CASE` review, and a test that a case trial never seals.
 
 ## Amendment of 2026-12-15: an MCP client proposes changes to review criteria
@@ -333,6 +328,115 @@ This amends decisions 7 and 10 and the write tools in ADR 0110.
 
 `McpWriteToolsIntegrationTest` checks the version, isolation of trial details and the live definition.
 `PracticeDraftControllerIntegrationTest` checks workspace isolation and stale approval.
+
+## Amendment of 2026-12-22: no trial is mandatory
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-19).
+
+The web app let an admin put a draft in use without a trial, and an MCP client could not.
+A mandatory trial invites empty runs.
+
+- `put_practice_in_use` needs no trial. This replaces the condition of the amendment of 2026-12-15.
+- That condition now decides only the warning: the web app shows it before the step, and the tool returns it in `tried` and `warning`.
+- The tool takes an optional `expectedVersionId`, as the web app sends it. If the draft changed since, it stays a draft.
+- Each kind of work states in `ReviewCapabilities.triable` if an admin can try a practice on it. This replaces the rule for the item in the amendment of 2026-12-09. The kinds are the same.
+
+`McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialGaveAnAnswer` fails when the two doors differ.
+
+## Amendment of 2026-12-22: an admin stops a practice and resumes it
+
+To stop a practice, an admin had to set Reviewed by to Nobody.
+That changed the definition and wrote a version.
+This amends decision 7.
+
+- `practice.state` has a third value, `STOPPED`. The permitted moves are draft to active, active to stopped, and stopped to active. A practice in use never becomes a draft.
+- The state is not part of the definition. A stop and a resume keep the version, the review digest, the results, the feedback mode and the group.
+- The framework filter hides drafts only. A stopped practice and its results stay visible. A native query says `state <> 'DRAFT'`.
+- A stopped practice acts like a practice that nobody reviews: no event, schedule, scan or request selects it, and it has no standing. A trial of it is permitted, because an admin asks for it.
+- A queued review starts without the practices that were stopped after it was asked for. Each is withheld with `PRACTICE_STOPPED`. A review with nothing else left ends without a model call.
+  A review that already runs finishes. A scan that already runs leaves the practice out of the files that it has not started.
+- The feedback gate refuses feedback of a stopped practice with `PRACTICE_STOPPED`, when it is composed and when it is sent. Delivered feedback stays readable.
+- A resume replays nothing. `practice.stopped_at` keeps the time of the last stop. A review that was asked for by then starts without the practice, and its undelivered feedback stays unsent.
+  Without that time, a card that waits for the person's next visit, or a review that waits in the queue, would come back after a stop and a resume.
+  Feedback on the work can be posted in part. After a stop, the copies that were not posted stay unsent too. A posted copy can still be withdrawn and restored after the resume.
+- A question of a team member is a new request. After a resume, its answer can use the results of a review from before the stop, also when the team's post left them out. Each team member can already read those results.
+- Reviewed by Nobody stays for a practice that offers guidance only.
+
+`ReviewGateTest` fails when a request selects a stopped practice, `ScmEventReviewIntegrationTest` when an event does, and `ScanEndToEndIntegrationTest` when a scan does.
+`ReviewEndToEndIntegrationTest` fails when a queued review measures a stopped practice, also after a resume, or when a stop ends a review that already runs.
+`FeedbackGateIntegrationTest` fails when the gate permits waiting feedback of a stopped practice, also after a resume, or when it refuses feedback that has a posted copy after a resume.
+`FeedbackCopyDeliveryIntegrationTest` fails when a send or a retry posts the rest of feedback that was posted in part.
+`TeamQuestionAnswerIntegrationTest` fails when an answer uses the results of a stopped practice, or cannot use them after a resume.
+`PracticeCatalogControllerIntegrationTest` fails when a stop changes the version, digest or feedback mode, or when a member or an admin of another workspace can stop a practice.
+
+## Update — 2026-12-24: no repository edits practices
+
+[ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) ends the repository part of this record.
+A practice is edited in Hephaestus only.
+
+| Part of this record | Now |
+|---|---|
+| Decision 1, the practice file | Holds. It is a format for download, for the check of a folder and for a draft from an MCP client. |
+| Decisions 2 to 5, the practice repository | End, with their confirmation and the [update of 2026-11-22](#update--2026-11-22-sync-now-its-report-and-its-tools). |
+| Decision 6, feedback mode Off | Holds. |
+| Decision 7, draft practices | Holds, except that no sync puts a draft practice in use. |
+| Decisions 8 to 12, trials and cases | Hold, with their updates and amendments. |
+| Decision 13, coding agents | Holds. An agent reads the files that `export_practice` gives. |
+| The amendment of 2026-12-07 | Holds for each change of a practice in Hephaestus. It names decision 5 only for the feedback mode, which a changed practice still keeps. |
+| The amendment of 2026-12-15 | Holds, except the sentence about a repository review and a sync. |
+
+The first revisit trigger, more than one repository, no longer applies.
+
+## Amendment of 2026-12-24: "tried" is about the question
+
+**Status of this amendment:** Accepted (2026-12-24).
+
+"Tried" had two meanings.
+The app and the MCP client asked for a complete trial of exactly the current version.
+A sync, which [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) ended, asked for a trial of the same review digest.
+It also counted a trial whose answer admission refused.
+Thus, in the app and the client, a corrected word in the guidance made a tried practice "never tried".
+
+- **A trial counts for each version of its practice that asks the same question.** The question is what the review digest covers.
+  Two accepted pins of the same sources ask the same question.
+  This replaces "on the exact current version" and "A matching digest alone does not qualify" in the amendment of 2026-12-15. That rule was for a mandatory trial, and no trial is mandatory.
+- **There are four answers:** `NOT_TRIED`, `RUNNING`, `NO_ANSWER` and `ANSWERED`.
+  `ANSWERED` needs a complete trial whose answer admission accepted. Clearing the report does not undo it.
+  A trial that was refused, stopped or failed gives `NO_ANSWER`.
+  If trials of one question ended differently, the last of these answers in this order counts.
+- **Each answer except `ANSWERED` is a warning.** It stops nobody.
+  This replaces `tried` in the tools and in the web API with `trialState`.
+- **Each workspace admin sees the answer.** Only the admin who started a trial gets its ID and reads what it found.
+  This changes "Only the admin who started a trial learns that it exists" in the amendment of 2026-12-09.
+  Another admin can now conclude that a trial exists, but the answer names no ID, no item and no admin who started it.
+  An admin who left a team also sees the answer. They can conclude that their own trial gave no accepted answer, but they learn nothing about the work.
+
+`TriedQuestionsTest` checks the rule.
+`PracticeTrialControllerIntegrationTest` changes each field of the question, one at a time, and fails when a trial still counts.
+
+## Amendment of 2026-12-24: queries name the state, and no filter hides drafts
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-24).
+
+Decision 7 and the amendment of 2026-12-22 said that a framework filter hides drafts.
+Hibernate does not keep the plan of a query while a filter is enabled in the session, whatever the query reads.
+The filter was enabled in every session, so the server translated each JPQL read into SQL again on every call.
+Without a filter, Hibernate can keep the plan of a read, but not of a read with a list parameter or an entity graph.
+
+- The filter is gone. Each query of the practice repository names the state, or has `WithDrafts` in its name.
+- A query leaves out `DRAFT`. It does not ask for `ACTIVE`, so a stopped practice stays visible.
+- What a draft reaches does not change.
+
+`DraftPracticeFilterArchTest` fails on:
+
+- a query of the practice repository that names neither;
+- a JPQL query of another repository that reads practices, except the one that the test names;
+- other code that has `FROM Practice` or `JOIN Practice` in a query, or names `Practice.class`. The test does not see each form of a query that code builds itself;
+- an inherited read, such as `findAll`, that the test does not name with a reason;
+- an association that leads to practices, other than from their versions;
+- an enabled Hibernate filter.
+
+`PracticeRepositoryIntegrationTest#shouldLeaveADraftOutOfEveryReadOfPracticesInUse` fails when a read of practices in use returns a draft.
 
 ## Revisit trigger
 

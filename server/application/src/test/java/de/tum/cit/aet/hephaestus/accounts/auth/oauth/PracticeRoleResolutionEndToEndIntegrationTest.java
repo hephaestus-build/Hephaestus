@@ -119,7 +119,7 @@ class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationT
         // THE PROOF: the (provider.id, valueOf(nativeId)) tuple the gate passes resolves the
         // granted flag.
         assertThat(accountFeatureRepository.existsActiveFeatureForProviderSubject(
-                        persistedId(user.getProvider().getId()), String.valueOf(user.getNativeId()), ROLE))
+                        persistedId(user.getProviderId()), String.valueOf(user.getNativeId()), ROLE))
                 .isTrue();
     }
 

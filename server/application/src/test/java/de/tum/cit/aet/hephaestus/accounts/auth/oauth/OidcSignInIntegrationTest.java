@@ -75,7 +75,14 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -83,7 +90,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Signs in through an OpenID Connect provider over real HTTP: discovery, the authorization redirect with PKCE and a
@@ -102,11 +108,11 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     static class LoopbackIssuer {
         @Bean
         @Primary
-        ScmServerEndpointPolicy loopbackIssuerEndpoints(WebClient.Builder webClients, ScmEgressProperties egress) {
+        ScmServerEndpointPolicy loopbackIssuerEndpoints(ScmEgressProperties egress) {
             var environment = new MockEnvironment();
             environment.setActiveProfiles("e2e");
             environment.setProperty("hephaestus.e2e.scm-origin", IDP.origin());
-            return new ScmServerEndpointPolicy(environment, webClients, egress);
+            return new ScmServerEndpointPolicy(environment, egress);
         }
     }
 
@@ -178,12 +184,32 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(first.sessionCookie()).isTrue();
         IdentityRow identity = onlyIdentity(registration, subject);
         // The tenant claim does not split the issuer's subject namespace.
-        assertThat(identity.teamKey()).isEmpty();
+        assertThat(identity.providerTeamId()).isEmpty();
         assertThat(accounts.findById(identity.accountId()).orElseThrow().getPrimaryEmailVerifiedAt())
                 .isNotNull();
         assertThat(second.location()).doesNotContain("/auth/error");
         assertThat(second.sessionCookie()).isTrue();
         assertThat(onlyIdentity(registration, subject).accountId()).isEqualTo(identity.accountId());
+    }
+
+    /** Asks the store that the callback's own filter writes to, so it fails if the sign-in keeps its tokens there. */
+    @Test
+    void shouldKeepNoProviderTokensOfAFinishedSignIn() {
+        String registration = provider("tokens");
+        SignIn finished = signIn(registration, null, UnaryOperator.identity());
+        assertThat(finished.sessionCookie()).isTrue();
+        var callback = context.getBean("oauthLoginSecurityFilterChain", SecurityFilterChain.class).getFilters().stream()
+                .filter(OAuth2LoginAuthenticationFilter.class::isInstance)
+                .findFirst()
+                .orElseThrow();
+        var clients = (OAuth2AuthorizedClientRepository)
+                Objects.requireNonNull(ReflectionTestUtils.getField(callback, "authorizedClientRepository"));
+
+        assertThat(clients.<OAuth2AuthorizedClient>loadAuthorizedClient(
+                        registration,
+                        new TestingAuthenticationToken(finished.subject(), "n/a", "ROLE_USER"),
+                        new MockHttpServletRequest()))
+                .isNull();
     }
 
     @Test
@@ -945,7 +971,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private record IdentityRow(
             long accountId,
             long providerId,
-            String teamKey,
+            String providerTeamId,
             String linkedVia,
             @Nullable String identifier) {}
 
@@ -958,7 +984,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private List<IdentityRow> identitiesOf(String registration, String subject) {
         return jdbc.query(
                 """
-                SELECT i.account_id,i.provider_id,i.team_key,i.linked_via,i.identifier FROM identity i
+                SELECT i.account_id,i.provider_id,i.provider_team_id,i.linked_via,i.identifier FROM identity i
                 JOIN identity_provider p ON p.id=i.provider_id
                 WHERE p.type='OIDC' AND p.server_url=? AND i.provider_user_key=?
                 """,

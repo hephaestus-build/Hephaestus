@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchError;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWatermarks;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService;
@@ -74,7 +75,7 @@ public class GitLabRepositorySync {
     private final ActivityLedgerRepair activityLedgerRepair;
     private final SyncTargetProvider syncTargetProvider;
     private final RepositoryRepository repositoryRepository;
-    private final @Nullable GitLabRateLimitTracker rateLimitTracker;
+    private final GitLabGraphQlClientProvider graphQl;
     private final WorkspaceActorSelector actorSelector;
     private final GitLabProjectSyncService projectSyncService;
     private final GitLabProjectAdmission admission;
@@ -92,7 +93,7 @@ public class GitLabRepositorySync {
     public GitLabRepositorySync(
             SyncTargetProvider syncTargetProvider,
             RepositoryRepository repositoryRepository,
-            @Nullable GitLabRateLimitTracker rateLimitTracker,
+            GitLabGraphQlClientProvider graphQl,
             WorkspaceActorSelector actorSelector,
             GitLabProjectSyncService projectSyncService,
             ActivityLedgerRepair activityLedgerRepair,
@@ -109,7 +110,7 @@ public class GitLabRepositorySync {
             @Nullable GitLabIssueDependencySyncService issueDependencySync) {
         this.syncTargetProvider = syncTargetProvider;
         this.repositoryRepository = repositoryRepository;
-        this.rateLimitTracker = rateLimitTracker;
+        this.graphQl = graphQl;
         this.actorSelector = actorSelector;
         this.projectSyncService = projectSyncService;
         this.activityLedgerRepair = activityLedgerRepair;
@@ -234,6 +235,8 @@ public class GitLabRepositorySync {
                 totalCommits = 0;
         int reposProcessed = 0;
         int totalRepos = repos.size();
+        var providers = admission.providersFor(
+                repos.stream().map(Repository::getProviderId).collect(Collectors.toSet()));
 
         for (Repository repo : repos) {
             // Cooperative cancel checkpoint between repositories (matches the manual runner): a cancelled
@@ -264,8 +267,22 @@ public class GitLabRepositorySync {
             Long rtmId = syncTargetIdsByNameWithOwner.get(repo.getNameWithOwner());
 
             if (rtmId == null) continue;
+            try {
+                graphQl.waitIfRateLimitLow(session.scopeId());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                log.info("Rate limit wait interrupted, stopping repo sync: scopeId={}", session.scopeId());
+                GitLabSyncReports.warn(
+                        handle,
+                        SyncResult.Status.ABORTED_RATE_LIMIT,
+                        SyncPhase.REPOSITORIES,
+                        "Repository sync",
+                        repo.getNameWithOwner());
+                break;
+            }
+            // After the wait, because the token can be renewed during it.
             var read = admission
-                    .capture(session.scopeId(), repo)
+                    .capture(session.scopeId(), repo, providers)
                     .filter(captured -> captured.monitorId() == rtmId)
                     .orElse(null);
             if (read == null) continue;
@@ -281,28 +298,6 @@ public class GitLabRepositorySync {
                         "Repository sync",
                         repo.getNameWithOwner());
                 continue;
-            }
-
-            // Wait for rate limit if critical
-            if (rateLimitTracker != null && rateLimitTracker.isCritical(session.scopeId())) {
-                log.info(
-                        "Rate limit critical, waiting: scopeId={}, remaining={}",
-                        session.scopeId(),
-                        rateLimitTracker.getRemaining(session.scopeId()));
-                try {
-                    rateLimitTracker.waitIfNeeded(session.scopeId());
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    log.info("Rate limit wait interrupted, stopping repo sync: scopeId={}", session.scopeId());
-                    if (!admission.current(read)) break;
-                    GitLabSyncReports.warn(
-                            handle,
-                            SyncResult.Status.ABORTED_RATE_LIMIT,
-                            SyncPhase.REPOSITORIES,
-                            "Repository sync",
-                            repo.getNameWithOwner());
-                    break;
-                }
             }
 
             // Capture updatedAfter ONCE per repo before any sync phase
@@ -329,11 +324,11 @@ public class GitLabRepositorySync {
                             repo.getNameWithOwner());
                     continue;
                 }
-                Repository beforeRefresh = repo;
                 var refreshed = admission.write(
                         read,
                         () -> projectSyncService
-                                .persistProject(metadata.get(), beforeRefresh.getProvider(), metadataRead)
+                                .persistProject(
+                                        metadata.get(), read.connection().providerId(), metadataRead)
                                 .orElse(null));
                 if (!admission.current(read)) continue;
                 if (refreshed.isEmpty()) {
@@ -363,11 +358,7 @@ public class GitLabRepositorySync {
                 continue;
             } catch (Exception e) {
                 if (!admission.current(read)) continue;
-                var refusal = ProviderReply.refusalOf(e);
-                if (e instanceof RepositoryNotFoundOnGitProviderException
-                        || (refusal != null
-                                && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
-                                        instanceof ProviderReply.NotFound)) {
+                if (e instanceof RepositoryNotFoundOnGitProviderException) {
                     admission.runWrite(read, () -> syncTargetProvider.recordRepositoryLoss(metadataRead));
                     if (unavailable) projectSyncService.recheckPublicAccess(read, metadataRead);
                     GitLabSyncReports.warn(
@@ -427,10 +418,15 @@ public class GitLabRepositorySync {
                 }
             }
 
+            // The milestones, issues, merge requests and collaborators are listings of their own. Each starts with the
+            // token of now, also if the token was renewed during an earlier one. What it proves is written with that
+            // token.
+
             // Milestones
             if (milestoneSync != null) {
                 try {
-                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, read);
+                    var listing = admission.renewed(read);
+                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, listing);
                     if (!admission.current(read)) continue;
                     totalMilestones += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -442,7 +438,7 @@ public class GitLabRepositorySync {
                     }
                     if (rtmId != null && r.isCompleted()) {
                         admission.runWrite(
-                                read,
+                                listing,
                                 () -> syncTargetProvider.updateSyncTimestamp(
                                         rtmId, SyncType.MILESTONES, Instant.now()));
                     }
@@ -481,8 +477,9 @@ public class GitLabRepositorySync {
             // Issues
             if (issueSync != null) {
                 try {
+                    var listing = admission.renewed(read);
                     RecentSyncResult issuePass = issueSync.syncIssues(
-                            session.scopeId(), repo, issuesAfter, RecentWindows.resumeCursor(issueWindow), read);
+                            session.scopeId(), repo, issuesAfter, RecentWindows.resumeCursor(issueWindow), listing);
                     SyncResult r = issuePass.result();
                     if (!admission.current(read)) continue;
                     totalIssues += r.count();
@@ -491,7 +488,7 @@ public class GitLabRepositorySync {
                     }
                     issueMark = admission
                             .write(
-                                    read,
+                                    listing,
                                     () -> RecentWindows.record(
                                             syncTargetProvider,
                                             rtmId,
@@ -523,8 +520,9 @@ public class GitLabRepositorySync {
             // Merge Requests
             if (mrSync != null) {
                 try {
+                    var listing = admission.renewed(read);
                     RecentSyncResult mrPass = mrSync.syncMergeRequests(
-                            session.scopeId(), repo, mrsAfter, RecentWindows.resumeCursor(mrWindow), read);
+                            session.scopeId(), repo, mrsAfter, RecentWindows.resumeCursor(mrWindow), listing);
                     SyncResult r = mrPass.result();
                     if (!admission.current(read)) continue;
                     totalMRs += r.count();
@@ -533,7 +531,7 @@ public class GitLabRepositorySync {
                     }
                     mrMark = admission
                             .write(
-                                    read,
+                                    listing,
                                     () -> RecentWindows.record(
                                             syncTargetProvider,
                                             rtmId,
@@ -569,7 +567,8 @@ public class GitLabRepositorySync {
             // Collaborators
             if (collaboratorSync != null) {
                 try {
-                    SyncResult r = collaboratorSync.syncCollaboratorsForRepository(session.scopeId(), repo, read);
+                    var listing = admission.renewed(read);
+                    SyncResult r = collaboratorSync.syncCollaboratorsForRepository(session.scopeId(), repo, listing);
                     if (!admission.current(read)) continue;
                     totalCollaborators += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -585,7 +584,7 @@ public class GitLabRepositorySync {
                     }
                     if (rtmId != null && r.isCompleted()) {
                         admission.runWrite(
-                                read,
+                                listing,
                                 () -> syncTargetProvider.updateSyncTimestamp(
                                         rtmId, SyncType.COLLABORATORS, Instant.now()));
                     }
@@ -618,7 +617,7 @@ public class GitLabRepositorySync {
             // runs only when no backfill bean exists.
             if (commitBackfill != null) {
                 try {
-                    SyncResult r = commitBackfill.backfillCommits(session.scopeId(), repo, read);
+                    SyncResult r = commitBackfill.backfillCommits(session.scopeId(), repo, admission.renewed(read));
                     if (!admission.current(read)) continue;
                     totalCommits += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -628,6 +627,20 @@ public class GitLabRepositorySync {
                         GitLabSyncReports.warn(
                                 handle, r.status(), SyncPhase.REPOSITORIES, "Commit backfill", repo.getNameWithOwner());
                     }
+                } catch (RepositoryFetchException e) {
+                    if (!admission.current(read)) continue;
+                    // First, because no later sync gets past a missing access.
+                    if (error == null || GitFetchError.needsAttention(e)) {
+                        error = GitFetchError.text(
+                                e, "GitLab", "the scope \"read_repository\" and the role of the token in the project");
+                    }
+                    log.warn("Failed commit fetch: scopeId={}, repo={}", session.scopeId(), repo.getNameWithOwner(), e);
+                    GitLabSyncReports.warn(
+                            handle,
+                            SyncResult.Status.ABORTED_ERROR,
+                            SyncPhase.REPOSITORIES,
+                            "Commit backfill",
+                            repo.getNameWithOwner());
                 } catch (Exception e) {
                     if (!admission.current(read)) continue;
                     if (error == null) {
@@ -683,6 +696,8 @@ public class GitLabRepositorySync {
             boolean allDone =
                     attempted && error == null && (issueSync == null || issuesDone) && (mrSync == null || mrsDone);
             if (allDone) {
+                // With the read of the start: the links of commits have no place of their own. A page of them that a
+                // renewal refused is then read again.
                 Instant completedAt = GitLabWatermarks.earliest(passStart, issueMark, mrMark);
                 heldWatermarks.put(
                         repo.getId(),
@@ -724,7 +739,8 @@ public class GitLabRepositorySync {
                 var read = reads.get(repo.getId());
                 if (read == null || !admission.current(read)) continue;
                 // An INITIAL sync links every merge request. A commit stored after its merge request was last read
-                // gets its link only from this full sweep. Other runs read merge requests updated since the watermark.
+                // gets its link from this full sweep. Other runs read merge requests updated since the watermark. Then
+                // they read those whose commits still need an author.
                 OffsetDateTime repoUpdatedAfter = null;
                 if (type != SyncJobType.INITIAL && repo.getLastSyncAt() != null) {
                     Instant buffered = repo.getLastSyncAt().minus(Duration.ofMinutes(5));
@@ -732,9 +748,14 @@ public class GitLabRepositorySync {
                 }
                 try {
                     SyncResult result = commitMrLinker.linkCommits(session.scopeId(), repo, repoUpdatedAfter, read);
+                    if (result.status() != SyncResult.Status.COMPLETED) unlinked.add(repo.getId());
+                    // The next run selects a merge request that this read skips again, without the watermark.
+                    if (repoUpdatedAfter != null && result.isCompleted())
+                        result = SyncResult.merge(
+                                result,
+                                commitMrLinker.linkUnlinkedAuthors(session.scopeId(), repo, repoUpdatedAfter, read));
                     if (!admission.current(read)) continue;
                     if (result.status() != SyncResult.Status.COMPLETED) {
-                        unlinked.add(repo.getId());
                         GitLabSyncReports.warn(
                                 handle,
                                 result.status(),
@@ -786,7 +807,8 @@ public class GitLabRepositorySync {
             if (read == null || !admission.current(read)) continue;
             try {
                 admission.runWrite(
-                        read, () -> activityLedgerRepair.reconcileRepository(session.scopeId(), repo.getId()));
+                        admission.renewed(read),
+                        () -> activityLedgerRepair.reconcileRepository(session.scopeId(), repo.getId()));
             } catch (RuntimeException e) {
                 if (!admission.current(read)) continue;
                 log.warn(
@@ -823,9 +845,10 @@ public class GitLabRepositorySync {
      * the project's sync goes on.
      */
     private void listReaders(
-            Long scopeId, Long monitorId, Repository project, GitLabProjectAdmission.ProjectRead read) {
+            Long scopeId, Long monitorId, Repository project, GitLabProjectAdmission.ProjectRead start) {
         if (collaboratorSync == null) return;
         try {
+            var read = admission.renewed(start);
             var readersRead = syncTargetProvider.beginReadersProof(
                     scopeId, monitorId, read.nativeId(), read.connection().providerId());
             ReaderListing listing = collaboratorSync.listReaders(scopeId, project.getNameWithOwner(), read.nativeId());
@@ -872,7 +895,8 @@ public class GitLabRepositorySync {
             }
             if (subIssueSync != null) {
                 try {
-                    SyncResult r = subIssueSync.syncSubIssuesForRepository(session.scopeId(), repo, read);
+                    SyncResult r =
+                            subIssueSync.syncSubIssuesForRepository(session.scopeId(), repo, admission.renewed(read));
                     if (!admission.current(read)) continue;
                     totalSubIssues += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797926871886-1" author="hephaestus">
+        <comment>The auth event trail can record RESEARCH_RESERVED_DAYS_CHANGED when an instance admin changes the days that no research export may include. The next change set validates the wider check.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $reserved_days$
+DECLARE
+    listed text;
+BEGIN
+    -- Other changes add values to this list, so read the present one.
+    SELECT string_agg(quote_literal(value), ', ' ORDER BY position) INTO STRICT listed FROM (
+        SELECT entry[1] AS value, ordinal::numeric AS position
+        FROM pg_catalog.pg_constraint AS c
+        CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(c.oid), '''([A-Z_]+)''', 'g') WITH ORDINALITY AS listed_value(entry, ordinal)
+        WHERE c.conrelid = 'public.auth_event'::regclass AND c.conname = 'ck_auth_event_event_type'
+        UNION ALL SELECT 'RESEARCH_RESERVED_DAYS_CHANGED', 1000
+    ) AS kept;
+    ALTER TABLE public.auth_event DROP CONSTRAINT ck_auth_event_event_type;
+    EXECUTE format('ALTER TABLE public.auth_event ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN (%s)) NOT VALID', listed);
+END
+$reserved_days$;
+        ]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $reserved_days$
+DECLARE
+    listed text;
+BEGIN
+    LOCK TABLE public.auth_event IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM public.auth_event WHERE event_type = 'RESEARCH_RESERVED_DAYS_CHANGED') THEN
+        RAISE EXCEPTION 'The audit trail holds RESEARCH_RESERVED_DAYS_CHANGED rows. Keep the wider check';
+    END IF;
+    -- Other changes add values to this list, so read the present one.
+    SELECT string_agg(quote_literal(value), ', ' ORDER BY position) INTO STRICT listed FROM (
+        SELECT entry[1] AS value, ordinal::numeric AS position
+        FROM pg_catalog.pg_constraint AS c
+        CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(c.oid), '''([A-Z_]+)''', 'g') WITH ORDINALITY AS listed_value(entry, ordinal)
+        WHERE c.conrelid = 'public.auth_event'::regclass AND c.conname = 'ck_auth_event_event_type' AND entry[1] <> 'RESEARCH_RESERVED_DAYS_CHANGED'
+    ) AS kept;
+    ALTER TABLE public.auth_event DROP CONSTRAINT ck_auth_event_event_type;
+    EXECUTE format('ALTER TABLE public.auth_event ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN (%s)) NOT VALID', listed);
+END
+$reserved_days$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1797926871886-2" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.auth_event VALIDATE CONSTRAINT ck_auth_event_event_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

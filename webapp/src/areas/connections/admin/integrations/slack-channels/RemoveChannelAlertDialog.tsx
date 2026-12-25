@@ -128,13 +128,21 @@ export function RemoveChannelAlertDialog({
 						) : (
 							<>
 								This permanently deletes <strong>all messages collected</strong> from this channel
-								and every observation derived from them. You cannot undo this.
+								and every observation derived from them. Everyone in this workspace also loses the
+								answers from Hephaestus that could have used these messages. With the default
+								retention, those go back up to 400 days. You cannot undo this.
 							</>
 						)}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 
-				<div className="space-y-4">
+				<form
+					className="space-y-4"
+					onSubmit={(event) => {
+						event.preventDefault();
+						void confirm();
+					}}
+				>
 					{!nothingCollected && (
 						<Field invalid={mismatch}>
 							<FieldLabel>
@@ -171,21 +179,19 @@ export function RemoveChannelAlertDialog({
 							Saved in the consent history. Entries cannot be edited.
 						</FieldDescription>
 					</Field>
-				</div>
 
-				<AlertDialogFooter>
-					<AlertDialogCancel disabled={submitting}>Cancel</AlertDialogCancel>
-					<AlertDialogAction
-						ref={keepFocusOnPage}
-						variant="destructive"
-						pending={submitting}
-						onClick={() => {
-							void confirm();
-						}}
-					>
-						{actionLabel}
-					</AlertDialogAction>
-				</AlertDialogFooter>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={submitting}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							ref={keepFocusOnPage}
+							type="submit"
+							variant="destructive"
+							pending={submitting}
+						>
+							{actionLabel}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</form>
 			</AlertDialogContent>
 		</AlertDialog>
 	);

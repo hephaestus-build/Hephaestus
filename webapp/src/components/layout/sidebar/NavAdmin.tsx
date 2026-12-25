@@ -4,10 +4,10 @@ import {
 	BrainCircuit,
 	CircleDollarSign,
 	ClipboardCheck,
-	FileSearch,
 	Handshake,
 	LayoutGridIcon,
 	ListChecks,
+	Milestone,
 	PlugZapIcon,
 	ScanEye,
 	ScrollText,
@@ -54,17 +54,17 @@ export function NavAdmin({
 	const onTeamProjects = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/team-projects", fuzzy: true }),
 	);
+	const onMentoringPlans = Boolean(
+		matchRoute({ to: "/w/$workspaceSlug/admin/mentoring-plans", fuzzy: true }),
+	);
 	const onReview = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/practices/review", fuzzy: true }),
 	);
 	const onReviews = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews", fuzzy: true }),
 	);
-	const onScans = Boolean(
-		matchRoute({ to: "/w/$workspaceSlug/admin/practices/scans", fuzzy: true }),
-	);
 	const onSection = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/practices", fuzzy: true }));
-	const onCatalog = onSection && !onReview && !onReviews && !onScans;
+	const onCatalog = onSection && !onReview && !onReviews;
 
 	const onIntegrationsScm = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/integrations/scm", fuzzy: true }),
@@ -151,17 +151,6 @@ export function NavAdmin({
 							<span>Review settings</span>
 						</SidebarMenuSubButton>
 					</SidebarMenuSubItem>
-					<SidebarMenuSubItem>
-						<SidebarMenuSubButton
-							isActive={onScans}
-							render={
-								<Link to="/w/$workspaceSlug/admin/practices/scans" params={{ workspaceSlug }} />
-							}
-						>
-							<FileSearch />
-							<span>Scans</span>
-						</SidebarMenuSubButton>
-					</SidebarMenuSubItem>
 				</NavSection>
 				<SidebarMenuItem>
 					<SidebarMenuButton
@@ -193,6 +182,18 @@ export function NavAdmin({
 						<span>Team projects</span>
 					</SidebarMenuButton>
 				</SidebarMenuItem>
+				<SidebarMenuItem>
+					<SidebarMenuButton
+						tooltip="Mentoring Plans"
+						isActive={onMentoringPlans}
+						render={
+							<Link to="/w/$workspaceSlug/admin/mentoring-plans" params={{ workspaceSlug }} />
+						}
+					>
+						<Milestone />
+						<span>Mentoring Plans</span>
+					</SidebarMenuButton>
+				</SidebarMenuItem>
 				{isOwner && (
 					<SidebarMenuItem>
 						<SidebarMenuButton
@@ -220,7 +221,8 @@ export function NavAdmin({
 								<Link
 									to="/w/$workspaceSlug/admin/integrations"
 									params={{ workspaceSlug }}
-									activeOptions={{ exact: true }}
+									// Failed events has no entry of its own, so this link also matches that page.
+									activeOptions={{ exact: !onIntegrationsOverview }}
 								/>
 							}
 						>

@@ -10,5 +10,9 @@ public enum FeedbackCardCopyState {
     WITHDRAWN,
     DEADLINE_PASSED,
     WITHHELD,
-    UPDATED_LATER
+    UPDATED_LATER,
+    /** The person asked to remove the comment, and it can still be on the work. */
+    REMOVAL_ASKED,
+    /** The comment that the person asked to remove is gone, or a submitted review shows a notice in its place. */
+    REMOVED
 }

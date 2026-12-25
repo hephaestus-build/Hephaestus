@@ -27,27 +27,23 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public final class ClasspathSourceCatalogRegistry {
-    public static final String CURRENT_VERSION_VALUE = "3.1.0";
+    public static final String CURRENT_VERSION_VALUE = "3.2.0";
     public static final SourceContractVersion CURRENT_VERSION = new SourceContractVersion(CURRENT_VERSION_VALUE);
     static final String CATALOG_RESOURCE = "contracts/source-use/" + CURRENT_VERSION_VALUE + "/catalog.json";
     static final String USE_DECISIONS_RESOURCE =
             "contracts/source-use/" + CURRENT_VERSION_VALUE + "/source-use-decisions.json";
 
     /**
-     * The one earlier contract whose pins the current one still accepts: a minor version adds sources and changes none
-     * it keeps. A pin to it is accepted for a source whose catalog entry and use decisions are identical in both, and a
-     * changed source ends the acceptance (item-source-contract.mdx, Compatible predecessor).
+     * The earlier contracts whose pins the current one still accepts, oldest first: a minor version adds sources and
+     * changes none it keeps. A pin to one is accepted for a source whose catalog entry and use decisions are identical
+     * in both, and a changed source ends the acceptance (item-source-contract.mdx, Compatible earlier versions).
      */
-    public static final String PREDECESSOR_VERSION_VALUE = "3.0.0";
+    public static final List<String> EARLIER_VERSIONS = List.of("3.0.0", "3.1.0");
 
-    static final String PREDECESSOR_CATALOG_RESOURCE =
-            "contracts/source-use/" + PREDECESSOR_VERSION_VALUE + "/catalog.json";
-    static final String PREDECESSOR_USE_DECISIONS_RESOURCE =
-            "contracts/source-use/" + PREDECESSOR_VERSION_VALUE + "/source-use-decisions.json";
     private final SourceCatalog catalog;
     private final String catalogDigest;
     private final Map<String, SourceUseDecision> useDecisions;
-    private final Set<SourceKind> predecessorSources;
+    private final Map<String, Set<SourceKind>> earlierSources;
     private final Clock clock;
 
     @Autowired
@@ -61,22 +57,6 @@ public final class ClasspathSourceCatalogRegistry {
 
     ClasspathSourceCatalogRegistry(
             JsonMapper objectMapper, Clock clock, Resource catalogResource, Resource decisionsResource) {
-        this(
-                objectMapper,
-                clock,
-                catalogResource,
-                decisionsResource,
-                new ClassPathResource(PREDECESSOR_CATALOG_RESOURCE),
-                new ClassPathResource(PREDECESSOR_USE_DECISIONS_RESOURCE));
-    }
-
-    ClasspathSourceCatalogRegistry(
-            JsonMapper objectMapper,
-            Clock clock,
-            Resource catalogResource,
-            Resource decisionsResource,
-            Resource predecessorCatalogResource,
-            Resource predecessorDecisionsResource) {
         this.clock = clock;
         var mapper = StrictJson.configure(objectMapper.rebuild())
                 .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
@@ -86,36 +66,47 @@ public final class ClasspathSourceCatalogRegistry {
         this.catalog = checkVersion(mapper.readValue(catalogBytes, SourceCatalog.class));
         this.catalogDigest = sha256(catalogBytes);
         byte[] decisionBytes = readBytes(decisionsResource);
-        this.useDecisions = decisions(mapper.readValue(decisionBytes, UseDecisions.class));
-        validateUseDecisions(catalog, useDecisions);
-        this.predecessorSources = identicalSources(
-                mapper.readTree(catalogBytes),
-                mapper.readTree(decisionBytes),
-                mapper.readTree(readBytes(predecessorCatalogResource)),
-                mapper.readTree(readBytes(predecessorDecisionsResource)));
+        var decisionDocument = mapper.readValue(decisionBytes, UseDecisions.class);
+        this.useDecisions = decisions(decisionDocument);
+        validateUseDecisions(catalog, useDecisions, decisionDocument.unusedPurposes());
+        var currentCatalog = mapper.readTree(catalogBytes);
+        var currentDecisions = mapper.readTree(decisionBytes);
+        this.earlierSources = EARLIER_VERSIONS.stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        version -> version,
+                        version -> identicalSources(
+                                currentCatalog,
+                                currentDecisions,
+                                mapper.readTree(readBytes(resource(version, "catalog.json"))),
+                                mapper.readTree(readBytes(resource(version, "source-use-decisions.json"))))));
+    }
+
+    private static Resource resource(String version, String file) {
+        return new ClassPathResource("contracts/source-use/" + version + "/" + file);
     }
 
     /**
      * Whether a definition pinned to {@code contract} can read these sources under the current catalog: the current
-     * contract, or the predecessor while every source it reads is identical in both.
+     * contract, or an earlier one while every source it reads is identical in both.
      */
     public boolean acceptsPin(String contract, Collection<SourceKind> reads) {
-        return contract.equals(CURRENT_VERSION_VALUE)
-                || (contract.equals(PREDECESSOR_VERSION_VALUE) && predecessorSources.containsAll(reads));
+        if (contract.equals(CURRENT_VERSION_VALUE)) return true;
+        var identical = earlierSources.get(contract);
+        return identical != null && identical.containsAll(reads);
     }
 
-    /** The sources whose catalog entry and use decisions are the same in the predecessor and the current contract. */
-    public Set<SourceKind> predecessorSources() {
-        return predecessorSources;
+    /** The sources whose catalog entry and use decisions are the same in an earlier and in the current contract. */
+    public Set<SourceKind> acceptedSources(String earlierVersion) {
+        return earlierSources.getOrDefault(earlierVersion, Set.of());
     }
 
     /** The sources whose catalog entry and every use decision it names are equal in both contracts. */
     static Set<SourceKind> identicalSources(
-            JsonNode catalog, JsonNode decisions, JsonNode predecessorCatalog, JsonNode predecessorDecisions) {
+            JsonNode catalog, JsonNode decisions, JsonNode earlierCatalog, JsonNode earlierDecisionDocument) {
         var current = entries(catalog);
-        var earlier = entries(predecessorCatalog);
+        var earlier = entries(earlierCatalog);
         var currentDecisions = decisionNodes(decisions);
-        var earlierDecisions = decisionNodes(predecessorDecisions);
+        var earlierDecisions = decisionNodes(earlierDecisionDocument);
         var identical = new HashSet<SourceKind>();
         earlier.forEach((kind, entry) -> {
             var now = current.get(kind);
@@ -167,13 +158,6 @@ public final class ClasspathSourceCatalogRegistry {
                 .anyMatch(decision -> decision.permitsAt(clock.instant(), purpose));
     }
 
-    public Set<SourceKind> requireSourcesFor(String itemKind) {
-        Set<SourceKind> sources = catalog.sourcesFor(itemKind);
-        if (sources.isEmpty())
-            throw new IllegalArgumentException("No evidence source applies to item kind: " + itemKind);
-        return sources;
-    }
-
     public SourceUseDecision requireUseDecision(String decisionId) {
         SourceUseDecision decision = useDecisions.get(decisionId);
         if (decision == null) throw new IllegalArgumentException("Unknown source-use decision: " + decisionId);
@@ -198,21 +182,34 @@ public final class ClasspathSourceCatalogRegistry {
         return Map.copyOf(decisions);
     }
 
-    private record UseDecisions(SourceContractVersion contractVersion, List<SourceUseDecision> decisions) {
+    private record UseDecisions(
+            SourceContractVersion contractVersion,
+            List<SourceUseDecision> decisions,
+            List<UnusedPurposes> unusedPurposes) {
         @JsonCreator
         UseDecisions {
             Objects.requireNonNull(contractVersion, "contractVersion");
             decisions = List.copyOf(decisions);
+            unusedPurposes = List.copyOf(unusedPurposes);
             if (decisions.isEmpty()) throw new IllegalArgumentException("Source-use decisions must not be empty");
         }
     }
 
-    static void validateUseDecisions(SourceCatalog catalog, Map<String, SourceUseDecision> decisions) {
+    /** The uses that a source does not have. They carry no decision, so {@link #isSourceUsePermitted} refuses them. */
+    private record UnusedPurposes(SourceKind sourceKind, List<SourceUsePurpose> purposes) {}
+
+    private static void validateUseDecisions(
+            SourceCatalog catalog, Map<String, SourceUseDecision> decisions, List<UnusedPurposes> unused) {
         Set<String> referencedDecisionIds = catalog.sources().stream()
                 .flatMap(source -> source.useDecisionIds().stream())
                 .collect(Collectors.toUnmodifiableSet());
         if (!decisions.keySet().equals(referencedDecisionIds)) {
             throw new IllegalStateException("Source-use decisions must match the catalog exactly");
+        }
+        for (var statement : unused) {
+            if (catalog.source(statement.sourceKind()).isEmpty())
+                throw new IllegalStateException(
+                        "Unused purposes name an unknown source kind: " + statement.sourceKind());
         }
         for (SourceContract source : catalog.sources()) {
             EnumSet<SourceUsePurpose> covered = EnumSet.noneOf(SourceUsePurpose.class);
@@ -229,9 +226,18 @@ public final class ClasspathSourceCatalogRegistry {
                     throw new IllegalStateException("Source-use decision lifecycle does not match: " + decisionId);
                 }
             }
+            for (var statement : unused) {
+                if (!statement.sourceKind().equals(source.kind())) continue;
+                for (var purpose : statement.purposes()) {
+                    if (!covered.add(purpose))
+                        throw new IllegalStateException(
+                                "Source-use purpose is both decided and unused, or stated twice: " + source.kind());
+                }
+            }
             if (!covered.equals(EnumSet.allOf(SourceUsePurpose.class))) {
                 throw new IllegalStateException(
-                        "Source-use decisions do not cover every product purpose: " + source.kind());
+                        "Each product purpose needs a source-use decision or a statement that the source does not have"
+                                + " it: " + source.kind());
             }
         }
     }

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -20,7 +21,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -42,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReview
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,6 +51,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -106,10 +107,9 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     private GitLabReviewReconciler reviewReconciler;
 
     @Mock
-    private GitLabProperties gitLabProperties;
+    private GitLabSyncProperties gitLabProperties;
 
     private GitLabDiscussionSyncService service;
-    private IdentityProvider provider;
     private PullRequest pr;
     private User reviewer;
 
@@ -128,12 +128,10 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 gitLabProperties,
                 projectAdmission,
                 pullRequests);
-        provider = new IdentityProvider();
-        provider.setId(PROVIDER_ID);
         pr = new PullRequest();
         pr.setId(343218L);
         pr.setNativeId(343218L);
-        pr.setProvider(provider);
+        pr.setProviderId(PROVIDER_ID);
         reviewer = new User();
         reviewer.setNativeId(90002L);
         reviewer.setLogin("erika.maria.sample");
@@ -176,7 +174,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                                 Instant.parse("2026-04-15T08:23:58.766Z"),
                                 "gid://gitlab/Note/4538627",
                                 false)),
-                        eq(provider));
+                        eq(PROVIDER_ID));
     }
 
     @Test
@@ -251,7 +249,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         Instant requestedAt = Instant.parse("2026-01-31T18:10:00Z");
         Repository repository = new Repository();
         repository.setId(7L);
-        repository.setProvider(provider);
+        repository.setProviderId(PROVIDER_ID);
 
         service.applyThreadResolutions(
                 repository,
@@ -264,11 +262,12 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                                 new GitLabDiscussionSyncService.ThreadResolution(resolved("a2"), other, List.of()))),
                 SCOPE_ID);
 
-        ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
+        ArgumentCaptor<Supplier<List<GitLabPullRequestReviewThreadProcessor.ThreadData>>> threads =
+                ArgumentCaptor.captor();
         verify(threadProcessor)
                 .applyDiscussionRead(
                         eq(repository), eq(3), eq(343218L), eq(requestedAt), threads.capture(), eq(SCOPE_ID));
-        assertThat(threads.getValue())
+        assertThat(threads.getValue().get())
                 .extracting(GitLabPullRequestReviewThreadProcessor.ThreadData::resolvedBy)
                 .containsExactly(null, reviewer);
         verify(issueCommentProcessor, never()).findOrCreateUser(eq(erased), any());
@@ -300,7 +299,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isSameAs(conflict);
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
@@ -314,7 +312,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isZero();
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
@@ -353,7 +350,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(discussionPage(List.of(diffDiscussion("a2", "602")), false));
         when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
         when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(new PullRequestReviewComment());
-        when(reviewReconciler.findOrCreateCommentedReview(any(), any(), any(), any(), any(), any()))
+        when(reviewReconciler.findOrCreateCommentedReview(any(), any(), any(), any(), any()))
                 .thenThrow(new DataIntegrityViolationException(
                         "insert", new SQLException("ERROR: A GitLab review requires a resolved author", "23514")))
                 .thenThrow(new IllegalStateException("ordinary failure"))
@@ -385,9 +382,10 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         verify(threadProcessor, never()).findOrCreateThread(any(), any(), any(), any());
-        ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
+        ArgumentCaptor<Supplier<List<GitLabPullRequestReviewThreadProcessor.ThreadData>>> threads =
+                ArgumentCaptor.captor();
         verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), threads.capture(), any());
-        assertThat(threads.getValue()).isEmpty();
+        assertThat(threads.getValue().get()).isEmpty();
         verify(reviewCommentProcessor).isStored("gid://gitlab/Note/601", PROVIDER_ID);
         verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any());
         verifyNoInteractions(reviewReconciler);
@@ -496,16 +494,21 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(stored.getValue().noteGlobalId()).isEqualTo("gid://gitlab/Note/602");
         verify(reviewReconciler)
                 .findOrCreateCommentedReview(
-                        any(), eq(reviewer), eq("gid://gitlab/Discussion/a1"), any(), any(), any());
+                        any(),
+                        eq(reviewer),
+                        argThat(discussion -> discussion.globalId().equals("gid://gitlab/Discussion/a1")),
+                        any(),
+                        any());
         // The thread sits where the discussion started, at its first note.
         ArgumentCaptor<GitLabPullRequestReviewThreadProcessor.ThreadData> created = ArgumentCaptor.captor();
         verify(threadProcessor).findOrCreateThread(created.capture(), any(), any(), any());
         assertThat(created.getValue().filePath()).isEqualTo("src/App.java");
         assertThat(created.getValue().newLine()).isEqualTo(12);
         assertThat(created.getValue().createdAt()).isEqualTo(Instant.parse("2026-04-15T08:23:58.766Z"));
-        ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
+        ArgumentCaptor<Supplier<List<GitLabPullRequestReviewThreadProcessor.ThreadData>>> threads =
+                ArgumentCaptor.captor();
         verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), threads.capture(), any());
-        assertThat(threads.getValue()).hasSize(1);
+        assertThat(threads.getValue().get()).hasSize(1);
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
     }
 
@@ -539,7 +542,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(contexts.getAllValues().getFirst().author()).isNull();
         assertThat(contexts.getAllValues().getLast().inReplyTo()).isSameAs(withheldRoot);
         assertThat(contexts.getAllValues().getLast().review()).isNull();
-        verify(reviewReconciler, never()).findOrCreateCommentedReview(any(), any(), any(), any(), any(), any());
+        verify(reviewReconciler, never()).findOrCreateCommentedReview(any(), any(), any(), any(), any());
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
     }
 
@@ -593,13 +596,12 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     /** The conflict ended the read on its page: the next page stays unread, no resolution is recorded, and GitLab is not blamed. */
     private void assertConflictStoppedTheRead() {
         assertThat(scriptedResponses).hasSize(1);
-        verify(graphQlClientProvider, never()).recordFailure(any());
         verify(threadProcessor, never()).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
     /** The service with the real response handling, reading the pages this test scripts. */
     private GitLabDiscussionSyncService pageDrivenService() {
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
@@ -614,12 +616,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 reviewCommentProcessor,
                 issueCommentProcessor,
                 reviewReconciler,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 projectAdmission,
                 pullRequests);
     }
@@ -628,7 +625,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         Repository repository = new Repository();
         repository.setId(7L);
         repository.setNameWithOwner(FULL_PATH);
-        repository.setProvider(provider);
+        repository.setProviderId(PROVIDER_ID);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
     }

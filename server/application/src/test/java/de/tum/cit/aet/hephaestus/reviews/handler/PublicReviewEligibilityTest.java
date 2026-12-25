@@ -18,8 +18,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -47,8 +48,9 @@ class PublicReviewEligibilityTest {
     private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
     private final ItemDescriptor descriptor = mock(ItemDescriptor.class);
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
+    private final StoppedPractices stoppedPractices = mock(StoppedPractices.class);
     private final PublicReviewEligibility eligibility =
-            new PublicReviewEligibility(reviews, catalog, modes, mock(AnsweredProblems.class));
+            new PublicReviewEligibility(reviews, catalog, modes, stoppedPractices, mock(AnsweredProblems.class));
 
     @Test
     void shouldPublishOnlyPinnedAuthorResultsWithProviderCopySupport() {
@@ -106,21 +108,21 @@ class PublicReviewEligibilityTest {
                 pinned(11, 5, AboutRole.AUTHOR),
                 pinned(12, 6, AboutRole.AUTHOR),
                 pinned(13, 7, AboutRole.AUTHOR));
-        var approveFirst = admitted(10, 4, 2, 6L);
+        var onRequest = admitted(10, 4, 2, 6L);
         var automatic = admitted(11, 5, 2, 6L);
         var off = admitted(12, 6, 2, 6L);
         var unresolved = admitted(13, 7, 2, 6L);
         when(modes.effectivePlaces(1, List.of(10L, 11L, 12L, 13L)))
                 .thenReturn(Map.of(
                         10L,
-                        FeedbackPlaces.of(FeedbackMode.APPROVE_FIRST),
+                        FeedbackPlaces.of(FeedbackMode.ON_REQUEST),
                         11L,
                         FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
                         12L,
                         FeedbackPlaces.of(FeedbackMode.OFF)));
 
-        assertThat(eligibility.publicResultIds(job(), List.of(approveFirst, automatic, off, unresolved)))
-                .containsExactlyInAnyOrder(approveFirst.id(), automatic.id());
+        assertThat(eligibility.publicResultIds(job(), List.of(onRequest, automatic, off, unresolved)))
+                .containsExactly(automatic.id());
     }
 
     // A work copy turned off for the scope keeps the result recorded and in private feedback, never on the work.
@@ -138,6 +140,25 @@ class PublicReviewEligibilityTest {
 
         assertThat(eligibility.publicResultIds(job(), List.of(workCopyOff, workCopyOn)))
                 .containsExactly(workCopyOn.id());
+    }
+
+    /** The feedback gate refuses a piece that rests on such a practice, so its result must not join another's piece. */
+    @Test
+    void shouldKeepResultsOfAPracticeThatWasStoppedAndResumedSinceTheRequestOutOfPublicFeedback() {
+        review(pinned(10, 4, AboutRole.AUTHOR), pinned(11, 5, AboutRole.AUTHOR));
+        var stopped = admitted(10, 4, 2, 6L);
+        var active = admitted(11, 5, 2, 6L);
+        when(modes.effectivePlaces(1, List.of(10L, 11L)))
+                .thenReturn(Map.of(
+                        10L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
+                        11L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC)));
+        when(stoppedPractices.ofReview(1, REVIEW_ID)).thenReturn(Set.of(10L));
+
+        assertThat(eligibility.publicResultIds(job(), List.of(stopped, active))).containsExactly(active.id());
+        assertThat(eligibility.placeWithheldResultIds(job(), List.of(stopped, active)))
+                .containsExactly(stopped.id());
     }
 
     private void review(PinnedPractice... practices) {

@@ -75,7 +75,7 @@ We examined whether `spring-boot-starter-oauth2-client` could replace the hand-r
 
 2. **Hybrid** — keep the hand-rolled state HMAC + nonce, but adopt Spring's vocabulary
    where it overlaps:
-   - Reuse Spring naming for the binding fields (`StateBinding`) so a future migration
+   - Reuse Spring naming for the binding fields so a future migration
      (if the OSS landscape closes the multi-tenant gap) is a refactor, not a rewrite.
 
 3. **Hand-roll** the entire flow, document our cryptographic choices in line with RFC 9700,
@@ -92,7 +92,7 @@ nothing and reduce future drift:
 - No PKCE: both providers are confidential clients, so the signed-state HMAC + TTL +
   single-use nonce carry the CSRF/replay defense on their own.
 - `HmacOAuthStateServiceTest` pins the state token shape. The OAuth state SPI lives under
-  `integration/core/oauth/state/`.
+  `connections/connection/oauth/`.
 
 ## Consequences
 
@@ -108,9 +108,8 @@ nothing and reduce future drift:
 
 **Neutral:**
 
-- Vocabulary aligned with Spring Security where it overlaps: `StateBinding` follows
-  Spring naming so future migration (if the OSS landscape closes the multi-tenant gap)
-  is a refactor, not a rewrite.
+- Vocabulary aligned with Spring Security where it overlaps, so future migration (if the
+  OSS landscape closes the multi-tenant gap) is a refactor, not a rewrite.
 
 **Negative:**
 
@@ -145,7 +144,7 @@ A link to a started flow, opened in another browser, could connect that browser'
 RFC 9700 §2.1 requires "one-time use CSRF tokens carried in the state parameter that are securely bound to the user agent".
 OWASP ASVS 5.0 10.1.2 requires values that "are securely bound to both the client and the user agent session".
 
-- `ConnectionController.initiate` sets a host-only `__Host-CONNECT_<hash>` cookie when it redirects to a provider.
+- `ConnectionController.createConnection` sets a host-only `__Host-CONNECT_<hash>` cookie when it redirects to a provider.
   The cookie holds the SHA-256 of the state, never the state itself, and lives as long as the state (`hephaestus.integration.oauth-state.ttl`).
 - `OAuthCallbackController` accepts a state only with that cookie, before it consumes the state.
   Without the cookie, the callback answers `browser_unconfirmed` and leaves the state for the browser that started the flow.
@@ -188,3 +187,7 @@ The question is decided after the 1.0 release. Until then the decision above sta
 The fallback of the state key to the webhook secret is removed.
 The state key is `HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET`, and production refuses to start without it.
 This answers the remaining input of the open question above.
+
+## Update — 2026-12-22: the state key has the name of its owner
+
+The setting is now `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY`.

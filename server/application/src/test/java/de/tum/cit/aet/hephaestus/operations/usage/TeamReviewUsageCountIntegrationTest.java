@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.operations.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCounts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
@@ -9,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -25,7 +28,7 @@ class TeamReviewUsageCountIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private UsageReleaseRepository releases;
+    private List<UsageCounts> owners;
 
     @Autowired
     private JdbcClient jdbc;
@@ -58,6 +61,8 @@ class TeamReviewUsageCountIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, Long> totals() {
-        return releases.count(PERIOD, PERIOD).stream().collect(Collectors.toMap(UsageCount::figure, UsageCount::total));
+        return owners.stream()
+                .flatMap(owner -> owner.count(PERIOD, PERIOD).stream())
+                .collect(Collectors.toMap(UsageCount::figure, UsageCount::total));
     }
 }

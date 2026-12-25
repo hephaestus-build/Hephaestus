@@ -15,11 +15,8 @@ import {
 	operator,
 	parentRefs,
 	podSpec,
-	prepared,
-	profile,
 	render,
 	rendered,
-	reviews,
 	runsReviews,
 	sandboxNamespace,
 	workload,
@@ -28,17 +25,12 @@ import {
 import { isRecord } from "./lib/json.ts";
 
 await test("the server serves the web app, so the chart runs no web app workload", () => {
-	for (const layers of [
-		layersFor("small"),
-		[...layersFor("small"), { publicWorkspaceHosts: { enabled: true } }],
-	]) {
-		assert.deepEqual(
-			rendered(layers)
-				.filter((resource) => componentOf(resource) === "webapp")
-				.map(nameOf),
-			[],
-		);
-	}
+	assert.deepEqual(
+		rendered(layersFor("small"))
+			.filter((resource) => componentOf(resource) === "webapp")
+			.map(nameOf),
+		[],
+	);
 });
 
 await test("the server takes the security contact from one URI value", () => {
@@ -234,21 +226,18 @@ for (const name of ["small", "external"] as const) {
 	});
 }
 
-await test("Slack callbacks use the canonical API origin in either workspace-host mode", () => {
-	for (const enabled of [false, true]) {
-		const resources = rendered([
-			...layersFor("small"),
-			{
-				host: "callbacks.example.test",
-				publicWorkspaceHosts: { enabled },
-				config: { slack: { enabled: true, clientId: "slack-client" } },
-			},
-		]);
-		const server = workload(resources, "server");
-		assert.equal(envValue(server, "HEPHAESTUS_AUTH_ISSUER"), "https://callbacks.example.test");
-		assert.equal(envValue(server, "SPRING_PROFILES_ACTIVE"), "prod");
-		assert.equal(env(server, "HEPHAESTUS_INTEGRATION_SLACK_REDIRECT_URI"), undefined);
-	}
+await test("Slack callbacks use the canonical API origin", () => {
+	const resources = rendered([
+		...layersFor("small"),
+		{
+			host: "callbacks.example.test",
+			config: { slack: { enabled: true, clientId: "slack-client" } },
+		},
+	]);
+	const server = workload(resources, "server");
+	assert.equal(envValue(server, "HEPHAESTUS_AUTH_ISSUER"), "https://callbacks.example.test");
+	assert.equal(envValue(server, "SPRING_PROFILES_ACTIVE"), "prod");
+	assert.equal(env(server, "HEPHAESTUS_INTEGRATION_SLACK_REDIRECT_URI"), undefined);
 });
 
 await test("one value turns browser fault reports on for the server, which serves the browser", () => {
@@ -294,49 +283,15 @@ await test("with MCP on, OAuth discovery on the host root reaches the server wit
 	assert.deepEqual(filters(root), []);
 });
 
-await test("public workspace hosts reach the server, which gets the apex as their base domain", () => {
-	const layers = [profile("small"), prepared, operator, reviews];
-	const off = rendered(layers);
-	assert.equal(off.filter((resource) => kindOf(resource) === "HTTPRoute").length, 1);
-	const resources = rendered([...layers, { publicWorkspaceHosts: { enabled: true } }]);
-	const routes = resources.filter((resource) => kindOf(resource) === "HTTPRoute");
-	const tenant = routes.find(
-		(resource) => get(resource, "spec", "hostnames", 0) === "*.hephaestus.example.com",
-	);
-	assert.ok(tenant);
-	// The server redirects a workspace host to the apex and sends its own HSTS there.
-	for (const rule of list(get(tenant, "spec", "rules"))) {
-		assert.deepEqual(filters(rule), []);
-		assert.deepEqual(backends(rule), [{ name: "heph-server", port: 8080 }]);
-	}
-	const server = workload(resources, "server");
-	assert.equal(envValue(server, "HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_ENABLED"), "true");
-	assert.equal(
-		envValue(server, "HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN"),
-		"hephaestus.example.com",
-	);
-});
-
-await test("an apex host with a double hyphen still serves its workspace hosts", () => {
-	// Only a workspace label may not hold a double hyphen, so the chart accepts such an apex host.
+await test("one route serves the instance host and no other name", () => {
+	// A double hyphen is valid in the host of an instance.
 	for (const host of ["hephaestus.example.com", "heph--prod.example.org"]) {
-		const resources = rendered([
-			profile("small"),
-			prepared,
-			operator,
-			reviews,
-			{ host, publicWorkspaceHosts: { enabled: true } },
-		]);
-		assert.ok(
-			resources.some(
-				(resource) =>
-					kindOf(resource) === "HTTPRoute" && get(resource, "spec", "hostnames", 0) === `*.${host}`,
-			),
-			host,
+		const routes = rendered([...layersFor("small"), { host }]).filter(
+			(resource) => kindOf(resource) === "HTTPRoute",
 		);
-		assert.equal(
-			envValue(workload(resources, "server"), "HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN"),
-			host,
+		assert.deepEqual(
+			routes.map((route) => get(route, "spec", "hostnames")),
+			[[host]],
 		);
 	}
 });

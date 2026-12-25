@@ -38,6 +38,8 @@ A problem has the RFC 9457 members `type`, `title`, `status` and `detail`.
   Spring leaves out `type` for `about:blank`, so `type` is optional.
 - The `ProblemType` schema lists `about:blank` and every `ProblemType` URI, from the enum.
   It is an open enum (ADR 0103), because a minor release can add a type.
+- A module that owns the codes of a member adds the member with its own `OpenApiCustomizer`.
+  `CallbackErrorSchema` adds `callbackError`. Thus `OpenAPIConfiguration` does not use a type of Connections.
 - Each 4xx or 5xx response that an operation lists is `application/problem+json` with `ProblemDetail`.
   An error body that an operation declares itself stays, such as the OAuth error of the MCP token endpoint.
 - Each operation has `4XX` and `5XX` responses with the same schema, for the statuses that it does not list.
@@ -62,8 +64,8 @@ An exception message is written for developers, so it reaches the client only fr
 - A domain exception that its own advice maps keeps its message. Write that message for the reader.
 - `InvalidInputException` (`platform/errors`) carries a value that the sender must change. `GlobalControllerAdvice` returns its message in a 400 problem.
 - A `ResponseStatusException` keeps its reason.
-- `IllegalArgumentException`, `IllegalStateException`, `NoSuchElementException` and every other generic type get a fixed `detail`. Any code, a library included, throws them, and their messages can name internal values. The advice logs the exception class, never the message.
-- The OAuth callback sends a reason code with a fixed sentence for that code. For a failed finalization, it sends the reason from `ConnectFinalization.Failed`. A connection strategy writes that reason for the reader. The callback never shows the provider's `error` or `error_description`.
+- `IllegalArgumentException`, `IllegalStateException`, `NoSuchElementException` and every other generic type get a fixed `detail`. Any code, a library included, throws them, and their messages can name internal values. No answer carries such a message.
+- The OAuth callback sends a browser a reason code and no text. The web app has the text for each code in `connect-failure.ts`. A caller that accepts only JSON gets a sentence. For a failed finalization, both come from `ConnectFinalization.Failed`, which a connection strategy creates. The callback never shows the provider's `error` or `error_description`.
 
 The Semgrep rule `java-generic-exception-message-to-client` (`security/semgrep/errors.yaml`) refuses the message of a generic type in a problem detail, a `ResponseStatusException`, or an argument of a call in an `@ExceptionHandler` method.
 The rule sees one method at a time. It does not see a helper that reads `getMessage()` itself, so review such a helper by hand.
@@ -134,8 +136,8 @@ The advice handles this exception and returns the same `errors` map shape as bod
 
 ## Testing expectations
 
-- Add WebTestClient or MockMvc tests that trigger the exception path and assert the `ProblemDetail` body.
-- Cover the advice indirectly through integration tests so we catch serialization regressions when upgrading Spring Boot.
+Trigger the exception path over HTTP (`MockMvc` or `WebTestClient`), and assert the `ProblemDetail` body.
+Thus, the test also catches a serialization change in a Spring Boot upgrade.
 
 ## Problem types
 
@@ -146,13 +148,6 @@ Each heading is the slug at the end of a problem `type`.
 The signed-in account is not the one that the page showed when the person acted. The server changed nothing and counted no attempt.
 Show the page again for the account that is signed in now.
 
-### account-erasure-accepted
-
-The self-service erasure put the account on hold and revoked its sessions.
-It comes only with a 409 response: an instance admin must finish the erasure.
-When the recovery copy is still pending, the server answers 503 with [`journal-pending`](#journal-pending) instead.
-Send the person to the sign-in page with the corresponding notice.
-
 ### account-not-active
 
 The account that sent the request is not active, so it cannot approve an editor's pairing request.
@@ -161,12 +156,18 @@ The account that sent the request is not active, so it cannot approve an editor'
 
 The account picked too many wrong pairing codes. `Retry-After` tells when it can try again.
 
+### budget-choice-required
+
+A monthly LLM budget request did not make one choice. The answer is 422, and nothing changed.
+Send `monthlyBudgetUsd` with an amount for a limit, or `"unlimited": true` without an amount for no limit.
+A null amount alone does not remove a limit.
+
 ### journal-pending
 
 The server accepted a privacy change and put the affected data on hold. It returns `503` while
 the recovery record is waiting for the journal bucket. A repeat of an operation with a stable
 target or receipt confirms the same record. A route that addresses a repository by its former
-name can return `404` after the removal. The server still retries the recovery copy.
+name, or a repeated delete of a login provider, can return `404` after the removal. The server still retries the recovery copy.
 If the person erased their own account, send them to the sign-in page.
 
 ### model-assignment-slot-mismatch
@@ -185,24 +186,12 @@ Another request changed the record first. Repeat the request.
 
 The CSRF filter refused the request before the endpoint ran. The web app does not retry it. A script that calls the API reads the CSRF cookie again and sends its value in the header.
 
-### feedback-withheld
-
-The publication context does not permit approval. `withholdingReason` names the reason as staff read it and `state` the feedback state.
-
 ### grant-invalid
 
 An editor host's sign-in is missing, unknown or ended, or its account is not active.
 A host that gets this answer on any call refreshes its session first.
 It drops its session and pairs again only when the refresh also answers `401`.
 A server failure answers `5xx`, and the host keeps its session.
-
-### llm-call-pool-in-use
-
-A model still uses the call pool.
-
-### llm-call-pool-slug-conflict
-
-Another call pool has this slug.
 
 ### llm-connection-in-use
 
@@ -265,16 +254,6 @@ The check-in's state refused the change, and nothing changed. The `label` code n
 The account has not completed the current transparency notice, so the route is closed. The answer is 428.
 Show the notice, then send the request again. Pairing, refresh and logout of an editor host are not gated.
 
-### card-command-rejected
-
-The card of a practice-page feedback refused a command, and nothing changed. The `label` code names the reason:
-
-- `card-command.rejected.stale-revision`: the request names an earlier revision of the card.
-- `card-command.rejected.not-allowed-now`: the card does not allow the command now. This includes a second command while one is pending.
-- `card-command.rejected.not-yet-available`: the command is not available yet.
-- `card-command.rejected.operation-id-reused`: another command already has this operation ID.
-- `card-command.person-erased`: the person's data was erased.
-
 ### oauth-callback-failed
 
 An OAuth callback failed. `callbackError` names the failure with the same value as the browser redirect's `reason`.
@@ -302,13 +281,33 @@ The model cannot be chosen for personal conversations, and nothing was changed.
 `declaredTier` names the model's data-handling tier when it was chosen for another one.
 Without either property, the model no longer exists.
 
+### practice-has-review-history
+
+The practice has recorded review history, so it cannot be deleted. A finished trial counts as review history. To stop the practice, use **Stop practice**.
+
+### practice-not-a-draft
+
+The practice is in use, and the request needs a draft practice.
+
+### practice-slug-conflict
+
+A practice in the workspace already has this slug. A draft practice holds its slug too.
+
+### practice-version-changed
+
+The practice changed after the client read it. `currentVersionId` names its current version. Read the practice again, then repeat the change.
+
+### public-address-not-confirmed
+
+HTTP status: 409. The database belongs to another public address, or provider changes are held. The server started no change at the provider. Ask an instance admin to confirm the address of this server under **Instance settings**, then try again.
+
 ### research-too-few-participants
 
 The research dataset would have fewer participants than the floor. `minPeople` names the floor. Nothing was exported or recorded. The problem never states the number of participants.
 
 ### research-window-overlap
 
-An earlier research export of the same workspace includes at least one requested UTC day.
+An earlier research export of the same workspace includes at least one requested UTC day, or the day is reserved without an export record.
 Choose other days, even if the earlier dataset is closed.
 
 ### retention-shortens
@@ -331,8 +330,11 @@ The `label` code names the refusal as `review.refused.<refusal>`, and `detail` g
 `ReviewRefusal` lists every code, and the `copy/mentoring.*.json` catalogs give its text.
 The OpenAPI description of each endpoint lists the codes that it can answer.
 
-- A refusal about the reviewed person's own AI choice has its own code, `review.refused.own-ai-choice`, only for that person.
-  Everyone else gets `review.refused.no-practice`, or `review.refused.cannot-try` for a trial, exactly as for any other cause.
+- A person whose own AI choice stops the review that they ask for gets `review.refused.own-ai-choice`.
+  Anyone else's request is accepted, and the review withholds its practices without the cause.
+  A trial of that person's work gets `review.refused.cannot-try`, as for other causes.
+- A person who asks for a private review and has not chosen yet gets `review.refused.no-ai-choice`.
+  A person who chose In-house or Cloud gets `review.refused.no-allowed-ai` when every ready review model is outside that choice.
 - `review.refused.cannot-try` carries `withheldReason`.
 - `review.refused.default-branch-only` carries `supportedRef`.
 - A practice version, a practice or an item that another workspace owns answers 404, as one that does not exist.
@@ -341,6 +343,36 @@ The OpenAPI description of each endpoint lists the codes that it can answer.
 
 A request to the editor host API carries the Hephaestus session cookie. The host API takes a host session token only.
 
+### shared-work-ai-off
+
+The workspace does not permit AI on shared work, so it takes no board for a private review.
+A workspace admin permits it with the team mentor setting.
+The member `reason` is `SHARED_WORK_AI_OFF`.
+
+### private-reviews-off
+
+The workspace uses no practices or takes no requests for a review, so it takes no board for a private review.
+The member `reason` is `PRIVATE_REVIEWS_OFF`.
+
+### no-ai-choice
+
+The caller has not chosen yet which AI may work with them, so Hephaestus does not store their board.
+The caller chooses it in their user settings.
+The member `reason` is `NO_AI_CHOICE`.
+
+### own-ai-choice
+
+The caller chose No AI, or every ready review model of the workspace is outside their AI choice.
+Thus, Hephaestus does not store their board.
+Only the caller gets this answer about their own choice.
+The member `reason` is `OWN_AI_CHOICE`.
+
+### capture-storage-full
+
+The caller's captured boards take up the space that one person has, over all workspaces.
+The caller deletes a board to get space.
+The member `reason` is `CAPTURE_STORAGE_FULL`.
+
 ### unknown-team
 
 The team project is not one that the caller can submit to or read here.
@@ -348,6 +380,14 @@ The team does not exist or was removed, the account is not a current member, or 
 All of these causes give the same answer.
 The member `reason` is `UNAVAILABLE`.
 An editor host asks for its teams again.
+
+### unknown-workspace
+
+The workspace is not one in which the caller can ask for a private review or read one.
+The workspace does not exist or is not active, or the account is not a current member.
+All of these causes give the same answer.
+The member `reason` is `UNAVAILABLE`.
+An editor host asks for its workspaces again.
 
 ### unknown-item
 
@@ -398,7 +438,7 @@ This connection does not support a manual sync.
 A trial cannot run this practice version on this item, and the gate stays closed. The answer is 422. The `label` code names the cause, and its text gives the next step:
 
 - `trial.refused.other-kind`: the practice reviews another kind of work.
-- `trial.refused.not-reviewed-by-hephaestus`: the version's reviewer is not Hephaestus, such as a copy of a stopped practice.
+- `trial.refused.not-reviewed-by-hephaestus`: the version's reviewer is not Hephaestus, such as a copy of a practice that nobody reviews.
 - `trial.refused.unoffered-capabilities`: the version asks for a review event or an About role that the item kind does not offer.
 - `trial.refused.uncapturable-reads`: Hephaestus cannot capture a read of the version for the item, or the version pins an older source contract.
 
@@ -426,7 +466,7 @@ The answer never contains the internal capture message.
 
 ### unknown-outline-collection
 
-Outline does not know the collection.
+Outline does not know the collection. A change of the state of a collection that was deleted in Outline gets the same answer.
 
 ### workspace-budget-exceeded
 
@@ -434,4 +474,4 @@ The sandbox workspace is larger than its byte budget. `workspaceBytes` and `work
 
 ### workspace-owner-required
 
-The change would leave the workspace without an owner: a removal, a demotion, or the leave of its last owner.
+The change would leave the workspace without an owner whose account is active: a removal, a demotion, or the leave of the last such owner.

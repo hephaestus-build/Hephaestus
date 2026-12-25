@@ -158,7 +158,7 @@ export const Empty = meta.story({
 	args: { state: { status: "empty", filtered: false } },
 	play: async ({ canvas }) => {
 		await expect(
-			within(canvas.getByRole("table", TABLE)).getByText("No problems yet"),
+			within(canvas.getByRole("table", TABLE)).getByText("No problems listed"),
 		).toBeVisible();
 	},
 });

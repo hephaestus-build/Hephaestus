@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -49,6 +50,9 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @Order(200)
 public class LinkedWorkItemContentSource {
+
+    /** Number references cannot prove that all linked work was found, so this source always states it. */
+    static final String NOT_PROVEN_COMPLETE = "LINKED_WORK_NOT_PROVEN_COMPLETE";
 
     public static final SourceKind KIND = new SourceKind("scm.linked-work-items");
 
@@ -129,7 +133,7 @@ public class LinkedWorkItemContentSource {
             long repositoryId = m.repositoryId();
             long pullRequestId = m.sourceId();
             PullRequest pullRequest =
-                    pullRequestRepository.findByIdWithAllForGate(pullRequestId).orElse(null);
+                    pullRequestRepository.findById(pullRequestId).orElse(null);
 
             // The provider's closing candidates before what the text mentions: a link made in the
             // provider's UI matches no `#N`.
@@ -161,16 +165,17 @@ public class LinkedWorkItemContentSource {
                     numbers);
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
-                gitRepositoryManager.forEachCommitMessage(
+                gitRepositoryManager.forEachCommitSignature(
                         prepared.key(),
                         prepared.target(),
                         prepared.head(),
-                        message -> collect(NUMBER_REF, message, numbers));
+                        commit -> collect(NUMBER_REF, commit.message(), numbers));
             }
 
             ArrayNode items = objectMapper.createArrayNode();
             List<Integer> unresolved = new ArrayList<>();
             Map<String, byte[]> files = new LinkedHashMap<>();
+            List<Issue> linked = new ArrayList<>();
             for (int number : numbers) {
                 Optional<Issue> resolved = closing.containsKey(number)
                         ? Optional.of(closing.get(number))
@@ -181,10 +186,22 @@ public class LinkedWorkItemContentSource {
                     unresolved.add(number);
                     continue;
                 }
-                if (resolved.get().getAuthor() != null)
-                    consent.require(List.of(resolved.get().getAuthor()));
-                items.add(toItem(resolved.get(), closing.containsKey(number) ? "closesOnMerge" : "mentions"));
-                files.put(ITEMS_PREFIX + number + ".md", asText(resolved.get()));
+                linked.add(resolved.get());
+            }
+            var contributor = consent.contributorsFor(linked.stream()
+                    .map(Issue::getAuthor)
+                    .filter(Objects::nonNull)
+                    .toList());
+            boolean wordsLeftOut = false;
+            for (Issue issue : linked) {
+                int number = issue.getNumber();
+                // A linked issue's author is no subject of this review: their refusal leaves out its text only.
+                boolean leftOut = issue.getAuthor() != null && !consent.admits(contributor.apply(issue.getAuthor()));
+                wordsLeftOut |= leftOut;
+                items.add(toItem(issue, closing.containsKey(number) ? "closesOnMerge" : "mentions", leftOut));
+                files.put(
+                        ITEMS_PREFIX + number + ".md",
+                        leftOut ? LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8) : asText(issue));
             }
 
             ObjectNode root = objectMapper.createObjectNode();
@@ -194,10 +211,11 @@ public class LinkedWorkItemContentSource {
             root.put("truncated", false);
 
             files.put(OUTPUT_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
+            List<String> missing = new ArrayList<>(List.of(NOT_PROVEN_COMPLETE));
+            if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
             log.debug("Linked work items: wrote {} item(s), unresolved={}", items.size(), unresolved.size());
             return new CaptureContribution(
                     files,
-                    // Number references cannot prove that all linked work was found.
                     Map.of(KIND, SourceCompleteness.PARTIAL),
                     Map.of(),
                     Map.of(),
@@ -206,7 +224,7 @@ public class LinkedWorkItemContentSource {
                     Map.of(),
                     Map.of(),
                     null,
-                    Map.of(),
+                    Map.of(KIND, missing),
                     List.of(),
                     List.of(),
                     ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
@@ -272,28 +290,31 @@ public class LinkedWorkItemContentSource {
     }
 
     private static String text(Issue issue) {
-        String body = issue.getBody() == null ? "" : issue.getBody();
         // Dates need quotable text so the review can cite when the issue opened or closed.
         String dates = "Opened "
                 + (issue.getCreatedAt() == null ? "at an unknown time" : issue.getCreatedAt())
                 + (issue.getClosedAt() == null ? "" : ", closed " + issue.getClosedAt())
                 + (issue.getState() == null ? "" : ", state " + issue.getState().name())
                 + ".";
-        return "# " + issue.getTitle() + "\n\n" + dates + "\n" + BODY_PROVENANCE + "\n\n" + body;
+        return "# " + issue.getTitle() + "\n\n" + dates + "\n" + BODY_PROVENANCE + "\n\n"
+                + (issue.getBody() == null ? "" : issue.getBody());
     }
 
-    private ObjectNode toItem(Issue issue, String how) {
+    private ObjectNode toItem(Issue issue, String how, boolean leftOut) {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("number", issue.getNumber());
         node.put("how", how);
-        node.put("title", issue.getTitle());
+        node.put("title", leftOut ? LeftOutWords.MARKER : issue.getTitle());
         if (issue.getState() != null) node.put("state", issue.getState().name());
-        node.put("url", issue.getHtmlUrl());
-        node.put("body", issue.getBody());
-        if (issue.getCreatedAt() != null)
-            node.put("createdAt", issue.getCreatedAt().toString());
-        if (issue.getClosedAt() != null)
-            node.put("closedAt", issue.getClosedAt().toString());
+        node.put("body", leftOut ? LeftOutWords.MARKER : issue.getBody());
+        // The address and the dates of a left-out item lead to its author.
+        if (!leftOut) {
+            node.put("url", issue.getHtmlUrl());
+            if (issue.getCreatedAt() != null)
+                node.put("createdAt", issue.getCreatedAt().toString());
+            if (issue.getClosedAt() != null)
+                node.put("closedAt", issue.getClosedAt().toString());
+        }
         ArrayNode labels = node.putArray("labels");
         // A set has no order, and the source fingerprint reads the rendered order.
         issue.getLabels().stream().map(Label::getName).sorted().forEach(labels::add);

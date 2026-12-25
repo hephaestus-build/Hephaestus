@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncStatistics;
 import de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import jakarta.annotation.PostConstruct;
 import java.util.List;
@@ -76,7 +76,7 @@ public class GitHubDataSyncScheduler {
     private final SyncTargetProvider syncTargetProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final Executor monitoringExecutor;
-    private final ConnectionQueries connectionQueries;
+    private final SourceConnections sources;
     private final SyncJobService syncJobService;
     private final GitHubScopeSync scopeSync;
 
@@ -84,13 +84,13 @@ public class GitHubDataSyncScheduler {
             SyncTargetProvider syncTargetProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             @Qualifier("monitoringExecutor") Executor monitoringExecutor,
-            ConnectionQueries connectionQueries,
+            SourceConnections sources,
             SyncJobService syncJobService,
             GitHubScopeSync scopeSync) {
         this.syncTargetProvider = syncTargetProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitoringExecutor = monitoringExecutor;
-        this.connectionQueries = connectionQueries;
+        this.sources = sources;
         this.syncJobService = syncJobService;
         this.scopeSync = scopeSync;
     }
@@ -134,33 +134,13 @@ public class GitHubDataSyncScheduler {
     public void syncDataCron() {
         log.info("Starting scheduled sync");
 
-        SyncStatistics stats = syncTargetProvider.getSyncStatistics();
-
         // Pre-filtered by status and monitoring scope.
         List<SyncSession> sessions = syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB);
-
         if (sessions.isEmpty()) {
-            log.info(
-                    "No scopes to sync: totalScopes={}, skippedByStatus={}, skippedByFilter={}",
-                    stats.totalScopes(),
-                    stats.skippedByStatus(),
-                    stats.skippedByFilter());
+            log.info("No scopes to sync");
             return;
         }
-
-        if (stats.filterActive()) {
-            log.info(
-                    "Monitoring filter active: scopesToSync={}, totalScopes={}, skippedByStatus={}, skippedByFilter={}",
-                    stats.activeAndAllowed(),
-                    stats.totalScopes(),
-                    stats.skippedByStatus(),
-                    stats.skippedByFilter());
-        } else {
-            log.info(
-                    "Found scopes to sync: count={}, skippedByStatus={}",
-                    stats.activeAndAllowed(),
-                    stats.skippedByStatus());
-        }
+        log.info("Found scopes to sync: count={}", sessions.size());
 
         // Each workspace has its own GitHub App installation with separate rate limits, so syncing
         // them in parallel (virtual threads via monitoringExecutor) is safe; one workspace's failure
@@ -181,7 +161,7 @@ public class GitHubDataSyncScheduler {
     }
 
     /**
-     * Resolves the workspace's ACTIVE GitHub {@link ConnectionQueries.ConnectionSnapshot} (if any) and wraps the scope sync in
+     * Resolves the workspace's active GitHub {@link SourceConnection} (if any) and wraps the scope sync in
      * {@link SyncJobService#run} as a {@code RECONCILIATION}/{@code SCHEDULED} job row, so the daily
      * cron shows up in the connection's job history. The connection can disappear after the scheduler
      * collects its sync sessions.
@@ -191,8 +171,7 @@ public class GitHubDataSyncScheduler {
      * so the manual job's progress/outcome isn't clobbered.
      */
     private void syncScope(SyncSession session) {
-        Optional<ConnectionQueries.ConnectionSnapshot> connection =
-                connectionQueries.findActive(session.scopeId(), IntegrationKind.GITHUB);
+        Optional<SourceConnection> connection = sources.findActive(session.scopeId(), IntegrationKind.GITHUB);
         if (connection.isEmpty()) {
             log.info("Skipped scheduled GitHub sync, no active connection: scopeId={}", session.scopeId());
             return;
@@ -202,7 +181,7 @@ public class GitHubDataSyncScheduler {
             syncJobService.run(
                     new SyncJobRequest(
                             session.scopeId(),
-                            connection.get().id(),
+                            connection.get().connectionId(),
                             IntegrationKind.GITHUB,
                             SyncJobType.RECONCILIATION,
                             SyncJobTrigger.SCHEDULED,

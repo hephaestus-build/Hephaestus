@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -18,9 +22,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +50,9 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheActivityIsUnknownAndListNothingWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(), Set.of())));
+        when(work.actors(1L, 2L))
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -58,7 +66,8 @@ class ActivityContentSourceTest extends BaseUnitTest {
     @Test
     void shouldDropWordsThenTheOldestRowsOfTheLongestListAndNameWhatItLeftOut() {
         when(work.actors(1L, 2L))
-                .thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(200L), Set.of())));
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Set.of())));
         Repository repository = new Repository();
         repository.setNameWithOwner("course/intro");
         List<PullRequestReview> reviews = IntStream.range(0, 30)
@@ -97,6 +106,15 @@ class ActivityContentSourceTest extends BaseUnitTest {
                         .asInt())
                 .as("the newest rows stay")
                 .isEqualTo(100);
+        var sources = mock(ConversationContextRequest.Sources.class);
+        source.contribute(
+                new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null, Access.FULL, sources), new HashMap<>());
+        var shown = payload.findValues("sourceId").stream()
+                .map(JsonNode::asLong)
+                .distinct()
+                .toList();
+        assertThat(shown).hasSizeGreaterThan(1).contains(100L);
+        shown.forEach(item -> verify(sources, atLeastOnce()).scmItem(item, ActivityContentSource.OUTPUT_KEY));
     }
 
     @Test

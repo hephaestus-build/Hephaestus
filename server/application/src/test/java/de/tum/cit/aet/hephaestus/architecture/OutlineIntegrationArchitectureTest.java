@@ -19,9 +19,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Structural invariants of the Outline footprint — the module plus its agent-side outposts — that a careless
  * commit would otherwise break silently. Sibling of {@link SlackIntegrationArchitectureTest}, holding Outline to
- * the same bar: controllers are workspace-scoped, inbox consumers extend the core envelope-handler base,
- * repository finders carry the workspace predicate, and a class whose name promises a stereotype actually
- * carries it.
+ * the same bar: controllers are workspace-scoped, repository finders carry the workspace predicate, and a class
+ * whose name promises a stereotype actually carries it.
  */
 class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
 
@@ -61,61 +60,12 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The one consumer allowed to implement {@code IntegrationMessageHandler} directly: Outline events collapse
-     * onto a single logical key while the subject still carries the specific event, so the base's one-handler-
-     * one-subject validation cannot hold, and the payload is routing-only. A new handler must extend the base or
-     * earn its own entry here.
-     */
-    private static final Set<String> HANDLER_BASE_ALLOWLIST = Set.of("OutlineWebhookMessageHandler");
-
-    @Test
-    void shouldNameOnlyExistingClassesInHandlerBaseAllowlist() {
-        AllowlistEntries.assertEachNamesAClass("HANDLER_BASE_ALLOWLIST", HANDLER_BASE_ALLOWLIST, classes);
-    }
-
-    @Test
-    @DisplayName("every Outline inbox consumer extends the core envelope-handler base (or is allowlisted)")
-    void outlineMessageHandlersExtendTheSharedBase() {
-        classes()
-                .that()
-                .resideInAPackage(OUTLINE)
-                .and()
-                .haveSimpleNameEndingWith("MessageHandler")
-                .and()
-                .doNotHaveModifier(JavaModifier.ABSTRACT)
-                .should(
-                        new ArchCondition<>(
-                                "be assignable to the core integration handler base (or allowlisted contract)") {
-                            @Override
-                            public void check(JavaClass javaClass, ConditionEvents events) {
-                                boolean coreBase = javaClass.isAssignableTo(
-                                        "de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler");
-                                // Allowlisted handlers still must honour the shared consumer contract.
-                                boolean allowlistedContract = HANDLER_BASE_ALLOWLIST.contains(javaClass.getSimpleName())
-                                        && javaClass.isAssignableTo(
-                                                "de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler");
-                                if (!coreBase && !allowlistedContract) {
-                                    events.add(
-                                            SimpleConditionEvent.violated(
-                                                    javaClass,
-                                                    javaClass.getName()
-                                                            + " is an Outline *MessageHandler outside AbstractIntegrationMessageHandler"
-                                                            + " and not an allowlisted IntegrationMessageHandler implementation"));
-                                }
-                            }
-                        })
-                .check(classes);
-    }
-
-    /**
      * Deliberately unscoped repository methods: fleet-wide enumeration a scheduler must run before it can scope
      * to a workspace. Their callers carry {@code @WorkspaceAgnostic} (pinned by
      * {@link #fleetEnumeratorCallerIsWorkspaceAgnostic()}); everything else must take a workspace id.
      */
-    private static final Set<String> UNSCOPED_ALLOWLIST = Set.of(
-            // Instance-admin person scope spans workspaces but pins an exact provider/native key.
-            "OutlineDocumentRepository.findPersonSourceIds",
-            "OutlineCollectionRepository.findDistinctWorkspaceIdsWithPendingSync");
+    private static final Set<String> UNSCOPED_ALLOWLIST =
+            Set.of("OutlineCollectionRepository.findDistinctWorkspaceIdsWithPendingSync");
 
     @Test
     void shouldNameOnlyExistingClassesInUnscopedAllowlist() {

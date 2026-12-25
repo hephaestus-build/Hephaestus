@@ -59,13 +59,18 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
             "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
-            32);
+            31);
+
+    // Exact counts with the default methods, for published interfaces that are wide only because of them.
+    private static final Map<String, Integer> PORT_METHODS = Map.of(
+            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 10);
 
     // Exact counts: a contracted bean can only shrink.
     private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. It implements
             // SyncTargetProvider, a composite of about 30 methods that the GitHub and GitLab adapters inject.
-            "RepositorySyncTargets", 28);
+            "RepositorySyncTargets", 26);
 
     @Nested
     class GodClassTests {
@@ -123,7 +128,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void beansHaveLimitedBusinessMethods() {
             Set<String> singleJobExceptions = Set.of(
-                    // One handler for each SCM event that is an activity fact, each writing that fact the same way.
+                    // One handler for each SCM event that is an act, each writing that act the same way.
                     "ActivityEventListener",
                     // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
                     // goes through it.
@@ -171,10 +176,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Repository native SQL methods require individual @Param annotations and cannot use
             // parameter objects. These are atomic upsert operations that map directly to DB columns.
             Set<String> nativeSqlRepositoryMethods = Set.of(
-                    "PracticeAdviceRevisionRepository.insertWritten",
-                    "PracticeAdviceSourceRepository.insertSource",
                     "TeamAdviceRevisionRepository.insertWritten",
                     "TeamAdviceSourceRepository.insertSource",
+                    // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
+                    // @Param.
+                    "BasisSourceEdgeRepository.bindDocument",
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
                     "ActivityEventRepository.insertIfAbsent",
@@ -205,12 +211,16 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ItemEventRepository.insertIfAbsent",
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
                     "HostPairingRepository.insertIfAbsent",
+                    // The one statement that selects and leases an event; each limit of the turn is a distinct @Param.
+                    "ProviderEventRepository.claim",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
                     // Each work-place lease and settle statement binds its scope, attempt and the clock's instant
                     // individually.
                     "MentorWorkPlaceRepository.leaseLive",
                     "MentorWorkPlaceRepository.leaseOrSkip",
                     "MentorWorkPlaceRepository.settle",
+                    // A native call of a database function; each column of the record is a distinct @Param.
+                    "ReviewFeedbackRepository.write",
                     "ResultRepository.findReuseCandidate");
 
             ArchCondition<JavaClass> haveMethodsWithLimitedParams =
@@ -312,7 +322,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void tokenServicesInSecurityPackages() {
             ArchCondition<JavaClass> beInTokenAppropriatePackage =
-                    new ArchCondition<>("be in security, credentials, auth, app, common, or github package") {
+                    new ArchCondition<>("be in security, credentials, auth, app, common, or connections package") {
                         @Override
                         public void check(JavaClass javaClass, ConditionEvents events) {
                             String packageName = javaClass.getPackageName();
@@ -321,14 +331,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     || packageName.contains(".security")
                                     || packageName.contains(".credentials")
                                     || packageName.contains(".common")
-                                    || packageName.contains(".github");
+                                    || packageName.contains(".connections");
 
                             if (!isInAppropriatePackage) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "%s handles tokens but is not in"
-                                                        + " app/auth/security/credentials/common/github package",
+                                                        + " app/auth/security/credentials/common/connections package",
                                                 javaClass.getSimpleName())));
                             }
                         }
@@ -409,7 +419,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * counts toward ISP width exactly like an abstract method. Static and private (helper)
          * methods are excluded — they are not part of the implementable contract.
          *
-         * Applies to every interface under ..spi..; each contracted interface has an exact budget.
+         * Applies to every published interface; each contracted interface has an exact budget.
          */
         @Test
         void spiInterfacesAreFocused() {
@@ -422,7 +432,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> !m.getModifiers().contains(JavaModifier.PRIVATE))
                                     .count();
 
-                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
+                            Integer contracted = PORT_METHODS.getOrDefault(
+                                    javaClass.getName(), CONTRACT_INTERFACE_METHODS.get(javaClass.getName()));
                             int limit = contracted == null ? MAX_SPI_METHODS : contracted;
                             if (methodCount > limit || (contracted != null && methodCount != contracted)) {
                                 events.add(SimpleConditionEvent.violated(
@@ -435,10 +446,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     };
 
             ArchRule rule = classes()
-                    .that()
-                    .areInterfaces()
-                    .and()
-                    .resideInAPackage("..spi..")
+                    .that(PublishedTypes.PORT_INTERFACES)
                     .should(beFocused)
                     .because("SPI interfaces should be minimal");
 
@@ -462,29 +470,26 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
-                    "ElevationRefusingRoutes", // The workspace filter is built before the handler mapping.
+                    "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is
                     // server-only.
-                    "WorkspaceOrganizationMembershipAdapter", // Exists on every role; PeopleRegistryService is
+                    "OtherLinks", // Exists on every role; PeopleRegistryService is
                     // server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
                     "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
-                    "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ProviderTeardown is
-                    // server-only.
+                    "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
+                    // ConnectionProviderResourceCleanup is server-only.
                     "ExactPersonIdentityResolver",
-                    "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
-                    // this source.
-                    "GitLabWorkspaceInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
-                    "GitLabCredentialHealthFilter", // Breaks WebClient builder -> health -> connection strategies ->
-                    // GitLab clients -> builder
-                    "GitLabWebhookService", // Optional GitLab beans gated by @ConditionalOnProperty
+                    "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabUserService", // Always present for the GitLab processors; its GraphQL client beans exist
                     // only
                     // when GitLab is enabled (@ConditionalOnProperty)
                     "SlackJoinAdapter", // Settles joins on the server even when the Slack client is disabled.
+                    "SlackReplyRemoval", // Ends the removal of a reply on the server even when Slack is off and
+                    // no client exists
                     "SlackReplyDeleteAdapter", // Settles an erasure's reply deletes on the server even when the
                     // Slack integration is disabled: the reply is then listed for the administrator.
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
@@ -499,33 +504,25 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
                     // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
-                    "GitHubWorkspaceDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
+                    "GitHubDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
                     // the same circular reference WorkspaceProvisioningAdapter
                     // handled; the workspace-side trigger sits on the GitHub adapter
                     // post-SPI extraction
                     "WorkspaceScopedTables", // EntityManagerFactory is consumed transitively by
                     // HibernatePropertiesCustomizer — lazy lookup breaks the EMF<->tenancy
                     // startup cycle (see WorkspaceScopedTables javadoc)
-                    "OutlineWorkspacePurgeAdapter", // OutlineWebhookRegistrar is optional (gated by
-                    // @ConditionalOnProperty(hephaestus.integration.outline.enabled));
-                    // the always-on purge contributor resolves it lazily so it still
-                    // drops leftover documents when Outline is disabled
-                    "GitLabConnectionSyncStateProvider", // Rate-limit tracker is conditional with the GitLab runtime
-                    // beans
-                    "OutlineConnectionSyncStateProvider", // Rate-limit tracker (OutlineRateLimitTracker) is
-                    // @ConditionalOnProperty(outline.enabled) — same
-                    // optional-bean break as the GitLab provider
                     "SecurityConfig", // InstalledClientRegistry is server-role only; the CORS configuration
                     // it contributes origins to is built on every runtime role
-                    "ProviderResourceRepairs", // Adapters are server-role beans; migration mode does not dispatch
+                    "ConnectionErasures", // Breaks the circular reference with each module that erases its rows
+                    // and also reads connections
+                    "ProviderResourceOperations", // Adapters are server-role beans; migration mode does not dispatch
                     // provider operations.
-                    "GitLabResourceAdapter", // The client is conditional on GitLab runtime; resource identities remain
-                    // capturable when disabled.
-                    "SlackResourceAdapter", // SlackOAuthClient is conditional on Slack being enabled; identities
-                    // remain capturable when disabled.
-                    "OutlineResourceAdapter", // The client is conditional on Outline runtime; resource identities
-                    // remain
-                    // capturable when disabled.
+                    "GitLabResourceAdapter", // The client is conditional on GitLab runtime; without it a removal waits
+                    // for authorization.
+                    "SlackResourceAdapter", // SlackOAuthClient is conditional on Slack being enabled; without it a
+                    // removal waits for authorization.
+                    "OutlineResourceAdapter", // The client is conditional on Outline runtime; without it a removal
+                    // waits for authorization.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
                     "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no
@@ -549,8 +546,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role
-                    "LlmCallPoolService", // Same port as InstanceLlmSettingsService; the ungated
-                    // WorkspaceLlmModelController reads a model's pool on every runtime role
                     "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
                     // runtime reports the queue stall without its dispatch hold counts
                     );
@@ -611,8 +606,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
 
         /*
          * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
-         * repository query rules can see. Configuration hands them to libraries. platform.persistence, the
-         * released migrations and the two named classes hold the schema infrastructure that has to run outside a
+         * repository query rules can see. Configuration hands them to libraries. platform.persistence
+         * and the two named classes hold the schema infrastructure that has to run outside a
          * repository's transaction, and the person-data boundary has its own guard.
          */
         @Test
@@ -621,10 +616,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage(BASE_PACKAGE + "..")
                     .and()
-                    .resideOutsideOfPackages(
-                            BASE_PACKAGE + ".platform.persistence..",
-                            BASE_PACKAGE + ".core.database..",
-                            BASE_PACKAGE + ".core.privacy..")
+                    .resideOutsideOfPackage(BASE_PACKAGE + ".platform.persistence..")
                     .and()
                     .doNotBelongToAnyOf(EventPublicationStore.class, TeamRedactionLockStatement.class)
                     .and()

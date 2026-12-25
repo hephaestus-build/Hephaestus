@@ -54,7 +54,7 @@ class GitHubLiveIssueSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
         assertThat(repositorySyncService.syncRepository(
                         workspace.getId(),
                         repository.fullName(),
-                        githubProvider,
+                        githubProviderId,
                         repository.databaseId(),
                         beginRepositoryRead(repository)))
                 .isPresent();
@@ -90,7 +90,7 @@ class GitHubLiveIssueSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
         assertThat(repositorySyncService.syncRepository(
                         workspace.getId(),
                         repository.fullName(),
-                        githubProvider,
+                        githubProviderId,
                         repository.databaseId(),
                         beginRepositoryRead(repository)))
                 .isPresent();
@@ -146,7 +146,7 @@ class GitHubLiveIssueSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
         assertThat(repositorySyncService.syncRepository(
                         workspace.getId(),
                         repository.fullName(),
-                        githubProvider,
+                        githubProviderId,
                         repository.databaseId(),
                         beginRepositoryRead(repository)))
                 .isPresent();

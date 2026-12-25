@@ -3,22 +3,28 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,18 +46,24 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Reads current access and consent only; historical content remains in retained custody. */
+/**
+ * Reads current access and consent only; historical content remains in retained custody. Only the subjects of the work
+ * decide whether AI may read it: its author, or the reviewer of a submitted review. The authors of a pull request's
+ * change decide only whether AI may read the change. Capture leaves out the words of anyone else who refuses (ADR 0178
+ * § Update — 2026-12-22).
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmItemSourceAccess implements ItemSourceAccess {
+public class ScmItemSourceAccess implements PartlyWrittenItems {
     private final ScmItemAccess items;
     private final ItemIndexService index;
     private final RepositoryRepository repositories;
     private final PullRequestReviewRepository reviews;
     private final ScmRepositoryAccess access;
     private final ScmPersonSourceIdentityContributor contributors;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
+    private final SourceSuppressions sourceSuppressions;
     private final PersonIdentityResolver identities;
     private final AccountDirectory accounts;
     /**
@@ -106,12 +118,111 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         return checks;
     }
 
-    private boolean verdict(ItemRef item, SourceReadAudience audience, Facts facts) {
-        return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts));
+    @Override
+    public boolean checksParents() {
+        return true;
     }
 
-    // The audience reaches every parent, and changes only whether a contributor's AI choice applies.
-    private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts) {
+    /** The part is the change: its authors decide about it, and they need not be a subject of the item. */
+    @Override
+    @Transactional(readOnly = true)
+    public Set<ItemRef> partlyWithheld(Collection<ItemRef> refs, SourceReadAudience audience) {
+        Map<ItemKind, List<ItemRef>> byKind =
+                refs.stream().filter(ref -> ref.sourceId() != null).collect(Collectors.groupingBy(ItemRef::kind));
+        if (byKind.isEmpty()) return Set.of();
+        long workspaceId = refs.iterator().next().workspaceId();
+        // Each person is read once, however many of the items they contributed to.
+        var facts = new Read(workspaceId, List.of());
+        Set<ItemRef> withheld = new HashSet<>();
+        byKind.forEach((kind, ofKind) -> {
+            var people = contributors.changeSubjects(
+                    workspaceId,
+                    kind.value(),
+                    ofKind.stream()
+                            .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                            .collect(Collectors.toSet()));
+            for (var ref : ofKind)
+                if (people.getOrDefault(Objects.requireNonNull(ref.sourceId()), List.of()).stream()
+                        .anyMatch(identity -> refusesOrConflicts(identity, audience, facts))) withheld.add(ref);
+        });
+        return withheld;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<ItemRef> partlyErased(Collection<ItemRef> refs) {
+        Set<ItemRef> erased = new HashSet<>();
+        refs.stream()
+                .filter(ref -> ref.sourceId() != null)
+                .collect(Collectors.groupingBy(ItemRef::kind))
+                .forEach((kind, ofKind) -> {
+                    var sources = contributors.sourcesOfErasedChangeAuthors(
+                            kind.value(),
+                            ofKind.stream()
+                                    .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                                    .collect(Collectors.toSet()));
+                    ofKind.stream()
+                            .filter(ref -> sources.contains(Objects.requireNonNull(ref.sourceId())))
+                            .forEach(erased::add);
+                });
+        return erased;
+    }
+
+    /** The authors and co-authors of a commit, not a person who only committed it. */
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Set<Long>> itemsPartlyWrittenBy(PersonScope person) {
+        Map<Long, Set<Long>> items = new HashMap<>();
+        contributors.sourcesWithChangeBy(person).forEach((kind, ids) -> {
+            var sources = ids.stream()
+                    .map(id -> new ItemIndexService.Source(kind, id))
+                    .toList();
+            for (long workspaceId : index.workspacesWithSources(Set.of(kind), ids))
+                items.computeIfAbsent(workspaceId, ignored -> new HashSet<>())
+                        .addAll(index.idsOfSources(workspaceId, sources).values());
+        });
+        return items;
+    }
+
+    @Override
+    public boolean readsWithholdablePart(Set<SourceKind> consulted, Collection<String> citedPaths) {
+        return consulted.contains(PullRequestContentSource.DIFF)
+                || consulted.contains(RepositoryTreeContentSource.KIND)
+                || citedPaths.stream().anyMatch(path -> path.startsWith(PullRequestContentSource.COMMITS_FILE));
+    }
+
+    private static boolean refusesOrConflicts(PersonIdentity identity, SourceReadAudience audience, Facts facts) {
+        try {
+            return refuses(identity, audience, facts);
+        } catch (ResponseStatusException conflict) {
+            if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return true;
+            throw conflict;
+        }
+    }
+
+    private boolean verdict(ItemRef item, SourceReadAudience audience, Facts facts) {
+        return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts, true));
+    }
+
+    private static boolean refuses(PersonIdentity identity, SourceReadAudience audience, Facts facts) {
+        if (facts.personSuppressed(identity)) return true;
+        var accountId = facts.accountFor(identity);
+        if (accountId.isEmpty()) return false;
+        var account = facts.account(accountId.orElseThrow());
+        if (account.isEmpty()) return true;
+        var person = account.orElseThrow();
+        return facts.accountSuppressed(person.id())
+                || (audience == SourceReadAudience.PROCESSING && person.aiChoice() == AiChoice.NO_AI)
+                || (person.status() != Account.Status.ACTIVE && person.status() != Account.Status.UNCLAIMED);
+    }
+
+    /**
+     * The audience reaches every parent, and changes only whether a subject's AI choice applies.
+     *
+     * @param withSubjects false for the pull request of a submitted review: it must be readable, but the words of its
+     *     author are not the work under review
+     */
+    private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts, boolean withSubjects) {
         if (!kinds().contains(item.kind())) return false;
         try {
             facts.require(item);
@@ -122,24 +233,25 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                 var repository = facts.repository(source);
                 if (repository.isEmpty()) return false;
                 // Monitoring or the connection can change between checks in the same batch.
-                access.authorize(item.workspaceId(), repository.orElseThrow());
+                var row = repository.orElseThrow();
+                access.authorize(item.workspaceId(), row, facts.provider(row));
                 return true;
             }
             if (item.kind().equals(ScmItemEvents.FILE)) {
                 if (source != null || item.path() == null) return false;
-                return permitsItem(facts.parent(item, ScmItemEvents.REPOSITORY), audience, facts);
+                return permitsItem(facts.parent(item, ScmItemEvents.REPOSITORY), audience, facts, true);
             }
             if (source == null || item.path() != null) return false;
             if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
                 var parent = facts.parent(item, ScmItemEvents.PULL_REQUEST);
-                if (!permitsItem(parent, audience, facts)) return false;
+                if (!permitsItem(parent, audience, facts, false)) return false;
                 var review = reviews.findById(source);
                 if (!review.map(row -> row.getPullRequest() != null
                                 && Objects.equals(row.getPullRequest().getId(), parent.sourceId()))
                         .orElse(false)) return false;
             } else {
                 var parent = facts.parent(item, ScmItemEvents.REPOSITORY);
-                if (!permitsItem(parent, audience, facts)) return false;
+                if (!permitsItem(parent, audience, facts, true)) return false;
                 // A transfer can commit between checks of two items in the same read.
                 var work = items.work(item.kind(), source);
                 if (!work.map(row -> !row.getDeleted()
@@ -147,20 +259,9 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                                 && Objects.equals(row.getRepositoryId(), parent.sourceId()))
                         .orElse(false)) return false;
             }
-            for (var identity : facts.contributors(item.workspaceId(), item.kind(), source)) {
-                if (facts.personSuppressed(identity)) return false;
-                var accountId = facts.accountFor(identity);
-                if (accountId.isPresent()) {
-                    var account = facts.account(accountId.orElseThrow());
-                    if (account.isEmpty()) return false;
-                    var person = account.orElseThrow();
-                    if (facts.accountSuppressed(person.id())
-                            || (audience == SourceReadAudience.PROCESSING && person.aiChoice() == AiChoice.NO_AI)
-                            || (person.status() != Account.Status.ACTIVE
-                                    && person.status() != Account.Status.UNCLAIMED)) return false;
-                }
-            }
-            return true;
+            return !withSubjects
+                    || facts.subjects(item.workspaceId(), item.kind(), source).stream()
+                            .noneMatch(identity -> refuses(identity, audience, facts));
         } catch (ItemCaptureException unavailable) {
             return false;
         } catch (ResponseStatusException conflict) {
@@ -179,7 +280,9 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         abstract Optional<Repository> repository(long id);
 
-        abstract List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source);
+        abstract IdentityProviderLookup.Provider provider(Repository repository);
+
+        abstract List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source);
 
         abstract boolean personSuppressed(PersonIdentity identity);
 
@@ -204,7 +307,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         @Override
         public boolean sourceSuppressed(long workspaceId, ItemKind kind, long source) {
-            return suppression.isSourceSuppressed(workspaceId, kind.value(), source);
+            return sourceSuppressions.isSuppressed(workspaceId, kind.value(), source);
         }
 
         @Override
@@ -213,13 +316,18 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         }
 
         @Override
-        public List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source) {
-            return contributors.identitiesForSource(workspaceId, kind.value(), source);
+        public IdentityProviderLookup.Provider provider(Repository repository) {
+            return access.provider(repository);
+        }
+
+        @Override
+        public List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source) {
+            return contributors.subjectsForSource(workspaceId, kind.value(), source);
         }
 
         @Override
         public boolean personSuppressed(PersonIdentity identity) {
-            return suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId());
+            return removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId());
         }
 
         @Override
@@ -234,13 +342,13 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         @Override
         public boolean accountSuppressed(long id) {
-            return suppression.isAccountSuppressed(id);
+            return removals.removedAccounts(Set.of(id)).contains(id);
         }
     }
 
     /**
-     * The same lookups for many items of one workspace. Items, their parents, source suppression and contributors
-     * are each read for all items of a kind at once; a repository, a person and an account are each read
+     * The same lookups for many items of one workspace. Items, their parents, source suppression and subjects
+     * are each read for all items of a kind at once; a repository, its provider, a person and an account are each read
      * once, however many items share them. A lookup that fails fails again for each item that asks, as it would alone.
      */
     private final class Read extends Facts {
@@ -250,6 +358,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         private final BySource<Boolean> suppressedSources;
         private final BySource<List<PersonIdentity>> people;
         private final Map<Long, Optional<Repository>> repositoryRows = new HashMap<>();
+        private final Map<Long, IdentityProviderLookup.Provider> providerRows = new HashMap<>();
         private final Map<PersonIdentity, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonIdentity, Outcome<Optional<Long>>> owners = new HashMap<>();
         private final Map<Long, Optional<AccountDirectory.AccountView>> accountRows = new HashMap<>();
@@ -258,12 +367,12 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         Read(long workspaceId, List<ItemRef> refs) {
             this.workspaceId = workspaceId;
             suppressedSources = new BySource<>((kind, ids) -> {
-                var suppressed = suppression.suppressedSources(workspaceId, kind.value(), ids);
+                var suppressed = sourceSuppressions.suppressed(workspaceId, kind.value(), ids);
                 Map<Long, Boolean> answers = new HashMap<>();
                 ids.forEach(id -> answers.put(id, suppressed.contains(id)));
                 return answers;
             });
-            people = new BySource<>((kind, ids) -> contributors.identitiesForSources(workspaceId, kind.value(), ids));
+            people = new BySource<>((kind, ids) -> contributors.subjectsForSources(workspaceId, kind.value(), ids));
             // An item, its parent and a review's pull request's repository: at most three levels.
             Set<Long> wanted = refs.stream().map(ItemRef::itemId).collect(Collectors.toSet());
             for (int level = 0; level < 3 && !wanted.isEmpty(); level++) {
@@ -318,7 +427,12 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         }
 
         @Override
-        public List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source) {
+        public IdentityProviderLookup.Provider provider(Repository repository) {
+            return providerRows.computeIfAbsent(repository.getProviderId(), id -> access.provider(repository));
+        }
+
+        @Override
+        public List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source) {
             checkWorkspace(workspaceId);
             return people.get(kind, source);
         }
@@ -326,7 +440,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         @Override
         public boolean personSuppressed(PersonIdentity identity) {
             return suppressedPeople.computeIfAbsent(
-                    identity, key -> suppression.isSuppressed(key.providerId(), key.subject(), key.teamId()));
+                    identity, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
         }
 
         @Override
@@ -342,7 +456,8 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         @Override
         public boolean accountSuppressed(long id) {
-            return suppressedAccounts.computeIfAbsent(id, suppression::isAccountSuppressed);
+            return suppressedAccounts.computeIfAbsent(
+                    id, key -> removals.removedAccounts(Set.of(key)).contains(key));
         }
 
         private void checkWorkspace(long other) {

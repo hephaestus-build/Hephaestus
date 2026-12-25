@@ -1,0 +1,209 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * The real {@link StoredCredentials} over the connections that a test names, without a database and without keys. Name the
+ * connections first: after that, threads can read them at the same time, as they do in the application.
+ */
+public final class ConnectedWorkspaces extends StoredCredentials {
+    /** A connection as its row holds it. */
+    public record Row(
+            ConnectionFencingToken fence,
+            ConnectionConfig config,
+            @Nullable BearerToken token) {
+        public Row(SourceConnection source, @Nullable BearerToken token) {
+            this(source.fencingToken(), configOf(source), token);
+        }
+    }
+
+    private final ConnectionRepository repository;
+    private final Map<Long, Supplier<@Nullable Row>> rows = new HashMap<>();
+    private final Map<Connection, CredentialBundle> tokens = new ConcurrentHashMap<>();
+    private @Nullable Row everywhere;
+    private final Map<Long, Row> beside = new HashMap<>();
+    private final Set<Long> suspended = new HashSet<>();
+    private final Set<Long> ended = new HashSet<>();
+    private volatile boolean recorded;
+    private final AtomicInteger tokenReads = new AtomicInteger();
+
+    public ConnectedWorkspaces() {
+        this(mock(ConnectionRepository.class), mock(CredentialReader.class), mock(WorkspaceSummaryQuery.class));
+    }
+
+    private ConnectedWorkspaces(
+            ConnectionRepository connections, CredentialReader credentials, WorkspaceSummaryQuery workspaces) {
+        super(connections, credentials, workspaces);
+        repository = connections;
+        lenient()
+                .when(connections.findActive(anyLong(), any()))
+                .thenAnswer(call -> stored(call.getArgument(0))
+                        .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
+                        .filter(connection -> connection.getKind() == call.getArgument(1)));
+        lenient()
+                .when(connections.findStored(anyLong(), any()))
+                .thenAnswer(call -> stored(call.getArgument(0))
+                        .filter(connection -> connection.getKind() == call.getArgument(1))
+                        .map(StoredConnection::of)
+                        .stream()
+                        .toList());
+        lenient()
+                .when(connections.findStored(anyLong(), any(), any(ConnectionState.class)))
+                .thenAnswer(call -> stored(call.getArgument(0))
+                        .filter(connection -> connection.getKind() == call.getArgument(1))
+                        .filter(connection -> connection.getState() == call.getArgument(2))
+                        .map(StoredConnection::of)
+                        .stream()
+                        .toList());
+        lenient()
+                .when(connections.findStored(anyLong(), any(), anyLong()))
+                .thenAnswer(call -> stored(call.getArgument(0))
+                        .filter(connection -> connection.getKind() == call.getArgument(1))
+                        .filter(connection -> call.getArgument(2).equals(connection.getId()))
+                        .map(StoredConnection::of));
+        lenient()
+                .when(connections.findByWorkspaceIdAndStateAndKindIn(anyLong(), any(), any()))
+                .thenAnswer(call -> {
+                    long workspaceId = call.getArgument(0);
+                    var active = new ArrayList<>(stored(workspaceId).stream()
+                            .filter(connection -> connection.getState() == call.getArgument(1))
+                            .toList());
+                    if (beside.containsKey(workspaceId)) active.add(stored(workspaceId, beside.get(workspaceId)));
+                    return active;
+                });
+        lenient()
+                .when(connections.findByIdAndWorkspaceId(anyLong(), anyLong()))
+                .thenAnswer(call -> stored(call.getArgument(1))
+                        .filter(connection -> call.getArgument(0).equals(connection.getId())));
+        lenient().when(credentials.credentialsOf(any())).thenAnswer(call -> {
+            recorded = true;
+            return tokenOf(call.getArgument(0));
+        });
+        lenient().when(credentials.readWithoutRecording(any())).thenAnswer(call -> tokenOf(call.getArgument(0)));
+        lenient().when(workspaces.findState(anyLong())).thenAnswer(call -> {
+            long workspaceId = call.getArgument(0);
+            return Optional.of(new WorkspaceState(
+                    workspaceId, "workspace-" + workspaceId, "ANY", !suspended.contains(workspaceId)));
+        });
+    }
+
+    public void connect(long workspaceId, SourceConnection source, @Nullable String token) {
+        connect(workspaceId, new Row(source, token == null ? null : new BearerToken(token, null)));
+    }
+
+    public void connect(long workspaceId, Row row) {
+        connect(workspaceId, () -> row);
+    }
+
+    /** @param row answers each read of the row; null when the connection is gone */
+    public void connect(long workspaceId, Supplier<@Nullable Row> row) {
+        rows.put(workspaceId, row);
+        ended.remove(workspaceId);
+    }
+
+    /** @param token null when the connection stores none */
+    public void connect(StoredConnection connection, @Nullable String token) {
+        connect(
+                connection.workspaceId(),
+                new Row(
+                        connection.fencingToken(),
+                        connection.config(),
+                        token == null ? null : new BearerToken(token, null)));
+    }
+
+    /** Every workspace that has no row of its own has this one. */
+    public ConnectedWorkspaces connectEverywhere(SourceConnection source, String token) {
+        everywhere = new Row(source, new BearerToken(token, null));
+        return this;
+    }
+
+    /** A second active connection, which the database refuses. */
+    void connectBeside(long workspaceId, SourceConnection source) {
+        beside.put(workspaceId, new Row(source, null));
+    }
+
+    public void suspend(long workspaceId) {
+        suspended.add(workspaceId);
+    }
+
+    /** The row stays, and its next lifecycle generation begins. */
+    public void disconnect(long workspaceId) {
+        ended.add(workspaceId);
+    }
+
+    /** What an adapter reads of the same connections. */
+    public StoredConnectionQuery query() {
+        return new StoredConnectionQuery(repository, mock(ConnectionWebhooks.class));
+    }
+
+    /** Whether a read could have recorded that the credential is readable or not. */
+    public boolean recorded() {
+        return recorded;
+    }
+
+    /** How often a stored token was asked for. */
+    public int tokenReads() {
+        return tokenReads.get();
+    }
+
+    private Optional<CredentialBundle> tokenOf(Connection connection) {
+        tokenReads.incrementAndGet();
+        return Optional.ofNullable(tokens.get(connection));
+    }
+
+    private Optional<Connection> stored(long workspaceId) {
+        var row = rows.containsKey(workspaceId) ? rows.get(workspaceId).get() : everywhere;
+        return Optional.ofNullable(row).map(found -> stored(workspaceId, found));
+    }
+
+    private Connection stored(long workspaceId, Row row) {
+        var fence = row.fence();
+        var connection = new Connection(workspaceId, fence.kind(), row.config());
+        boolean over = ended.contains(workspaceId);
+        ConnectionFixtures.reachState(connection, over ? ConnectionState.DISCONNECTED : ConnectionState.ACTIVE);
+        ReflectionTestUtils.setField(connection, "id", fence.connectionId());
+        ReflectionTestUtils.setField(connection, "lifecycleGeneration", fence.lifecycleGeneration() + (over ? 1 : 0));
+        ReflectionTestUtils.setField(connection, "credentialsGeneration", fence.credentialGeneration());
+        if (row.token() != null) {
+            ReflectionTestUtils.setField(connection, "credentialsEncrypted", new byte[] {1});
+            tokens.put(connection, row.token());
+        }
+        return connection;
+    }
+
+    private static ConnectionConfig configOf(SourceConnection source) {
+        if (source.kind() == IntegrationKind.GITLAB) {
+            return new GitLabConfig(source.serverUrl(), Objects.requireNonNullElse(source.groupId(), 41L), null);
+        }
+        return source.authMode() == AuthMode.INSTALLATION_APP
+                ? new GitHubAppConfig(source.installationId(), source.serverUrl())
+                : new GitHubPatConfig(source.serverUrl());
+    }
+}

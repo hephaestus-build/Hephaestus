@@ -17,8 +17,6 @@ metadata:
 
 # Watch a pull request
 
-Follow the [writing standard](../../../docs/contributor/simplified-technical-english.mdx) for all prose.
-
 You stop at **ready**, not at merged.
 Only a maintainer adds a pull request to the merge queue.
 
@@ -72,7 +70,7 @@ Never post or say "still waiting".
 |---|---|
 | A check failed | `/fix-ci` |
 | A review comment or thread | `/resolve-review` |
-| `DIRTY`, or a check fails because of a newer base | Record the head SHA, rebase on the pull request's base branch, and run `vp run check`. Push with `--force-with-lease=<branch>:<recorded-sha>`. |
+| `DIRTY`, or a check fails because of a newer base | Record the head SHA, and the authors as in `/modernize-pr` § 1. Then follow its § 4. In its step 7, also run the check that failed. Its step 8 has the push. |
 | Another pull request makes this one obsolete | Stop watching and report it. Ask before you close it. |
 
 Before you call the pull request ready, check its state on the latest head:

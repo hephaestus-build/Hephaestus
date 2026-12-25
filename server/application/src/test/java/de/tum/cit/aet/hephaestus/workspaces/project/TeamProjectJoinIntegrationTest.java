@@ -175,14 +175,18 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldAnswerNotFoundToStaffAndToLeavingWhileTeamMentoringIsOff() {
+    void shouldRevokeTheLinkAndLetAMemberLeaveWhileTeamMentoringIsOff() {
         madeLink();
+        UUID mugs = rows.team(workspace, "Mugs", student);
         rows.teamMentoring(workspace, false);
 
-        for (var method : List.of(HttpMethod.GET, HttpMethod.POST, HttpMethod.DELETE)) {
-            link(method, admin, team).expectStatus().isNotFound().expectBody(Void.class);
-        }
-        leave(student, team).expectStatus().isNotFound().expectBody(Void.class);
+        link(HttpMethod.POST, admin, team).expectStatus().isNotFound().expectBody(Void.class);
+        link(HttpMethod.GET, admin, team).expectStatus().isOk().expectBody(Void.class);
+        link(HttpMethod.DELETE, admin, team).expectStatus().isNoContent().expectBody(Void.class);
+        leave(student, mugs).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(links(team)).isZero();
+        assertThat(rows.members(mugs)).isEmpty();
     }
 
     /** P1. */
@@ -790,10 +794,10 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         identity.setAccount(accountRepository.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("U" + account);
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.save(identity);
         jdbc.update(
-                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
                         + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
                 provider.getId(),
                 "U" + account);

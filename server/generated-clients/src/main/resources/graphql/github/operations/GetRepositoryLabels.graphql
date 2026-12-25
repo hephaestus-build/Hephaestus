@@ -1,5 +1,7 @@
 # GraphQL query for fetching repository labels
 # Used by GraphQL-based sync services
+#
+# `databaseId` is the repository that answered: GitHub gives a free name to another repository.
 
 query GetRepositoryLabels($owner: String!, $name: String!, $first: Int!, $after: String) {
     rateLimit {
@@ -9,6 +11,7 @@ query GetRepositoryLabels($owner: String!, $name: String!, $first: Int!, $after:
         resetAt
     }
     repository(owner: $owner, name: $name) {
+        databaseId
         labels(first: $first, after: $after) {
             pageInfo {
                 hasNextPage

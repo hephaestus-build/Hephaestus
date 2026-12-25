@@ -30,19 +30,18 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The local authority of a mentor admission: the account generation, then the workspace generation for a workspace or
- * Slack scope, then the binding generation for a Slack scope, then the person's personal context grant in a Slack DM,
- * each read under the row lock that its narrowing writers take. Capture and recheck take the same guards in that order
- * and lock nothing else: never the connection or a source row, which a Slack receive transaction can hold. Only a
- * missing or a stale proof refuses.
+ * The local authority of a mentor admission: the account generation, then the workspace and the membership for a
+ * workspace or Slack scope, then the binding generation for a Slack scope, then the person's personal context grant in
+ * a Slack DM, each read under the row lock that its narrowing writers take. Capture and recheck take the same guards in
+ * that order and lock nothing else. Only a missing or a stale proof refuses.
  *
- * <p>A guard read never waits: it skips a row that a writer holds, with no error. Any write of the account or the
- * workspace row holds it, also an unrelated edit such as a profile change, so a skipped guard is read again after a
- * short pause, at most {@link #READS} times. A guard that stays held answers busy. The reads run in the caller's
- * transaction and keep its locks while they pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY}
- * counts a held guard that a later read found free ({@code recovered}), and one that stayed held: {@code busy} when
- * that fails the caller's work, {@code retried} when the caller tries again within its own short limit
- * ({@link OnBusy#RETRY}).
+ * <p>A guard read never waits: it skips a row that a writer holds, with no error. Any write of the account, the
+ * workspace or the connection row holds it, also an unrelated edit such as a profile change, and so does the receipt of
+ * a Slack event on the connection. A skipped guard is thus read again after a short pause, at most {@link #READS}
+ * times. A guard that stays held answers busy. The reads run in the caller's transaction and keep its locks while they
+ * pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY} counts a held guard that a later read found
+ * free ({@code recovered}), and one that stayed held: {@code busy} when that fails the caller's work, {@code retried}
+ * when the caller tries again within its own short limit ({@link OnBusy#RETRY}).
  *
  * <p>No audience has a local reader policy yet: a stamp with another reader epoch is refused. A Slack actor's exact
  * link is checked at capture; a later unlink raises the account generation, so the recheck needs only the generation.
@@ -53,11 +52,12 @@ import org.springframework.transaction.annotation.Transactional;
  * names a grant holds it again after every other guard; a grant that no longer holds at that generation ends the grant,
  * not the request ({@link Recheck#GRANT_ENDED}). An app stamp never names a grant.
  *
- * <p>A Slack recheck refuses one person without touching the others on the same connection. It compares that
- * person's account generation, which their unlink and every narrowing of their membership raise, and it requires a
- * current membership in an active workspace under the workspace guard. It never compares the workspace generation,
- * which another member's narrowing raises. The binding generation covers the whole connection, and the workspace
- * leaving active advances it, so a resume revives no Slack stamp.
+ * <p>A recheck refuses one person without touching the others of the workspace. It compares that person's account
+ * generation, which their unlink and every narrowing of their membership raise, so a leave ends the stamp also after
+ * they joined again. It also requires a current membership in an active workspace under the workspace guard. It never
+ * compares the workspace generation, which another member's narrowing raises. So an app stamp is refused while the
+ * workspace is paused, and is current again after a resume. In Slack, the binding generation covers the whole
+ * connection, and the workspace leaving active advances it, so a resume revives no Slack stamp.
  */
 @Slf4j
 @Component
@@ -126,8 +126,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
                 || actor.nativeActorId().isBlank()
                 || binding.teamId().isBlank()
                 || !isSlack(audience, binding.connectionId())) return new Capture.Refused();
-        Optional<Long> provider = PersonSourceNamespace.from(SLACK, null)
-                .flatMap(namespace -> providers.findProviderId(SLACK, namespace.serverUrl()));
+        Optional<Long> provider = providers.findProviderId(SLACK, PersonSourceNamespace.SLACK_URL);
         if (provider.isEmpty()) return new Capture.Refused();
         long asker = linked;
         long providerId = provider.get();
@@ -174,26 +173,16 @@ class LocalMentorAuthorization implements MentorAuthorization {
         boolean app = isApp(audience) && stamp.consentEpoch() == ScopeStamp.NO_GRANT;
         return switch (stamp.authority()) {
             case AuthorityScope.Personal() -> app ? currentAccount(stamp, onBusy) : Recheck.STALE;
-            case AuthorityScope.Workspace(long workspace, long generation) ->
+            case AuthorityScope.Workspace(long workspace, long _) ->
                 app
-                        ? then(
-                                currentAccount(stamp, onBusy),
-                                () -> matches(
-                                        hold(
-                                                Guard.WORKSPACE,
-                                                onBusy,
-                                                () -> workspaces.holdMember(workspace, stamp.accountId())),
-                                        generation))
+                        ? then(currentAccount(stamp, onBusy), () -> currentMember(stamp, workspace, onBusy))
                         : Recheck.STALE;
             case AuthorityScope.Slack slack ->
                 isSlack(audience, slack.bindingId())
                         ? then(
                                 currentAccount(stamp, onBusy),
                                 () -> then(
-                                        present(hold(
-                                                Guard.WORKSPACE,
-                                                onBusy,
-                                                () -> workspaces.holdMember(slack.workspaceId(), stamp.accountId()))),
+                                        currentMember(stamp, slack.workspaceId(), onBusy),
                                         () -> currentSlack(stamp, slack, audience, onBusy)))
                         : Recheck.STALE;
         };
@@ -203,6 +192,14 @@ class LocalMentorAuthorization implements MentorAuthorization {
     private Recheck currentAccount(ScopeStamp stamp, OnBusy onBusy) {
         return matches(
                 hold(Guard.ACCOUNT, onBusy, () -> accounts.holdActive(stamp.accountId())), stamp.accountGeneration());
+    }
+
+    private Recheck currentMember(ScopeStamp stamp, long workspace, OnBusy onBusy) {
+        return switch (hold(Guard.WORKSPACE, onBusy, () -> workspaces.holdMember(workspace, stamp.accountId()))) {
+            case Hold.Held<Long> _ -> Recheck.CURRENT;
+            case Hold.Missing<Long> _ -> Recheck.STALE;
+            case Hold.Busy<Long> _ -> Recheck.BUSY;
+        };
     }
 
     /** The binding guard, then the grant that the stamp names, if any: the grant is the last authority row. */
@@ -281,14 +278,6 @@ class LocalMentorAuthorization implements MentorAuthorization {
     private static Recheck matches(Hold<Long> hold, long stamped) {
         return switch (hold) {
             case Hold.Held<Long>(Long current) -> current == stamped ? Recheck.CURRENT : Recheck.STALE;
-            case Hold.Missing<Long> _ -> Recheck.STALE;
-            case Hold.Busy<Long> _ -> Recheck.BUSY;
-        };
-    }
-
-    private static Recheck present(Hold<Long> hold) {
-        return switch (hold) {
-            case Hold.Held<Long> _ -> Recheck.CURRENT;
             case Hold.Missing<Long> _ -> Recheck.STALE;
             case Hold.Busy<Long> _ -> Recheck.BUSY;
         };

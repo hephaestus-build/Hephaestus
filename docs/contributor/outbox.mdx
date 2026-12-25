@@ -22,15 +22,18 @@ The architecture tests enforce this boundary.
 A durable effect is one action in the `agent_action` table.
 Email uses `EMAIL`.
 Product-feedback issues use `FILE_ISSUE`, `PUBLISH_REPORT`, `CLEANUP_ISSUE` and `TRANSFER_ISSUE`.
-Model drafts use `DRAFT_REPORT`.
 Feedback on the reviewed work uses `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` and `RETRACT_FEEDBACK`.
 
 A review command that produces no feedback uses `REVIEW_COMMAND_REPLY`.
 Each action identifies the workspace, provider and native comment.
-Before each write, the adapter reads the comments on the pull request or the notes on the merge request.
+Before the write, the adapter reads the comments on the pull request or the notes on the merge request.
 It looks for the command and a reply that the connected account wrote with the same delivery key.
 If it finds a reply, the provider's comment ID becomes the receipt.
 An incomplete read prevents the write. A complete read without the command cancels the reply.
+If an earlier attempt may have written, the adapter reads again and does not write a second time.
+Somebody can have deleted the reply, so a complete read without it does not prove that nothing was posted.
+If no read finds the reply, the action ends `UNCERTAIN` at its last attempt.
+The exception is a [restore check](#the-restore-barrier) that ends `ABSENT`: if the action has no write marker then, the reply is posted.
 GitLab replies stay in the original discussion.
 
 Slack answers use `SLACK_POST`.
@@ -38,6 +41,12 @@ Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 A person's erasure deletes Hephaestus's own Slack replies with `SLACK_REPLY_DELETE`.
 Its payload names only the reply record that the erasure request owns, and the adapter writes each outcome there.
+If the author of a question deletes it, the action of its answer takes the answer back.
+It starts a new revision that wants the answer gone, if Slack posted the answer less than 24 hours before the delete.
+If the outbox no longer has the action, it adds one that wants the answer gone.
+If nobody knows whether the answer arrived, the end of its post counts as its time.
+The adapter then reads the direct message and deletes the answer that it finds.
+Only a complete history proves that the answer is not there.
 
 One executor carries out the actions on every server replica.
 [ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) records why there is one outbox.
@@ -55,11 +64,25 @@ Then the action exists exactly when the change commits.
 | `workspaceId` | The workspace of the effect. It is null only for an instance-level kind, such as an email to an account. |
 | `laneKey` | Actions with the same key never run at the same time, and run in id order. Use one key for every write to one target, and enqueue them under the target's lock when their order matters. |
 | `idempotencyKey` | The natural key of the effect. A second enqueue with the same key returns the first action and changes nothing. |
+| `wanted` | What the action wants at the provider: `PRESENT`, its effect is there, or `GONE`, for a removal. The kind gives it. `ActionRequest.removing()` sets `GONE` for a removal of a kind that also posts. |
 | `payload` | What the adapter needs, as JSON. Keep it to identifiers where the adapter can read the rest. |
 | `subjectAccountId` | The account that the effect addresses. The erasure of that account deletes the action. A claim of an unclaimed account moves it to the claiming account. |
 | `nativeRecipient` | The verified `PersonIdentity` that the effect addresses. Set it for a provider recipient who can have no Hephaestus account. Erasure matches its exact provider, team and subject, including after the payload is cleared. |
 | `maxAttempts` | The attempts before the action ends `FAILED` with `ATTEMPTS_EXHAUSTED`. |
 | `expiresAt` | When an action is no longer worth carrying out, if it has not started or if a lost lease wrote nothing. |
+
+### Send an effect again
+
+One key has one row for as long as the row exists.
+If an effect can be wanted again after its action ended, call `ActionRevisions.enqueueAgain` and name the ends after which it is wanted again.
+The ended action then starts a new revision: `wanted_revision` rises by one, and the row gets the payload, the lane, the expiry and the attempts of the new request.
+It gets the same restore check as a new action.
+It keeps its id, its epoch and what was seen at the provider, so a late result of an earlier revision changes nothing.
+Because a lane runs in id order, it can go before an action that waits in its lane.
+
+A live action, or one that ended in another way, stays as it is.
+`guard_agent_action` refuses a new revision of feedback on the work, whose copies have their own records, and of an email whose arrival is unknown.
+Three callers use it: the notice before the first answer in a Slack direct message, a Slack notice whose message was edited, and the removal of the answer to a deleted Slack question.
 
 Do not call a provider for an effect yourself.
 `OutboundEgressArchitectureTest` refuses a call to `ActionAdapter.execute` from any class except `ActionExecutor`.
@@ -72,19 +95,56 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 
 | From | To | When |
 | --- | --- | --- |
-| `PROPOSED` | `ADMITTED`, `CANCELLED` | The server admits or refuses an agent's proposal. |
 | `ADMITTED` | `EXECUTING` | A claim takes the action. The epoch and the attempt rise by one. |
 | `ADMITTED` | `CANCELLED` | The action expired before it started. |
 | `EXECUTING` | `EXECUTING` | A claim takes the action again after its lease expired, before the action expires or to read back a write that may have started. The epoch and the attempt rise by one. |
-| `EXECUTING` | `ADMITTED` | A proven retry, a deferral, or an attempt that leaves the decision to a pending restore check. |
+| `EXECUTING` | `ADMITTED` | The action waits for its next attempt or for its restore check, and no write may have reached the provider. |
 | `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. A restore check that found the effect ends it `DONE` after its lease expired. |
-| `PROPOSED`, `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
-| `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
+| `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
+| `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
+
+The table is for one revision. Only a new revision takes an ended action back to `ADMITTED` ([Send an effect again](#send-an-effect-again)).
 
 An ended action keeps no payload.
 An uncertain write on the work can record its resolution once. Its original outcome stays in the row.
 Each path that deletes feedback and keeps its actions records `ERASED` in the same transaction, because no later check can prove the write.
 Every ended action has a `stop_reason`.
+
+### What was seen at the provider
+
+`seen` says what Hephaestus last knew of the effect at the provider. It stays when a new revision starts.
+
+| `seen` | Meaning |
+| --- | --- |
+| `NOTHING` | No write of this action can have reached the provider. |
+| `PRESENT`, `GONE` | The provider confirmed what the action wants. Every action that ends `DONE` has the value of `wanted`. |
+| `UNKNOWN` | A write may have reached the provider. A live action with its fence set and an `UNCERTAIN` action always have it. |
+
+`MessageRule.begin` reads it before each attempt:
+
+- With the fence set, the attempt reads back first, as its kind permits.
+- Without the fence and with `NOTHING`, the attempt writes.
+- Without the fence and with another value, the provider may already hold an effect. `ActionAttempt.lookFirst()` is then true. A removal does not use it. The adapter of a post looks for the earlier effect one time and writes in the same attempt unless it finds it. A look that fails, or that the provider limits, does not hold the write back.
+
+The adapter of a conversation's effects reads before every write, so it needs no `lookFirst()`.
+If that read is incomplete or finds more than one post, the effect ends unconfirmed.
+If Slack limits the read or does not answer it, the effect waits for its next attempt while its deadline permits.
+
+### A workspace that is not active
+
+Each adapter answers `whileInactive` for its action. The executor asks before the attempt, again in the write fence, and after an attempt that reached nobody.
+
+| Answer | Actions | What happens |
+| --- | --- | --- |
+| `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | An action that is due ends `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send it. If its write may have started, it runs, because only a readback can settle it. |
+| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the resolution of a thread | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
+| `ADAPTER_DECIDES` | A deletion for an erasure or for a deleted question, an effect of a conversation, an email, and a private report | The action runs. |
+
+A deletion for an erasure or for a deleted question, the confirmation of a consent withdrawal, and a restore check still reach Slack.
+The readback of a started write on the work still reaches GitHub and GitLab (`ConnectionPurpose.STARTED_WRITE`).
+Slack has no such purpose, so a started Slack post or notice of a suspended workspace is not read back and ends `UNCERTAIN`.
+An erasure or a purge that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
+A purge refuses such a write before it ends a connection (`UnresolvedCopyPurgeGuard`), because the readback needs it.
 
 ## The lease and the fence
 
@@ -116,29 +176,60 @@ It sets `write_started_at` in its own short transaction.
 It refuses when another claim took the action, when an erasure deleted it, or when less than 60 seconds of the lease are left.
 The provider call must end within those 60 seconds.
 If the lease check refuses, the adapter must not call the provider and returns `Abandoned`.
+
+The same transaction first asks the adapter whether the source still permits the write (`ActionAdapter.sourceIsCurrent`).
+There is no default answer, so an adapter without a decision does not compile.
+An adapter that needs no check returns true and gives the reason in its comment.
+The attempt reads the provider before this point, so a check at its start does not replace this one.
+The check locks the row that can withdraw the write, where the table names one, until the start commits.
+
+| Kind | The write starts only while |
+|---|---|
+| `FILE_ISSUE` | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries (locks the report) |
+| `PUBLISH_REPORT` | its reporter still allows a public issue (locks the report; the proof of the create; a refusal gets a comment) |
+| `REVIEW_COMMAND_REPLY` | the workspace still monitors the work, through the connection that the reply was queued under (locks the connection) |
+| `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
+| `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
+| `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
+| `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
+| `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
+| `SLACK_POST` that wants the answer gone | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
+| `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE` | no check: nothing takes the erasure or the move to private back |
+
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
 The write transaction locks the question and checks that it is still present and unredacted.
 For a Slack post, the same transaction checks Silent Mode after the source check.
 It checks the remaining lease again before it sets the write marker.
 After that transaction commits, the gateway calls Slack without another settings read.
-If the source check refuses, the executor ends the action as `CANCELLED` with `WITHDRAWN`.
-A Slack 429 defers the action so the next attempt checks its source again.
+If the source check refuses, the executor ends the action as `CANCELLED` with `WITHDRAWN`, whatever the adapter returns.
+After a Slack 429 the action waits, and the next attempt checks its source again.
 No provider call runs inside a transaction ([Transactions and side effects](./transactions.mdx)).
 
 ## What an adapter returns
 
+`MessageRule` decides the next step of an action from the result, the attempts, the fence, the lease, the expiry and the restore check.
+It is a plain function, and `WaitingWorkTest` lists its cases.
+The SQL of the outbox selects the due rows, compares the epoch and writes the step.
+
+A result clears only a fence that its own attempt set.
+If an earlier attempt may have written, the action keeps its fence through each wait, stays `EXECUTING`, and the next attempt reads back first.
+An adapter can write again without that read only if a second write is harmless, such as a delete.
+Only `Absent` clears the fence of an earlier attempt.
+
 | Result | Use it when | Usual outcome | While a restore check is `PENDING` |
 | --- | --- | --- | --- |
 | `Done` | The provider confirmed the effect. | `DONE`, with the provider's reference in `readback_ref`. | `DONE` settles the check as `FOUND`. |
-| `Retry` | The provider proved that it holds nothing, and a later attempt may succeed. | `ADMITTED` after the wait, or `FAILED` at the last attempt. The fence is cleared. | At the last attempt, `ADMITTED` with the check due now. Otherwise unchanged. |
-| `Defer` | Not now, and nothing was written, such as a rate limit. | `ADMITTED` after the wait. The attempt does not count. | The check stays pending. |
-| `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. | At the last attempt, `ADMITTED` with the check due now. Otherwise the check waits for the lease to end. |
-| `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. | `ADMITTED` with the check due now. |
-| `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. | `ADMITTED` with the check due now. |
-| `Cancelled` | Nothing should be written. | `CANCELLED`. | `ADMITTED` with the check due now. |
+| `Retry` | The provider proved that it holds nothing from this attempt, and a later attempt may succeed. | `ADMITTED` after the wait, or `FAILED` at the last attempt. With the fence of an earlier attempt, `UNCERTAIN` at the last attempt. | At the last attempt, the check is due now. Otherwise unchanged. |
+| `NotWritten` | The provider refused the one write of this attempt, such as with a rate limit, or the write never left. | `ADMITTED` after the wait. The attempt does not count. | The check stays pending. |
+| `Defer` | Not now: a pace, a workspace that is not active, or a write that can still arrive. Also when a first call went out and a later one was refused. | `ADMITTED` after the wait, or `EXECUTING` if the fence is set. The attempt does not count. An at-most-once kind with its fence set ends `UNCERTAIN`. | The check stays pending. It waits for the lease to end. |
+| `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. | At the last attempt, the check is due now. Otherwise it waits for the lease to end. |
+| `Absent` | A complete read proves that the effect of an earlier write does not exist. | `ADMITTED` after the wait, without the fence. Only a kind with `ActionKind.absenceProvable` permits this. For each other kind it is a `Reread`, because people can delete a comment or an issue. | The check stays pending. |
+| `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. | The check is due now. |
+| `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. | The check is due now. |
+| `Cancelled` | Nothing should be written. | `CANCELLED`. | The check is due now. |
 | `Abandoned` | The fence refused. | Nothing. Another holder owns the action. | The check stays pending. |
 
-An exception from an adapter counts as `Retry` before the fence.
+An exception from an adapter counts as `Retry` before the fence, and as `Defer` if a limit of the provider caused it.
 After the fence, it counts as `Reread` for a kind that reads back, and as `Uncertain` for an at-most-once kind.
 `ABSENT` ends an action whose readback proved that the effect does not exist and should not be made now.
 
@@ -178,11 +269,14 @@ A feedback owns the actions whose idempotency keys start with `feedback:<feedbac
 `FeedbackSendQueue` enqueues the sends in the transaction that changes the feedback, under the feedback's row lock.
 A new send cancels only pending sends of that feedback.
 A correction waits for proof of its own feedback's uncertain write. It can remove feedback while another write on the same target waits for proof.
-**Check delivery** is available in the feedback drawer when a queued removal still waits for proof of its own write. The check replaces that removal, runs ahead of pending posts and edits, and queues the removal again after proof.
+**Check delivery** is available in the feedback drawer when a queued removal or readback still waits for proof of its own write. The check replaces that send and runs ahead of pending posts and edits. After proof, the removal is queued again.
 While a send runs, `queue` refuses a new send with 409. A caller that sees a running send leaves the correction to it.
 
 When a send ends, its `ended` hook decides, under the feedback's lock, whether the send owes a correction, and queues it.
 So a decision or a mark that commits while the send runs is never lost.
+The hook also settles the feedback's uncertain write when each copy that the write started has a receipt or is proved absent.
+Thus, a send that stores its last receipt and then loses its lease, fails, or ends unproven after a restore does not hold the lane.
+A write with an unknown copy keeps the lane. **Check delivery** is available for it while no check of it is in progress.
 
 The copies keep their own write fences.
 A send calls `beginWrite` before it fences a copy.
@@ -213,7 +307,7 @@ It uses the result and the question state to decide what the outbox does next.
 | --- | --- | --- | --- |
 | Absent | Skipped | Attempt the post with fresh admission. | Withdraw the reply. |
 | Present | Matching post found | Confirm delivery. | Confirm delivery. |
-| Present | Complete history, no match | Retry. The outbox clears the marker so the next attempt needs fresh admission. The last attempt ends as `FAILED/ATTEMPTS_EXHAUSTED`. | Withdraw the reply. |
+| Present | Complete history, no match | Return `Absent`. The outbox clears the marker so the next attempt needs fresh admission. The last attempt ends as `FAILED/ATTEMPTS_EXHAUSTED`. | Withdraw the reply. |
 | Present | Incomplete history, no match | Keep the marker and read again. | Keep the marker and read again. |
 | Present | Unreadable history | Keep the marker and read again. | Keep the marker and read again. |
 
@@ -223,9 +317,10 @@ For a Slack digest or notice, a complete readback with no match ends the action 
 
 ## Retention and erasure
 
-The executor deletes an ended action 30 days after it ended, except `SLACK_POST`.
+The executor deletes an ended action 30 days after it ended, except a `SLACK_POST` that wants its answer present.
 Slack actions retain their outcome and idempotency key while their question or digest entry remains unredacted.
-The durable ledger change event removes the terminal action after source redaction commits.
+The durable ledger change event removes the terminal action, or takes its answer back, after source redaction commits.
+If only the answer is redacted and Slack never confirmed its post, the action stays with the question: a later delete of the question can find the answer by its delivery key.
 If an action is still live then, its settlement removes it after recording any feedback receipts.
 A turn notification never enqueues an action, so a late notification cannot repeat a removed post.
 
@@ -254,10 +349,17 @@ An action that was live then can have reached its provider later, and the restor
 The restore barrier holds every send until each such action is checked or suppressed.
 The code is `RestoreBarrier`, `RestoreChecks` and `RestoreCheckStore`.
 
+The `erasure-recovery` profile raises the barrier and turns on Silent Mode in one transaction, after the privacy journal replay (`RestoreBarrierEngagement`).
+`restore_barrier.raised_for_restore_point` names the recovery point.
+A restart for the same recovery point keeps a barrier that is up, with its check results. Any other start of the profile raises a new one.
+The lift does not wait for Silent Mode.
+After the lift, a refusal by Silent Mode ends an action as at any other time.
+Thus most released sends are withheld and not sent later.
+
 While the barrier is up:
 
 - No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).
-- `OutboundEgressGuard` refuses every delivery write. A maintenance write that repeats no effect, such as a GitLab token rotation, asks `maintenanceAllowed` and passes.
+- `OutboundEgressGuard` refuses every delivery write. The GitLab token rotation repeats no effect, so it does not ask the guard. It asks `SilentModeQuery`, and it waits while [provider changes are stopped](./provider-resource-cleanup.mdx#stop-provider-changes-at-another-address).
 - The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
 
 Each action kind declares a restore scope rule, and every request carries the scope that rule requires.
@@ -293,6 +395,13 @@ Each end takes a share lock on the barrier row, so a lift or a new restore canno
 The audit event is written before the first end, because the stop uses one transaction for each check.
 An action under a live attempt lease stays pending.
 
+After the lift, an instance admin can hold sends again from now (`POST /admin/restore-barrier/hold`).
+The request names the lift with the exact `heldSince` and `liftedAt` strings from the report.
+The transaction locks that lift and calls `RestoreBarrier.raise` to mark all live actions.
+It then records the previous hold and lift times, the new hold time and the number of marked actions in the audit log.
+If the audit write fails, the transaction rolls back the new hold and its marks.
+A stopped send stays stopped.
+
 `RestoreBarrierReport` shows the barrier, the count of each outcome and the marked actions, with no payload or recipient.
 
 The raise also marks an action that an attempt holds under a live lease.
@@ -304,14 +413,14 @@ The executor's lease rule cannot tell an attempt that runs now from a lease that
   A late confirmation can still settle the action if the epoch matches.
   A check with the old token then records nothing.
 - The barrier itself can cause a `CANCELLED` result with `SILENCED` when the guard refuses a write.
-  All `CANCELLED`, `FAILED` and `UNCERTAIN` results return the action to `ADMITTED`.
+  All `CANCELLED`, `FAILED` and `UNCERTAIN` results leave the action to its check.
   So does a `Retry` or `Reread` at the last attempt.
-  The statement clears the lease and write fence, keeps the payload and makes the pending check due now.
-  Without the fence, the next attempt does not read back first.
-  The check's read by the marker takes the place of that read.
+  The statement keeps the payload and makes the pending check due now.
+  If no write may have reached the provider, the action returns to `ADMITTED`.
+  Otherwise it keeps its fence and stays `EXECUTING` with a lease that ends now, so the first attempt after the lift reads back first.
   The attempt does not count, so even at the limit an `ABSENT` action can run again after the lift.
 - A `Defer` leaves the check pending.
-  With attempts left, a `Retry` releases the lease and a `Reread` holds it until its wait ends.
+  With attempts left, a `Retry` releases the lease, unless an earlier attempt may have written. A `Reread` holds it until its wait ends.
 - If the restore brought back a lease without its attempt, the check waits until the lease runs out.
 - The guard trigger lets only a write without a check token end an action as `FOUND` under a live lease. A check holds a token.
 
@@ -502,7 +611,7 @@ A reader that decodes the row, such as the feedback send lane, fails on an unkno
 
 ## Add a kind
 
-1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`.
+1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`. If the kind removes something at the provider, add it to `ActionKind.wanted()`.
 2. Add the value to `ck_agent_action_kind` in your branch's changelog. If the kind is at most once, add it to `guard_agent_action`. If it is instance-level, add it to `ck_agent_action_workspace`.
 3. Write the adapter in the module that owns the effect. Declare what it decodes in `variants()` ([Rows from a newer build](#rows-from-a-newer-build)).
    If the kind's restore treatment is `CHECK`, declare `check` in the adapter itself. `RestoreCheckCoverageArchTest` fails on an adapter that inherits it.

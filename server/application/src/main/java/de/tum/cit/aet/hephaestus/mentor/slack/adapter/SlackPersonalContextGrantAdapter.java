@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
@@ -22,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Holds a grant for the mentor's authorization, and ends it with the relationship it names. A departure or an unlink
- * revokes it in the writer's own transaction, so a rejoin or relink needs a new choice.
+ * revokes it, and a removal of the Slack app deletes it, in the writer's own transaction. So a rejoin, a relink or a
+ * reconnect needs a new choice.
  */
 @Component
 @ConditionalOnServerRole
@@ -55,6 +58,12 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
+    public void onRemoval(ConnectionLifecycleEvent.Removed event) {
+        if (event.kind() == IntegrationKind.SLACK) grants.deleteByWorkspaceId(event.workspaceId());
+    }
+
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
     public void onUnlink(AccountSecurityChangedEvent event) {
         if (event.kind() != AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED) return;
         // An instance without a Slack provider holds no grant: a read that creates nothing.
@@ -63,7 +72,7 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
         long slack = found.get();
         Set<String> linked = identities.activeLinksForAccount(event.accountId()).stream()
                 .filter(link -> link.providerId() == slack)
-                .map(link -> link.teamKey() + "/" + link.providerUserKey())
+                .map(link -> link.providerTeamId() + "/" + link.providerUserKey())
                 .collect(Collectors.toSet());
         grants.findByAccountIdAndRevokedAtIsNull(event.accountId()).stream()
                 .filter(grant -> !linked.contains(grant.getTeamId() + "/" + grant.getSlackUserId()))

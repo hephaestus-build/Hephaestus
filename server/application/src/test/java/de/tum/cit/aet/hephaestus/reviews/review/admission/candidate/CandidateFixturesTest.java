@@ -4,9 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
+import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
+import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorsenedBasis;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +29,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -29,6 +47,66 @@ class CandidateFixturesTest extends BaseUnitTest {
     private static final String FIXTURES = "practice-results/";
 
     @Test
+    void shouldKeepTheScopeWhenCompleteReceiptsCoverEveryRange() throws IOException {
+        var candidate = fixture("scoped-met.json");
+        var coverage = CandidateParser.parse(candidate).coverage();
+        var stored = MAPPER.valueToTree(coverage);
+        assertThat(stored).isEqualTo(candidate.path("coverage"));
+        assertThat(ResultCoverage.stored(MAPPER, stored)).isEqualTo(coverage);
+
+        var receipt = (ObjectNode) candidate.path("coverage").path("receipts").get(0);
+        receipt.put("status", "TRUNCATED");
+        assertRefused(candidate, CandidateRefusal.COVERAGE_INCONSISTENT);
+        receipt.put("status", "COMPLETE").put("version", "another-patch");
+        assertRefused(candidate, CandidateRefusal.COVERAGE_INCONSISTENT);
+    }
+
+    @Test
+    void shouldRefuseAScopeWhenItsCountsDisagreeWithItsRangesOrPaths() throws IOException {
+        var valid = fixture("scoped-met.json");
+        Map<String, Consumer<ObjectNode>> disagreements = Map.of(
+                "a range starts inside the one before it",
+                        scope -> range(scope, 1).put("start", 5).put("end", 6),
+                "a range ends before it starts",
+                        scope -> range(scope.put("linesIn", 2), 1).put("end", 8),
+                "a range ends after the patch",
+                        scope -> range(scope, 1).put("start", 16).put("end", 17),
+                "the ranges hold fewer lines than the scope counts", scope -> scope.put("linesIn", 5),
+                "more paths are excluded than files are left out", scope -> scope.put("filesOut", 0));
+
+        disagreements.forEach((name, disagree) -> {
+            var candidate = valid.deepCopy();
+            disagree.accept(scope(candidate));
+            assertCoverageInconsistent(candidate, name, "scope counts disagree");
+        });
+
+        var endsWithThePatch = valid.deepCopy();
+        scope(endsWithThePatch).put("linesOut", 6);
+        assertThat(CandidateParser.parse(endsWithThePatch)).isInstanceOf(MetCandidate.class);
+    }
+
+    @Test
+    void shouldCountOnlyALineReadOfTheScopedPatchAsAReceiptForItsRange() throws IOException {
+        var valid = fixture("scoped-met.json");
+        Map<String, Consumer<ObjectNode>> otherReads = Map.of(
+                "another path",
+                        receipt -> receipt.put("path", "work/change/other.patch")
+                                .put("sourcePath", "work/change/other.patch"),
+                "another source path", receipt -> receipt.put("sourcePath", "work/change/other.patch"),
+                "no line numbers", receipt -> receipt.remove(List.of("startLine", "endLine")));
+
+        otherReads.forEach((name, change) -> {
+            var candidate = valid.deepCopy();
+            change.accept(receipt(candidate, 0));
+            assertCoverageInconsistent(candidate, name, "needs read receipts");
+        });
+
+        var oneReadOfAllRanges = valid.deepCopy();
+        receipt(oneReadOfAllRanges, 0).put("startLine", 1).put("endLine", 10);
+        assertThat(CandidateParser.parse(oneReadOfAllRanges)).isInstanceOf(MetCandidate.class);
+    }
+
+    @Test
     void shouldRequireTheFindingOrQuestionThatJustifiesTheOutcome() {
         var coverage = new HostCoverage(true, List.of(), 0, 0, 0, List.of());
         assertThatThrownBy(() -> new NotMetCandidate(
@@ -39,6 +117,90 @@ class CandidateFixturesTest extends BaseUnitTest {
                         new CouldNotDetermineCandidate("Name", "Unknown unit", List.of(), coverage, null, List.of()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("question");
+    }
+
+    /** A new text of a result fails here until {@link Candidate#withWords} changes it or this test names it as exact. */
+    @Test
+    void shouldChangeEachTextThatTheSessionWroteAndNoOtherWhenTheWordsChange() {
+        var source = new SourceKind("scm.pull-request.diff");
+        var cited = new EvidenceCitation(
+                source, "context/diff.patch", "src/App.java", CitationSide.NEW, null, 1, 1, "a quote", null, null);
+        var coverage = new HostCoverage(
+                true,
+                List.of(),
+                1,
+                0,
+                0,
+                List.of(new ReadReceipt(
+                        source, "repos/HEAD", ".", "v1", ReadReceiptStatus.SEARCHED, null, null, null, "word", 0)));
+        var search = new SearchWarrant(List.of(source), "looked for", "a boundary", "the hits");
+        var example = new ResultExample(cited, "a note");
+        var questions = List.of(new OpenQuestion("a question", "what settles it", cited));
+        var problems = Stream.of(
+                        new IntroducedBasis(0, "a reason"),
+                        new WorsenedBasis(0, 0, "a reason"),
+                        new DutyBasis("a criterion", 0, "a reason"),
+                        new StateBasis("a reason"))
+                .map(basis -> new CandidateProblem(
+                        "a-key", Severity.MINOR, "a problem", "why it is one", List.of(cited), basis, "a next step"))
+                .toList();
+        var changed = new TreeSet<String>();
+        var exact = new TreeSet<String>();
+
+        Stream.of(
+                        new MetCandidate("a summary", "why", List.of(cited), coverage, example, search),
+                        new NotMetCandidate(
+                                "a summary", "why", List.of(), coverage, problems, example, search, questions),
+                        new DoesNotApplyCandidate(
+                                "a summary",
+                                "why",
+                                List.of(cited),
+                                coverage,
+                                new InapplicabilityWarrant(
+                                        List.of(source), "a prerequisite", "what rules it out", "the hits")),
+                        new CouldNotDetermineCandidate("a summary", "why", List.of(cited), coverage, search, questions))
+                .map(candidate -> candidate.withWords(words -> "changed"))
+                .forEach(candidate -> texts("", MAPPER.valueToTree(candidate), (field, text) -> {
+                    if (text.equals("changed")) changed.add(field);
+                    else exact.add(field);
+                }));
+
+        assertThat(changed)
+                .containsExactlyInAnyOrder(
+                        "summary",
+                        "explanation",
+                        "nextStep",
+                        "note",
+                        "openQuestion",
+                        "wouldSettleIt",
+                        "lookedFor",
+                        "boundary",
+                        "hits",
+                        "ruledOutBy");
+        assertThat(exact)
+                .containsExactlyInAnyOrder(
+                        "quote",
+                        "criterionQuote",
+                        "prerequisite",
+                        "pattern",
+                        "key",
+                        "path",
+                        "sourcePath",
+                        "sourceKind",
+                        "consulted",
+                        "side",
+                        "version",
+                        "status",
+                        "severity",
+                        "type",
+                        "source");
+    }
+
+    /** Each text of a JSON value with the name of its field; a text in a list has the name of the list. */
+    private static void texts(String field, JsonNode json, BiConsumer<String, String> found) {
+        if (json.isString()) found.accept(field, json.asString());
+        else if (json.isArray()) json.forEach(item -> texts(field, item, found));
+        else json.properties().forEach(entry -> texts(entry.getKey(), entry.getValue(), found));
     }
 
     private static final Map<String, Class<? extends Candidate>> CANDIDATES = Map.of(
@@ -110,7 +272,7 @@ class CandidateFixturesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseInvalidWireValuesAndDeferQuoteOverlapToVerification() throws IOException {
+    void shouldRefuseInvalidWireValues() throws IOException {
         Map<String, JsonNode> invalid = resources("invalid-*.json");
         JsonNode sidecar = Objects.requireNonNull(invalid.remove("invalid-refusals.json"), "invalid-refusals.json");
         Map<String, String> codes = new LinkedHashMap<>();
@@ -119,17 +281,11 @@ class CandidateFixturesTest extends BaseUnitTest {
 
         assertThat(codes.keySet()).as("the sidecar names every invalid fixture").isEqualTo(invalid.keySet());
         invalid.forEach((name, fixture) -> {
-            if (CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM.wireValue().equals(codes.get(name))) {
-                assertThat(CandidateParser.parse(fixture)).as(name).isInstanceOf(NotMetCandidate.class);
-            } else {
-                assertThatThrownBy(() -> CandidateParser.parse(fixture))
-                        .as(name)
-                        .isInstanceOfSatisfying(
-                                CandidateRefusedException.class,
-                                refused -> assertThat(refused.reasonCode())
-                                        .as(name)
-                                        .isEqualTo(codes.get(name)));
-            }
+            assertThatThrownBy(() -> CandidateParser.parse(fixture))
+                    .as(name)
+                    .isInstanceOfSatisfying(
+                            CandidateRefusedException.class,
+                            refused -> assertThat(refused.reasonCode()).as(name).isEqualTo(codes.get(name)));
         });
     }
 
@@ -368,6 +524,27 @@ class CandidateFixturesTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         CandidateRefusedException.class,
                         refused -> assertThat(refused.refusal()).isEqualTo(expected));
+    }
+
+    private static void assertCoverageInconsistent(JsonNode value, String name, String reason) {
+        assertThatThrownBy(() -> CandidateParser.parse(value))
+                .as(name)
+                .hasMessageContaining(reason)
+                .isInstanceOfSatisfying(
+                        CandidateRefusedException.class,
+                        refused -> assertThat(refused.refusal()).isEqualTo(CandidateRefusal.COVERAGE_INCONSISTENT));
+    }
+
+    private static ObjectNode scope(ObjectNode candidate) {
+        return (ObjectNode) candidate.path("coverage").path("scope");
+    }
+
+    private static ObjectNode range(ObjectNode scope, int index) {
+        return (ObjectNode) scope.path("ranges").get(index);
+    }
+
+    private static ObjectNode receipt(ObjectNode candidate, int index) {
+        return (ObjectNode) candidate.path("coverage").path("receipts").get(index);
     }
 
     private static ObjectNode evidence(ObjectNode candidate) {

@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -13,33 +16,60 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** A command has one answer even if the event, the attempt or the provider's response is lost. */
+/** After a write that may have reached the provider, an attempt only reads. A restore check can allow a new write. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
+    private static final Duration SHORTEST_WAIT = Duration.ofSeconds(1);
+
     private final AgentActions actions;
     private final List<ScmCommentReplySink> sinks;
+    private final ConnectionQueries.Activity connections;
+    private final WorkDeliveryTarget targets;
+    private final RequestAnswerText answerText;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
-    record Payload(IntegrationKind provider, String command, long itemId, String address, String text) {}
+    /** @param connectionId the connection when the answer was queued; null when there was none, or in an older row */
+    record Payload(
+            IntegrationKind provider,
+            String command,
+            long itemId,
+            String address,
+            String text,
+            @Nullable Long connectionId) {}
 
     @Override
     public void reply(
             IntegrationKind provider, String command, long workspaceId, long itemId, String address, String text) {
         String key = "review-command:" + workspaceId + ":" + provider + ":" + command;
-        var payload = new Payload(provider, command, itemId, address, text);
+        var payload = new Payload(
+                provider,
+                command,
+                itemId,
+                address,
+                text,
+                connections.findActiveId(workspaceId, provider).orElse(null));
         actions.enqueue(ActionRequest.keyedByIdempotency(
                 kind(),
                 workspaceId,
@@ -63,21 +93,61 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         return sinks.stream().filter(s -> s.kind() == payload.provider()).findFirst();
     }
 
+    /**
+     * An answer goes out only while the workspace still monitors the work, through the connection that it was queued
+     * under. The connection stays held until the start of the write commits. A second write asks again.
+     */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        long workspace = Objects.requireNonNull(workspaceId);
+        var answer = mapper.treeToValue(payload, Payload.class);
+        Long connection = answer.connectionId() != null
+                ? answer.connectionId()
+                : connections.findActiveId(workspace, answer.provider()).orElse(null);
+        return connection != null
+                && connections.holdForActivity(workspace, connection)
+                && targets.isReachable(workspace, answer.itemId());
+    }
+
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WITHHELD;
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         long workspaceId = Objects.requireNonNull(attempt.workspaceId());
         var payload = mapper.treeToValue(attempt.payload(), Payload.class);
         var sink = sink(payload).orElse(null);
         if (sink == null) return new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED);
+        try {
+            return answer(sink, workspaceId, payload, attempt);
+        } catch (RuntimeException failure) {
+            var limited = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
+            // The readback of an earlier write spends its attempt, so the executor decides that one.
+            if (limited == null || attempt.writeStarted()) throw failure;
+            // A provider that limits a write did not write, so the wait costs no attempt.
+            Duration wait = Duration.between(clock.instant(), limited.until());
+            return new ActionResult.NotWritten(wait.compareTo(SHORTEST_WAIT) > 0 ? wait : SHORTEST_WAIT);
+        }
+    }
+
+    private ActionResult answer(ScmCommentReplySink sink, long workspaceId, Payload payload, ActionAttempt attempt) {
         String marker = DeliveryKeys.replyMarker(attempt.deliveryKey());
         // Even a new admission can follow a restore or the expiry of a previous receipt.
-        var target = sink.read(workspaceId, payload.address(), payload.command(), marker);
+        // A suspended workspace still reads its started answer back.
+        var purpose = attempt.writeStarted() ? ConnectionPurpose.STARTED_WRITE : ConnectionPurpose.WORK;
+        var target = sink.read(workspaceId, purpose, payload.address(), payload.command(), marker);
         if (target.receipt() != null) return new ActionResult.Done(target.receipt());
+        // Somebody can have deleted the answer of an earlier write. Not found is no proof that nothing was posted.
+        if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
         if (!target.commandPresent()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        // The executor retries exceptions before the fence and schedules a readback for exceptions after it.
+        // The executor retries exceptions before the fence and schedules a readback for exceptions after it. So a text
+        // that cannot be built fails before the fence.
+        String body = answerText.requestAnswer(workspaceId, payload.itemId(), payload.text()) + "\n" + marker;
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         try {
-            return new ActionResult.Done(sink.reply(workspaceId, payload.itemId(), target, payload.text(), marker));
+            return new ActionResult.Done(sink.reply(workspaceId, target, body));
         } catch (OutboundEgressSuppressedException suppressed) {
             return new ActionResult.Cancelled(ActionStopReason.SILENCED);
         }
@@ -88,11 +158,18 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         var payload = mapper.treeToValue(check.payload(), Payload.class);
         var sink = sink(payload).orElse(null);
         if (sink == null) return new CheckResult.Unknown();
-        var target = sink.read(
-                Objects.requireNonNull(check.workspaceId()),
-                payload.address(),
-                payload.command(),
-                DeliveryKeys.replyMarker(check.deliveryKey()));
+        ScmCommentReplySink.Target target;
+        try {
+            target = sink.read(
+                    Objects.requireNonNull(check.workspaceId()),
+                    ConnectionPurpose.WORK,
+                    payload.address(),
+                    payload.command(),
+                    DeliveryKeys.replyMarker(check.deliveryKey()));
+        } catch (ScmCommentReplySink.ForeignAnswerException foreign) {
+            // No later read can change who wrote the answer, and a check that repeats holds every send.
+            return new CheckResult.Unprovable("foreign-marker");
+        }
         return target.receipt() == null ? new CheckResult.Absent() : new CheckResult.Found(target.receipt());
     }
 }

@@ -2,10 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -13,32 +18,76 @@ import org.springframework.stereotype.Component;
 
 /**
  * The one way that an integration's erasure removes the practice results derived from its work, and their feedback:
- * the same rows whether a disconnect, an uninstall or a person's erasure asks (ADR 0024). Callers select the results.
- * The advice written from them loses its text in the same transaction (ADR 0160). Unless the results reach their
- * retention, so do the Hephaestus answers that showed the feedback in a conversation, with what derives from them.
+ * the same rows whether a disconnect, an uninstall or a person's erasure asks (ADR 0024). An erasure names the work,
+ * and only this class selects its rows, after it stopped every review of the work that is still queued or running.
+ * Unless the results reach their retention, the Hephaestus answers that showed the feedback in a conversation lose
+ * their text in the same transaction, with what derives from them.
  *
  * <p>It locks the reviews, then the results in id order, then reads and locks their feedback, then the copies, as
- * feedback composition takes them. A composer that cites a selected result shares its key, so its feedback commits
+ * feedback composition takes them. A composer that cites a selected result holds it, so its feedback commits
  * before the read or waits until the results are gone. The mentor holds the feedback side ({@link FeedbackErasure}).
- * Unless the results reach their retention, the caller already holds the workspace's context fence: a caller that
- * takes it too late is refused here.
+ * Unless the results reach their retention, the caller of an erasure already holds the workspace's context fence: a
+ * caller that takes it too late is refused here.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
+    private final ReviewTermination termination;
+    private final ReviewCopies copies;
     private final FeedbackErasure erasure;
     private final ScanReportService reports;
     private final ResultRepository results;
     private final ConversationContextLocks context;
 
     /**
-     * Erases {@code ids} and the feedback based on them in the caller's transaction; returns the rows erased. The cause
-     * tells the conversation side whether the answers that read advice from them go too.
+     * Erases everything that Hephaestus derived from {@code work}, in the caller's transaction, and returns the rows
+     * erased. The review locks come before the selection of the results. A result that was stored first is thus
+     * selected, and an attempt that comes later finds its review cancelled and stores nothing. A new review of the work
+     * shares the context fence that the caller holds, so none starts before the caller commits.
      */
-    int erase(long ws, List<UUID> ids, AdviceStaleCause cause) {
-        if (cause != AdviceStaleCause.RETENTION) context.requireExcluded(ws);
+    int erase(long ws, ErasedWork work) {
+        context.requireExcluded(ws);
+        var reviews = stop(ws, work);
+        return erase(ws, resultIds(ws, work), ResultErasureCause.WITHDRAWAL)
+                + copies.clear(
+                        ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
+    }
+
+    /**
+     * Stops every review of {@code work} that is still queued or running, in the caller's transaction, and returns all
+     * reviews of the work, locked. It erases nothing. An attempt that comes later finds its review cancelled and stores
+     * nothing. A caller without the context fence holds the workspace row, which a new review also locks first.
+     */
+    List<LockedReview> stop(long ws, ErasedWork work) {
+        var reviews = rows.lockReviews(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
+        var ended = new ArrayList<UUID>();
+        for (var review : reviews)
+            if (ReviewStatus.valueOf(review.getStatus()).isTerminal()) ended.add(review.getId());
+            else termination.cancel(ws, review.getId());
+        // Read after the locks: a composition that resumes holds its review's lock.
+        for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
+            termination.stopResumed(ws, resumed);
+        return reviews;
+    }
+
+    /** Erases the results of work that reached its retention. Its reviews ended long before, so none is stopped. */
+    int expire(long ws, ErasedWork work) {
+        return erase(ws, resultIds(ws, work), ResultErasureCause.RETENTION);
+    }
+
+    private List<UUID> resultIds(long ws, ErasedWork work) {
+        return rows.resultIds(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
+    }
+
+    /**
+     * Erases {@code ids} and the feedback based on them, each with its whole quiet-edit lineage, in the caller's
+     * transaction; returns the rows erased. The cause tells the mentor whether the answers that showed the feedback
+     * go too.
+     */
+    int erase(long ws, List<UUID> ids, ResultErasureCause cause) {
+        if (cause != ResultErasureCause.RETENTION) context.requireExcluded(ws);
         if (ids.isEmpty()) return 0;
         var selected = ids.toArray(UUID[]::new);
         reports.eraseResultReferences(ws, ids);

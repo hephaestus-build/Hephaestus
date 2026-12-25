@@ -64,3 +64,32 @@ void test("duplicate tags and a header without a schema fail", async () => {
 	);
 	assert.deepEqual(rules.toSorted(), ["no-duplicated-tag-names", "struct"]);
 });
+
+/** A spec whose request body carries `example`. */
+const withExample = (example: unknown) => {
+	const body = { type: "object", properties: { token: { type: "string" } }, required: ["token"] };
+	const fixture = spec({ Deprecation: SCHEMA });
+	return {
+		...fixture,
+		paths: {
+			"/items": {
+				post: {
+					operationId: "createItem",
+					tags: ["items"],
+					requestBody: {
+						content: {
+							"application/json": { schema: body, examples: { create: { value: example } } },
+						},
+					},
+					responses: { "200": { $ref: "#/components/responses/Ok" } },
+				},
+			},
+		},
+	};
+};
+
+void test("an example passes only when it matches its schema", async () => {
+	assert.deepEqual(await problems("example", withExample({ token: "example-token" })), []);
+	const rules = await problems("example-missing", withExample({ kind: "GITLAB" }));
+	assert.deepEqual([...new Set(rules)], ["no-invalid-media-type-examples"]);
+});

@@ -112,6 +112,7 @@
       "body": {
         "data": {
           "project": {
+            "id": "gid://gitlab/Project/702",
             "milestones": {
               "nodes": []
             }
@@ -125,6 +126,7 @@
       "body": {
         "data": {
           "project": {
+            "id": "gid://gitlab/Project/702",
             "milestones": {
               "pageInfo": {
                 "hasNextPage": true,
@@ -153,6 +155,7 @@
       "body": {
         "data": {
           "project": {
+            "id": "gid://gitlab/Project/702",
             "milestones": {
               "pageInfo": {
                 "hasNextPage": false,

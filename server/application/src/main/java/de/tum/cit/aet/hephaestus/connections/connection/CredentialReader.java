@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.platform.async.CredentialReadabilityExecutor;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -17,8 +18,6 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -35,13 +34,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>The record is written by a conditional update bound to the exact ciphertext that failed, so a
  * credential replaced between the failed read and the write is never marked, and it is handed to
- * {@link CredentialReadabilityExecutor} rather than run on the caller's thread, so a burst of failing
+ * {@link CredentialReadabilityConfiguration#EXECUTOR} rather than run on the caller's thread, so a burst of failing
  * reads never holds two pooled connections each and a stalled database never delays the answer. It
  * skips a row another transaction holds locked rather than waiting, and a failure to write it is
  * logged; neither ever replaces the answer.
  */
 @Service
-public class CredentialReader {
+class CredentialReader {
 
     private static final Logger log = LoggerFactory.getLogger(CredentialReader.class);
 
@@ -55,7 +54,7 @@ public class CredentialReader {
             ConnectionRepository connectionRepository,
             CredentialBundleConverter converter,
             PlatformTransactionManager transactionManager,
-            @Qualifier(CredentialReadabilityExecutor.BEAN_NAME) TaskExecutor recorder,
+            @Qualifier(CredentialReadabilityConfiguration.EXECUTOR) TaskExecutor recorder,
             Clock clock) {
         this.connectionRepository = connectionRepository;
         this.converter = converter;
@@ -66,67 +65,56 @@ public class CredentialReader {
     }
 
     /**
-     * The credential for every use but provider teardown. A disconnected connection keeps its credential only
-     * until {@link ProviderTeardown} revokes it at the provider, so for that connection this is empty.
+     * The credential for every use but removal at a provider. A disconnected connection keeps its credential only
+     * until {@link ConnectionProviderResourceCleanup} revokes it at the provider, so for that connection this is empty.
      */
     public Optional<CredentialBundle> credentialsOf(Connection connection) {
-        if (connection.getState() == IntegrationState.UNINSTALLED) {
+        if (connection.getState() == ConnectionState.DISCONNECTED) {
             return Optional.empty();
         }
         return read(connection, true);
     }
 
     /** A restore read must leave credential health unchanged, including on failure. */
-    Optional<CredentialBundle> readWithoutRecording(Connection connection) {
-        return connection.getState() == IntegrationState.UNINSTALLED ? Optional.empty() : read(connection, false);
+    public Optional<CredentialBundle> readWithoutRecording(Connection connection) {
+        return connection.getState() == ConnectionState.DISCONNECTED ? Optional.empty() : read(connection, false);
     }
 
-    /** Reads a bearer token for the named installation if it is still active in this workspace. */
-    @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
-    public Optional<BearerToken> findActiveBearerToken(long workspaceId, IntegrationKind kind, String instanceKey) {
-        return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
-                .filter(connection -> connection.getState() == IntegrationState.ACTIVE)
-                .flatMap(this::credentialsOf)
-                .filter(BearerToken.class::isInstance)
-                .map(BearerToken.class::cast);
+    /**
+     * Names the token that is stored now, also when a server stored it that does not know the digest. A token that
+     * cannot be read keeps the name that it has, so one bad row stops nobody else.
+     */
+    @Nullable
+    String tokenDigest(IntegrationKind kind, StoredToken stored) {
+        return readableTokenDigest(kind, stored, stored.getTokenDigest());
     }
 
-    public record BoundBot(String userId, BearerToken credential) {}
-
-    /** One credential snapshot from the pinned active installation, including its verified bot user. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Optional<BoundBot> findActiveSlackBot(long workspaceId, long connectionId, String teamId) {
-        return connectionRepository
-                .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .filter(connection -> connection.getKind() == IntegrationKind.SLACK)
-                .flatMap(connection -> slackBot(connection, teamId, true));
+    /**
+     * Names the token that is stored now, or null if this server cannot read it. The digest beside it can be older than the
+     * token, so it is no proof that two tokens differ.
+     */
+    @Nullable
+    String readTokenDigest(IntegrationKind kind, StoredToken stored) {
+        return readableTokenDigest(kind, stored, null);
     }
 
-    /** The verified bot for restore, without changing the credential's readability status. */
-    @Transactional(readOnly = true)
-    public Optional<BoundBot> findActiveSlackBot(long workspaceId, String teamId) {
-        return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, IntegrationKind.SLACK, teamId)
-                .flatMap(connection -> slackBot(connection, teamId, false));
-    }
-
-    private Optional<BoundBot> slackBot(Connection connection, String teamId, boolean recordReadability) {
-        if (connection.getState() != IntegrationState.ACTIVE
-                || !teamId.equals(connection.getInstanceKey())
-                || !(connection.getConfig() instanceof ConnectionConfig.SlackConfig config)
-                || !teamId.equals(config.teamId())
-                || config.botUserId() == null) {
-            return Optional.empty();
+    private @Nullable String readableTokenDigest(
+            IntegrationKind kind, StoredToken stored, @Nullable String ifUnreadable) {
+        try {
+            return Connection.credentialOf(stored, kind, converter) instanceof BearerToken token
+                    ? TokenDigest.of(token.token())
+                    : null;
+        } catch (RuntimeException unreadable) {
+            log.warn(
+                    "Could not read a stored token to compare it: workspaceId={}, error={}",
+                    stored.getWorkspaceId(),
+                    unreadable.getClass().getSimpleName());
+            return ifUnreadable;
         }
-        String botUserId = config.botUserId();
-        var credentials = recordReadability ? credentialsOf(connection) : connection.credentials(converter);
-        return credentials.flatMap(bundle ->
-                bundle instanceof BearerToken token ? Optional.of(new BoundBot(botUserId, token)) : Optional.empty());
     }
 
     /** The credential a disconnect retained, read only to remove what it controls at the provider. */
-    public Optional<CredentialBundle> retainedForTeardown(Connection connection) {
+    public Optional<CredentialBundle> retainedForRemoval(Connection connection) {
         return read(connection, true);
     }
 
@@ -134,9 +122,9 @@ public class CredentialReader {
         byte[] ciphertext = connection.getCredentialsEncrypted();
         try {
             Optional<CredentialBundle> credentials = connection.credentials(converter);
-            if (recordReadability && ciphertext != null && connection.getCredentialsRotationFailedAt() != null) {
+            if (recordReadability && ciphertext != null && connection.getCredentialsReencryptionFailedAt() != null) {
                 Long id = connection.getId();
-                Long workspaceId = connection.getWorkspace().getId();
+                long workspaceId = connection.getWorkspaceId();
                 record(() -> connectionRepository.markCredentialsReadable(id, workspaceId, ciphertext));
             }
             return credentials;
@@ -145,7 +133,7 @@ public class CredentialReader {
         } catch (EncryptionException undecryptable) {
             Long id = connection.getId();
             if (recordReadability && id != null && ciphertext != null) {
-                Long workspaceId = connection.getWorkspace().getId();
+                long workspaceId = connection.getWorkspaceId();
                 Instant now = clock.instant();
                 record(() -> connectionRepository.markCredentialsUnreadable(id, workspaceId, ciphertext, now));
             }

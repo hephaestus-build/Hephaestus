@@ -117,7 +117,7 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
                 for (String range : monitoredRanges(normalize(query.value()))) {
                     if (!range.contains("wtrs.hiddenFromContributions = true")) {
                         offenders.put(method.getName(), "the hidden-repository exclusion");
-                    } else if (!range.contains(".provider.id = :providerId")) {
+                    } else if (!range.contains(".providerId = :providerId")) {
                         offenders.put(method.getName(), "the connected-instance predicate");
                     } else if (!range.contains(".id IN :confirmed")
                             && !ownWork.removeIf(condition -> requires(range, condition))) {

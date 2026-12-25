@@ -52,6 +52,10 @@ import tools.jackson.databind.node.ObjectNode;
 class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
 
     private static final Instant CREATED = Instant.parse("2026-03-01T10:00:00Z");
+
+    /** When the list that hid an item started, by the clock of GitLab. */
+    private static final Instant LISTED = CREATED.plusSeconds(3600);
+
     private static final int IID = 5;
     private static final long ITEM_A = 1001L;
     private static final long ITEM_B = 2002L;
@@ -112,7 +116,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         project.setPushedAt(CREATED);
         project.setCreatedAt(CREATED);
         project.setUpdatedAt(CREATED);
-        project.setProvider(host);
+        project.setProviderId(Objects.requireNonNull(host.getId()));
         return repositories.save(project);
     }
 
@@ -234,7 +238,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertUnchanged("ISSUE", before);
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM issue_label WHERE issue_id = ?", Long.class, before.id()))
-                    .as("the hook's labels stay off the stored issue")
+                    .as("the webhook's labels stay off the stored issue")
                     .isZero();
             assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
                     .isEmpty();
@@ -270,8 +274,6 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
             assertThat(row("ISSUE").deletedAt()).isNotNull();
             assertThat(row("ISSUE").id()).isEqualTo(before.id());
-            assertThat(issueRepository.findLiveIssueNumbersByRepositoryId(repository.getId()))
-                    .doesNotContain(IID);
         }
 
         @Test
@@ -357,6 +359,34 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
             Row after = row("ISSUE");
             assertThat(after).isEqualTo(new Row(before.id(), ITEM_A, before.title(), null));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"open, -1, true", "update, -1, true", "close, 0, true", "reopen, -1, true", "update, 1, false"})
+        void shouldShowADeletedIssueOnlyForAChangeAfterTheListThatHidIt(
+                String action, long secondsAfterTheList, boolean hidden) throws IOException {
+            storeIssueA(false);
+            issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(repository.getId(), List.of(IID), LISTED);
+            Row deleted = row("ISSUE");
+            var hook = issueHook(action, ITEM_A, LISTED.plusSeconds(secondsAfterTheList));
+            var context = webhookContext(action);
+
+            var result = switch (action) {
+                case "update" -> issues.processUpdated(hook, context);
+                case "close" -> issues.processClosed(hook, context);
+                case "reopen" -> issues.processReopened(hook, context);
+                default -> issues.process(hook, context);
+            };
+
+            if (hidden) {
+                assertThat(result).isNull();
+                assertUnchanged("ISSUE", deleted);
+                assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
+                        .isEmpty();
+            } else {
+                assertThat(result).isNotNull();
+                assertThat(row("ISSUE").deletedAt()).isNull();
+            }
         }
 
         @Test
@@ -494,10 +524,10 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertThat(result).isNull();
             assertUnchanged("PULL_REQUEST", before);
             assertThat(jdbc.queryForObject("SELECT head_ref_oid FROM issue WHERE id = ?", String.class, before.id()))
-                    .as("the hook's head stays off the stored merge request")
+                    .as("the webhook's head stays off the stored merge request")
                     .isEqualTo("a".repeat(40));
             assertThat(mergeRequests.storedVersion(repository, IID, ITEM_B))
-                    .as("nothing read after the hook may be written to the stored merge request")
+                    .as("nothing read after the webhook may be written to the stored merge request")
                     .isEmpty();
             assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, repository.getId()))
                     .isEmpty();
@@ -548,6 +578,47 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertUnchanged("PULL_REQUEST", after);
         }
 
+        @ParameterizedTest
+        @CsvSource({"update, -1, true", "merge, -1, true", "approved, 0, true", "update, 1, false"})
+        void shouldShowADeletedMergeRequestOnlyForAChangeAfterTheListThatHidIt(
+                String action, long secondsAfterTheList, boolean hidden) throws IOException {
+            storeMergeRequestA(false);
+            issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(repository.getId(), List.of(IID), LISTED);
+            Row deleted = row("PULL_REQUEST");
+            var hook = mergeRequestHook(action, ITEM_A, LISTED.plusSeconds(secondsAfterTheList));
+            var context = webhookContext(action);
+
+            var result = switch (action) {
+                case "merge" -> mergeRequests.processMerged(hook, context);
+                case "approved" -> mergeRequests.processApproved(hook, context);
+                default -> mergeRequests.process(hook, context);
+            };
+
+            if (hidden) {
+                assertThat(result).isNull();
+                assertUnchanged("PULL_REQUEST", deleted);
+                assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, repository.getId()))
+                        .isEmpty();
+            } else {
+                assertThat(result).isNotNull();
+                assertThat(row("PULL_REQUEST").deletedAt()).isNull();
+            }
+        }
+
+        @Test
+        void shouldNotOfferTheMergeOfADeletedMergeRequest() throws IOException {
+            storeMergeRequestA(false);
+            mergeRequests.processMerged(
+                    mergeRequestHook("merge", ITEM_A, CREATED.plusSeconds(60)), webhookContext("merge"));
+            assertThat(mergeRequests.offerMerge(repository, IID, webhookContext("merge")))
+                    .isTrue();
+
+            issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(repository.getId(), List.of(IID), LISTED);
+
+            assertThat(mergeRequests.offerMerge(repository, IID, webhookContext("merge")))
+                    .isFalse();
+        }
+
         private Row storeMergeRequestA(boolean tombstoned) {
             assertThat(mergeRequests.processFromSync(mergeRequestSync(ITEM_A, TITLE_A, CREATED), syncContext()))
                     .isInstanceOf(GitLabItemWrite.Stored.class);
@@ -567,7 +638,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() ->
                         providers.save(new IdentityProvider(IdentityProviderType.GITLAB, "https://other.example.com")));
         var otherRepository = projectOn(otherProvider);
-        var otherContext = ProcessingContext.forSync(workspace.getId(), otherRepository);
+        var otherContext = ProcessingContext.forSync(workspace.getId(), otherRepository, IdentityProviderType.GITLAB);
 
         assertThat(issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED), syncContext()))
                 .isInstanceOf(GitLabItemWrite.Stored.class);
@@ -662,11 +733,11 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             @Nullable Object deletedAt) {}
 
     private ProcessingContext syncContext() {
-        return ProcessingContext.forSync(workspace.getId(), repository);
+        return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITLAB);
     }
 
     private ProcessingContext webhookContext(String action) {
-        return ProcessingContext.forWebhook(workspace.getId(), repository, action);
+        return ProcessingContext.forWebhook(workspace.getId(), repository, action, IdentityProviderType.GITLAB);
     }
 
     private GitLabIssueProcessor.SyncIssueData issueSync(long nativeId, String title, Instant updatedAt) {
@@ -751,13 +822,13 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 null, // syncReviewers
                 null, // syncApprovers
                 null, // syncParticipants
-                null, // milestoneIid
+                null, // milestone
                 GitLabHeadPipeline.NOT_CAPTURED,
                 null, // closingIssueNumbers
                 null); // approvalRows
     }
 
-    /** The recorded hook of {@code action}, rewritten to name item {@code nativeId} at {@link #IID}. */
+    /** The recorded webhook of {@code action}, rewritten to name item {@code nativeId} at {@link #IID}. */
     private GitLabIssueEventDTO issueHook(String action, long nativeId, Instant updatedAt) throws IOException {
         return objectMapper.treeToValue(hook("issue." + action, nativeId, updatedAt), GitLabIssueEventDTO.class);
     }

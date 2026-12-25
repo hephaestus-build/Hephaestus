@@ -9,8 +9,10 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks.OrganizationHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -49,6 +51,22 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    public boolean isActiveTeam(long workspaceId) {
+        return workspaces
+                .findById(workspaceId)
+                .filter(workspace -> !workspace.isPersonal())
+                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
+                .isPresent();
+    }
+
+    @Override
+    public List<SourceAccount> activeSourceAccounts() {
+        return workspaces.findByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM).stream()
+                .map(workspace -> new SourceAccount(workspace.getId(), workspace.getAccountLogin()))
+                .toList();
+    }
+
+    @Override
     public Optional<ReviewWorkspace> findById(long workspaceId) {
         return workspaces.findById(workspaceId).map(WorkspaceQueriesAdapter::snapshot);
     }
@@ -78,7 +96,11 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
         return workspaces
                 .findById(workspaceId)
                 .map(workspace -> new LlmBudgets(
-                        workspace.getId(), workspace.getMonthlyLlmBudgetUsd(), workspace.getMonthlyByoLlmBudgetUsd()));
+                        workspace.getId(),
+                        workspace.getMonthlyLlmBudgetUsd(),
+                        workspace.getMonthlyLlmBudgetUnlimitedOrigin(),
+                        workspace.getMonthlyByoLlmBudgetUsd(),
+                        workspace.getMonthlyByoLlmBudgetUnlimitedOrigin()));
     }
 
     @Override
@@ -98,10 +120,8 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
-    public Optional<OrganizationScope> organizationScope(long workspaceId) {
-        return workspaces
-                .findById(workspaceId)
-                .map(workspace -> new OrganizationScope(workspace.getOrganizationId(), workspace.getAccountLogin()));
+    public Optional<Long> organizationId(long workspaceId) {
+        return workspaces.findById(workspaceId).map(Workspace::getOrganizationId);
     }
 
     @Override
@@ -112,8 +132,23 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    public Optional<Instant> teamsSyncedAt(long workspaceId) {
+        return workspaces.findById(workspaceId).map(Workspace::getTeamsSyncedAt);
+    }
+
+    @Override
     public boolean organizationBound(long organizationId) {
         return workspaces.existsByOrganizationId(organizationId);
+    }
+
+    @Override
+    public Optional<OrganizationHolder> findHolder(long organizationId) {
+        return workspaces
+                .findByOrganizationId(organizationId)
+                .map(workspace -> new OrganizationHolder(
+                        workspace.getId(),
+                        workspace.getStatus() == Workspace.WorkspaceStatus.PURGED,
+                        workspace.getDeletionRequestedAt() != null));
     }
 
     @Override

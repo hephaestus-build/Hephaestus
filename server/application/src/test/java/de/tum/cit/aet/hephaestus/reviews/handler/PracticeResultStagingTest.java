@@ -253,6 +253,9 @@ class PracticeResultStagingTest extends BaseUnitTest {
         return answers(slug, "names-goal");
     }
 
+    /** Joined here, so that no scanner reads it as a committed key. */
+    private static final String KEY = "glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0";
+
     /** Answers to the questions with these keys: the last one failed its check, as a run that stopped there leaves it. */
     private static QuestionAnswersDTO answers(String slug, String... keys) {
         var answers = new ArrayList<QuestionAnswer>();
@@ -264,7 +267,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
                             : new QuestionAnswer(
                                     keys[at],
                                     QuestionAnswer.Answer.YES,
-                                    "The description names it.",
+                                    "The description names it, and " + KEY + ".",
                                     null,
                                     List.of(),
                                     false,
@@ -285,7 +288,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
                 0,
                 List.of(),
                 List.of(new RuntimeNonResultDTO(SLUG, ReviewStopReason.EXECUTION_FAILED)),
-                List.of(answers(SLUG)));
+                List.of(answers(SLUG, "names-goal", "names-risk")));
         verifiedWithoutCandidates(request);
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         var copy = UUID.randomUUID();
@@ -313,8 +316,9 @@ class PracticeResultStagingTest extends BaseUnitTest {
         verify(store).stage(eq(1L), eq(job.getId()), staged.capture());
         var evidence = staged.getValue().evidence();
         if (origin == ReviewOrigin.TRIAL)
-            assertThat(mapper.treeToValue(evidence.get("questions"), QuestionAnswersDTO.class))
-                    .isEqualTo(answers(SLUG));
+            assertThat(evidence.get("questions"))
+                    .isEqualTo(mapper.readTree(mapper.writeValueAsString(answers(SLUG, "names-goal", "names-risk"))
+                            .replace(KEY, "glpat-***")));
         else assertThat(evidence.has("questions")).isFalse();
     }
 

@@ -5,7 +5,7 @@ page_type: how-to
 ---
 
 Connect your instance to one SMTP relay so that Hephaestus can send email.
-Account-security and account-deletion confirmations are essential mail.
+Essential mail covers account security, role changes and closed workspaces.
 Other mail is optional, and each person can turn it off in their settings.
 Connection alerts to workspace owners and admins start turned on.
 An upgrade keeps the saved setting, including an alert that stayed off when someone saved another email setting.
@@ -108,6 +108,18 @@ Other results name their cause:
 | **Not subscribed** | The recipient does not get this optional email. |
 | **Expired** | The email was too old to be useful when its turn came, so Hephaestus did not send it. |
 
+**Last email** on the same card shows what became of the newest email that Hephaestus tried to send, test emails included:
+
+| Last email | Meaning |
+| --- | --- |
+| **Sent** | The relay took it. |
+| **Not confirmed** | The relay may have taken it without a confirmation. Hephaestus does not send it again. |
+| **Not sent** | It did not leave the instance, or the relay refused it. Send a test email to see the cause. |
+
+The card also counts the emails that wait for another try.
+An email tries up to 24 times in about 17 hours, and then it ends.
+The alert [`HephaestusEmailNotSent`](./production-operations-runbook#alert-response) reports attempts that fail while none succeeds.
+
 [Configuration readiness](./configuration-readiness#email) reports **Action required** while a host is set without a sender address.
 
 ## Undo
@@ -116,6 +128,7 @@ Other results name their cause:
 2. Apply `site.yaml`.
 
 Hephaestus then sends no mail, and each email completes as **Not configured**.
+The email about a closed workspace is different: Hephaestus creates it only after you set a host again.
 The email choices of each person stay, and apply again when you set a host again.
 
 ## Sending limits

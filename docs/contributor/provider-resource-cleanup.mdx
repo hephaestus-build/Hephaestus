@@ -1,0 +1,218 @@
+---
+title: Provider resource cleanup and adoption
+description: How durable removal intent prevents a late provider operation from destroying a replacement connection.
+page_type: reference
+---
+
+[ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md) owns this decision.
+The provider event inbox still checks ACTIVE state at admission.
+This operation removes upstream resources. It does not replace that admission check.
+
+## Capture before the lifecycle change commits
+
+`ConnectionLifecycle` captures immutable provider targets before it clears credentials or changes state.
+`provider_resource_operation` keeps the pseudonymous identity without a workspace or person pointer.
+`provider_resource_operation_owner` holds the ID of each connection that requested the removal, and cascades on workspace deletion.
+The same transaction deletes the webhook rows of a connection that ends, because the removal has their identity.
+A connection that an earlier version disconnected can still have its webhook rows.
+A reconnect, a purge or `ConnectionProviderResourceCleanup#expire` deletes them. `expire` waits 24 hours after the disconnect.
+The [personal-data map](/admin/dsms/personal-data-map#security-retention) owns retention and its legal basis.
+
+Every adoption and removal takes the same identity advisory locks, sorted by identity hash, before the connection row lock.
+The removal does not start while another ACTIVE connection holds the resource.
+The code of Connections decides this when it requests the removal (`ConnectionCleanupRequests`).
+It stays true, because no connection adopts a resource before its removal ends (`ProviderResourceAdoption`).
+A removal thus knows only the resource and connection IDs. It reads no connection and no credential.
+
+Slack ownership includes the bot user, because revocation can affect a replacement token for that user.
+A reconnect uses a fresh resource when the old identity remains fenced.
+
+GitLab and Outline persist a registration marker and callback URL hash before they send a creation request.
+A registration starts only if the connection is still the one that its caller read before the first provider call.
+It must have the same lifecycle and credential generations, and hold the same webhooks under the same ownership.
+The release of a webhook that is no longer necessary has the same condition.
+
+A returned resource is adopted only by the connection version, lifecycle generation and credential generation that requested it.
+The adoption transaction also captures the removal of each webhook that the new one replaces.
+Until then, the old webhook and its stored state do not change, so a failed registration keeps them.
+A late result becomes a removal target, and it changes no other webhook.
+Its target has the origin and parent of the registration, also when the connection has other settings by then.
+
+A registration that was not sent created nothing. Its record is closed.
+The record is also closed when the provider refuses the request.
+Only the statuses `400`, `401`, `403`, `404`, `429`, and for GitLab `422`, are refusals.
+Another status, such as `408`, `409` or `5xx`, does not prove that no webhook exists.
+
+An unknown creation remains visible while discovery looks for its marker.
+Discovery starts 30 minutes after the registration, so that a large set of project webhooks can be complete by then.
+A registration that discovery has read is not adopted, because discovery can have removed its webhook.
+An adoption closes its registration in the same transaction, and discovery reads the registration again under the same lock.
+Thus, no connection holds a webhook that discovery finds.
+
+`connection_webhook_registration` and `connection_webhook` hold the webhooks of each GitLab and Outline connection.
+A registration and its webhooks have their own IDs. A GitLab registration has its ID before its first webhook exists.
+Each webhook also has its own ownership hash.
+A new webhook signing key or a disabled webhook thus replaces each project webhook separately.
+If GitLab refuses the webhook of a project, that project keeps its stored webhook, and the other projects get theirs.
+
+A change from a group webhook to project webhooks replaces the group webhook in one adoption.
+A stored group webhook stays if GitLab refuses the webhook of any monitored project, or if no project is monitored.
+GitLab answers `404` also for a group webhook that it only hides, and that webhook can still serve the refused project.
+A connection without an earlier webhook keeps the project webhooks that GitLab accepts.
+
+A disconnected Outline connection can connect at a new address, which replaces its address and its key.
+Only the old address and key can remove what is at the old address.
+Thus, the connect is refused until the first attempt of each removal at the old address has ended.
+If that attempt failed, the connect succeeds and the removal stays for an instance admin.
+While a later attempt of a removal runs, the connect is refused again.
+
+Before the redirect, OAuth state similarly binds the active connection and its lifecycle generation.
+If no connection of that kind is active, the state binds none, also when a disconnected one exists. It then binds the sum of the generations of the workspace's connections of that kind.
+An authorization that does not finish leaves no record. It never removes anything at the provider, so it blocks nothing.
+The person starts again, and that attempt stores its own token.
+
+## Separate inspection, dispatch and completion
+
+```mermaid
+stateDiagram-v2
+    accTitle: Provider resource cleanup states
+    accDescr: A removal records its intent and dispatch permit before the provider call. Uncertain outcomes keep the fence until proof or an audited instance-admin release.
+    [*] --> PENDING: Capture target
+    PENDING --> CHECKING: Claim epoch
+    CHECKING --> DISPATCHING: Commit dispatch permit
+    CHECKING --> [*]: Authorized absence, no earlier dispatch
+    DISPATCHING --> [*]: Terminal receipt, no older uncertain attempt
+    DISPATCHING --> AWAITING_CONFIRMATION: Timeout, accepted work or fault of Hephaestus
+    AWAITING_CONFIRMATION --> CHECKING: Retry inspection
+    CHECKING --> CONFIRMATION_REQUIRED: Absence after possible dispatch, or another public address without a confirmed move
+    CHECKING --> NEEDS_AUTHORIZATION: No client or credential, or a refused one
+    CHECKING --> PENDING: Fault of Hephaestus or stopped provider changes, nothing sent
+    NEEDS_AUTHORIZATION --> CHECKING: Reconcile
+    CONFIRMATION_REQUIRED --> [*]: Audited instance-admin release
+```
+
+The dispatcher calls the provider outside a database transaction.
+It gives the adapter the resource and the connection IDs.
+The adapter asks for the credential that can remove the resource (`RemovalCredentials`), also for a connection that ended.
+
+Uncertain, unauthorized and failed attempts back off from one minute to one hour.
+A GitHub App-scoped not-found result resolves an undispatched removal. After a possible dispatch, it requires admin confirmation and stops automatic polling.
+Replacing a connection credential wakes its NEEDS_AUTHORIZATION removals without waiting for the backoff. This includes registrations.
+If an earlier provider call is still in flight, the credential publication stays unfinished until its outcome is recorded.
+
+Each adapter knows the exceptions of its provider's client, and it returns a refusal, a failed request or an unreadable answer as a result.
+GitLab and Outline answer `401` or `403` when they refuse the credential. The repair is then NEEDS_AUTHORIZATION.
+An exception that leaves an adapter is a fault of Hephaestus.
+Before the dispatch permit, nothing was sent. The removal returns to PENDING, and nobody must confirm it.
+A token gets one request. If an earlier attempt had the permit for it, the removal keeps the outcome of that request: NEEDS_AUTHORIZATION or AWAITING_CONFIRMATION.
+After the permit, the outcome is unknown, so the removal stays AWAITING_CONFIRMATION.
+The log and the metric outcome `internal_error` record the fault. The log has its type, but not its message, which can hold a token.
+
+Discovery of a registration has three answers: the resources that it found, not authorized, and unconfirmed.
+An empty list means that the provider gave its complete listing. A missing client, credential or adapter is not authorized.
+
+Before DELETE or revocation, a short transaction records that this attempt can reach the provider.
+An epoch prevents an old inspection from acquiring a new dispatch permit after a competing claim or release.
+A crash after the permit is uncertain even if no request left the process.
+
+Each retry first checks ownership.
+A foreign owner or verified absence stops deletion.
+It deletes the fence automatically only when no removal was ever dispatched.
+After an uncertain attempt, absence cannot prove that a late DELETE is spent.
+That fence requires confirmation from an instance admin or a terminal receipt for that exact attempt.
+A later successful retry cannot settle an older uncertain request.
+
+GitHub's `202` remains unresolved.
+GitLab requires a complete authorized listing and an exact webhook ownership marker before deletion.
+Outline requires a complete subscription listing and the captured callback URL hash.
+
+A webhook with a matching hash that posts to another public address is deleted only after a confirmed move (`InstanceWebhooks#isRemovable`). Without one, its removal requires admin confirmation.
+This check ignores a hold, because only the dispatch permit can take the claim back.
+An Outline subscription without a recorded hash matches by its route, also at the old address.
+A restored copy of the database holds the webhooks and the tokens of the installation that it was copied from.
+
+Slack verifies token, team and bot-user identity before revocation.
+Unreadable ownership, a hidden `404` and credential expiry never prove completion.
+
+## Revoke a GitLab access token
+
+A disconnect revokes the access token only if it is a group or project access token and no other connection in this database needs it.
+An ended connection needs its token while the removal of one of its webhooks is open.
+A script or a second installation can use the same token. Hephaestus cannot see that, so the dialog says that each other user of the token loses access.
+`EndingTokens` decides this when `ConnectionCleanupRequests` captures the targets under the identity locks.
+The catalog asks the same class, so the dialog names the step that is left for a person.
+The answer is part of the entity tag of the connection (`EndingTokens#disconnectTag`). If it changed since the read, the disconnect gets `412`.
+
+GitLab makes a bot user of the GraphQL type `PROJECT_BOT` for each group and each project access token.
+`GitLabTokenRotationClient#belongsToProjectBot` reads that type at the first look at a token, and `TokenMetadata#issuedToBot` stores the answer.
+A service account has another type.
+GitLab names the type [since version 17.7](https://docs.gitlab.com/api/graphql/reference/enums/#usertype). An earlier version answers with an error, so the kind stays unknown and the token stays for a person.
+The comparison reads the GitLab token of each connection that still needs its token, because two connections can name one GitLab server differently.
+A token that the server cannot read counts as shared, also if a digest is stored beside it, unless its connection names another server.
+
+The removal has the type `BOT_TOKEN`, and its ID is a fingerprint of the token.
+`ProviderResourceAdapter#isPastedToken` gives it four rules that no other removal has:
+
+- The claim and the permit wait while Hephaestus still tries to remove a webhook of the connection. A webhook in `NEEDS_AUTHORIZATION` or `CONFIRMATION_REQUIRED` does not hold the token back.
+- Silent mode refuses the claim and the permit, because a restored copy holds the token of the live server.
+- The permit compares the holders again. If another connection needs the token now, or the same connection is active again, the removal becomes `NEEDS_AUTHORIZATION`.
+- A token gets one permit. Only a request that GitLab refused for the rate limit gives its permit back, and is then sent again. After a lost answer, each later attempt only asks GitLab whether it still accepts the token.
+
+A wait changes no row, so it costs no delay. The end of the last webhook removal wakes the token.
+A workspace removal erases the credential after `removeNow`, so `removeNow` waits for an attempt that a wake started.
+If the credential is gone, nothing can revoke the token. The claim then records `NEEDS_AUTHORIZATION`, also in silent mode, and the page tells a person to revoke it.
+
+A `401` ends the removal as `ENDED`, also after a lost answer: GitLab never accepts a revoked token again.
+Another refusal is `NEEDS_AUTHORIZATION`, and the token stays on the page of the connection. A later attempt that only asks about the token keeps this state.
+A token that was replaced after the disconnect has another fingerprint, so the removal never revokes it.
+
+## Stop provider changes at another address
+
+A copy of a database holds the same webhooks and tokens as its source.
+`instance_settings.public_address` stores the origin that they belong to, and `provider_changes_held` stops changes whatever the origin is.
+`ProviderChangesQuery` allows a change only if nothing is held and the stored origin equals the configured one.
+It reads the row for each question. A failed read and an address that cannot be read refuse.
+
+These places ask it before a change:
+
+- a new registration, and the release of a webhook that is no longer necessary (`ProviderResourceRegistrations`)
+- the claim of a removal, and again the dispatch permit (`ProviderResourceCleanupDispatcher`)
+- a Slack code exchange (`SlackConnectionStrategy`)
+- a GitLab token rotation (`TokenRenewer`)
+- each request to GitHub for a redelivery (`GitHubWebhookRedelivery`).
+
+A refused claim spends no attempt, and the row stays due.
+A refused permit takes the claim back: the row is PENDING and due at once.
+Its epoch stays, so that claim cannot act again.
+The search for a late registration only reads, so it goes on. Each removal that it finds has its own claim.
+A refused registration or exchange throws `PublicAddressNotConfirmedException`.
+Deliveries and reads do not ask, and neither does the request for a short-lived GitHub token.
+No lock across servers covers the time between the last question and the request.
+Thus, a change that already started can still reach the provider after a hold.
+A disconnect ends access in Hephaestus at once and leaves its removal due.
+While a removal at the old address waits for this, a connect at a new address answers with the same error as a refused registration.
+
+The first server that starts on a database without an address stores its own, unless changes are held or the database records a webhook.
+With a recorded webhook, `InstanceWebhooks#decideBy` stores the origin of the first live webhook that a webhook check reads.
+The two statements write only a missing address without a hold, so the first decision wins and a later webhook changes nothing.
+If no recorded webhook is left at its provider, only an instance admin decides.
+
+`InstanceWebhooks#recognizes` tells whether a live webhook belongs to this instance.
+It accepts the own origin, and after a confirmed move every origin while changes are allowed.
+A registration replaces only a recognized webhook. A foreign one stays and shows as `WEBHOOK_AT_OTHER_ADDRESS`.
+
+The recovery run holds changes instead when no address is stored, and `restore-clone-lockdown.sql` holds them on each schema that has the column.
+Only an instance admin with a recent sign-in confirms another address or ends a hold.
+
+## Recover a lost wake
+
+The Modulith publication wakes the dispatcher. Persisted intent is authoritative.
+The scheduled dispatcher revisits due targets and discovers late registrations.
+A successful terminal deletion deletes only the removal. It changes no connection.
+
+Credentials expire independently of the fence.
+The capture receipt prevents an old removal wake from recreating an already resolved or manually released fence.
+A pre-cutover removal without that receipt counts as an earlier uncertain call.
+A later absence cannot release its fence.
+[Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) describes confirmation and release.
+[Metrics](/admin/metrics) and the [alert responses](/admin/production-operations-runbook#alert-response) describe unresolved work.

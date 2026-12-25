@@ -49,10 +49,7 @@ public final class ScmReviewFixtures {
         return Objects.requireNonNull(transactions.execute(status -> {
             User author = Objects.requireNonNull(issue.getAuthor());
             long developer = people.ensureHuman(
-                            new PersonIdentity(
-                                    Objects.requireNonNull(author.getProvider().getId()),
-                                    Long.toString(author.getNativeId()),
-                                    null),
+                            new PersonIdentity(author.getProviderId(), Long.toString(author.getNativeId()), null),
                             author.getName() == null ? author.getLogin() : author.getName())
                     .requireAccountId();
             jdbc.update(
@@ -80,7 +77,7 @@ public final class ScmReviewFixtures {
             definition.putNull("appliesWhen");
             definition.put("about", "AUTHOR");
             var reads = definition.putObject("reads");
-            reads.put("contract", "3.1.0");
+            reads.put("contract", "3.2.0");
             reads.putArray("sources")
                     .addObject()
                     .put("source", "scm.issue.core")

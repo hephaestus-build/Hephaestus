@@ -5,9 +5,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Words that say the repository, beyond the lines a result cites, lacks something: that nothing elsewhere handles a
@@ -20,9 +23,9 @@ import java.util.stream.Collectors;
  *
  * <p>A search of the whole checkout backs a claim only when it names what the claim says is absent, or a model could
  * search for nonsense and claim anything. The server does not run a model's pattern: it reads the words of a plain one,
- * words joined by {@code |}, and any other pattern names nothing. Each claim must hold one of those words. A search
- * that ignored case must be able to find the claim's words: {@code auth} finds {@code authentication}, and
- * {@code retryzzz} finds nothing. One that did not must match as written, because {@code RETRY} does not find
+ * words joined by {@code |}, and any other pattern names nothing ({@link #uncounted}). Each claim must hold one of
+ * those words. A search that ignored case must be able to find the claim's words: {@code auth} finds
+ * {@code authentication}, and {@code retryzzz} finds nothing. One that did not must match as written, because {@code RETRY} does not find
  * {@code retry}. A match does not refute "no other file references X", so a search with matches can back a claim, but
  * the result must then say what the matches are. This stops a lazy or nonsense search, and it puts on the record what
  * a steered one ignored. It does not judge whether that account is true.
@@ -231,6 +234,21 @@ final class AbsenceClaims {
             "without");
 
     private static final Pattern PLAIN = Pattern.compile(PLAIN_SEARCH);
+    /** What a plain search does not hold, once its leading flag and its word boundaries are gone. */
+    private static final Pattern OTHER_SYNTAX = Pattern.compile("[^\\p{L}\\p{N}_|-]");
+
+    private static final Map<String, String> SYNTAX_NAMES = Map.ofEntries(
+            Map.entry(" ", "a space"),
+            Map.entry("/", "a slash"),
+            Map.entry("\\", "a backslash"),
+            Map.entry(".", "a dot"),
+            Map.entry("(", "a bracket"),
+            Map.entry(")", "a bracket"),
+            Map.entry("[", "a bracket"),
+            Map.entry("]", "a bracket"),
+            Map.entry("{", "a bracket"),
+            Map.entry("}", "a bracket"));
+
     private static final Pattern WORD_BREAK = Pattern.compile("(?<=\\p{Ll})(?=\\p{Lu})|[^\\p{L}\\p{N}]+");
     private static final Pattern WORD_EDGE = Pattern.compile("^[_-]|[_-]$");
     private static final Pattern TOKEN_BREAK = Pattern.compile("[^\\p{L}\\p{N}_-]+");
@@ -263,11 +281,11 @@ final class AbsenceClaims {
     }
 
     /**
-     * Whether the patterns of a result's searches name what it says is absent: each claim, and when the result names
-     * the checkout as consulted, what it looked for.
+     * The first claim that the patterns of a result's searches do not name, or null when they name what it says is
+     * absent: each claim, and when the result names the checkout as consulted, what it looked for.
      */
-    static boolean searchedFor(Candidate candidate, List<String> patterns, boolean consulted) {
-        return searchedFor(subject(candidate), texts(candidate), patterns, consulted);
+    static @Nullable String unsearched(Candidate candidate, List<String> patterns, boolean consulted) {
+        return unsearched(subject(candidate), texts(candidate), patterns, consulted);
     }
 
     private static String subject(Candidate candidate) {
@@ -278,13 +296,46 @@ final class AbsenceClaims {
                 : inapplicability != null ? inapplicability.prerequisite() : candidate.summary();
     }
 
-    static boolean searchedFor(String subject, List<String> texts, List<String> patterns, boolean consulted) {
+    static @Nullable String unsearched(String subject, List<String> texts, List<String> patterns, boolean consulted) {
         var terms = terms(patterns);
-        return claims(subject, texts, consulted).stream()
-                .allMatch(claim -> backs(terms, claim)
-                        && (claim.absent()
-                                || listItems(claim.text()).stream().allMatch(item -> named(terms, item))
-                                || describedItems(claim.text(), texts).stream().allMatch(item -> named(terms, item))));
+        for (var claim : claims(subject, texts, consulted)) {
+            if (!backs(terms, claim)) return claim.text();
+            if (claim.absent() || listItems(claim.text()).stream().allMatch(item -> named(terms, item))) continue;
+            for (var item : describedItems(claim.text(), texts)) {
+                if (!named(terms, item)) return item;
+            }
+        }
+        return null;
+    }
+
+    /** Whether a claim says that a whole category is absent, which no search of words can back. */
+    static boolean namesCategory(String claim) {
+        return CATEGORIES.matcher(claim).find();
+    }
+
+    /**
+     * Why a search names nothing, in words that tell its session what to change, or null when it names a word. The
+     * runner gives the same reasons, and {@code search-count-cases.json} holds on both sides.
+     */
+    static @Nullable String uncounted(String pattern) {
+        if (PLAIN.matcher(pattern).matches())
+            return terms(pattern).isEmpty()
+                    ? "each of its words is too short, too general, or starts or ends with _ or -"
+                    : null;
+        var other = OTHER_SYNTAX
+                .matcher(withoutFlag(pattern).replace("\\b", ""))
+                .results()
+                .map(MatchResult::group)
+                .map(found -> SYNTAX_NAMES.getOrDefault(found, "the character \"" + found + "\""))
+                .distinct()
+                .limit(3)
+                .toList();
+        return other.isEmpty() ? "it is not a list of single words" : "it holds " + String.join(" and ", other);
+    }
+
+    /** A pattern without its leading flag, which can stand for an option that the session gave the search tool. */
+    static String withoutFlag(String pattern) {
+        return pattern.startsWith("(?i)") ? pattern.substring("(?i)".length()) : pattern;
     }
 
     /**
@@ -315,7 +366,7 @@ final class AbsenceClaims {
      * for a clause that says something is absent.
      */
     private static boolean backs(List<Term> terms, Claim claim) {
-        if (CATEGORIES.matcher(claim.text()).find()) return false;
+        if (namesCategory(claim.text())) return false;
         List<String> items = claim.absent() ? listItems(claim.text()) : List.of();
         return items.size() < 2 ? named(terms, claim.text()) : items.stream().allMatch(item -> named(terms, item));
     }

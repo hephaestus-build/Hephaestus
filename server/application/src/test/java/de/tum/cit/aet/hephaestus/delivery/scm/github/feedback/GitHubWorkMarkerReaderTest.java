@@ -1,16 +1,17 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,11 +29,13 @@ class GitHubWorkMarkerReaderTest {
 
     @Test
     void readsAllIssueCommentPagesAndUsesTheProvidersAuthorFlag() {
-        var credential = mock(ActiveScm.class);
-        var github = mock(GitHubGraphQlClientProvider.class);
+        var connection = gitHubApp(1L, 1L);
+        var github = mock(GitHubCalls.class);
+        var access = mock(GitHubCalls.Access.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
-        when(github.forRestoreRead(credential)).thenReturn(client);
+        when(github.afterRestore(9L, connection.fencingToken())).thenReturn(access);
+        when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(request);
         when(request.variables(Map.<String, @Nullable Object>of("owner", "group", "name", "project", "number", 31)))
                 .thenReturn(request);
@@ -54,31 +57,33 @@ class GitHubWorkMarkerReaderTest {
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
         var reader = new GitHubWorkMarkerReader(github);
         var target = new WorkMarkerReader.Target("group/project", 123L, 31, false);
-        reader.read(credential, target, parts::add);
+        reader.read(9L, connection, target, parts::add);
 
         assertThat(parts)
                 .containsExactly(
                         new WorkMarkerReader.NativePart("comment-1", null, "foreign", false, false, false),
                         new WorkMarkerReader.NativePart("comment-2", null, "own", true, false, false));
         verify(request).variable("after", "next");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("unknown-author");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("author-unknown:comment-4");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("foreign-marker:comment-5");
     }
 
     @Test
     void shouldReportWhichReviewCommentsAreOnALine() {
-        var credential = mock(ActiveScm.class);
-        var github = mock(GitHubGraphQlClientProvider.class);
+        var connection = gitHubApp(1L, 1L);
+        var github = mock(GitHubCalls.class);
+        var access = mock(GitHubCalls.Access.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class, RETURNS_SELF);
-        when(github.forRestoreRead(credential)).thenReturn(client);
+        when(github.afterRestore(9L, connection.fencingToken())).thenReturn(access);
+        when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(request);
         when(request.execute())
                 .thenReturn(pullRequestPage("comments", List.of()))
@@ -94,7 +99,7 @@ class GitHubWorkMarkerReaderTest {
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
 
         new GitHubWorkMarkerReader(github)
-                .read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, false), parts::add);
+                .read(9L, connection, new WorkMarkerReader.Target("group/project", 123L, 31, false), parts::add);
 
         assertThat(parts)
                 .containsExactly(

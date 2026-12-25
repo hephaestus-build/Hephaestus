@@ -34,6 +34,11 @@ public final class ProviderSync {
         return workspace;
     }
 
+    /** Whether the locked workspace takes writes now. The lock itself does not look at the status. */
+    public boolean active() {
+        return workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE;
+    }
+
     boolean holds(GitProviderRegistry.ActorProfile actor) {
         return people.contains(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
     }

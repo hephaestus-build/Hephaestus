@@ -19,9 +19,11 @@ import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateParser;
+import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationRefusal;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -36,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -50,6 +53,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -63,7 +67,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -131,22 +138,33 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         return captured(TEXT, registered);
     }
 
-    private CapturedEvidence captured(String text, boolean registered) {
+    /** One readable document, captured with whatever else the attempt listed. */
+    private CapturedEvidence captured(String text, boolean registered, SourceCapture... also) {
+        return captured(text, registered, List.of(), also);
+    }
+
+    /** The same document, partial in the ways that {@code limitations} name. */
+    private CapturedEvidence captured(
+            String text, boolean registered, List<String> limitations, SourceCapture... also) {
         String digest = ProvenanceDigest.sha256Hex(text.getBytes(StandardCharsets.UTF_8));
         var file = new CapturedSource(
                 "context/body.txt", "text/plain", digest, text.getBytes(StandardCharsets.UTF_8).length);
         var now = Instant.now();
         var state = new SourceCaptureState.Available(
                 SourceContentState.NON_EMPTY,
-                SourceCompleteness.COMPLETE,
+                limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
                 new SourceCaptureFacts(now, null, null, "docs:one"),
-                List.of());
+                limitations);
         return CapturedEvidence.of(new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,
-                List.of(new SourceCapture(SOURCE, state, EvidenceSnapshotFixtures.citation(SOURCE), List.of(file))),
+                Stream.concat(
+                                Stream.of(new SourceCapture(
+                                        SOURCE, state, EvidenceSnapshotFixtures.citation(SOURCE), List.of(file))),
+                                Stream.of(also))
+                        .toList(),
                 List.of(),
                 List.of(new FolderSource(SOURCE, file)),
                 registered
@@ -234,7 +252,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         DIFF.value(), CHANGE_RECORD + "#/diff", CitationSide.NEW, null, RANGE_TEXT, digest(RANGE))));
         texts.addAll(List.of(extra));
         return CapturedEvidence.of(new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,
@@ -409,23 +427,180 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         assertThat(candidate.citations().getFirst().anchor()).isNull();
     }
 
+    /** A Not met with one problem for each quote, which cites that line of {@link #TEXT} under the duty beside it. */
+    private Candidate problems(List<String> quotes, List<String> duties) {
+        var problems = new ArrayList<String>();
+        for (int line = 1; line <= quotes.size(); line++) {
+            problems.add("""
+                {"severity":"MINOR","summary":"A problem","explanation":"The body has a problem",
+                 "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                   "startLine":%d,"endLine":%d,"quote":"%s"}],
+                 "basis":{"type":"duty","criterionQuote":"%s","event":0,"explanation":"The document must meet this"}}
+                """.formatted(line, line, quotes.get(line - 1), duties.get(line - 1)));
+        }
+        return CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"NOT_MET","summary":"A problem","explanation":"The body has a problem","citations":[],
+             "problems":[%s],"evidence":{},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(String.join(",", problems))));
+    }
+
+    private CandidateEvidenceVerifier.Unverified refusalOf(CandidateEvidenceVerifier verifier, Candidate candidate) {
+        try {
+            verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true));
+        } catch (CandidateEvidenceVerifier.Unverified refused) {
+            return refused;
+        }
+        throw new AssertionError("The candidate was verified");
+    }
+
     @Test
-    void shouldRefuseAnExampleAtTheProblemWhenDeclaredLinesHideTheOverlap() {
+    void shouldNameEveryUnverifiedQuoteInOneRefusal() {
+        var candidate = problems(
+                List.of("Not in the text", "Exact quote", "Also not in the text"),
+                List.of("Use clear names.", "Use clear names.", "Use clear names."));
+
+        var refused = refusalOf(verifier(TEXT), candidate);
+
+        assertThat(refused.refusals())
+                .containsExactly(new ReviewOutputService.Refused(
+                        CandidateRefusal.QUOTE_UNVERIFIED,
+                        "The quote is absent or ambiguous in the captured text at document/body:1-1;"
+                                + " The quote is absent or ambiguous in the captured text at document/body:3-3"));
+        assertThat(refused.failure()).isEqualTo(candidate.allCitations().getFirst());
+    }
+
+    /** The one correction must fix all of them, whichever check finds them. */
+    @Test
+    void shouldNameAWrongQuoteAWrongDutyAndEveryRangeAcrossElementsTogether() {
+        var verifier = verifier(TEXT);
+        when(domain.verify(any()))
+                .thenReturn(CitationVerdict.refused(List.of(
+                        new CitationRefusal(1, CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "Lines 2-2 cross two"),
+                        new CitationRefusal(2, CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "Lines 3-3 cross two"))));
+
+        var refused = refusalOf(
+                verifier,
+                problems(
+                        List.of("Not in the text", "Exact quote", "After"),
+                        List.of("Use clear names.", "Use clearer names.", "Use clearest names.")));
+
+        assertThat(refused.refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED);
+        assertThat(refused.refusals())
+                .containsExactly(
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.QUOTE_UNVERIFIED,
+                                "The quote is absent or ambiguous in the captured text at document/body:1-1"),
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
+                                "problems.1.basis.criterionQuote is absent from the pinned criteria and questions;"
+                                        + " problems.2.basis.criterionQuote is absent from the pinned criteria and"
+                                        + " questions"),
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
+                                "Lines 2-2 cross two; Lines 3-3 cross two"));
+        var check = ArgumentCaptor.forClass(CitationCheck.class);
+        verify(domain).verify(check.capture());
+        assertThat(check.getValue().citations())
+                .extracting(CitationToCheck::index)
+                .containsExactly(1, 2);
+    }
+
+    /** The domain would call the basis out of range, and the citation is there: only its quote is wrong. */
+    @Test
+    void shouldNotAskTheDomainAboutABasisWhoseCitationIsRefused() {
         var verifier = verifier(TEXT);
         var candidate = CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"NOT_MET","summary":"A problem","explanation":"The body has a problem","citations":[],
+             "problems":[{"severity":"MINOR","summary":"A problem","explanation":"The body has a problem",
+               "citations":[
+                 {"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                  "startLine":1,"endLine":1,"quote":"Not in the text"},
+                 {"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                  "startLine":2,"endLine":2,"quote":"Exact quote"}],
+               "basis":{"type":"worsened","base":0,"head":1,"explanation":"The change makes the text worse"}},
+              {"severity":"MINOR","summary":"Another problem","explanation":"The body has another problem",
+               "citations":[
+                 {"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                  "startLine":3,"endLine":3,"quote":"After"}],
+               "basis":{"type":"introduced","head":0,"explanation":"The change adds the text"}}],
+             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """));
+
+        assertThat(refusalOf(verifier, candidate).refusals())
+                .extracting(ReviewOutputService.Refused::reason)
+                .containsExactly(CandidateRefusal.QUOTE_UNVERIFIED);
+        var check = ArgumentCaptor.forClass(CitationCheck.class);
+        verify(domain).verify(check.capture());
+        assertThat(check.getValue().bases())
+                .extracting(BasisToCheck::problemIndex)
+                .containsExactly(1);
+    }
+
+    private static final String EXAMPLE_ON_ITS_PROBLEM = """
             {"outcome":"NOT_MET","summary":"A problem","explanation":"The body has a problem","citations":[],
              "problems":[{"severity":"MINOR","summary":"A problem","explanation":"The body has a problem",
               "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
                 "startLine":1,"endLine":1,"quote":"Exact quote"}],"basis":{"type":"duty","criterionQuote":"Use clear names.","event":0,"explanation":"The body is the witness"}}],
              "example":{"citation":{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
                 "startLine":999,"endLine":999,"quote":"Exact quote"},"note":"The same quote is called an example"},
-             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
-            """));
+             "evidence":{"openQuestions":[{"openQuestion":"Who reads it?","wouldSettleIt":"The list of readers",
+               "citation":{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                "startLine":3,"endLine":3,"quote":"After"}}]},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """;
+
+    @Test
+    void shouldKeepTheProblemWithoutTheExampleWhenBothQuoteOnePlaceThatTheirDeclaredLinesHide() {
+        var verifier = verifier(TEXT);
+
+        var verified = verifier.verifyCandidate(
+                files,
+                assignment(),
+                ReviewKind.ITEM,
+                CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM)),
+                captured(true));
+
+        assertThat(verified.example()).isNull();
+        assertThat(verified.problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.summary()).isEqualTo("A problem");
+            assertThat(problem.citations().getFirst().startLine()).isEqualTo(2);
+            assertThat(problem.citations().getFirst().verification()).isNotNull();
+        });
+        assertThat(verified.openQuestions()).hasSize(1);
+    }
+
+    /** Only the overlap is forgiven: the problem still needs its own proof, and so does the example's quote. */
+    @ParameterizedTest
+    @CsvSource({
+        "Use clear names., Use short names., DUTY_QUOTE_UNVERIFIED",
+        "'\"startLine\":999,\"endLine\":999,\"quote\":\"Exact quote\"', '\"startLine\":999,\"endLine\":999,\"quote\":\"No such words\"', QUOTE_UNVERIFIED",
+    })
+    void shouldStillRefuseAProblemWithAnExampleOnItsPlaceWhenAProofFails(
+            String proof, String broken, CandidateRefusal refusal) {
+        var verifier = verifier(TEXT);
+        var candidate = CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM.replace(proof, broken)));
+
         assertThatThrownBy(
                         () -> verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true)))
-                .isInstanceOf(CandidateEvidenceVerifier.Unverified.class)
-                .satisfies(failure -> assertThat(((CandidateEvidenceVerifier.Unverified) failure).refusal())
-                        .isEqualTo(CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM));
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        failure -> assertThat(failure.refusal()).isEqualTo(refusal));
+    }
+
+    /** A wrong quote beside the overlap comes first: the correction hears of it, and no example is left out in silence. */
+    @Test
+    void shouldRefuseTheWrongQuoteWhenAnExampleAlsoStandsOnItsProblem() {
+        var candidate = CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM.replace("""
+            "citations":[{""", """
+            "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+              "startLine":3,"endLine":3,"quote":"Not in the text"},{""")));
+        assertThat(candidate.problems().getFirst().citations()).hasSize(2);
+
+        assertThat(refusalOf(verifier(TEXT), candidate).refusals())
+                .containsExactly(new ReviewOutputService.Refused(
+                        CandidateRefusal.QUOTE_UNVERIFIED,
+                        "The quote is absent or ambiguous in the captured text at document/body:3-3"));
     }
 
     @Test
@@ -517,6 +692,72 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal ->
                                 assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_REVISION_UNSUPPORTED));
+    }
+
+    @Test
+    void shouldRefuseAQuoteThatTouchesAMessageWhoseWordsWereLeftOut() {
+        String text = "Before\nExact quote\n" + LeftOutWords.MARKER + "\n";
+        var verifier = verifier(text);
+        var captured = captured(text, true, List.of(LeftOutWords.LIMITATION));
+
+        for (String quote : List.of(LeftOutWords.MARKER, "may not read", "Exact quote\n" + LeftOutWords.MARKER)) {
+            assertThatThrownBy(() ->
+                            verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, quoting(quote), captured))
+                    .isInstanceOfSatisfying(
+                            CandidateEvidenceVerifier.Unverified.class,
+                            refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED))
+                    .hasMessageContaining("document/body:1-1 includes a message");
+        }
+        assertThat(verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, quoting("Exact quote"), captured)
+                        .citations())
+                .hasSize(1);
+    }
+
+    @Test
+    void shouldAcceptTheMarkerWordsWhenNothingWasLeftOutOfTheSource() {
+        String text = "String MARKER = \"" + LeftOutWords.MARKER + "\";\n";
+        var verifier = verifier(text);
+
+        var verified = verifier.verifyCandidate(
+                files, assignment(), ReviewKind.ITEM, quoting(LeftOutWords.MARKER), captured(text, true));
+
+        assertThat(verified.citations()).hasSize(1);
+    }
+
+    private Candidate quoting(String quote) {
+        return CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"MET","summary":"The practice is met","explanation":"The captured body supports the criterion",
+             "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+             "startLine":1,"endLine":1,"quote":%s}],
+             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(MAPPER.writeValueAsString(quote))));
+    }
+
+    @Test
+    void shouldRefuseAResultThatSearchedAWithheldSource() {
+        var verifier = verifier(TEXT);
+        var comments = new SourceKind("scm.pull-request.comments");
+        var captured = captured(
+                TEXT,
+                true,
+                new SourceCapture(
+                        comments,
+                        new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED),
+                        EvidenceSnapshotFixtures.citation(comments),
+                        List.of()));
+        var silence = CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"MET","summary":"Nobody objected","explanation":"The discussion holds no objection",
+             "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+             "startLine":2,"endLine":2,"quote":"Exact quote"}],
+             "evidence":{"search":{"consulted":["scm.pull-request.comments"],
+             "lookedFor":"an objection","boundary":"every comment"}},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """));
+
+        assertThatThrownBy(() -> verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, silence, captured))
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.SOURCE_UNAVAILABLE));
     }
 
     @Test

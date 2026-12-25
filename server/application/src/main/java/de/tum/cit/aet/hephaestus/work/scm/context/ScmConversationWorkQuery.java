@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
@@ -11,9 +12,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +36,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
      * @param userIds the account's actors on the instance; empty when it has no active link there
      * @param confirmed the repositories that the account is confirmed to read; none without an actor
      */
-    public record Actors(long providerId, List<Long> userIds, Set<Long> confirmed) {
+    public record Actors(long providerId, @Nullable IntegrationKind kind, List<Long> userIds, Set<Long> confirmed) {
         public Actors {
             userIds = List.copyOf(userIds);
             confirmed = Set.copyOf(confirmed);
@@ -45,19 +48,29 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
         return linked(workspaceId, accountId)
                 .map(found -> found.userIds().isEmpty()
                         ? found
-                        : new Actors(found.providerId(), found.userIds(), access.confirmedFor(workspaceId, accountId)));
+                        : new Actors(
+                                found.providerId(),
+                                found.kind(),
+                                found.userIds(),
+                                access.confirmedFor(workspaceId, accountId)));
     }
 
     private Optional<Actors> linked(long workspaceId, long accountId) {
-        return selector.connectedProviderId(workspaceId)
-                .map(connected -> new Actors(
-                        connected,
-                        providers.accountActors(accountId).stream()
-                                .filter(actor -> actor.providerId() == connected)
-                                .map(GitProviderRegistry.ActorProfile::actorId)
-                                .distinct()
-                                .toList(),
-                        Set.of()));
+        return selector.connectedProviderId(workspaceId).map(connected -> {
+            var linked = providers.accountActors(accountId).stream()
+                    .filter(actor -> actor.providerId() == connected)
+                    .toList();
+            return new Actors(
+                    connected,
+                    linked.isEmpty()
+                            ? null
+                            : IntegrationKind.valueOf(linked.getFirst().providerType()),
+                    linked.stream()
+                            .map(GitProviderRegistry.ActorProfile::actorId)
+                            .distinct()
+                            .toList(),
+                    Set.of());
+        });
     }
 
     @Override
@@ -79,6 +92,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                 .map(actors -> queries.fetchUserCounts(
                         workspaceId,
                         actors.providerId(),
+                        Objects.requireNonNull(actors.kind()) == IntegrationKind.GITLAB,
                         actors.userIds(),
                         actors.confirmed(),
                         new ConversationContextQueryRepository.Weeks(twoWeeksAgo, weekAgo, now)));
@@ -103,7 +117,11 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
         return actors(workspaceId, accountId)
                 .filter(actors -> !actors.userIds().isEmpty())
                 .map(actors -> queries.findPendingReviewRequestPrs(
-                        workspaceId, actors.providerId(), actors.userIds(), actors.confirmed()))
+                        workspaceId,
+                        actors.providerId(),
+                        Objects.requireNonNull(actors.kind()) == IntegrationKind.GITLAB,
+                        actors.userIds(),
+                        actors.confirmed()))
                 .orElse(List.of());
     }
 

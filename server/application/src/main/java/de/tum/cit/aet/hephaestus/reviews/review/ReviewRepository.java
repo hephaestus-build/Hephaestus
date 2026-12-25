@@ -16,7 +16,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -33,6 +32,17 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           AND q.audience_team_id = ANY(CAST(:teamIds AS uuid[]))
           AND EXISTS (SELECT 1 FROM result r WHERE r.workspace_id = q.workspace_id AND r.review_id = q.id)
         """;
+
+    /** With a later review, only an earlier review whose queued feedback that personal review can replace. */
+    @Query(value = """
+        SELECT r.* FROM review r
+        WHERE r.workspace_id = :workspaceId AND r.id = :reviewId
+          AND (CAST(:laterReview AS uuid) IS NULL OR EXISTS (
+            SELECT 1 FROM review later WHERE later.workspace_id = :workspaceId
+              AND later.id = :laterReview AND later.audience = 'PERSONAL'
+              AND (r.ordered_at, r.created_at, r.id) < (later.ordered_at, later.created_at, later.id)))
+        """, nativeQuery = true)
+    Optional<Review> findBefore(long workspaceId, UUID reviewId, @Nullable UUID laterReview);
 
     /** The submitted versions whose results can appear on the reader's shared routes. */
     @Query(value = SUBMITTED_TEAM_REVIEWS_WITH_RESULTS, nativeQuery = true)
@@ -104,13 +114,24 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
 
-    /** Whether a newer review of the same item, not a trial, has sealed complete or partial (RV3 V6). */
+    /**
+     * Whether newer reviews of the same item, not trials, have sealed complete or partial and judged every practice
+     * that this review judged (RV3 V6). A practice that no newer review measured keeps this review. A newer review that
+     * reused the result writes no feedback about it, so it takes nothing over.
+     */
     @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
+        WITH newer AS (
+          SELECT r.id FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
           WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.origin<>'TRIAL' AND r.id<>o.id
             AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
+        SELECT EXISTS(SELECT 1 FROM newer) AND NOT EXISTS(
+          SELECT 1 FROM review_item m WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
+            AND m.state='JUDGED' AND NOT EXISTS(
+              SELECT 1 FROM review_item n JOIN newer ON newer.id=n.review_id
+              WHERE n.workspace_id=:workspaceId AND n.item_id=m.item_id AND n.practice_id=m.practice_id
+                AND n.state='JUDGED'))
         """, nativeQuery = true)
-    boolean existsNewerSealedReview(long workspaceId, UUID reviewId);
+    boolean existNewerSealedReviewsOfEveryPractice(long workspaceId, UUID reviewId);
 
     /** The item's queued event reviews, oldest first: each one a newer occasion can replace before its claim. */
     @Query(value = """
@@ -136,18 +157,26 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     Optional<UUID> newestEventOccasionAtVersion(long workspaceId, long itemId, String version);
 
-    /** The result counts of item reviews, per review and practice: the results each review recorded. */
+    /**
+     * The result counts of item reviews, per review and practice: the results each review recorded, of those that
+     * {@link TeamAudience#STAFF_RESULT} admits.
+     */
     @Query(value = """
         SELECT r.review_id AS reviewId,r.practice_id AS practiceId,
           COUNT(*) FILTER(WHERE r.outcome='MET') AS met,
           COUNT(*) FILTER(WHERE r.outcome='NOT_MET') AS notMet,
           COUNT(*) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           COUNT(*) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
-        FROM result r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) GROUP BY r.review_id,r.practice_id
+        FROM result r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) AND\s""" + TeamAudience.STAFF_RESULT + """
+         GROUP BY r.review_id,r.practice_id
         """, nativeQuery = true)
-    List<PracticeResultCounts> itemResultCounts(long ws, Collection<UUID> ids);
+    List<PracticeResultCounts> itemResultCounts(
+            long ws, Collection<UUID> ids, String readableTeams, String endedReviews);
 
-    /** The result counts of scans, per review and practice: each result a member of the scan retains, once. */
+    /**
+     * The result counts of scans, per review and practice: each result a member of the scan retains, once, of those
+     * that {@link TeamAudience#STAFF_RESULT} admits.
+     */
     @Query(value = """
         SELECT m.review_id AS reviewId,r.practice_id AS practiceId,
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='MET') AS met,
@@ -155,9 +184,11 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
         FROM review_item m JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
-        WHERE m.workspace_id=:ws AND m.review_id IN (:ids) GROUP BY m.review_id,r.practice_id
+        WHERE m.workspace_id=:ws AND m.review_id IN (:ids) AND\s""" + TeamAudience.STAFF_RESULT + """
+         GROUP BY m.review_id,r.practice_id
         """, nativeQuery = true)
-    List<PracticeResultCounts> scanResultCounts(long ws, Collection<UUID> ids);
+    List<PracticeResultCounts> scanResultCounts(
+            long ws, Collection<UUID> ids, String readableTeams, String endedReviews);
 
     interface PracticeResultCounts extends ResultCounts {
         UUID getReviewId();
@@ -177,10 +208,17 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     @WorkspaceAgnostic("The scan driver discovers active work across workspaces before scoped assignment checks")
     @Query(
-            value = "SELECT * FROM review WHERE kind='SCAN' AND status IN ('QUEUED','RUNNING')"
+            value = "SELECT id AS reviewId,workspace_id AS workspaceId FROM review WHERE kind='SCAN'"
+                    + " AND status IN ('QUEUED','RUNNING')"
                     + " ORDER BY created_at,id::text",
             nativeQuery = true)
-    List<Review> activeScans(Pageable page);
+    List<ActiveScanRow> activeScans(Pageable page);
+
+    interface ActiveScanRow {
+        UUID getReviewId();
+
+        long getWorkspaceId();
+    }
 
     @WorkspaceAgnostic("Selects workspaces with expired proof; each workspace is erased in its own scoped transaction")
     @Query(value = """
@@ -210,8 +248,25 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int clearExpiredTrialReports(long workspaceId, Instant cutoff);
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialRun(
+            p.practiceVersionId, r.id, r.requestedById, r.status, p.status, r.createdAt)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+          AND p.practiceVersionId IN :versionIds
+        """)
+    List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
+
+    @Modifying
+    @Query(value = """
+        DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (
+            SELECT review_id FROM review_practice WHERE workspace_id = :workspaceId AND practice_id = :practiceId)
+        """, nativeQuery = true)
+    void deleteTrialsOf(long workspaceId, long practiceId);
+
     // A call counts its measured cost, or its upper bound while it has no price (agentruns.usage
     // LlmUsageEventRepository.SPEND); a review with a call of neither has no known cost.
+    // A trial runs one practice, so its cost would pull the mean of a complete review down.
     @Query(value = """
         WITH costs AS (SELECT q.id,
             sum(CASE WHEN u.cost_bound_usd IS NOT NULL AND (u.call_state='OPEN' OR u.pricing_state='UNPRICED')
@@ -219,20 +274,29 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             bool_or(u.pricing_state='UNPRICED' AND u.cost_bound_usd IS NULL) AS unpriced
           FROM review q JOIN item i ON i.id=q.item_id AND i.workspace_id=q.workspace_id
           JOIN llm_usage_event u ON u.review_id=q.id AND u.workspace_id=q.workspace_id
-          WHERE q.workspace_id=:workspaceId AND i.kind=:itemKind AND q.status IN ('COMPLETE','PARTIAL')
+          WHERE q.workspace_id=:workspaceId AND i.kind=:itemKind AND q.origin<>'TRIAL'
+            AND q.status IN ('COMPLETE','PARTIAL')
             AND q.completed_at>=:since GROUP BY q.id)
         SELECT CASE WHEN bool_or(unpriced) THEN NULL ELSE avg(cost) END FROM costs
         """, nativeQuery = true)
     @Nullable
     BigDecimal meanCostPerReviewUsd(long workspaceId, String itemKind, Instant since);
 
-    long countByWorkspaceIdAndCreatedAtGreaterThanEqual(long workspaceId, Instant since);
+    long countByWorkspaceIdAndOriginNotAndCreatedAtGreaterThanEqual(
+            long workspaceId, ReviewOrigin origin, Instant since);
 
     long countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
             long workspaceId, long accountId, ReviewOrigin origin, Instant since);
 
-    boolean existsByWorkspaceIdAndItemIdAndOriginAndCreatedAtGreaterThanEqual(
-            long workspaceId, long itemId, ReviewOrigin origin, Instant since);
+    /** Whether a person asked for a review of the item since then. One that ended because practices went off does not count. */
+    @Query("""
+        SELECT count(r) > 0 FROM Review r
+        WHERE r.workspaceId = :workspaceId AND r.itemId = :itemId AND r.origin = 'REQUEST'
+          AND r.createdAt >= :since
+          AND (r.stopReason IS NULL OR r.stopReason <> 'PRACTICES_DISABLED')
+        """)
+    boolean existsRequestSince(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("since") Instant since);
 
     boolean existsByWorkspaceIdAndItemIdAndStatusInAndOriginNot(
             long workspaceId, long itemId, Collection<ReviewStatus> statuses, ReviewOrigin origin);
@@ -303,6 +367,71 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         Long getVersionId();
     }
 
+    /** The request of a private review ({@link PrivateReviews}); empty for any other review. */
+    @Query(
+            value = "SELECT v.requested_by_id AS \"requestedById\" FROM review v"
+                    + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND " + PrivateReviews.REVIEW_V,
+            nativeQuery = true)
+    Optional<PrivateRequest> findPrivateRequest(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    /** See {@link #findPrivateRequest}. */
+    interface PrivateRequest {
+        /** Null once the person's data was removed. */
+        @Nullable
+        Long getRequestedById();
+    }
+
+    /** The private reviews that the account asked for. */
+    @WorkspaceAgnostic("A person's export and erasure span workspaces")
+    @Query(
+            value = "SELECT v.id FROM review v WHERE v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V,
+            nativeQuery = true)
+    List<UUID> findPrivateIdsOf(@Param("accountId") long accountId);
+
+    /** The member's own private review; empty for any other review, as for an unknown one. */
+    @Query(
+            value = "SELECT v.* FROM review v WHERE v.id = :reviewId AND v.workspace_id = :workspaceId"
+                    + " AND v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V,
+            nativeQuery = true)
+    Optional<Review> findPrivate(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("accountId") long accountId);
+
+    /** The member's private review of the item that they asked for last. */
+    @Query(
+            value = "SELECT v.* FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
+                    + " AND v.requested_by_id = :accountId AND " + PrivateReviews.REVIEW_V
+                    + " ORDER BY v.created_at DESC, v.id DESC LIMIT 1",
+            nativeQuery = true)
+    Optional<Review> findNewestPrivate(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("accountId") long accountId);
+
+    /**
+     * How many of the member's private reviews of the version, made with exactly these practice versions, failed,
+     * stopped partway or were cancelled: each one lets the member ask again.
+     *
+     * @param practiceVersions {@code practiceId:versionId} in practice order, joined with commas
+     */
+    @Query(
+            value = "SELECT count(*) FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
+                    + " AND v.item_version = :version AND v.requested_by_id = :accountId AND "
+                    + PrivateReviews.REVIEW_V + """
+                     AND v.status IN ('FAILED', 'PARTIAL', 'CANCELLED')
+                     AND CAST(:practiceVersions AS text) = (
+                         SELECT string_agg(rp.practice_id || ':' || rp.practice_version_id, ',' ORDER BY rp.practice_id)
+                         FROM review_practice rp
+                         WHERE rp.review_id = v.id AND rp.workspace_id = v.workspace_id)
+                    """,
+            nativeQuery = true)
+    long countRetriablePrivate(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("version") String version,
+            @Param("accountId") long accountId,
+            @Param("practiceVersions") String practiceVersions);
+
     List<Review> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
     Optional<Review> findByWorkspaceIdAndRequestKey(long workspaceId, UUID requestKey);
@@ -353,24 +482,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /**
-     * Filters on the stored status of a scan, as its row shows it. Newest first by {@link TeamAudience#REVIEW_LISTED_AT}
-     * for a reader of {@code readableTeams}, then by id, which is random: a team scan that the reader may not read
-     * sorts by its UTC day.
-     */
-    @Query(
-            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY " + TeamAudience.REVIEW_LISTED_AT
-                    + " DESC,q.id DESC",
-            countQuery = "SELECT count(*) FROM review q WHERE " + SCANS_WHERE,
-            nativeQuery = true)
-    Page<Review> findScans(
-            @Param("kind") String kind,
-            @Param("workspaceId") long workspaceId,
-            @Param("repositoryItemId") @Nullable Long repositoryItemId,
-            @Param("status") @Nullable String status,
-            @Param("readableTeams") String readableTeams,
-            Pageable pageable);
-
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
     @Query(
             value =
@@ -387,10 +498,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
             @Param("reader") long reader);
-
-    String SCANS_WHERE = "q.workspace_id=:workspaceId AND q.kind=:kind"
-            + " AND (CAST(:repositoryItemId AS bigint) IS NULL OR q.item_id=:repositoryItemId)"
-            + " AND (CAST(:status AS varchar) IS NULL OR q.status=:status)";
 
     Optional<Review> findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
             long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);

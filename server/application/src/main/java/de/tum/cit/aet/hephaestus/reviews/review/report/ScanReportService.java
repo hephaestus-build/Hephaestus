@@ -94,18 +94,18 @@ public class ScanReportService implements ScanReferenceErasure {
     public Review require(long workspaceId, UUID reviewId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(r -> r.getKind() == ReviewKind.SCAN)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "The scan does not exist."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "The review does not exist."));
     }
 
     /**
      * The scan, if the reader reads its content. A team scan that the guard does not let the reader read has a report,
-     * items, problems and SARIF that read as an unknown scan (ADR 0167 decision 3); its list row and detail show its
-     * metadata only.
+     * items, problems and SARIF that read as an unknown scan (ADR 0167 decision 3); the review itself still shows its
+     * metadata.
      */
     public Review requireShown(long workspaceId, UUID reviewId) {
         var review = require(workspaceId, reviewId);
         if (!contentStates.shows(workspaceId, review))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The scan does not exist.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The review does not exist.");
         return review;
     }
 
@@ -130,7 +130,7 @@ public class ScanReportService implements ScanReferenceErasure {
     }
 
     public void requireRaw(Review review) {
-        if (expired(review)) throw new ResponseStatusException(HttpStatus.GONE, "The scan's raw proof has expired.");
+        if (expired(review)) throw new ResponseStatusException(HttpStatus.GONE, "The review's raw proof has expired.");
     }
 
     public Map<String, Long> markedCounts(Review review) {
@@ -142,35 +142,6 @@ public class ScanReportService implements ScanReferenceErasure {
     public ScanCountsDTO currentCounts(Review review) {
         var count = recorded(review).recordedCounts();
         return withOpen(count, expired(review) ? 0 : openProblems(review, null));
-    }
-
-    public Map<UUID, ScanCountsDTO> currentCounts(long workspaceId, Map<Review, FrozenScanReport> recorded) {
-        var reviewIds = recorded.keySet().stream()
-                .filter(r -> !expired(r))
-                .map(Review::getId)
-                .toList();
-        var open = new HashMap<UUID, Integer>();
-        UUID after = null;
-        while (!reviewIds.isEmpty()) {
-            var ids = reviews.proofIds(workspaceId, reviewIds, after, READ_BATCH, null, true);
-            if (ids.isEmpty()) break;
-            var rows = results.findByWorkspaceIdAndIdIn(workspaceId, ids);
-            var allowed = eligibility.permitted(workspaceId, rows);
-            if (!allowed.isEmpty()) {
-                this.rows
-                        .openCounts(workspaceId, reviewIds, allowed)
-                        .forEach(row -> open.merge(row.getReviewId(), Math.toIntExact(row.getCount()), Math::addExact));
-            }
-            rows.forEach(this::detach);
-            if (ids.size() < READ_BATCH) break;
-            after = ids.getLast();
-        }
-        return recorded.entrySet().stream()
-                .collect(Collectors.toMap(
-                        e -> e.getKey().getId(),
-                        e -> withOpen(
-                                e.getValue().recordedCounts(),
-                                open.getOrDefault(e.getKey().getId(), 0))));
     }
 
     public ScanPracticeReportDTO currentPractice(Review review, ScanPracticeReportDTO practice) {

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -41,6 +42,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private RepositorySyncTargets syncTargets;
+
+    @Autowired
+    private RepositorySyncScope syncScope;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -120,7 +124,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         listed(workspace, left, reader);
         listed(workspace, kept, reader);
 
-        syncTargets.recordReaderRemoved(
+        syncScope.recordReaderRemoved(
                 Objects.requireNonNull(provider.getId()), reader.getNativeId(), List.of(left.getNativeId()));
 
         assertThat(confirmed()).containsExactly(kept.getId());
@@ -228,7 +232,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         long nativeId = nativeIds.incrementAndGet();
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repository-" + nativeId);
         repository.setNameWithOwner("readers/repository-" + nativeId);
         repository.setHtmlUrl(provider.getServerUrl() + "/readers/repository-" + nativeId);

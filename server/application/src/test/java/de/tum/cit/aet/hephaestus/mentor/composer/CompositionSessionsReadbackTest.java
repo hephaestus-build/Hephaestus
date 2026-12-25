@@ -33,7 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -160,7 +160,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
             when(compositionAdmissions.privateProgress(job)).thenReturn(PrivateFeedbackProgress.NONE);
             when(compositionAdmissions.compositionAdmission(job))
                     .thenAnswer(call -> new CompositionAdmissions.CompositionAdmission(
-                            admitted(published.get()), Set.of(), Map.of()));
+                            admitted(published.get()), Set.of(), Map.of(), null));
             when(compositionAdmissions.publishPackage(any(), any())).thenAnswer(call -> {
                 FeedbackPackage proposal = call.getArgument(1);
                 if (CLOSED.equals(proposal.editOf()))

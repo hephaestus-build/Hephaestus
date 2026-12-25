@@ -16,6 +16,7 @@ Provider bots and accounts classified as automation appear in a separate list.
 Hidden members and hidden former members are absent from both lists.
 A signed-in member can still read their own detail and work list.
 Every activity endpoint requires sign-in and workspace membership.
+Public pages ask the [`person_view` of Accounts](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) what a person shows.
 
 Team keys use the provider's team slug.
 Repository keys use the full provider path, such as `ls1intum/Artemis`.
@@ -50,7 +51,10 @@ Custom ranges have explicit start and end bounds.
 All time serves full history; there is no range-width cap.
 The OpenAPI contract enumerates the accepted preset values.
 
-The list carries headline counts and a sparse UTC weekly contribution series.
+The list carries headline counts, each person's last work, and a sparse UTC weekly contribution series.
+The last work uses the same event read as the counts. An automation has none.
+The public response has no last work: that page names no work in its list.
+The browser puts equal values in name order.
 It does not carry per-type or per-repository breakdowns.
 `/activity/people/{userId}` supplies weekly counts and breakdowns by type and repository.
 Headline fields and type-breakdown fields have separate homes.
@@ -61,6 +65,8 @@ Other hidden and unrelated people return not found.
 It uses the opaque cursor and page-size bounds.
 Each later page keeps the first page's range end.
 It checks contributor visibility without computing their aggregate.
+Each work endpoint for members also has `/list`, which returns the whole range in one response, with its coverage.
+Above 1,000 items, the response says that the range is too long and lists nothing.
 The bundled webapp reads personal counts from the per-person endpoint.
 Workspace views share one current aggregate and at most one previous-period aggregate.
 Team-key resolution reads the teams data, not another activity aggregate.
@@ -75,6 +81,8 @@ The list groups by person and by person-week.
 Only a one-person detail request also groups by repository.
 First-contribution dates aggregate the same scoped lifetime ledger once for the people active in the range.
 They have no range bounds: returning people retain their earlier contribution date.
+Each person is looked up in `person_view` by provider and user key.
+The `ix_identity_person` index serves this lookup, also for a link that the person removed.
 
 The timeline selects page identifiers and timestamps before counting types and actors.
 Only the selected groups enter that aggregation.

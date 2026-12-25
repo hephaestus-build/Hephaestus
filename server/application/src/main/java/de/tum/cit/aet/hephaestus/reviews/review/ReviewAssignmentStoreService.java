@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -20,8 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import java.time.Clock;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -57,16 +56,10 @@ public class ReviewAssignmentStoreService
     private final ReviewItemCustody custodies;
 
     @Override
-    @Transactional
-    public boolean publicReviewed(long workspaceId, UUID reviewId, UUID jobId, int attempt, Instant acceptedAt) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ReviewFence fence(long workspaceId, UUID reviewId, UUID jobId, int attempt) {
         var review = fence.lock(workspaceId, reviewId, jobId, attempt);
-        if (review.getKind() != ReviewKind.ITEM)
-            throw new IllegalArgumentException("Only an item review has a public composition.");
-        if (review.getPublicReviewAt() != null) return false;
-        if (acceptedAt.isBefore(review.getCreatedAt()))
-            throw new IllegalArgumentException("Public acceptance cannot precede the review request.");
-        review.setPublicReviewAt(acceptedAt.truncatedTo(ChronoUnit.MICROS));
-        return true;
+        return new ReviewFence(review.getKind(), review.getCreatedAt());
     }
 
     @Override
@@ -253,12 +246,17 @@ public class ReviewAssignmentStoreService
             long workspaceId, ReviewAssignmentId id, String reason, String message, @Nullable UUID failedBy) {
         boolean terminalFailure = failedBy != null;
         var review = reviews.lockByIdAndWorkspaceId(id.reviewId(), workspaceId).orElseThrow();
+        // The resumed composition of an ended review settles again. That review already recorded its gaps.
+        if (terminalFailure && review.getStatus().isTerminal()) return;
         if (review.getStatus().isTerminal() || (!terminalFailure && review.isCancelRequested()))
             throw new IllegalStateException("This review no longer accepts withholding.");
-        if (message.length() > 1000)
-            throw new IllegalArgumentException("Use a withholding detail of at most 1000 characters.");
-        var member = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
+        if (message.length() > MAX_WITHHOLDING_DETAIL)
+            throw new IllegalArgumentException(
+                    "Use a withholding detail of at most " + MAX_WITHHOLDING_DETAIL + " characters.");
+        var listed = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId());
+        // An erased result takes the membership that reused it, and the review still settles.
+        if (terminalFailure && listed.isEmpty()) return;
+        var member = listed.orElseThrow();
         if (member.getState() != ReviewItemState.LISTED
                 && !(terminalFailure && member.getState() == ReviewItemState.STAGED)) return;
         // A practice is staged while its attempt runs (ADR 0063), so the bound invocation may end one as soon as it

@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -29,8 +29,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class PublicHistoryContentSourceTest extends BaseUnitTest {
@@ -58,12 +56,7 @@ class PublicHistoryContentSourceTest extends BaseUnitTest {
         assertThat(read.people())
                 .as("the composition may have read the unlisted piece before its words were closed")
                 .isNull();
-        assertThat(read.response().history().item()).satisfies(item -> {
-            assertThat(item.id()).isEqualTo("2");
-            assertThat(item.label()).isEqualTo("docs.document");
-            assertThat(item.parentId()).isNull();
-            assertThat(item.title()).isNull();
-        });
+        assertThat(read.response().history().item()).isEqualTo(new PublicFeedbackSnapshot.Item("docs.document", null));
         // The query selects the rows: one read per viewer, never a broader one that the source filters.
         verify(feedback).deliveredOnWork(1, 2, 5, job.getReviewId(), 100);
         verify(feedback).publicationContext(1, 2, job.getReviewId(), List.of(5L));
@@ -82,35 +75,20 @@ class PublicHistoryContentSourceTest extends BaseUnitTest {
                 .hasMessage("Historical feedback has no complete copy authority");
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldUseTheProviderLabelWithAnOptionalNumber(boolean numbered) {
-        var original = RuntimeReviewTestData.assignment(null, null);
-        var item = new ItemRef(1, 2, original.item().kind(), null, 7L, "document/body");
-        var assignment = withItem(original, item);
-        when(labels.labels(1, List.of(item)))
+    @Test
+    void shouldNameTheWorkByItsKindAndAddress() {
+        var assignment = RuntimeReviewTestData.assignment(null, null);
+        var item = assignment.item();
+        var url = "https://example.test/docs/2";
+        when(labels.modelLabels(1, List.of(item)))
                 .thenReturn(Map.of(
-                        2L,
-                        new ItemLabel(
-                                2,
-                                "Document",
-                                "Design",
-                                "Document",
-                                numbered ? 42 : null,
-                                "team/docs",
-                                "https://example.test/docs/2",
-                                null)));
+                        item.itemId(),
+                        new ItemLabel(item.itemId(), "Design", "Design", "Document", null, "team/docs", url, null)));
         var read = source.publicSameItemFeedback(RuntimeReviewTestData.job(), List.of(assignment));
         assertThat(read.response().history().feedback()).isEmpty();
         assertThat(read.copies()).isEmpty();
-        assertThat(read.response().history().item()).satisfies(ref -> {
-            assertThat(ref.label()).isEqualTo(numbered ? "Document #42" : "Document");
-            assertThat(ref.parentId()).isEqualTo("7");
-            assertThat(ref.title()).isEqualTo("Design");
-            assertThat(ref.url()).isEqualTo("https://example.test/docs/2");
-            assertThat(ref.container()).isEqualTo("team/docs");
-            assertThat(ref.path()).isEqualTo("document/body");
-        });
+        assertThat(read.response().history().item())
+                .isEqualTo(new PublicFeedbackSnapshot.Item(item.kind().value(), url));
     }
 
     @Test
@@ -177,6 +155,7 @@ class PublicHistoryContentSourceTest extends BaseUnitTest {
                 complete,
                 projection,
                 true,
-                true);
+                true,
+                null);
     }
 }

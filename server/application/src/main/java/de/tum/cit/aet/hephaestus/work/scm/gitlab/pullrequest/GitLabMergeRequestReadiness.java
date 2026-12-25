@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -59,7 +59,7 @@ public class GitLabMergeRequestReadiness {
     private final PullRequestReviewRepository reviewRepository;
     private final GitLabUserService gitLabUserService;
     private final ApplicationEventPublisher eventPublisher;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     public GitLabMergeRequestReadiness(
             PullRequestRepository pullRequestRepository,
@@ -67,13 +67,13 @@ public class GitLabMergeRequestReadiness {
             GitLabUserService gitLabUserService,
             ApplicationEventPublisher eventPublisher,
             PullRequestDiffBase diffBases,
-            PersonProcessingSuppression suppression) {
+            Removals removals) {
         this.pullRequestRepository = pullRequestRepository;
         this.diffBases = diffBases;
         this.reviewRepository = reviewRepository;
         this.gitLabUserService = gitLabUserService;
         this.eventPublisher = eventPublisher;
-        this.suppression = suppression;
+        this.removals = removals;
     }
 
     /**
@@ -85,7 +85,7 @@ public class GitLabMergeRequestReadiness {
      * open or both merged, at the head stored now, and not at an older version: a push stored meanwhile is
      * read again after its own event, and the answer never moves the head. The head pipeline is recorded as observed
      * ({@link GitLabHeadPipeline}) under its own clock. The reviewers, approvals, review decision, mergeability and
-     * merge status — which follow the approvals — are recorded together, only when no hook or read received after
+     * merge status — which follow the approvals — are recorded together, only when no webhook or read received after
      * {@code requestedAt} is stored ({@link PullRequest#takesReviewSnapshotAt}); mergeability and approvals stay unknown
      * while GitLab is still settling them ({@link #isSettling}), and the approvals come only from a whole list.
      * An older GraphQL version can date already-standing merged approvals only through
@@ -126,7 +126,7 @@ public class GitLabMergeRequestReadiness {
                                     pr, facts.headSha(), facts.approvers(), facts.approvalRows(), requestedAt))
                     || filled;
         }
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
         boolean settling = isSettling(facts.detailedMergeStatus());
         facts.headPipeline().observeOn(pr, requestedAt);
         if (pr.takesReviewSnapshotAt(requestedAt)) {
@@ -235,20 +235,19 @@ public class GitLabMergeRequestReadiness {
         }
         var dates = rows.datesFor(repository.getNativeId(), pr.getNativeId(), pr.getNumber(), approvers);
         if (dates == null) return false;
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
         // Only after the whole provider answer is verified: an erased approver, or one whose erasure is running, is
         // left out on both sides. Its row, attributed or not, is no one's proof and is never dated (#6209).
         Map<Long, PullRequestReview> standing = new HashMap<>();
         for (var review : pr.getReviews()) {
             if (review.getState() != PullRequestReview.State.APPROVED || review.isDismissed()) continue;
-            if (review.getProvider() == null
-                    || !providerId.equals(review.getProvider().getId())) return false;
+            if (review.getProviderId() == null || !providerId.equals(review.getProviderId())) return false;
             var author = review.getAuthor();
             if (author == null) continue;
             long authorId = author.getNativeId();
             if (erased(providerId, authorId)) continue;
-            if (author.getProvider() == null
-                    || !providerId.equals(author.getProvider().getId())
+            if (author.getProviderId() == null
+                    || !providerId.equals(author.getProviderId())
                     || review.getNativeId() != generateApprovalNativeId(pr.getNativeId(), authorId)
                     || standing.put(authorId, review) != null) return false;
         }
@@ -273,7 +272,7 @@ public class GitLabMergeRequestReadiness {
 
     /** Whether the GitLab user {@code nativeId} is erased, or being erased: Hephaestus reads none of their reviews. */
     private boolean erased(long providerId, long nativeId) {
-        return suppression.isSuppressed(providerId, Long.toString(nativeId), null);
+        return removals.isRemoved(providerId, Long.toString(nativeId), null);
     }
 
     /** Why GitLab's answer does not describe the stored merge request, or {@code null} when it does. */
@@ -306,7 +305,7 @@ public class GitLabMergeRequestReadiness {
      * No version is compared. A merged merge request's title or description can still change, but who merged it, when
      * and into which commit are facts of the completed merge that do not; so they hold whatever version GitLab dated
      * its report with. GitLab's GraphQL dates to the second what its webhooks date to the millisecond, so the report
-     * of a merge is dated before the merge hook it follows.
+     * of a merge is dated before the merge webhook it follows.
      */
     static @Nullable String mergeMismatch(
             PullRequest pr,
@@ -379,8 +378,8 @@ public class GitLabMergeRequestReadiness {
     }
 
     /**
-     * Records who merged merge request {@code iid}, when, and the merge commit, read from GitLab after its merge hook
-     * where the hook named none of them. Runs after the read, in its own transaction, with the merge request's row
+     * Records who merged merge request {@code iid}, when, and the merge commit, read from GitLab after its merge webhook
+     * where the webhook named none of them. Runs after the read, in its own transaction, with the merge request's row
      * locked; the caller checks first that the delivery may still write.
      *
      * <p>Nothing is recorded unless GitLab's answer is about this repository's project and the stored merge
@@ -405,12 +404,7 @@ public class GitLabMergeRequestReadiness {
             log.debug("Skipped merge facts: prId={}, reason={}", pr.getId(), reason);
             return false;
         }
-        return fillUnknownMerge(
-                pr,
-                merge.user(),
-                merge.mergedAt(),
-                merge.commitSha(),
-                Objects.requireNonNull(repository.getProvider().getId()));
+        return fillUnknownMerge(pr, merge.user(), merge.mergedAt(), merge.commitSha(), repository.getProviderId());
     }
 
     /** Keeps readiness unknown after a review event until an authoritative snapshot is read. */
@@ -557,7 +551,7 @@ public class GitLabMergeRequestReadiness {
     private PullRequestReview createApprovalReview(long approvalNativeId, PullRequest pr, User approver) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(approvalNativeId);
-        review.setProvider(pr.getProvider());
+        review.setProviderId(pr.getProviderId());
         review.setState(PullRequestReview.State.APPROVED);
         review.setHtmlUrl(pr.getHtmlUrl() + "#approvals");
         // approvedBy names the approver, but proves neither the approved head nor its date.
@@ -581,8 +575,7 @@ public class GitLabMergeRequestReadiness {
         // The packed key truncates both IDs. Only the stored author can attribute an approval to an approver.
         Set<Long> expectedApprovers = new HashSet<>();
         Map<Long, PullRequestReview> existingReviewsByNativeId = pr.getReviews().stream()
-                .filter(r -> r.getProvider() != null
-                        && Objects.requireNonNull(r.getProvider().getId()).equals(providerId))
+                .filter(r -> r.getProviderId() != null && r.getProviderId().equals(providerId))
                 .collect(Collectors.toMap(PullRequestReview::getNativeId, r -> r, (a, b) -> a));
 
         for (SyncUserData approver : syncApprovers) {
@@ -661,8 +654,7 @@ public class GitLabMergeRequestReadiness {
 
         var staleReviews = pr.getReviews().stream()
                 .filter(r -> r.getState() == PullRequestReview.State.APPROVED)
-                .filter(r -> r.getProvider() != null
-                        && Objects.requireNonNull(r.getProvider().getId()).equals(providerId))
+                .filter(r -> r.getProviderId() != null && r.getProviderId().equals(providerId))
                 .filter(r -> ReviewAttribution.withdrawnFrom(r, expectedApprovers, id -> erased(providerId, id)))
                 .toList();
 
@@ -709,7 +701,7 @@ public class GitLabMergeRequestReadiness {
 
     /**
      * Where GitLab says {@code user}'s review stands. Where it sent no state, the stored one stands: see
-     * {@link GitLabMergeRequestReviewerDTO} for when a hook sends none, and a reviewer who lost access to the merge
+     * {@link GitLabMergeRequestReviewerDTO} for when a webhook sends none, and a reviewer who lost access to the merge
      * request has none in GraphQL. A state Hephaestus does not know clears the stored one.
      */
     static RequestedReviewer.@Nullable ReviewState reviewState(@Nullable String sent, PullRequest pr, User user) {

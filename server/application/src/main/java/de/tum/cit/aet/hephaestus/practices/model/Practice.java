@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.model;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -30,8 +29,6 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.CurrentTimestamp;
-import org.hibernate.annotations.Filter;
-import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.generator.EventType;
@@ -53,19 +50,12 @@ import org.jspecify.annotations.Nullable;
                     name = "uk_practice_workspace_slug",
                     columnNames = {"workspace_id", "slug"})
         })
-// Every session reads active practices only. Code that must see drafts loads them by id, or turns the filter off for
-// its own session (PracticeDrafts), so a draft never reaches selection, a member or a review (ADR 0118 decision 7).
-@FilterDef(name = Practice.ACTIVE, defaultCondition = "state = 'ACTIVE'", autoEnabled = true)
-@Filter(name = Practice.ACTIVE)
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class Practice {
-    /** The name of the filter that hides draft practices from every session that does not turn it off. */
-    public static final String ACTIVE = "activePractices";
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @EqualsAndHashCode.Include
@@ -114,11 +104,13 @@ public class Practice {
     @Setter(AccessLevel.NONE)
     private PracticeState state = PracticeState.ACTIVE;
 
-    /** Where the practice is edited. Catalog provenance ({@code catalogSlug}) is orthogonal to it. */
-    @Enumerated(EnumType.STRING)
-    @ColumnDefault("'HEPHAESTUS'")
-    @Column(name = "edited_in", nullable = false, length = 16)
-    private PracticeEditedIn editedIn = PracticeEditedIn.HEPHAESTUS;
+    /**
+     * When an admin last stopped the practice. It stays after a resume: a review that was requested and feedback that
+     * was written by then stay unsent, so a resume replays no backlog.
+     */
+    @Column(name = "stopped_at")
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant stoppedAt;
 
     @Column(name = "catalog_slug", length = 64)
     private @Nullable String catalogSlug;
@@ -139,8 +131,25 @@ public class Practice {
 
     /** Puts a draft practice in use. A practice in use never becomes a draft again (ADR 0118 decision 7). */
     public void activate() {
-        if (!state.canTransitionTo(PracticeState.ACTIVE))
-            throw new IllegalStateException("Only a draft practice can be put in use.");
+        if (state != PracticeState.DRAFT) throw new IllegalStateException("Only a draft practice can be put in use.");
         state = PracticeState.ACTIVE;
+    }
+
+    /** Stops an active practice. Its version, results, feedback mode and group stay. */
+    public void stop(Instant at) {
+        if (!state.canTransitionTo(PracticeState.STOPPED))
+            throw new IllegalStateException("Only an active practice can be stopped.");
+        state = PracticeState.STOPPED;
+        stoppedAt = at;
+    }
+
+    /** Lets a stopped practice start reviews and send feedback again. */
+    public void resume() {
+        if (state != PracticeState.STOPPED) throw new IllegalStateException("Only a stopped practice can be resumed.");
+        state = PracticeState.ACTIVE;
+    }
+
+    public boolean isStopped() {
+        return state == PracticeState.STOPPED;
     }
 }

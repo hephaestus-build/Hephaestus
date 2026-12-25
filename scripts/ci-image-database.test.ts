@@ -3,9 +3,9 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
-import { type Document, isMap, isScalar, isSeq, parseDocument } from "yaml";
+import { type Document, isMap, isScalar, isSeq, parseDocument, type YAMLMap } from "yaml";
 
-import { evaluateTierOutput, pathFilter } from "./ci-contract-support.ts";
+import { evaluateTierOutput, namedStep, pathFilter } from "./ci-contract-support.ts";
 
 const cicd = await readFile(".github/workflows/cicd.yml", "utf8");
 const main = parseDocument(cicd);
@@ -44,7 +44,7 @@ function evaluates(
 			github: { event_name: "pull_request" },
 			needs: {
 				...Object.fromEntries(
-					["detect-changes", "server-package", "vulnerability-database", "Docker"].map((name) => [
+					["detect-changes", "server-package", "vulnerability-database"].map((name) => [
 						name,
 						{ result: results[name] ?? "success" },
 					]),
@@ -52,7 +52,16 @@ function evaluates(
 				// A pull request's merge-group Security scan skips.
 				Security: { result: results.Security ?? "skipped" },
 				"detect-changes": { result: results["detect-changes"] ?? "success", outputs },
-				// A successful image job published the server image it built.
+				// Unless the case says otherwise, the build pushed every image, and the publish job signed them.
+				"Image-build": {
+					result: results["Image-build"] ?? "success",
+					outputs: {
+						"amd64-digests":
+							(results["Image-build"] ?? "success") === "success"
+								? '{"server":"sha256:image","agent":"sha256:image","postgres":"sha256:image"}'
+								: "",
+					},
+				},
 				Docker: {
 					result: results.Docker ?? "success",
 					outputs: {
@@ -107,44 +116,50 @@ void test("one advisory snapshot is selected for every image-policy consumer, no
 	for (const result of ["skipped", "failure", "cancelled"]) {
 		// Security reads no advisory snapshot, so it does not wait for one.
 		assert.ok(runs("Security", fork, { "vulnerability-database": result }), `Security: ${result}`);
-		for (const job of ["Docker", "upstream-images"]) {
-			assert.equal(
-				runs(job, fork, { "vulnerability-database": result }),
-				result === "skipped",
-				`${job}: ${result}`,
-			);
-			assert.ok(
-				!runs(job, fork, { "vulnerability-database": result }, true),
-				`${job}: cancellation`,
-			);
-			assert.ok(!runs(job, fork, { "detect-changes": "failure" }), `${job}: no selection`);
+		assert.equal(
+			runs("upstream-images", fork, { "vulnerability-database": result }),
+			result === "skipped",
+			`upstream-images: ${result}`,
+		);
+		// The build reads no advisory snapshot, but nothing is published without a scan against one.
+		assert.ok(runs("Image-build", fork, { "vulnerability-database": result }), result);
+		assert.equal(
+			runs("Docker", { ...fork, publishable: "true" }, { "vulnerability-database": result }),
+			result === "skipped",
+			`Docker: ${result}`,
+		);
+	}
+	for (const job of ["Image-build", "Docker", "upstream-images"]) {
+		const own = { ...fork, publishable: "true" };
+		assert.ok(runs(job, own), job);
+		assert.ok(!runs(job, own, {}, true), `${job}: cancellation`);
+		assert.ok(!runs(job, own, { "detect-changes": "failure" }), `${job}: no selection`);
+		// A merge group's failed Security scan stops everything that writes to the registry.
+		if (job !== "upstream-images") {
+			assert.ok(!runs(job, own, { Security: "failure" }), `${job}: Security`);
 		}
 	}
-	assert.ok(
-		runs(
-			"Docker",
-			{ images: "true", "head-images": "true" },
-			{ "vulnerability-database": "skipped" },
-		),
-	);
+	// A fork builds, and publishes nothing.
+	assert.ok(!runs("Docker", fork));
+	assert.ok(runs("Image-build", { images: "true", "head-images": "true" }));
 	// A pull request that needs no head images builds none; the merge group builds them.
-	assert.ok(!runs("Docker", { "any-code": "true", "all-images": "true", images: "false" }));
+	assert.ok(!runs("Image-build", { "any-code": "true", "all-images": "true", images: "false" }));
 	// The server image needs this run's packaged JAR. The other images do not, so the
 	// job still builds them when packaging failed or did not run.
-	const serverImage = ["jobs", "Docker", "with", "server"];
-	const dockerfileImages = ["jobs", "Docker", "with", "dockerfile_images"];
+	const serverImage = ["jobs", "Image-build", "with", "server"];
+	const dockerfileImages = ["jobs", "Image-build", "with", "dockerfile_images"];
 	assert.equal(evaluates(serverImage, fork), "true");
 	for (const result of ["failure", "skipped"]) {
-		assert.ok(runs("Docker", fork, { "server-package": result }), result);
+		assert.ok(runs("Image-build", fork, { "server-package": result }), result);
 		assert.equal(evaluates(serverImage, fork, { "server-package": result }), "false", result);
 		assert.equal(evaluates(dockerfileImages, fork, { "server-package": result }), "true", result);
 	}
 	// The server image alone, for a change no Dockerfile image reads.
 	const serverOnly = { images: "true", "server-image": "true" };
-	assert.ok(runs("Docker", serverOnly));
+	assert.ok(runs("Image-build", serverOnly));
 	assert.equal(evaluates(serverImage, serverOnly), "true");
 	assert.equal(evaluates(dockerfileImages, serverOnly), "false");
-	assert.ok(!runs("Docker", serverOnly, { "server-package": "skipped" }));
+	assert.ok(!runs("Image-build", serverOnly, { "server-package": "skipped" }));
 	// A push whose merge group published every image builds and scans nothing: no package, no
 	// advisory snapshot, and the image job still re-signs and tags the reused server image.
 	const reusing = { ...serverOnly, "queue-images-complete": "true" };
@@ -153,9 +168,22 @@ void test("one advisory snapshot is selected for every image-policy consumer, no
 	const packaged = { "any-code": "true", "server-tests": "true" };
 	assert.ok(runs("server-package", packaged));
 	assert.ok(!runs("server-package", { ...packaged, "queue-images-complete": "true" }));
-	assert.ok(runs("Docker", reusing, { "server-package": "skipped" }));
-	assert.equal(evaluates(serverImage, reusing, { "server-package": "skipped" }), "true");
-	assert.equal(evaluates(serverImage, reusing, { "server-package": "failure" }), "false");
+	const reused = { ...reusing, publishable: "true", "queue-images": '["server"]' };
+	const reuse = { "server-package": "skipped", "Image-build": "skipped" };
+	const published = ["jobs", "Docker", "with", "server"];
+	assert.ok(runs("Docker", reused, reuse));
+	assert.equal(evaluates(published, reused, reuse), "true");
+	assert.equal(evaluates(["jobs", "Docker", "with", "agent"], reused, reuse), "false");
+	assert.equal(
+		evaluates(published, reused, { ...reuse, "server-package": "failure" }),
+		"false",
+		"a failed package leaves the reused server image out",
+	);
+	// A skipped build publishes only what a merge group built.
+	assert.ok(!runs("Docker", { ...reused, "queue-images": "[]" }, reuse));
+	for (const result of ["failure", "cancelled"]) {
+		assert.ok(!runs("Docker", reused, { "Image-build": result }), result);
+	}
 	// `resolve-queue-run.ts` decides completeness from its own image list; a version bump runs the
 	// suites and the release checks, which need both.
 	assert.equal(
@@ -219,7 +247,7 @@ void test("every CI image scan receives the producer's immutable artifact ID acr
 		);
 
 		{
-			const steps = workflow.getIn(["jobs", "build", "steps"]);
+			const steps = workflow.getIn(["jobs", "scan", "steps"]);
 			assert.ok(isSeq(steps));
 			const restore = steps.items.find(
 				(step) => isMap(step) && step.get("uses") === "./.github/actions/download-trivy-db",
@@ -289,9 +317,26 @@ void test("a change is judged against its committed advisory snapshot, and a rel
 	const images = parseDocument(
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 	);
-	assert.deepEqual(grypeDatabases(images), [
-		{ job: "build", database: `\${{ inputs.advisory-database }}` },
-	]);
+	// The scan of the images imports the same database itself, beside the other download.
+	assert.deepEqual(grypeDatabases(images), [{ job: "scan", database: "separate" }]);
+	const separate = namedStep(images, ["jobs", "scan"], "Download the scan databases");
+	const steps = images.getIn(["jobs", "scan", "steps"]);
+	assert.ok(isSeq(steps));
+	const at = (matches: (step: YAMLMap) => boolean) =>
+		steps.items.findIndex((step) => isMap(step) && matches(step));
+	const join = at((step) => step.get("wait-all") === true);
+	const start = at((step) => step === separate);
+	// Grype comes from the tools action, and the scan reads the database after the join.
+	assert.ok(
+		at((step) => String(step.get("uses")).endsWith("setup-release-security-tools")) < start,
+	);
+	assert.ok(start < join);
+	assert.ok(join < at((step) => step.get("name") === "Enforce the release vulnerability policy"));
+	// `continue-on-error` on either would accept a failed download.
+	assert.deepEqual(images.getIn(["jobs", "scan", "steps", join, "continue-on-error"]), undefined);
+	assert.equal(separate.get("continue-on-error"), undefined);
+	assert.equal(separate.get("run"), "node scripts/download-scan-databases.ts");
+	assert.equal(separate.getIn(["env", "ADVISORY_DATABASE"]), `\${{ inputs.advisory-database }}`);
 	const producer = main.getIn(["jobs", "vulnerability-database", "steps"]);
 	assert.ok(isSeq(producer));
 	const download = producer.items.find((step) => isMap(step) && step.get("id") === "database");

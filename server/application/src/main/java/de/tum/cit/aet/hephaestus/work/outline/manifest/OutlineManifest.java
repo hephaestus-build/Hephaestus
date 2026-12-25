@@ -1,28 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.outline.manifest;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for Outline. */
 @Component
 public class OutlineManifest implements IntegrationManifest {
-
-    private final boolean outlineEnabled;
-
-    public OutlineManifest(@Value("${hephaestus.integration.outline.enabled:false}") boolean outlineEnabled) {
-        this.outlineEnabled = outlineEnabled;
-    }
-
-    @Override
-    public boolean enabled() {
-        return outlineEnabled;
-    }
 
     @Override
     public IntegrationKind kind() {
@@ -30,16 +19,18 @@ public class OutlineManifest implements IntegrationManifest {
     }
 
     @Override
-    public String displayName() {
-        return "Outline";
-    }
-
-    @Override
-    public Set<Capability> declaredCapabilities() {
-        // Outline change notifications ride the unified /webhooks/{kind} provider inbox (ADR 0023 §3):
-        // a signature-verified delivery is published to the durable `outline` stream and consumed to
-        // trigger a whole-workspace reconcile.
-        return Set.of(Capability.WEBHOOK_INGEST);
+    public Capabilities capabilities() {
+        return new Capabilities(
+                Set.of(Capability.WEBHOOK_INGEST),
+                Map.of(
+                        Capability.TOKEN_REFRESH,
+                        "Hephaestus cannot renew an Outline API key. A workspace admin replaces it.",
+                        Capability.FEEDBACK_DELIVERY,
+                        "Hephaestus only reads Outline documents.",
+                        Capability.INLINE_FEEDBACK,
+                        "Hephaestus only reads Outline documents.",
+                        Capability.MESSAGING,
+                        "Outline has no conversations."));
     }
 
     /**

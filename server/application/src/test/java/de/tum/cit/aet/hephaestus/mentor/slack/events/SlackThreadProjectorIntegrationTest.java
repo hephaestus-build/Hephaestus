@@ -1,30 +1,42 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +44,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -69,11 +82,8 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     private void connect(Workspace workspace) {
         var connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                "T" + workspace.getId(),
-                new ConnectionConfig.SlackConfig("T" + workspace.getId(), null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + workspace.getId(), null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 
@@ -84,6 +94,27 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitProviderRegistry providers;
+
+    @Autowired
+    private SlackThreadRepository threads;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private PersonDataCopyRecorder personCopies;
+
+    @Autowired
+    private SlackConnections slackConnections;
+
+    @Autowired
+    private ConnectionQueries activeConnections;
+
+    @Autowired
+    private AccountIdentityQuery accountIdentities;
+
+    @Autowired
+    private SlackParticipantConsentGate participantConsent;
 
     /** An account that holds a Slack identity in the workspace's team, as ingest links a human sender. */
     private long slackMember(long workspaceId, String subject) {
@@ -405,6 +436,83 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         assertThat(messages).hasSize(1);
         assertThat(messages.get(0).get("text").asString()).isEqualTo("EDITED body");
         assertThat(messages.get(0).get("edited").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldMarkOnlyTheRefusingAuthorsTurnWhenAMessageArrivesWhileTheThreadIsRead() {
+        long ws = newWorkspace();
+        seedChannel(ws, "C1", "ACTIVE");
+        long refusing = slackMember(ws, "U2");
+        jdbc.update("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", refusing);
+        seedMessage(ws, "C1", "100.1", null, "Is the release out?");
+        seedMessage(ws, "C1", "100.2", "100.1", "Words of the author who refuses");
+        jdbc.update(
+                "UPDATE slack_message SET author_slack_user_id = 'U2' WHERE workspace_id = ? AND slack_ts = '100.2'",
+                ws);
+        seedMessage(ws, "C1", "100.3", "100.1", "Tomorrow morning.");
+        var arriving = mock(SlackMessageRepository.class, delegatesTo(messageRepository));
+        doAnswer(call -> {
+                    var read = messageRepository.findThreadMessages(
+                            call.getArgument(0),
+                            call.getArgument(1),
+                            call.getArgument(2),
+                            call.getArgument(3),
+                            call.getArgument(4));
+                    seedMessage(ws, "C1", "100.4", "100.1", "Thank you.");
+                    return read;
+                })
+                .when(arriving)
+                .findThreadMessages(anyLong(), anyString(), anyString(), anyString(), any());
+
+        assertThat(texts(projectorReading(arriving).threadPayload(ws, "C1", "100.1")))
+                .as("the new message is not read yet, and nobody refused it")
+                .containsExactly("Is the release out?", LeftOutWords.MARKER, "Tomorrow morning.");
+        assertThat(texts(projector.threadPayload(ws, "C1", "100.1")))
+                .containsExactly("Is the release out?", LeftOutWords.MARKER, "Tomorrow morning.", "Thank you.");
+    }
+
+    @Test
+    void shouldLeaveOutTheWordsOfAnAuthorWhoRefusesAfterTheThreadWasFoundReadable() {
+        long ws = newWorkspace();
+        seedChannel(ws, "C1", "ACTIVE");
+        long refusing = slackMember(ws, "U2");
+        seedMessage(ws, "C1", "100.1", null, "Is the release out?");
+        seedMessage(ws, "C1", "100.2", "100.1", "Words of the author who refuses");
+        jdbc.update(
+                "UPDATE slack_message SET author_slack_user_id = 'U2' WHERE workspace_id = ? AND slack_ts = '100.2'",
+                ws);
+        var refusal = mock(SlackMessageRepository.class, delegatesTo(messageRepository));
+        doAnswer(call -> {
+                    long readable = messageRepository.countReadableTurns(
+                            call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3));
+                    jdbc.update("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", refusing);
+                    return readable;
+                })
+                .when(refusal)
+                .countReadableTurns(anyLong(), anyString(), anyString(), anyString());
+
+        assertThat(texts(projectorReading(refusal).threadPayload(ws, "C1", "100.1")))
+                .containsExactly("Is the release out?", LeftOutWords.MARKER);
+    }
+
+    private SlackThreadProjector projectorReading(SlackMessageRepository messages) {
+        return new SlackThreadProjector(
+                threads,
+                messages,
+                objectMapper,
+                personCopies,
+                slackConnections,
+                activeConnections,
+                accountIdentities,
+                providers,
+                participantConsent);
+    }
+
+    private static List<String> texts(ObjectNode payload) {
+        return payload.path("messages")
+                .valueStream()
+                .map(message -> message.path("text").asString())
+                .toList();
     }
 
     @Test

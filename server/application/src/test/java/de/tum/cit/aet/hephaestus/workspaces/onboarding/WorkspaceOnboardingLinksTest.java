@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections.Lin
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 class WorkspaceOnboardingLinksTest extends BaseUnitTest {
@@ -85,6 +87,17 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
             assertThat(link.available()).isTrue();
             assertThat(link.linked()).isFalse();
         });
+    }
+
+    @ParameterizedTest
+    @EnumSource(IntegrationKind.class)
+    void shouldNameALinkWithoutANameAfterItsTool(IntegrationKind kind) {
+        when(connections.of(1L))
+                .thenReturn(List.of(new LinkableConnection(9L, kind, true, "https://example.org", "team", null, " ")));
+
+        assertThat(links.options(1L, 10L, List.of()))
+                .singleElement()
+                .satisfies(link -> assertThat(link.displayName()).isEqualTo(kind.displayName()));
     }
 
     @Test

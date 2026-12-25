@@ -30,9 +30,11 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      * gate: a message is only persisted when this is {@link ConsentState#ACTIVE}.
      */
     @Query("SELECT c.consentState FROM SlackMonitoredChannel c "
-            + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
+            + "WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId AND c.slackChannelId = :slackChannelId")
     Optional<ConsentState> findConsentState(
-            @Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);
+            @Param("workspaceId") Long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("slackChannelId") String slackChannelId);
 
     /**
      * The consent-announcement timestamp of one allow-listed channel, if the row exists and was ever activated
@@ -190,6 +192,16 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     List<Long> findDistinctWorkspaceIdsByConsentState(@Param("consentState") String consentState);
 
     /**
+     * Shares one allow-list row, so a change of its consent and each erasure of the channel wait for a write under it. Empty
+     * when the row is gone.
+     */
+    @Query(
+            value = "SELECT id FROM slack_monitored_channel WHERE workspace_id = :workspaceId"
+                    + " AND slack_channel_id = :channelId FOR SHARE",
+            nativeQuery = true)
+    Optional<Long> holdForWrite(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
+
+    /**
      * Locks every allow-list row of the workspace, in id order, before a workspace erasure takes the context fence:
      * a channel erasure locks its row first too.
      */
@@ -205,5 +217,6 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     long countByWorkspaceId(Long workspaceId);
 
     /** Scoped count by lifecycle state, used by App Home to show whether channel context is actually active. */
-    long countByWorkspaceIdAndConsentState(Long workspaceId, ConsentState consentState);
+    long countByWorkspaceIdAndSlackTeamIdAndConsentState(
+            Long workspaceId, String slackTeamId, ConsentState consentState);
 }

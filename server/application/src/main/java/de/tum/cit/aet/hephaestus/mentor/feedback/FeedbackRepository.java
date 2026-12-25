@@ -50,29 +50,57 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<Long> workspacesWithExpiredFeedback(@Param("cutoff") Instant cutoff);
 
     /**
-     * Expired feedback that can be erased now. A feedback with a copy that may still be written waits for that copy's
-     * cleanup receipt, as {@link FeedbackCopyCleanupCustody} requires of every erasure.
+     * Expired feedback after {@code after}, whose whole lineage can be erased now ({@link FeedbackLineageSql#EXPIRED}).
      */
     @Query(value = """
-        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
-        AND COALESCE(f.delivered_at, f.created_at) <= :cutoff
-        AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id = f.workspace_id AND c.feedback_id = f.id
-            AND""" + FeedbackCopyRepository.UNRESOLVED + """
-        )
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id > :after
+        AND COALESCE(f.delivered_at, f.created_at) <= :cutoff AND""" + FeedbackLineageSql.EXPIRED + """
         ORDER BY f.id LIMIT :limit
         """, nativeQuery = true)
     List<UUID> expiredIds(
-            @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
+            @Param("workspaceId") long workspaceId,
+            @Param("cutoff") Instant cutoff,
+            @Param("after") UUID after,
+            @Param("limit") int limit);
 
-    /** Locks, in id order, the named feedback and the feedback whose basis cites one of these results now. */
+    /** Which of these the rule of {@link #expiredIds} still selects. */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id = ANY(CAST(:ids AS uuid[]))
+        AND""" + FeedbackLineageSql.EXPIRED + "ORDER BY f.id", nativeQuery = true)
+    List<UUID> stillExpired(
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("cutoff") Instant cutoff);
+
+    /** Every revision in the quiet-edit lineages of these, in id order ({@link FeedbackLineageSql}). */
+    @Query(
+            value = "SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN "
+                    + FeedbackLineageSql.OF + "SELECT unnest(CAST(:ids AS uuid[]))" + FeedbackLineageSql.END
+                    + " ORDER BY f.id",
+            nativeQuery = true)
+    List<UUID> lineageIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** Every row that the delete of these writes: these, and each row whose {@code replaces_id} it clears. */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
+        AND (f.id = ANY(CAST(:ids AS uuid[])) OR f.replaces_id = ANY(CAST(:ids AS uuid[]))) ORDER BY f.id
+        """, nativeQuery = true)
+    List<UUID> writtenByDeleteOf(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** Locks these in id order, as every lock of several feedback rows. Returns those that still exist. */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id = ANY(CAST(:ids AS uuid[]))
+        ORDER BY f.id FOR UPDATE
+        """, nativeQuery = true)
+    List<UUID> lockIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** The named feedback and the feedback whose basis cites one of these results now. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
         AND (f.id = ANY(CAST(:ids AS uuid[]))
             OR EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
                 AND b.result_id = ANY(CAST(:resultIds AS uuid[]))))
-        ORDER BY f.id FOR UPDATE
+        ORDER BY f.id
         """, nativeQuery = true)
-    List<UUID> lockNamedOrCitingResults(
+    List<UUID> namedOrCitingResults(
             @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("resultIds") UUID[] resultIds);
 
     /** Its basis, copies, sends, decisions and responses go with it; a newer feedback that replaced it keeps no link. */
@@ -88,14 +116,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         WHERE f.workspace_id = :workspaceId AND b.result_id = ANY(CAST(:resultIds AS uuid[]))
         """, nativeQuery = true)
     List<UUID> idsBasedOn(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
-
-    /** The feedback whose basis cites one of these results, with its basis, copies, sends, decisions and responses. */
-    @Modifying
-    @Query(value = """
-        DELETE FROM feedback f WHERE f.workspace_id = :workspaceId AND EXISTS(SELECT 1 FROM feedback_basis b
-        WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id AND b.result_id = ANY(CAST(:resultIds AS uuid[])))
-        """, nativeQuery = true)
-    int deleteBasedOn(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
 
     @Query(value = "SELECT id FROM feedback WHERE workspace_id = :workspaceId ORDER BY id", nativeQuery = true)
     List<UUID> idsOfWorkspace(@Param("workspaceId") long workspaceId);
@@ -223,6 +243,9 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     }
 
     List<Feedback> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
+
+    List<Feedback> findByWorkspaceIdAndDeveloperIdAndDestinationAndStateOrderByCreatedAtDescIdDesc(
+            long workspaceId, long developerId, FeedbackDestination destination, FeedbackState state);
 
     /**
      * The newest on-work feedback of each of these reviews and the person, such as one that composition withheld under
@@ -398,12 +421,17 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("reviewIds") UUID[] reviewIds,
             @Param("withLiveCopies") boolean withLiveCopies);
 
+    /**
+     * The person's newest card about the practice. A card that waited when an admin stopped the practice is never sent,
+     * so it does not stand in the way of a new one after the resume.
+     */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId
           AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED')
           AND EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
             JOIN practice p ON p.id = r.practice_id AND p.workspace_id = r.workspace_id
-            WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND p.slug = :practiceSlug)
+            WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND p.slug = :practiceSlug
+              AND (f.delivered_at IS NOT NULL OR p.stopped_at IS NULL OR f.created_at > p.stopped_at))
           AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC LIMIT 1
         """, nativeQuery = true)
@@ -449,11 +477,16 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     boolean hasOtherPostedFeedback(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("id") UUID id);
 
-    /** Seconds since the oldest feedback on the work that may be sent and has no posted copy, or null when none waits. */
+    /**
+     * Seconds since the oldest feedback on the work that may be sent and has no posted copy, or null when none waits.
+     * Feedback that ended unconfirmed because no read found its comment waits for nothing.
+     */
     @WorkspaceAgnostic("Delivery freshness is one instance-wide age; it reads no content")
     @Query(value = """
-        SELECT EXTRACT(EPOCH FROM now()-min(created_at)) FROM feedback
-         WHERE destination='ON_WORK' AND state IN ('READY','UNCONFIRMED') AND delivered_at IS NULL
+        SELECT EXTRACT(EPOCH FROM now()-min(f.created_at)) FROM feedback f
+         WHERE f.destination='ON_WORK' AND f.delivered_at IS NULL
+           AND (f.state='READY' OR (f.state='UNCONFIRMED' AND EXISTS(SELECT 1 FROM feedback_copy c
+             WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND c.state IN ('PLANNED','WRITE_STARTED'))))
         """, nativeQuery = true)
     @Nullable
     Double oldestWaitingOnWorkSeconds();

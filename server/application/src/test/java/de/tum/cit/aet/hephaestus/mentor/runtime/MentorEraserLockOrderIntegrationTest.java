@@ -15,13 +15,17 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -33,7 +37,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -79,7 +82,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private SlackWorkspaceContentEraser slack;
+    private SlackDataEraser slack;
 
     @Autowired
     private MentorWorkspaceCleanup cleanup;
@@ -89,6 +92,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorAttempts attempts;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private MentorSourceRepository sources;
@@ -129,6 +135,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         var ids = ascending(2);
         UUID lower = reviewRequest(ids.get(0), reviews.get(1), "PERSONAL", null);
         UUID higher = reviewRequest(ids.get(1), reviews.get(0), "PERSONAL", null);
+        HeapOrder.store("mentor_request", List.of(higher, lower));
 
         race("mentor_request", List.of(lock("mentor_request", lower)), this::purge);
 
@@ -142,6 +149,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID otherSlack = source(ids.get(0), ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE), "SLACK");
         UUID app = source(ids.get(1), person, "APP");
         UUID personSlack = source(ids.get(2), person, "SLACK");
+        HeapOrder.store("mentor_source", List.of(personSlack, app, otherSlack));
 
         race("mentor_source", List.of(lock("mentor_source", app)), this::purge);
 
@@ -155,18 +163,20 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         var ids = ascending(2);
         UUID lower = reviewEvent(ids.get(0), reviews.get(1));
         UUID higher = reviewEvent(ids.get(1), reviews.get(0));
+        HeapOrder.store("mentor_event", List.of(higher, lower));
 
         race("mentor_event", List.of(lock("mentor_event", lower)), this::purge);
 
         assertGone("mentor_event", lower, higher);
     }
 
-    /** Case 3b: a notice has no request. The higher one is first in the heap, where the purge's delete starts. */
+    /** Case 3b: a notice has no request. The purge's delete starts at the higher one, which the table stores first. */
     @Test
     void shouldFinishAPurgeAndAMembersErasureOverTwoNotices() {
         var ids = ascending(2);
-        UUID higher = effect(ids.get(1), null, "RETENTION_NOTICE");
         UUID lower = effect(ids.get(0), null, "RETENTION_NOTICE");
+        UUID higher = effect(ids.get(1), null, "RETENTION_NOTICE");
+        HeapOrder.store("mentor_effect", List.of(higher, lower));
 
         race("mentor_effect", List.of(lock("mentor_effect", lower)), this::purge);
 
@@ -185,8 +195,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID first = reviewRequest(requestIds.get(0), reviews.get(0), "PERSONAL", null);
         UUID second = reviewRequest(requestIds.get(1), reviews.get(1), "PERSONAL", null);
         var effectIds = ascending(2);
-        UUID higher = effect(effectIds.get(1), second, "ANSWER");
         UUID lower = effect(effectIds.get(0), first, "ANSWER");
+        UUID higher = effect(effectIds.get(1), second, "ANSWER");
+        HeapOrder.store("mentor_effect", List.of(higher, lower));
 
         race(
                 "mentor_effect",
@@ -202,8 +213,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
         UUID place = place();
         var ids = ascending(2);
-        UUID answer = message(ids.get(1), place, request, "ANSWER");
         UUID question = message(ids.get(0), place, request, "QUESTION");
+        UUID answer = message(ids.get(1), place, request, "ANSWER");
+        HeapOrder.store("mentor_message", List.of(answer, question));
 
         race("mentor_message", List.of(lock("mentor_message", question)), this::purge);
 
@@ -347,6 +359,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
         long administrator = administrator(leftTheWorkspace);
         UUID erasure = admitErasure(administrator);
+        ErasureFixtures.pastTheOpenWrites(jdbc, erasure);
         var holderPid = new AtomicInteger();
         var membership = HeldTransaction.holdIn(transactions, jdbc, () -> {
             holderPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
@@ -385,7 +398,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = WorkClass.class,
             names = {"INTERACTIVE", "BACKGROUND"})
-    void shouldLoseTheCommitWhenAPurgeHoldsItsRequest(WorkClass workClass) throws Exception {
+    void shouldLoseTheCommitWhenAPurgeHoldsItsRequest(WorkClass workClass) {
         var lease = claim(workClass);
         Outcome outcome = workClass == WorkClass.INTERACTIVE
                 ? new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Use a guard clause.")
@@ -394,20 +407,20 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLosePrepareWhenAPurgeHoldsTheReviewRequest() throws Exception {
+    void shouldLosePrepareWhenAPurgeHoldsTheReviewRequest() {
         var lease = claim(WorkClass.BACKGROUND);
         assertThat(duringPurge(lease, () -> attempts.prepare(lease))).isEqualTo(new PrepareResult.Lost());
     }
 
     @Test
-    void shouldRefuseRenewalWhenAPurgeHoldsTheQuestion() throws Exception {
+    void shouldRefuseRenewalWhenAPurgeHoldsTheQuestion() {
         var lease = claim(WorkClass.INTERACTIVE);
         assertThat(duringPurge(lease, () -> attempts.renew(lease, Duration.ofMinutes(2))))
                 .isFalse();
     }
 
     @Test
-    void shouldRefuseDispatchWhenAPurgeHoldsTheReviewRequest() throws Exception {
+    void shouldRefuseDispatchWhenAPurgeHoldsTheReviewRequest() {
         var lease = claim(WorkClass.BACKGROUND);
         var route = FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L);
         boolean current = duringPurge(
@@ -420,19 +433,20 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     /** Case 12: a routine writer delays the result. A suspension stops it. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldSaveTheReviewAfterAWorkspaceWriteUnlessItSuspendsTheWorkspace(boolean suspend) throws Exception {
+    void shouldSaveTheReviewAfterAWorkspaceWriteUnlessItSuspendsTheWorkspace(boolean suspend) {
         var lease = claim(WorkClass.BACKGROUND);
         var outcome = new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
-        var commit = Objects.requireNonNull(transactions.execute(status -> {
-            int holder = Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT pg_backend_pid() FROM workspace WHERE id = ? FOR UPDATE", Integer.class, workspace));
-            var waiting = CompletableFuture.supplyAsync(() -> attempts.commit(lease, outcome));
-            Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksAnother(holder));
-            if (suspend) jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
-            return waiting;
-        }));
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> Objects.requireNonNull(transactions.execute(status -> jdbc.update(
+                                "UPDATE workspace SET status = ? WHERE id = ?",
+                                suspend ? "SUSPENDED" : "ACTIVE",
+                                workspace))),
+                        "UPDATE workspace"),
+                Tx.running(() -> attempts.commit(lease, outcome)));
 
-        assertThat(commit.get(30, TimeUnit.SECONDS))
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second())
                 .isEqualTo(
                         suspend
                                 ? new CommitResult.Lost()
@@ -456,29 +470,20 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         return attempts.claim(person, workClass, 1, Duration.ofMinutes(2)).getFirst();
     }
 
-    private <T> T duringPurge(AttemptLease lease, Supplier<T> action) throws Exception {
-        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var both = Objects.requireNonNull(transactions.execute(status -> {
-                int holder = Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT pg_backend_pid() FROM membership WHERE workspace_id = ? AND account_id = ? FOR UPDATE",
-                        Integer.class,
-                        workspace,
-                        person));
-                var purge = CompletableFuture.runAsync(this::purge, workers);
-                Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksAnother(holder));
-                assertThat(owner.queryForList(
-                                "SELECT id FROM mentor_request WHERE id = ? FOR UPDATE SKIP LOCKED", lease.requestId()))
-                        .as("the purge holds the request before the attempt proceeds")
-                        .isEmpty();
-                var waiting = CompletableFuture.supplyAsync(action, workers);
-                Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksBehindAnother(holder));
-                return purge.thenCombine(waiting, (ignored, result) -> result);
-            }));
-            T result = both.get(30, TimeUnit.SECONDS);
-            assertGone("mentor_request", lease.requestId());
-            assertGone("mentor_attempt", lease.attemptId());
-            return result;
-        }
+    /** The purge has erased the request, and not yet the memberships. Their deletion updates the account. */
+    private <T> T duringPurge(AttemptLease lease, Supplier<T> action) {
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> {
+                            purge();
+                            return "purged";
+                        },
+                        "mentor_erase_workspace"),
+                Tx.running(action));
+        assertThat(met.secondWaited()).isTrue();
+        assertGone("mentor_request", lease.requestId());
+        assertGone("mentor_attempt", lease.attemptId());
+        return met.second();
     }
 
     private record Row(String table, UUID id) {}
@@ -544,15 +549,13 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Two sealed reviews, in the order in which the purge's review deletion reaches them. The first has the lower item
-     * id and comes first in the heap. A rolled-back probe of the same statement proves that order, so a plan change
-     * cannot make a race pass without its contention.
+     * Two sealed reviews, in the order in which the purge's review deletion reaches them. A rolled-back probe of the
+     * same statement tells that order: a table that held rows before can store the second review in front of the first.
      */
     private List<UUID> reviewsInPurgeOrder() {
         var first = fixture.sealed("MENTOR").review();
         var second = fixture.sealed("MENTOR").review();
-        assertThat(firstReviewDeleted()).isEqualTo(first);
-        return List.of(first, second);
+        return firstReviewDeleted().equals(first) ? List.of(first, second) : List.of(second, first);
     }
 
     private UUID firstReviewDeleted() {

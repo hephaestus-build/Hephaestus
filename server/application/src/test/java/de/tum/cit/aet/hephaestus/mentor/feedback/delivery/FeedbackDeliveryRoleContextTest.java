@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRead;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryPolicy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackContentDigest;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility;
@@ -40,7 +38,6 @@ class FeedbackDeliveryRoleContextTest {
             FeedbackGate.class,
             FeedbackHistoryQueryService.class,
             PreviousPracticePageFeedback.class,
-            FeedbackDecisionService.class,
             FeedbackPreparationService.class,
             FeedbackCompositionContextService.class,
             PracticePageSupportReader.class,
@@ -73,7 +70,6 @@ class FeedbackDeliveryRoleContextTest {
         for (Class<?> dependency : dependencies) configured = withMock(configured, dependency);
         configured.withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=true").run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(WorkRestoreTarget.class);
             CAPTURE_HELPERS.forEach(type -> assertThat(context).hasSingleBean(type));
             assertThat(context).hasSingleBean(ConversationFeedbackTtlPurger.class);
             SERVER_READ_HELPERS.forEach(type -> assertThat(context).hasSingleBean(type));

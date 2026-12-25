@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -54,13 +56,14 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
             mock(GitHubSyncProperties.class),
             mock(GitHubExceptionClassifier.class),
             mock(GitHubGraphQlSyncCoordinator.class),
-            mock(TransactionTemplate.class));
+            SourceWritesFixture.over(mock(TransactionTemplate.class)));
 
     @Test
     void shouldRecordTheNodeIdWhenTheWebhookStoredTheThreadWithoutOne() {
         // The review-comment webhook stores a thread under its root comment's id, with no node id and unresolved.
         var stored = storedThread(null);
         var root = new PullRequestReviewComment();
+        root.setThread(stored);
         when(comments.processCreated(any(), anyLong(), anyInt(), any())).thenReturn(root);
 
         service.processThread(read("PRRT_kwDOQNWqEc5hJ2Ab", true), pullRequest(), 1L, SyncResult.Status.COMPLETED);
@@ -118,7 +121,7 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         provider.setId(PROVIDER_ID);
         var repository = new Repository();
         repository.setId(3L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         var pullRequest = new PullRequest();
         pullRequest.setRepository(repository);
         pullRequest.setNumber(1);

@@ -1,4 +1,5 @@
 AccountHardDeleteSweeper#sweep cron=0 5 * * * * lock=account-hard-delete-sweep atMost=PT50M atLeast=PT30S
+AuthEventPartitionMaintenance#maintain cron=0 10 0 * * * lock=auth-event-partition-maintenance atMost=PT5M atLeast=PT30S
 AuthRateLimitBucketSweeper#sweep cron=0 30 * * * * lock=auth-rate-limit-bucket-sweep atMost=PT5M atLeast=PT30S
 CleanupService#announceDue fixedDelayString=PT1M initialDelayString=PT2M lock=product-feedback-cleanup atMost=PT2M atLeast=PT30S
 ClientSessionCleanupJob#cleanup cron=0 15 * * * * lock=client-session-cleanup atMost=PT10M atLeast=PT1M

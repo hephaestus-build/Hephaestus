@@ -1,15 +1,8 @@
 /**
- * Shared webhook configuration properties bound to {@code hephaestus.webhook.*}, consumed by
- * both sides of the contract:
- * <ul>
- *   <li>{@code workspace.GitLabWebhookService} — auto-registers webhooks with GitLab using the
- *       {@code routing} key; rotates PATs per {@code tokenRotation}.</li>
- *   <li>{@code connections.webhook.*} — verifies incoming bodies against {@code secret} and
- *       stores verified deliveries in the provider inbox.</li>
- * </ul>
+ * The receiver for provider webhooks. It checks each delivery against the secret of its route and stores it in the inbox.
  *
- * <p>Lives in {@code core} so both feature modules can depend on it without forming a cycle.
+ * <p>Its own setting is {@code hephaestus.connections.webhook.max-payload-bytes}.
+ * Each adapter has the settings of its provider.
  */
-@org.springframework.modulith.NamedInterface("webhook")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.connections.webhook;

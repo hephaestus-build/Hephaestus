@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.operations.settings.spi.ReviewHistoryStart;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -14,10 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHistoryStart;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
@@ -51,7 +49,6 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
     private final ResultSourceAuthorization authorization;
     private final ResultCaptureTimes captureTimes;
     private final ResultHistoryRepository historyRows;
-    private final ReviewAssignmentQuery assignments;
     private final AccountMembershipQuery memberships;
     private final ReviewHistoryStart historyStart;
 
@@ -138,23 +135,6 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             long workspaceId, UUID problemId, long viewerAccountId, SourceUsePurpose purpose) {
         return problems.findByIdAndWorkspaceId(problemId, workspaceId)
                 .flatMap(problem -> readable(workspaceId, problem.getResultId(), viewerAccountId, purpose));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<ResultHistoryEntry> forAssignment(long workspaceId, ReviewAssignmentId id, int limit) {
-        limit(limit);
-        var assignment = assignments.find(workspaceId, id);
-        if (assignment.isEmpty()) return List.of();
-        var rows = historyRows.forAssignment(
-                workspaceId,
-                id.reviewId(),
-                id.itemId(),
-                id.practiceId(),
-                assignment.orElseThrow().developerId(),
-                PageRequest.of(0, limit));
-        return history(
-                workspaceId, context(workspaceId, id.reviewId(), rows), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 
     @Override

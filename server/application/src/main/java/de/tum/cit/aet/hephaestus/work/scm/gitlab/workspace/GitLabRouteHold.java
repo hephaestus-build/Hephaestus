@@ -1,0 +1,77 @@
+package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+/**
+ * Holds the connection a route names for the rest of the caller's transaction, and says why it is no longer the
+ * connection of the group that the route names. A disconnect waits for that transaction, or it is seen here.
+ */
+@Component
+@RequiredArgsConstructor
+@ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
+class GitLabRouteHold {
+    private final ConnectionLocks locks;
+    private final SourceConnections sources;
+    private final WorkspaceLookup workspaces;
+    private final WorkspaceScopeFilter workspaceScopeFilter;
+    private final GitLabInstance gitLabInstance;
+
+    /**
+     * Why the held connection is not the active GitLab connection of group {@code groupId}. A hook names no path, because
+     * the group can get another one.
+     *
+     * @throws ConnectionEndedException when the workspace is suspended, so that the inbox keeps the event until the
+     *     workspace is active again
+     */
+    @Nullable
+    String mismatch(long workspaceId, long connectionId, long groupId) {
+        SourceConnection source = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
+                .filter(held -> held.fencingToken().connectionId() == connectionId)
+                .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB))
+                .orElse(null);
+        if (source == null) {
+            return "connectionInactive";
+        }
+        Workspace workspace = workspace(workspaceId);
+        var status = workspace.getStatus();
+        if (status == Workspace.WorkspaceStatus.SUSPENDED) {
+            throw new ConnectionEndedException(workspaceId);
+        }
+        if (status != Workspace.WorkspaceStatus.ACTIVE || !workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
+            return "workspaceInactive";
+        }
+        if (!source.isAt(gitLabInstance.defaultServerUrl())) {
+            return "instanceMismatch";
+        }
+        if (!Objects.equals(source.groupId(), groupId)) {
+            return "groupMismatch";
+        }
+        return null;
+    }
+
+    /** Whether {@code groupPath} is the present path of the workspace's group. */
+    boolean isGroupAt(long workspaceId, String groupPath) {
+        return groupPath.equals(workspace(workspaceId).getAccountLogin());
+    }
+
+    boolean allows(long workspaceId, String repositoryPath) {
+        return workspaceScopeFilter.isRepositoryAllowed(workspace(workspaceId), repositoryPath);
+    }
+
+    Workspace workspace(long workspaceId) {
+        return workspaces.find(workspaceId).orElseThrow();
+    }
+}

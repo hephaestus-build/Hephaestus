@@ -72,7 +72,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     /** ADR 0125: no staff read names the developer of a result, and none selects a person. */
     @Test
     void adminsSeeNoDeveloperAndCannotSelectAPerson() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
 
         get("/practices/reviews/results/" + r.getId())
                 .expectStatus()
@@ -107,7 +107,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void adminSeesResultAndProblemLedger() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         get("/practices/reviews/results/" + r.getId())
                 .expectStatus()
                 .isOk()
@@ -132,7 +132,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void marksRecordActorWithoutEndingTheResult() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         http.post()
                 .uri(root() + "/practices/reviews/results/" + r.getId() + "/marks")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
@@ -163,7 +163,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void recordedProblemLedgerIncludesEndedResultsWhileOpenProblemsExcludeThem() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         assertThat(resultStore.endCurrent(
                         scenario.workspace().getId(),
                         scenario.item().getId(),
@@ -187,9 +187,9 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldListResultsAndProblemsOldestFirstWhenSortIsOldest() {
-        var older = data.result(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-12T00:00:00Z"));
+        var older = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-12T00:00:00Z"));
         data.end(older, Instant.parse("2026-10-13T00:00:00Z"));
-        var newer = data.result(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-14T00:00:00Z"));
+        var newer = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-14T00:00:00Z"));
 
         get("/practices/reviews/results")
                 .expectStatus()
@@ -235,7 +235,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .update();
         var work = new Scenario(scenario.workspace(), person, scenario.practice(), scenario.item());
         var at = Instant.now().minus(Duration.ofDays(days)).truncatedTo(ChronoUnit.MICROS);
-        var result = data.result(work, ResultOutcome.NOT_MET, at);
+        var result = data.operationalResult(work, ResultOutcome.NOT_MET, at);
         disagree(result, "Private explanation.", at);
         String own = "/practices/results/" + result.getId();
         String staff = "/practices/reviews/results/" + result.getId();
@@ -269,7 +269,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldReturnTheSameResultsAndProblemsRegardlessOfTheFormerDisagreementFilter() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         disagree(result, "Private explanation.", Instant.now());
         for (String filter : List.of("", "&disagreed=true", "&disagreed=false")) {
             get("/practices/reviews/results?reviewId=" + result.getReviewId() + filter)
@@ -309,8 +309,9 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldReturnNoTraceOfAPrivateDisagreementOnAnyStaffRoute() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var result = data.result(scenario, ResultOutcome.NOT_MET, now);
-        var old = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now);
+        // Staff read only operational findings, so an operational result is the case with a body to search.
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, now);
+        var old = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now);
         String explanation = "SENTINEL_PRIVATE_DISAGREEMENT_" + UUID.randomUUID();
         disagree(result, explanation, now.minus(Duration.ofMinutes(1)));
         // Older than the 30 days in which staff once read the reason: then they read its time.
@@ -376,7 +377,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void foreignResultIsNotFound() {
-        var r = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
+        var r = data.operationalResult(data.scenario(), ResultOutcome.MET, Instant.now());
         get("/practices/reviews/results/" + r.getId())
                 .expectStatus()
                 .isNotFound()

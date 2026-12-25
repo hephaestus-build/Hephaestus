@@ -23,19 +23,19 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         // (lock_team_redaction).
         // The mentor cleanup runs earlier and deletes every mentor row of the workspace, so the review deletion
         // cascades into no mentor row (transactions.mdx § 6).
-        // The Outline and connection cleanups run earlier in the same transaction and lock reviews and results in
-        // their own passes, so this order alone does not keep a purge out of a cycle with retention there.
+        // The end of each connection runs earlier in the same transaction and locks reviews and results in its own
+        // pass,
+        // so this order alone does not keep a purge out of a cycle with retention there.
         // Versions first, so a job that ends one waits for the purge. Then the reviews in id order and the results in
         // id order, as result retention takes them: deleting the results first and the reviews later lets retention
         // hold a review and wait for a result, a deadlock. The results come in the order of every redaction. The
         // feedback and its copies come after the results, as every eraser takes them. Then the redaction lock, right
         // before the first team guidance revision or team message lock. A deleted team review takes its discussion
-        // with it. Advice and team guidance go before the results they were written from (ADR 0160).
+        // with it. Team guidance goes before the results it was written from (ADR 0160).
         submitted.lockWorkspace(ws);
         rows.lockWorkspaceReviews(ws);
         rows.lockWorkspaceResults(ws);
         erasure.requireWorkspaceAcknowledged(ws);
-        rows.deleteWorkspaceAdvice(ws);
         if (rows.hasTeamGuidanceText(ws) || rows.hasTeamReview(ws)) {
             redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
         }

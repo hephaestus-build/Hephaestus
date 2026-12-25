@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,11 +17,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -79,7 +81,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     private WorkspaceActorSelector actorSelector;
 
     @Mock
-    private ConnectionCommands connections;
+    private ConnectionLocks locks;
+
+    @Mock
+    private SourceConnections sources;
 
     @Mock
     private GitProviderRegistry providers;
@@ -97,7 +102,8 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, membershipService);
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, membershipService, mock());
+        lenient().when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITLAB.name());
         adapter = new WorkspaceOrganizationMembershipAdapter(
                 roots,
                 new WorkspaceQueriesAdapter(
@@ -111,16 +117,16 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 organizationRepository,
                 teamMembershipRepository,
                 actorSelector,
-                connections,
+                locks,
+                sources,
                 providers,
-                users,
-                people);
+                new OtherLinks(providers, users, people));
         // The persistence context the container injects; refreshing a workspace the test built changes nothing.
         ReflectionTestUtils.setField(adapter, "entityManager", mock(EntityManager.class));
         Organization group = new Organization();
         group.setId(ORGANIZATION_ID);
         group.setLogin(GROUP);
-        group.setProvider(TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB));
+        group.setProviderId(PROVIDER_ID);
         lenient()
                 .when(workspaceRepository.findByOrganizationId(ORGANIZATION_ID))
                 .thenReturn(Optional.empty());
@@ -139,7 +145,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 .thenReturn(List.of(onOtherInstance, onThisInstance));
         connectedWithSelection(2L, RepositorySelection.ALL);
 
-        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
+        adapter.onOrganizationMembershipsSynced(OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP));
 
         verify(membershipService).syncWorkspaceMembers(syncOf(onThisInstance), any());
         verify(membershipService, never()).syncWorkspaceMembers(syncOf(onOtherInstance), any());
@@ -151,7 +157,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         Workspace second = unlinked(2L, PROVIDER_ID);
         when(workspaceRepository.findAllByAccountLoginIgnoreCase(GROUP)).thenReturn(List.of(first, second));
 
-        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
+        adapter.onOrganizationMembershipsSynced(OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP));
 
         verify(membershipService, never()).syncWorkspaceMembers(any(), any());
     }
@@ -159,7 +165,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     @Test
     void shouldReachTheLinkedWorkspaceOnlyWhileItIsConnectedToTheGroupsInstance() {
         Workspace linked = linked(3L);
-        OrganizationSyncedEvent queued = new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true);
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP);
 
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.empty());
         adapter.onOrganizationMembershipsSynced(queued);
@@ -177,7 +183,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     void shouldGrantNothingFromAGitLabGroupWhoseConnectionIsGoneOrWhichSelectedItsProjects() {
         linked(3L);
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
-        OrganizationSyncedEvent queued = new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true);
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP);
 
         // No active GitLab connection once the lifecycle lock is held: disconnected or replaced while waiting.
         adapter.onOrganizationMembershipsSynced(queued);
@@ -188,14 +194,48 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldGrantFromAGitHubOrganizationOnlyWhileTheWorkspaceIsConnected() {
+        Workspace linked = linked(3L);
+        when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
+        when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP);
+
+        when(locks.holdActive(3L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
+        adapter.onOrganizationMembershipsSynced(queued);
+        verify(membershipService, never()).syncWorkspaceMembers(any(), any());
+
+        when(locks.holdActive(3L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(
+                        new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 0, 0), 0)));
+        adapter.onOrganizationMembershipsSynced(queued);
+        verify(membershipService).syncWorkspaceMembers(syncOf(linked), any());
+    }
+
+    /** The members that the list omits can still be in the organization, so it only adds. */
+    @Test
+    void shouldEndNoMembershipWhenTheListOfGitHubMembersIsIncomplete() {
+        Workspace linked = linked(3L);
+        when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
+        when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());
+        when(locks.holdActive(3L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(
+                        new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 0, 0), 0)));
+
+        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, false, Set.of(8L)));
+
+        verify(membershipService).ensureMemberships(syncOf(linked), any(), eq(Set.of(8L)));
+        verify(membershipService, never()).syncWorkspaceMembers(any(), any());
+    }
+
+    @Test
     void shouldGrantNobodyWhenTheWorkspaceIsGoneWhileTheEventWaits() {
         linked(3L);
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
         workspaces.remove(3L);
 
-        adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
+        adapter.onOrganizationMembershipsSynced(OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP));
 
-        verifyNoInteractions(connections, membershipService);
+        verifyNoInteractions(locks, sources, membershipService);
     }
 
     @Test
@@ -258,11 +298,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     /** The workspace's GitLab connection is active once its lifecycle lock is held, and it stores this selection. */
     private void connectedWithSelection(long workspaceId, RepositorySelection selection) {
-        var connection = mock(Connection.class);
-        when(connection.getConfig())
-                .thenReturn(new ConnectionConfig.GitLabConfig("https://gitlab.lrz.de", 42L, null, Set.of(), null));
-        when(connections.holdActiveConnection(workspaceId, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(connection));
+        when(locks.holdActive(workspaceId, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(
+                        new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITLAB, 0, 0), 0)));
+        when(sources.findActive(workspaceId)).thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.lrz.de")));
         WorkspaceRepository.MonitorPolicy policy = mock(WorkspaceRepository.MonitorPolicy.class);
         lenient().when(policy.getRepositorySelection()).thenReturn(selection);
         when(workspaceRepository.findMonitorPolicy(workspaceId)).thenReturn(Optional.of(policy));

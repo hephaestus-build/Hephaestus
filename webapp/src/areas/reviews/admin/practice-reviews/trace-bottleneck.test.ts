@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import type { ReviewBoundFeedback, ReviewDetail, ReviewJob, ReviewLineage } from "@/api/types.gen";
 import { REVIEW_STOP_REASON_SENTENCES } from "@/components/practice-vocabulary/review-status-defs";
 
 import { reviewDetailCompleted } from "./fixtures";
-import { at } from "./lineage-fixtures";
+import { lineageRecords } from "./lineage-chain";
+import { at, storyLineage } from "./lineage-fixtures";
 import { lineageStateCase, STATE_FEEDBACK_ID, STATE_RESULT_ID } from "./lineage-state-fixtures";
 import type { TraceNode } from "./review-trace";
 import { bottleneckText, feedbackLoss, traceBottleneck, traceSpans } from "./trace-bottleneck";
@@ -212,6 +213,25 @@ describe("traceBottleneck for the review itself", () => {
 		);
 	});
 
+	it("does not describe one of several reviews as if it were the only one", () => {
+		const { lineage } = lineageStateCase("failed");
+		const { item, reviews } = lineageRecords(lineage);
+		const [review] = reviews;
+		assert(item !== undefined);
+		assert(review !== undefined);
+		const several = storyLineage({
+			root: { kind: "ITEM", id: item.id },
+			item,
+			reviews: [review, { ...review, id: "11111111-1111-1111-1111-222222222222" }],
+			results: [],
+			feedback: [],
+		});
+		expect(traceBottleneck(several, { kind: "work" }, undefined, NOW)).toMatchObject({
+			kind: "none",
+			title: "Several reviews",
+		});
+	});
+
 	it("names a timeout", () => {
 		expect(bottleneckOf("timed-out")).toMatchObject({ kind: "failed", title: "Review timed out" });
 	});
@@ -228,7 +248,7 @@ describe("traceBottleneck for the review itself", () => {
 			kind: "lost",
 			stage: "review",
 			title: "Partial review",
-			text: "The scan’s budget was used up. Its observations cover only the work it reached.",
+			text: "The review’s budget was used up. Its observations cover only the work it reached.",
 			tone: "warning",
 		});
 	});
@@ -270,8 +290,8 @@ describe("traceBottleneck for the review itself", () => {
 		});
 	});
 
-	it("says a gone review cannot be told", () => {
-		expect(bottleneckOf("record-gone")).toMatchObject({ kind: "none", title: "Not known" });
+	it("cannot tell where time went without a listed review", () => {
+		expect(bottleneckOf("no-review-listed")).toMatchObject({ kind: "none", title: "Not known" });
 	});
 
 	it("does not infer a delivery failure from a missing feedback row", () => {

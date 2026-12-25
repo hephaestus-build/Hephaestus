@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -57,7 +57,7 @@ public class ConversationTurns {
 
     private final ConversationTurnAccess rows;
     private final ConversationAccess conversations;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final PersonDataCopyFence copyFence;
     private final AgentRuns runs;
     private final ConversationTurnService turns;
@@ -79,7 +79,7 @@ public class ConversationTurns {
         var account = conversations.findAccountId(sandbox.workspaceId(), conversationId);
         // A suppressed or erased account can still end its run. The domain end omits its person data.
         account.ifPresent(accountId -> {
-            var _ = writeFence.holdForAccountWrite(accountId);
+            var _ = removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT);
             conversations.shareHistory(sandbox.workspaceId(), accountId);
         });
         if (!conversations.tryShareContext(sandbox.workspaceId())) throw busy();

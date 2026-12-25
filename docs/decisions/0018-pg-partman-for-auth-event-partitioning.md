@@ -58,6 +58,7 @@ loads, `create_parent` builds current+2 ahead with a default, an insert lands in
 ## Confirmation
 
 `ProductionSchemaContractIntegrationTest#shouldRecreateTheNewestAuthEventPartitionWhenMaintenanceRuns` fails when the in-app maintenance no longer creates partitions.
+`AuthEventPartitionMaintenanceDatabaseTest` fails when a session in UTC leaves a gap between two months, or when a skipped maintenance raises no error.
 Nothing checks that the image does not preload `pg_partman_bgw`. Review of `docker/postgres/` catches that.
 
 ## Update — 2026-09-17
@@ -71,7 +72,7 @@ server role, and `docker/postgres/Dockerfile` sets no `shared_preload_libraries`
   [ADR 0038](0038-postgresql-18-release-baseline.md)).
 - The [v0.95.0 source](https://github.com/hephaestus-build/Hephaestus/tree/v0.95.0/docs/db/archive/v0.77.4/changelog) retains changeset `1780825201546-18-auth-event-partman` (`1780825201546_changelog.xml`); a fresh
   database registers `auth_event` with `partman.create_parent` (monthly, `p_premake := 2`,
-  retention 12 months) in changeset `1.0.0-seed` of
+  retention 12 months) in
   `server/application/src/main/resources/db/changelog/1.0.0/baseline.xml`.
 
 ## Update — 2026-10-25
@@ -92,3 +93,11 @@ The scheduling decision above stands. [Database roles](../admin/kubernetes.mdx#d
 
 The image is built from `postgres:18-trixie`, not `postgres:18-bookworm`.
 Its OpenSSL 3.5 gives PostgreSQL the hybrid post-quantum group `X25519MLKEM768`, which OpenSSL 3.0 does not have.
+
+## Update — 2026-12-23
+
+pg_partman computes the limits of a month in the time zone of the session.
+When it cannot maintain a table, it logs a warning and returns without an error.
+`maintain_auth_event_partitions()` therefore sets `Europe/Berlin`, the zone of the server and of the existing months.
+It raises an error when pg_partman did not complete the run.
+The server counts each run as the privacy job `auth_event_retention`, which `HephaestusPrivacyJobFailing` watches.

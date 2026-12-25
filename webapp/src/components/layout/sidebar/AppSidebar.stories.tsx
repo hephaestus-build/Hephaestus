@@ -16,6 +16,7 @@ const mockWorkspace = {
 	createdAt: new Date("2025-01-15T00:00:00Z"),
 	practicesEnabled: true,
 	publishesPublicActivity: false,
+	onlyOwner: false,
 	linkHosts: [] as string[],
 } as const;
 
@@ -60,7 +61,7 @@ export const RegularUser = meta.story({
 			within(canvas.getByRole("list", { name: "You" }))
 				.getAllByRole("link")
 				.map((link) => link.textContent),
-		).toEqual(["Practice profile", "Activity", "Ask Hephaestus"]);
+		).toEqual(["Practice profile", "Activity", "Your Mentoring Plans", "Ask Hephaestus"]);
 		await expect(
 			within(canvas.getByRole("list", { name: "Workspace" }))
 				.getAllByRole("link")
@@ -89,7 +90,7 @@ export const Collapsed = meta.story({
 		await userEvent.tab();
 		await waitFor(async () =>
 			expect(
-				within(canvasElement.ownerDocument.body).getByText("Ask Hephaestus", {
+				within(canvasElement.ownerDocument.body).getByText("Your Mentoring Plans", {
 					selector: '[data-slot="tooltip-content"]',
 				}),
 			).toBeVisible(),

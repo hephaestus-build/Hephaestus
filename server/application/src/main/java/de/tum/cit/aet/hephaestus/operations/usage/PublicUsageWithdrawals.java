@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 class PublicUsageWithdrawals {
 
-    private final UsageReleaseRepository releases;
+    private final UsageReleaseStore releases;
     private final PublicUsagePolicy policy;
 
     @Transactional

@@ -6,7 +6,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.work.framework.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -23,6 +24,7 @@ public class FeedbackTargetResolver {
     private final FeedbackBasisRepository basis;
     private final FeedbackReviews reviews;
     private final ItemSourceRegistry sources;
+    private final Evidence evidence;
 
     public FeedbackTarget resolve(Feedback feedback) {
         return resolve(feedback, false);
@@ -30,6 +32,21 @@ public class FeedbackTargetResolver {
 
     public FeedbackTarget resolveExisting(Feedback feedback) {
         return resolve(feedback, true);
+    }
+
+    /**
+     * The same target at the place that Work knows now. Ask directly before a write that follows a wait or a call to the
+     * provider: in between, the repository can get a new path, or the workspace can stop monitoring it.
+     */
+    public FeedbackTarget current(FeedbackTarget target) {
+        var item = target.item();
+        var version = target.version();
+        return target.at(evidence.place(item.workspaceId(), item.itemId(), version.value(), version.baseVersion())
+                .filter(place ->
+                        place.provider().equals(target.integration().kind().name()))
+                .map(place -> new FeedbackTarget.Place(
+                        place.serverUrl(), place.subject(), place.nativeId(), place.base(), place.head()))
+                .orElse(null));
     }
 
     private FeedbackTarget resolve(Feedback feedback, boolean existing) {
@@ -58,10 +75,10 @@ public class FeedbackTargetResolver {
             if (integration == null)
                 throw new IllegalStateException("Work without a connection has no copy on the work");
             var command = review.command().orElse(null);
-            if (command == null) return new FeedbackTarget(item, integration, version);
-            if (review.itemId() != itemId || integration.kind() != command.kind())
+            if (command != null && (review.itemId() != itemId || integration.kind() != command.kind()))
                 throw new TargetUnavailable(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
-            return new FeedbackTarget(item, integration, version, command.commentId());
+            return current(
+                    new FeedbackTarget(item, integration, version, command == null ? null : command.commentId(), null));
         } catch (ItemCaptureException failure) {
             switch (failure.code()) {
                 case ITEM_REMOVED -> throw new TargetUnavailable(FeedbackStopReason.ITEM_GONE, failure);

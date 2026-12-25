@@ -1,6 +1,6 @@
 ---
 title: Intended purpose
-description: What Hephaestus is designed for, what it is not designed for, how views count people, and why no admin view names a person.
+description: What Hephaestus is designed for, what it is not designed for, how views count people, and which admin pages name a person.
 page_type: reference
 ---
 
@@ -85,22 +85,49 @@ Research exports keep their own rules. See [Research program](./research-program
 ## No per-person views for admins
 
 On this page, admins are instance admins, workspace admins and workspace owners.
-Practice reviews have no filter by person ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
 
-- Admins see results, problems and the delivery status of feedback on practice pages without names.
+- Admins see results and problems of operational reviews, and of reviews of their own teams, without names.
+  The details of a personal review show which practices it checked, but no outcome.
+  The outcome and practice figures of the **Overview** leave personal reviews out.
+  Feedback details leave out the observations of personal reviews.
+  Admins see the delivery status of feedback on practice pages without names.
   Each result still shows the work it is about, and the provider shows who wrote that work.
 - Practice reviews omit feedback for conversations, including its delivery status and time.
 - Feedback on the work always names its developer, because the work names its developer.
   Hephaestus posts it only when a workspace admin has turned on work copies.
-- You can mark an observation incorrect and give your own reason.
+- You can mark an observation from an operational review incorrect and give your own reason.
 - No admin screen shows a developer's answer to feedback, and no filter selects by one.
-  This includes a disagreement, its note, its time and the fact that it exists (ADR 0164, amendment of 2026-12-05).
+  This includes a disagreement, its note, its time and the fact that it exists (ADR 0197).
   A Disagree or Not applicable answer keeps that point out of later feedback on the same work.
   If no points remain, the feedback screens give the same reason as when the composer has nothing new to say.
 - Admins see one reason when feedback was not sent because of a person's settings. Other causes have the same reason.
   A missing comment or a missing review does not tell why it is missing.
   Do not ask a person about it, and do not use it to judge them.
-- No admin route returns a person's conversation, Practice profile or private feedback. A person can share one conversation turn with one instance admin. [Instance administration](./instance-admin.mdx#support-shares) describes the share.
+- No admin route returns a person's conversation, Practice profile or private feedback. A person cannot share a conversation with an admin in Hephaestus.
+
+### Admin pages that name a person
+
+Some admin pages name a person, for example because an admin manages their account or because the person acted.
+Only feedback on the work shows a developer's name beside what a review found.
+Each row covers the page and its API. The API can return a field that the page does not show.
+
+| Page | Who it names | What it shows about them |
+| --- | --- | --- |
+| **Practice reviews**, **Feedback** | The developer of feedback on the work | The feedback, its delivery status, and the observations of operational reviews and of the admin's teams that it rests on |
+| **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
+| **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
+| **Members**, **Team setup**, **Team projects** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
+| **Mentoring Plans** | The people whom a plan is for, and the person to ask about it. The API also names the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |
+| **Workspace settings** | The admin that approved an MCP client, and the hidden people | The client. For a hidden person, the name, the provider login and the public email address |
+| **Instance settings**, and the API of **Integrations** and **Failed events** | The admin that acted, by account ID | Who changed silent mode, started a sync, changed a Slack channel, or sent an event again |
+| **Audit log** of a workspace | The account that acted. Also, by account ID, the members whose role or visibility changed, and the members that the review scope selects | The change, and its time. For the account that acted, also the name and email address |
+| **Overview** and **Audit log** of the instance | The account that an event is about, and the account that acted | Name and email address, the sign-in or the change, and its time. The audit log also has the IP address and the browser |
+| **Users**, **Workspaces**, **GitHub installations** | The account, or the owner | Name, primary email address, instance role and account status. For a workspace or an installation, the login of its owner. To appoint an owner, also the name, login and role of the members of the workspace |
+| **Person data** | The person of the request | Their name, identities and provider logins. Whether Hephaestus holds data about them, and how far an erasure is with each store. When their records were delivered to them. The copies outside Hephaestus that an erasure must remove ([Answer a person data request](./person-data-requests.mdx)) |
+| **Reports** | The person who sent the report, and the admin who resolved it | Name and email address, and the report |
+
+A title of the work, or a quote from it, can still contain a name.
 
 The workspace setting that showed workspace admins whom each result is about is removed.
 The upgrade records one configuration audit entry for each workspace that had it on.

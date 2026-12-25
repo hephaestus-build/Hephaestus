@@ -6,7 +6,6 @@ import { toast } from "@/lib/toast";
 import { resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
-import { reviewLevel } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
@@ -25,6 +24,7 @@ import { useActivityPerson, useActivityWork, useOpenWork } from "@/areas/work/ho
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";

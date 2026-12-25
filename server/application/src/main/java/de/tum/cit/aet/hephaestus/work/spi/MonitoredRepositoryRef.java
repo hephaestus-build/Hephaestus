@@ -1,15 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.connections.spi.SourceControlContract;
-import org.jspecify.annotations.Nullable;
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 
-/** @param defaultBranch the repository's default branch, once its provider has named it */
 @SourceControlContract
-public record MonitoredRepositoryRef(
-        long repositoryItemId,
-        long monitorId,
-        String nameWithOwner,
-        @Nullable String defaultBranch) {
+public record MonitoredRepositoryRef(long repositoryItemId, long monitorId, String nameWithOwner) {
     public MonitoredRepositoryRef {
         if (repositoryItemId <= 0 || monitorId <= 0 || nameWithOwner.isBlank())
             throw new IllegalArgumentException("Invalid monitored repository reference");

@@ -3,11 +3,15 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
+import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,12 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
 
     @Autowired
     ResultMarkService marks;
+
+    @Autowired
+    ThreadEvidence threads;
+
+    @Autowired
+    FeedbackGate gate;
 
     @Test
     void shouldWithholdUnsentFeedbackWithoutEndingItsResultOnAnIncorrectMark() {
@@ -73,7 +83,12 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
     }
 
     @Test
-    void shouldKeepFeedbackWithheldWhenItsModeIsOffBeforeIncorrectMarkRemoval() {
+    void shouldKeepFeedbackHiddenWhileItsModeIsOffAfterTheMarkIsRemoved() {
+        // The gate asks for the mode of the practice only in a workspace that reviews under its current rollout.
+        jdbc.update(
+                "UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?",
+                workspace.getId());
+        jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = negativeResult();
         bind(parent, result);
@@ -84,6 +99,33 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
                 workspace.getId(),
                 result.getPracticeId());
         marks.remove(workspace.getId(), result.getId(), mark.getId(), developerId, "The basis is verified");
-        assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.WITHHELD);
+        // Ready feedback is checked each time that the page is read, so turning the practice on again shows it.
+        var restored = feedback.findById(parent.getId()).orElseThrow();
+        assertThat(restored.getState()).isEqualTo(FeedbackState.READY);
+        assertThat(gate.evaluate(restored, FeedbackCheckStage.EGRESS).reason())
+                .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
+    }
+
+    @Test
+    void shouldFindTheWorkOfAMarkedResultOnlyInTheWorkspaceOfTheMark() {
+        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var result = negativeResult();
+        bind(parent, result);
+        var other = createWorkspace(
+                "feedback-other",
+                "Feedback other",
+                "feedback-other-org",
+                AccountType.ORG,
+                persistUser("feedback-other-owner"));
+
+        // A mark names its result by id. The thread decision reads whose work the result judged, and what the marked
+        // feedback rests on, only in the workspace of the mark.
+        assertThat(threads.owner(workspace.getId(), result.getId()))
+                .contains(new ThreadEvidence.Owner(result.getDeveloperId(), result.getItemId()));
+        assertThat(threads.basis(workspace.getId(), parent.getId()))
+                .extracting(ResultFacts::id)
+                .containsExactly(result.getId());
+        assertThat(threads.owner(other.getId(), result.getId())).isEmpty();
+        assertThat(threads.basis(other.getId(), parent.getId())).isEmpty();
     }
 }

@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -100,7 +99,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setNameWithOwner("owner/repository");
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.example");
         provider.setId(5L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         var key = new RepositoryKey(1, 3);
         var entry = new ScmFileVersions.Entry("src/a.ts", "100644", BLOB);
         byte[] bytes = "insecure();\n".getBytes(StandardCharsets.UTF_8);
@@ -114,7 +113,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
+                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
         when(tree.inventory(key, HEAD)).thenReturn(List.of(entry));
         when(tree.content(key, entry)).thenReturn(bytes);
         when(tree.snapshot(key, HEAD, Set.of("src/a.ts")))
@@ -122,7 +121,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                         staging, HEAD, "d".repeat(40), bytes.length, 1, true, Set.of()));
         var source = RepositoryTreeContentSource.KIND;
         var capture = service.capture(
-                pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.1.0", 3));
+                pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.2.0", 3));
         var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
         try (var prepared = new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())
                 .build(ScmItemEvents.FILE, Map.of(source, capture))) {
@@ -160,7 +159,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setNameWithOwner("owner/repository");
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.example");
         provider.setId(5L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         var key = new RepositoryKey(1, 3);
         var entry = new ScmFileVersions.Entry("src/a.ts", "100644", BLOB);
         byte[] bytes = "insecure();\n".getBytes(StandardCharsets.UTF_8);
@@ -174,7 +173,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
+                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
         when(tree.inventory(key, HEAD)).thenReturn(List.of(entry));
         when(tree.content(key, entry)).thenReturn(bytes);
         when(tree.snapshot(key, HEAD, Set.of("src/a.ts")))
@@ -182,7 +181,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                         staging, HEAD, "d".repeat(40), bytes.length, 1, true, Set.of()))
                 .thenThrow(new IllegalStateException("The second snapshot fails"));
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "3.2.0", 3);
 
         assertThatThrownBy(() ->
                         service.captureEach(pinned, List.of(request, request), ScmCapturePreparation.fromMirror()))
@@ -239,20 +238,20 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setNameWithOwner("owner/repository");
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.example");
         provider.setId(5L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
                 .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
+                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
         var permitted = new HashSet<>(gitTree.index(key, commit)
                 .contextPaths("src/a.ts", broadContext ? List.of("**/*") : List.of("docs/*.md", "config/*.json")));
         permitted.add("src/a.ts");
         var contribution = service.capture(
                 pinned,
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.1.0", 3, permitted));
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.2.0", 3, permitted));
         var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
         try (var prepared = new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())
                 .build(ScmItemEvents.FILE, Map.of(source, contribution))) {
@@ -290,7 +289,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         var key = new RepositoryKey(1, 3);
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
+                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
         var inventory = new ArrayList<ScmFileVersions.Entry>();
         inventory.add(new ScmFileVersions.Entry("src/a.ts", "100644", BLOB));
         if (exceedsBytes) {
@@ -309,7 +308,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                         UUID.randomUUID(),
                         0,
                         Set.of(source),
-                        "3.1.0",
+                        "3.2.0",
                         3,
                         inventory.stream().map(ScmFileVersions.Entry::path).collect(Collectors.toSet())));
         assertThat(contribution.stateOverrides())
@@ -360,9 +359,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        new RepositoryKey(1, 3),
-                        "https://scm.example/owner/repository.git",
-                        mock(ScmTokenSource.class)));
+                        new RepositoryKey(1, 3), "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "2.0.0", 3);
 
@@ -432,7 +429,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         };
         return ItemFixtures.snapshot(item, Map.of())
                 .version(version)
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L))
                 .label(ItemFixtures.label()
                         .itemId(2)
                         .title("Work")

@@ -6,10 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -21,7 +22,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -33,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -825,9 +827,8 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         User author = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gh-dev", github));
         Workspace team = createWorkspace("gh-course", "GH course", "gh-course", AccountType.ORG, author);
-        Connection connection = new Connection(
-                team, IntegrationKind.GITHUB, "pat", new ConnectionConfig.GitHubPatConfig("gh-course", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection = new Connection(team.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         Repository app = repository(github, "gh-course/app");
         monitor(team, app);
@@ -835,13 +836,17 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         PullRequest pr = mergeRequest(app, 3, true, MergeStateStatus.CLEAN, CheckState.NONE, HEAD);
         pr.setAuthor(author);
         pr.setBody("Fixes #2");
-        closes(pr, issue(app, 2, "Acceptance: the login page shows an error message."));
         User reviewer =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gh-tutor", github));
         review(pr, reviewer, PullRequestReview.State.APPROVED, "", at("10:00"));
         PullRequestReview comment = review(pr, reviewer, PullRequestReview.State.COMMENTED, "Follow-up.", at("10:02"));
         comment.setCommitId("b".repeat(40));
         reviewRepository.save(comment);
+        // GitHub lists only the reviewers it waits for, so this one owes a verdict again after the approval.
+        Map<User, RequestedReviewer.@Nullable ReviewState> asked = new HashMap<>();
+        asked.put(reviewer, null);
+        pr.replaceRequestedReviewers(asked, at("10:03"));
+        closes(pr, issue(app, 2, "Acceptance: the login page shows an error message."));
 
         JsonNode entry = source.inspect(team.getId(), accountId(author), pr.getId())
                 .path("pullRequests")
@@ -850,6 +855,13 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(entry.path("description").asString()).isEqualTo("Fixes #2");
         assertThat(entry.path("closingIssues").get(0).path("body").asString())
                 .isEqualTo("Acceptance: the login page shows an error message.");
+        assertThat(entry.path("requestedReviewers").get(0).path("login").asString())
+                .isEqualTo("gh-tutor");
+        assertThat(entry.path("requestedReviewers")
+                        .get(0)
+                        .path("awaitingVerdict")
+                        .asBoolean())
+                .isTrue();
         assertThat(entry.path("checks").asString()).isEqualTo("NONE");
         assertThat(entry.path("checksObserved").asString()).isEqualTo("NONE_REPORTED");
         JsonNode latest = entry.path("latestReviews").get(0);
@@ -962,7 +974,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                         GitLabMergeRequestReadinessReader.Merge.UNKNOWN,
                         null),
                 readAt,
-                ProcessingContext.forSync(null, course));
+                ProcessingContext.forSync(null, course, IdentityProviderType.GITLAB));
 
         assertThat(recorded).isTrue();
         JsonNode entry = inspect(mr);
@@ -995,7 +1007,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     private Issue issue(Repository repository, int number, String body) {
         Issue issue = new Issue();
         issue.setNativeId(nativeIds.incrementAndGet());
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Issue " + number);
@@ -1022,19 +1034,16 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void connect(Workspace target, String serverUrl) {
-        Connection connection = new Connection(
-                target,
-                IntegrationKind.GITLAB,
-                "GITLAB",
-                new ConnectionConfig.GitLabConfig(serverUrl, 42L, null, Set.of(), null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection =
+                new Connection(target.getId(), IntegrationKind.GITLAB, new GitLabConfig(serverUrl, 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
     }
 
     private Repository repository(IdentityProvider provider, String path) {
         Repository repository = new Repository();
         repository.setNativeId(nativeIds.incrementAndGet());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
@@ -1101,7 +1110,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
             String checkedSha) {
         PullRequest mr = new PullRequest();
         mr.setNativeId(nativeIds.incrementAndGet());
-        mr.setProvider(repository.getProvider());
+        mr.setProviderId(repository.getProviderId());
         mr.setRepository(repository);
         mr.setNumber(number);
         mr.setTitle("MR !" + number);
@@ -1128,7 +1137,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
             PullRequest mr, User reviewer, PullRequestReview.State state, String body, Instant at) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(nativeIds.incrementAndGet());
-        review.setProvider(mr.getProvider());
+        review.setProviderId(mr.getProviderId());
         review.setPullRequest(mr);
         review.setAuthor(reviewer);
         review.setState(state);
@@ -1141,7 +1150,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     private IssueComment note(PullRequest mr, User author, String body, Instant at) {
         IssueComment comment = new IssueComment();
         comment.setNativeId(nativeIds.incrementAndGet());
-        comment.setProvider(mr.getProvider());
+        comment.setProviderId(mr.getProviderId());
         comment.setIssue(mr);
         comment.setAuthor(author);
         comment.setBody(body);
@@ -1161,7 +1170,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     private PullRequestReviewThread thread(PullRequest mr, PullRequestReviewThread.State state) {
         PullRequestReviewThread thread = new PullRequestReviewThread();
         thread.setNativeId(nativeIds.incrementAndGet());
-        thread.setProvider(mr.getProvider());
+        thread.setProviderId(mr.getProviderId());
         thread.setPullRequest(mr);
         thread.setState(state);
         thread.setPath("src/Main.java");
@@ -1174,7 +1183,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         PullRequest mr = Objects.requireNonNull(thread.getPullRequest());
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(nativeIds.incrementAndGet());
-        comment.setProvider(mr.getProvider());
+        comment.setProviderId(mr.getProviderId());
         comment.setPullRequest(mr);
         comment.setThread(thread);
         comment.setAuthor(author);

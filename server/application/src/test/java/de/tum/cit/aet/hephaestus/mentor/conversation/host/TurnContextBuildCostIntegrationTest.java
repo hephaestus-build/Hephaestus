@@ -246,7 +246,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     private void repository() {
         Repository repository = new Repository();
         repository.setNativeId(nativeIds.incrementAndGet());
-        repository.setProvider(github);
+        repository.setProviderId(Objects.requireNonNull(github.getId()));
         String path = "turn-cost-org/service-" + repositoryList.size();
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
@@ -274,7 +274,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         Instant at = now.minus(Duration.ofDays(number % 80)).minus(Duration.ofHours(1));
         PullRequest pr = new PullRequest();
         pr.setNativeId(nativeIds.incrementAndGet());
-        pr.setProvider(github);
+        pr.setProviderId(Objects.requireNonNull(github.getId()));
         pr.setRepository(repository);
         pr.setNumber(number);
         pr.setTitle("Change " + number);

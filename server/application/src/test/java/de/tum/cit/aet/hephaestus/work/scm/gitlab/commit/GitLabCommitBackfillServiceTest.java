@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -9,7 +11,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -22,8 +23,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -52,6 +53,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldSkipGitFetchWhenWorkspaceMonitorIsUnavailable() {
         var git = mock(GitRepositoryManager.class);
+        var repositoryFetch = mock(GitLabRepositoryFetch.class);
         var targets = mock(SyncTargetProvider.class);
         var target = SyncTargetTestBuilder.syncTarget()
                 .id(7L)
@@ -64,7 +66,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var service = new GitLabCommitBackfillService(
                 git,
-                mock(GitLabTokenService.class),
+                repositoryFetch,
                 mock(CommitRepository.class),
                 mock(CommitDetailsPersister.class),
                 mock(CommitContributorRepository.class),
@@ -72,20 +74,20 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 targets,
                 projectAdmission);
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.abortedError(0));
-        verify(git, never()).ensureRepository(any(), any(), any());
+        verify(repositoryFetch, never()).fetch(any(), any());
     }
 
     @Test
     void shouldCheckAllBranchesWithoutUsingTheLatestStoredCommitAsAnAncestryCutoff() {
         GitRepositoryManager git = mock(GitRepositoryManager.class);
-        GitLabTokenService tokens = mock(GitLabTokenService.class);
+        GitLabRepositoryFetch repositoryFetch = mock(GitLabRepositoryFetch.class);
         CommitRepository commits = mock(CommitRepository.class);
         var repository = TestEntities.repository(1L, "owner/repo", "main");
-        repository.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITLAB));
+        repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var service = new GitLabCommitBackfillService(
                 git,
-                tokens,
+                repositoryFetch,
                 commits,
                 mock(CommitDetailsPersister.class),
                 mock(CommitContributorRepository.class),
@@ -93,7 +95,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(SyncTargetProvider.class),
                 projectAdmission);
         when(git.isEnabled()).thenReturn(true);
-        when(tokens.resolveServerUrl(100L)).thenReturn("https://gitlab.example.com");
+        when(repositoryFetch.fetch(new RepositoryKey(100L, 1L), "owner/repo")).thenReturn("https://gitlab.example.com");
         when(commits.findGitDetailsCapturedShas(1L, List.of("unchanged-head", "feature-commit")))
                 .thenReturn(Set.of("unchanged-head"));
         doAnswer(invocation -> {
@@ -106,19 +108,20 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 .forEachMissingCommit(eq(new RepositoryKey(100L, 1L)), any(), any());
 
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.completed(0));
+        verify(repositoryFetch).fetch(new RepositoryKey(100L, 1L), "owner/repo");
         verify(git).forEachMissingCommit(eq(new RepositoryKey(100L, 1L)), any(), any());
     }
 
     @Test
     void shouldReportFailureWhenTraversalDoesNotFinish() {
         GitRepositoryManager git = mock(GitRepositoryManager.class);
-        GitLabTokenService tokens = mock(GitLabTokenService.class);
+        GitLabRepositoryFetch repositoryFetch = mock(GitLabRepositoryFetch.class);
         var repository = TestEntities.repository(1L, "owner/repo", "main");
-        repository.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITLAB));
+        repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var service = new GitLabCommitBackfillService(
                 git,
-                tokens,
+                repositoryFetch,
                 mock(CommitRepository.class),
                 mock(CommitDetailsPersister.class),
                 mock(CommitContributorRepository.class),
@@ -126,7 +129,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(SyncTargetProvider.class),
                 projectAdmission);
         when(git.isEnabled()).thenReturn(true);
-        when(tokens.resolveServerUrl(100L)).thenReturn("https://gitlab.example.com");
+        when(repositoryFetch.fetch(new RepositoryKey(100L, 1L), "owner/repo")).thenReturn("https://gitlab.example.com");
         doAnswer(invocation -> {
                     throw new IllegalStateException("Persistence unavailable");
                 })
@@ -156,13 +159,13 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         git.forEachMissingCommit(key, shas -> Set.of(), walked::add);
         assertThat(walked).isEmpty();
         var repository = TestEntities.repository(1L, "owner/repo", "main");
-        repository.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITLAB));
+        repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);
         var service = localBackfill(git, persister);
 
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.completed(0));
-        verify(persister, never()).persist(any(), any(), any());
+        verify(persister, never()).persist(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -185,11 +188,11 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                     .name();
         }
         var repository = TestEntities.repository(1L, "owner/repo", configuredDefaultBranch);
-        repository.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITLAB));
+        repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);
         List<CommitDetails> captured = new ArrayList<>();
-        when(persister.persist(any(), eq(repository), any())).thenAnswer(invocation -> {
+        when(persister.persist(any(), eq(repository), any(), any())).thenAnswer(invocation -> {
             captured.add(invocation.getArgument(0));
             return CommitDetailsPersister.Outcome.CAPTURED;
         });
@@ -206,13 +209,14 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldKeepARealMissingLocalRemoteAsABackfillFailure() {
         var repository = TestEntities.repository(1L, "owner/repo", "main");
-        repository.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITLAB));
+        repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);
         var service = localBackfill(localGit(), persister);
 
-        assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.abortedError(0));
-        verify(persister, never()).persist(any(), any(), any());
+        assertThatThrownBy(() -> service.backfillCommits(100L, repository))
+                .isInstanceOf(RepositoryFetchException.class);
+        verify(persister, never()).persist(any(), any(), any(), any());
     }
 
     private static void createEmptyRepository(Path directory) throws Exception {
@@ -233,14 +237,15 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
     }
 
     private GitLabCommitBackfillService localBackfill(GitRepositoryManager git, CommitDetailsPersister persister) {
-        var tokens = mock(GitLabTokenService.class);
-        String origin = temporary.resolve("remote").toUri().toString();
-        when(tokens.resolveServerUrl(100L))
-                .thenReturn(origin.endsWith("/") ? origin.substring(0, origin.length() - 1) : origin);
-        when(tokens.getAccessToken(100L)).thenReturn("local-test-token");
+        var repositoryFetch = mock(GitLabRepositoryFetch.class);
+        when(repositoryFetch.fetch(any(), anyString())).thenAnswer(call -> {
+            Path remote = temporary.resolve("remote").resolve(call.<String>getArgument(1) + ".git");
+            git.ensureRepository(call.getArgument(0), remote.toUri().toString().replaceAll("/$", ""), null);
+            return "https://gitlab.example.com";
+        });
         return new GitLabCommitBackfillService(
                 git,
-                tokens,
+                repositoryFetch,
                 mock(CommitRepository.class),
                 persister,
                 mock(CommitContributorRepository.class),

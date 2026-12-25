@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -36,16 +38,32 @@ public class PasskeyController {
     public record RegisterPasskeyRequestDTO(
             @NotNull UUID challengeId,
             @NotBlank @Size(max = 65536) String credentialJson,
-            @NotBlank @Size(max = 100) String label) {}
+            @NotBlank @Size(max = 100) String label) {
+        @Override
+        public String toString() {
+            return "RegisterPasskeyRequestDTO[challengeId=" + challengeId + ", credentialJson=***, label=" + label
+                    + "]";
+        }
+    }
 
     public record VerifyPasskeyRequestDTO(
             @NotNull UUID challengeId,
-            @NotBlank @Size(max = 65536) String credentialJson) {}
+            @NotBlank @Size(max = 65536) String credentialJson) {
+        @Override
+        public String toString() {
+            return "VerifyPasskeyRequestDTO[challengeId=" + challengeId + ", credentialJson=***]";
+        }
+    }
 
     public record PasskeyProtectionRequestDTO(@NotNull Boolean enabled) {}
 
     public record RecoverPasskeyRequestDTO(
-            @NotBlank @Size(max = 256) String code) {}
+            @NotBlank @Size(max = 256) String code) {
+        @Override
+        public String toString() {
+            return "RecoverPasskeyRequestDTO[code=***]";
+        }
+    }
 
     @GetMapping
     @Operation(operationId = "getPasskeyStatus", summary = "Get passkey settings")
@@ -54,6 +72,7 @@ public class PasskeyController {
     }
 
     @AuditExempt(reason = "PasskeyService records credential changes and verification")
+    @RateLimited(RateLimit.PASSKEY)
     @PostMapping("/registration-options")
     @Operation(operationId = "getPasskeyRegistrationOptions", summary = "Start passkey enrollment")
     public PasskeyService.PasskeyOptionsDTO registrationOptions() {
@@ -61,6 +80,7 @@ public class PasskeyController {
     }
 
     @AuditExempt(reason = "PasskeyService records credential changes and verification")
+    @RateLimited(RateLimit.PASSKEY)
     @PostMapping
     @Operation(operationId = "registerPasskey", summary = "Register a passkey")
     public void register(@Valid @RequestBody RegisterPasskeyRequestDTO body) {
@@ -68,6 +88,7 @@ public class PasskeyController {
     }
 
     @AuditExempt(reason = "PasskeyService records credential changes and verification")
+    @RateLimited(RateLimit.PASSKEY)
     @PostMapping("/verification-options")
     @Operation(operationId = "getPasskeyVerificationOptions", summary = "Start passkey verification")
     public PasskeyService.PasskeyOptionsDTO verificationOptions() {
@@ -75,6 +96,7 @@ public class PasskeyController {
     }
 
     @AuditExempt(reason = "PasskeyService records credential changes and verification")
+    @RateLimited(RateLimit.PASSKEY)
     @PostMapping("/verification")
     @Operation(operationId = "verifyPasskey", summary = "Verify a passkey for this browser session")
     public void verify(
@@ -85,6 +107,7 @@ public class PasskeyController {
     }
 
     @AuditExempt(reason = "PasskeyService records protection changes")
+    @RateLimited(RateLimit.PASSKEY)
     @PatchMapping("/protection")
     @Operation(operationId = "updatePasskeyProtection", summary = "Update personal admin protection")
     public void protection(
@@ -96,6 +119,7 @@ public class PasskeyController {
 
     @AuditExempt(reason = "PasskeyService records credential removal")
     @RecentSignInExempt(reason = "removes one passkey, which the person can register again")
+    @RateLimited(RateLimit.PASSKEY)
     @DeleteMapping("/{credentialId}")
     @Operation(operationId = "removePasskey", summary = "Remove a passkey")
     public void remove(@PathVariable String credentialId, HttpServletRequest request, HttpServletResponse response) {
@@ -103,6 +127,7 @@ public class PasskeyController {
     }
 
     @AuditExempt(reason = "PasskeyService records credential changes and verification")
+    @RateLimited(RateLimit.PASSKEY)
     @PostMapping("/recovery-codes")
     @Operation(operationId = "createPasskeyRecoveryCodes", summary = "Replace passkey recovery codes")
     public PasskeyService.PasskeyRecoveryCodesDTO codes() {
@@ -110,6 +135,7 @@ public class PasskeyController {
     }
 
     @AuditExempt(reason = "PasskeyService records credential changes and verification")
+    @RateLimited(RateLimit.PASSKEY)
     @PostMapping("/recovery")
     @Operation(operationId = "recoverPasskeys", summary = "Start restricted passkey recovery")
     public void recover(

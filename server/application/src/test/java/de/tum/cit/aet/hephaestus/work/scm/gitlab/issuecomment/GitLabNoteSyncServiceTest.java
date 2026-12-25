@@ -24,19 +24,20 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,16 +85,11 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
                 issueCommentProcessor,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 new TransactionTemplate(transactionManager),
                 projectAdmission,
                 issues);
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
@@ -114,11 +110,10 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.syncNotesForIssue(SCOPE_ID, repository, 3, parent()))
                 .isSameAs(conflict);
         assertThat(scriptedResponses).hasSize(1);
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
-    void shouldRecordTheProviderFailureAndKeepThePartialCountWhenANotePageFailsForAnotherReason() {
+    void shouldKeepThePartialCountWhenANotePageFailsForAnotherReason() {
         Repository repository = repository();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
@@ -127,7 +122,6 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, parent())).isZero();
         assertThat(scriptedResponses).hasSize(1);
-        verify(graphQlClientProvider).recordFailure(failure);
     }
 
     @Test
@@ -245,6 +239,9 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         issue.setNativeId(88L);
         issue.setNumber(3);
         issue.setCommentsCount(2);
+        var repository = new Repository();
+        repository.setId(7L);
+        issue.setRepository(repository);
         return issue;
     }
 
@@ -260,7 +257,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         Repository repository = new Repository();
         repository.setId(7L);
         repository.setNameWithOwner(FULL_PATH);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
     }

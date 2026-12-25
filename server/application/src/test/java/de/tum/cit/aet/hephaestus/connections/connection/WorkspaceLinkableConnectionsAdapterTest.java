@@ -4,9 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SettingsRow;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections.LinkableConnection;
 import java.util.List;
@@ -16,36 +17,43 @@ import org.mockito.Mock;
 
 class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
 
+    private static final Set<IntegrationKind> KINDS =
+            Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
+
     @Mock
-    private ConnectionQueries connections;
+    private ConnectionRepository connections;
+
+    @Mock
+    private IntegrationCatalog tools;
 
     @Test
     void slackAndOutlineConnectionsAreLinkableAndSourceConnectionsAreNot() {
-        when(connections.findByWorkspaceId(1L))
+        when(tools.readableKinds()).thenReturn(KINDS);
+        when(connections.findSettingsRows(1L, KINDS))
                 .thenReturn(List.of(
-                        new ConnectionView(
+                        new SettingsRow(
                                 7L,
                                 IntegrationKind.GITHUB,
-                                IntegrationState.ACTIVE,
-                                new ConnectionConfig.GitHubPatConfig("org", null, Set.of()),
+                                ConnectionState.ACTIVE,
+                                new GitHubPatConfig(null),
                                 "org",
                                 null),
-                        new ConnectionView(
+                        new SettingsRow(
                                 8L,
                                 IntegrationKind.SLACK,
-                                IntegrationState.SUSPENDED,
-                                new ConnectionConfig.SlackConfig("T123", "Engineering", null, Set.of()),
+                                ConnectionState.DISCONNECTED,
+                                new SlackConfig("T123", "Engineering", null),
                                 "ignored",
                                 "Team chat"),
-                        new ConnectionView(
+                        new SettingsRow(
                                 9L,
                                 IntegrationKind.OUTLINE,
-                                IntegrationState.ACTIVE,
-                                new ConnectionConfig.OutlineConfig("https://docs.example.org", null, null, Set.of()),
+                                ConnectionState.ACTIVE,
+                                new OutlineConfig("https://docs.example.org", "team"),
                                 "team",
                                 null)));
 
-        assertThat(new WorkspaceLinkableConnectionsAdapter(connections).of(1L))
+        assertThat(new WorkspaceLinkableConnectionsAdapter(connections, tools).of(1L))
                 .containsExactly(
                         new LinkableConnection(
                                 8L,

@@ -166,6 +166,13 @@ public final class CurrentAccount {
         return jwt == null || passkeyTime() == null ? null : jwt.getClaimAsString("passkey_credential");
     }
 
+    /** The principal that acts for an account without an app token, such as an editor host's session, or null. */
+    @Nullable
+    public static AccountPrincipal principalOrNull() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof AccountPrincipal principal ? principal : null;
+    }
+
     private static Jwt requireJwt() {
         Jwt jwt = jwtOrNull();
         if (jwt == null) {

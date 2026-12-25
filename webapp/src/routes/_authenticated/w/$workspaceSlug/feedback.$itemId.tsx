@@ -3,10 +3,10 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { useFeedbackResponseWrite } from "@/areas/reviews/hooks/use-feedback-response-write";
+import { ItemFeedbackPage, NO_ITEM_FEEDBACK } from "@/areas/mentor/feedback/ItemFeedbackPage";
+import { OwnFeedbackList } from "@/areas/mentor/feedback/OwnFeedbackList";
+import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";
-import { ItemFeedbackPage, NO_ITEM_FEEDBACK } from "@/areas/reviews/profile/ItemFeedbackPage";
-import { OwnFeedbackList } from "@/areas/reviews/profile/OwnFeedbackList";
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/profile/reviews";
 import { buttonVariants } from "@/components/ui/button";

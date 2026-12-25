@@ -35,4 +35,10 @@ record SealedProbeTarget(
         String apiKey = sealedApiKey == null ? null : secrets.openText(sealedApiKey, binding);
         return new LlmProbeTarget(baseUrl, authMode, apiKey, apiProtocol);
     }
+
+    @Override
+    public String toString() {
+        return "SealedProbeTarget[baseUrl=" + baseUrl + ", authMode=" + authMode + ", sealedApiKey=***, apiProtocol="
+                + apiProtocol + ", workspaceId=" + workspaceId + ", slug=" + slug + "]";
+    }
 }

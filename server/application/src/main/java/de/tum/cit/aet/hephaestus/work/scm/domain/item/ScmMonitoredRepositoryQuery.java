@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
 import java.util.LinkedHashMap;
@@ -18,29 +15,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
     private final ScmItemQueryRepository queries;
-    private final ConnectionService connections;
+    private final SourceConnections connections;
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, MonitoredRepositoryRef> repositories(long workspaceId) {
-        var kind = connections.findActiveProviderKind(workspaceId);
-        if (kind.isEmpty()) return Map.of();
-        var connection = connections.findActive(workspaceId, kind.orElseThrow());
-        if (connection.isEmpty()) return Map.of();
-        var origin = PersonSourceNamespace.from(
-                        kind.orElseThrow().name(),
-                        SourceProviderNamespaces.configuredUrl(
-                                connection.orElseThrow().getConfig()))
-                .flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
-        if (origin.isEmpty()) return Map.of();
+        var source = connections.findActive(workspaceId).orElse(null);
+        if (source == null) return Map.of();
         Map<Long, MonitoredRepositoryRef> found = new LinkedHashMap<>();
         for (var row : queries.monitored(
-                workspaceId,
-                ScmItemEvents.REPOSITORY.value(),
-                kind.orElseThrow().name())) {
-            if (!origin.equals(ScmOrigin.of(row.getServerUrl()))) continue;
-            var ref = new MonitoredRepositoryRef(
-                    row.getItemId(), row.getMonitorId(), row.getNameWithOwner(), row.getDefaultBranch());
+                workspaceId, ScmItemEvents.REPOSITORY.value(), source.kind().name())) {
+            if (!source.isAt(row.getServerUrl())) continue;
+            var ref = new MonitoredRepositoryRef(row.getItemId(), row.getMonitorId(), row.getNameWithOwner());
             if (found.putIfAbsent(ref.repositoryItemId(), ref) != null)
                 throw new IllegalStateException("Repository item has ambiguous monitor identity");
         }

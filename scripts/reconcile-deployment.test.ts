@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	copyFile,
+	cp,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -13,7 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after as afterTests, test } from "node:test";
 
 import { parse } from "yaml";
 
@@ -25,7 +26,6 @@ import {
 	revertedStops,
 	STOP_EVERY_ROLE,
 	adoptTooling,
-	appliedCommit,
 	carriesToolingLink,
 	carryPostgresImage,
 	chartSettings,
@@ -45,7 +45,6 @@ import {
 	requestIdentity,
 	serializeChannel,
 	syncUnits,
-	writersStopped,
 } from "./reconcile-deployment.ts";
 
 // `ensureReleaseTree` runs `git worktree add` in the environment it inherits, which under a hook
@@ -56,10 +55,15 @@ for (const name of GIT_REPOSITORY_VARIABLES) {
 	Reflect.deleteProperty(process.env, name);
 }
 
+/** The identity of the signed request that `applied` records, and of a request signed after it. */
+const appliedRequest = "1".repeat(64);
+const newRequest = "2".repeat(64);
 const applied = {
 	release: "v0.75.2",
 	channelCommit: "b".repeat(40),
+	channelIdentity: appliedRequest,
 	appliedAt: "2026-09-03T20:00:00.000Z",
+	commit: "9".repeat(40),
 };
 
 await test("a channel names an immutable release", () => {
@@ -84,31 +88,26 @@ await test("a channel names an immutable release", () => {
 	assert.throws(() => parseChannel({ release: "v1.2.3", freeze: "yes" }), /must be a boolean/u);
 });
 
-/** The identity of the signed request `current` applied, and of a request signed after it. */
-const appliedRequest = "1".repeat(64);
-const newRequest = "2".repeat(64);
-const current = { ...applied, channelIdentity: appliedRequest };
-
 await test("an unchanged own request is a no-op, even when another channel moved deploy-state", () => {
 	const unchanged = { action: "noop", reason: "already running v0.75.2" };
 	assert.deepEqual(
-		decide({ release: "v0.75.2" }, current, applied.channelCommit, appliedRequest, false),
+		decide({ release: "v0.75.2" }, applied, applied.channelCommit, appliedRequest, false),
 		unchanged,
 	);
 	assert.deepEqual(
-		decide({ release: "v0.75.2" }, current, "c".repeat(40), appliedRequest, true),
+		decide({ release: "v0.75.2" }, applied, "c".repeat(40), appliedRequest, true),
 		unchanged,
 	);
 	// The same request in a history that does not descend is still a rewind.
 	assert.equal(
-		decide({ release: "v0.75.2" }, current, "a".repeat(40), appliedRequest, false).action,
+		decide({ release: "v0.75.2" }, applied, "a".repeat(40), appliedRequest, false).action,
 		"refuse",
 	);
 });
 
 await test("re-promoting the release a host already runs re-applies it, so drift converges", () => {
 	assert.deepEqual(
-		decide({ release: applied.release }, current, "c".repeat(40), newRequest, true),
+		decide({ release: applied.release }, applied, "c".repeat(40), newRequest, true),
 		{ action: "apply", release: applied.release },
 	);
 });
@@ -118,7 +117,7 @@ await test("changed site values re-apply the running release, also on an unchang
 	assert.deepEqual(
 		decide(
 			{ release: applied.release },
-			current,
+			applied,
 			applied.channelCommit,
 			appliedRequest,
 			false,
@@ -130,7 +129,7 @@ await test("changed site values re-apply the running release, also on an unchang
 	assert.deepEqual(
 		decide(
 			{ release: applied.release, freeze: true },
-			current,
+			applied,
 			applied.channelCommit,
 			appliedRequest,
 			false,
@@ -143,7 +142,7 @@ await test("changed site values re-apply the running release, also on an unchang
 	assert.equal(
 		decide(
 			{ release: applied.release },
-			current,
+			applied,
 			applied.channelCommit,
 			appliedRequest,
 			false,
@@ -156,7 +155,7 @@ await test("changed site values re-apply the running release, also on an unchang
 	assert.equal(
 		decide(
 			{ release: applied.release },
-			current,
+			applied,
 			"a".repeat(40),
 			appliedRequest,
 			false,
@@ -167,7 +166,7 @@ await test("changed site values re-apply the running release, also on an unchang
 	);
 	// Changed values do not let an older target through.
 	assert.equal(
-		decide({ release: "v0.75.1" }, current, "c".repeat(40), newRequest, true, true, true).action,
+		decide({ release: "v0.75.1" }, applied, "c".repeat(40), newRequest, true, true, true).action,
 		"refuse",
 	);
 });
@@ -187,40 +186,29 @@ await test("the values digest follows the site values and the profiles, nothing 
 	assert.notEqual(valuesDigest({ ...settings, profiles: ["small", "extra"] }, site), digest);
 });
 
-await test("a record from before requests were kept vouches only for its accepted commit", () => {
-	assert.equal(
-		decide({ release: applied.release }, applied, applied.channelCommit, newRequest, true).action,
-		"noop",
-	);
-	assert.equal(
-		decide({ release: applied.release }, applied, "c".repeat(40), appliedRequest, true).action,
-		"apply",
-	);
-});
-
 await test("a descendant channel commit applies", () => {
-	assert.deepEqual(decide({ release: "v0.75.3" }, current, "c".repeat(40), newRequest, true), {
+	assert.deepEqual(decide({ release: "v0.75.3" }, applied, "c".repeat(40), newRequest, true), {
 		action: "apply",
 		release: "v0.75.3",
 	});
 });
 
 await test("a replay or divergent channel history is refused", () => {
-	const decision = decide({ release: "v0.75.3" }, current, "a".repeat(40), newRequest, false);
+	const decision = decide({ release: "v0.75.3" }, applied, "a".repeat(40), newRequest, false);
 	assert.equal(decision.action, "refuse");
 });
 
 await test("a downgrade requires an explicit rollback on a new channel commit", () => {
 	assert.equal(
-		decide({ release: "v0.75.1" }, current, "c".repeat(40), newRequest, true).action,
+		decide({ release: "v0.75.1" }, applied, "c".repeat(40), newRequest, true).action,
 		"refuse",
 	);
 	assert.deepEqual(
-		decide({ release: "v0.75.1", allowRollback: true }, current, "c".repeat(40), newRequest, true),
+		decide({ release: "v0.75.1", allowRollback: true }, applied, "c".repeat(40), newRequest, true),
 		{ action: "apply", release: "v0.75.1" },
 	);
 	assert.equal(
-		decide({ release: "v0.75.1", allowRollback: true }, current, "a".repeat(40), newRequest, false)
+		decide({ release: "v0.75.1", allowRollback: true }, applied, "a".repeat(40), newRequest, false)
 			.action,
 		"refuse",
 	);
@@ -228,18 +216,18 @@ await test("a downgrade requires an explicit rollback on a new channel commit", 
 
 await test("a frozen channel moves the host to what it names, and freezing what runs restarts nothing", () => {
 	assert.deepEqual(
-		decide({ release: "v0.99.0", freeze: true }, current, "c".repeat(40), newRequest, true),
+		decide({ release: "v0.99.0", freeze: true }, applied, "c".repeat(40), newRequest, true),
 		{ action: "apply", release: "v0.99.0" },
 	);
 	assert.deepEqual(
-		decide({ release: "v0.75.2", freeze: true }, current, "c".repeat(40), newRequest, true),
+		decide({ release: "v0.75.2", freeze: true }, applied, "c".repeat(40), newRequest, true),
 		{ action: "noop", reason: "already running v0.75.2" },
 	);
 	// A freeze that also asks for the commit's database image is a request the host must apply.
 	assert.deepEqual(
 		decide(
 			{ release: "v0.75.2", freeze: true, refreshDatabaseImage: true },
-			current,
+			applied,
 			"c".repeat(40),
 			newRequest,
 			true,
@@ -248,13 +236,13 @@ await test("a frozen channel moves the host to what it names, and freezing what 
 	);
 	// A freeze bypasses neither the channel's ancestry nor a commit that runs behind what is applied.
 	assert.equal(
-		decide({ release: "v0.75.2", freeze: true }, current, "c".repeat(40), newRequest, false).action,
+		decide({ release: "v0.75.2", freeze: true }, applied, "c".repeat(40), newRequest, false).action,
 		"refuse",
 	);
 	assert.equal(
 		decide(
 			{ release: "a".repeat(40), freeze: true },
-			current,
+			applied,
 			"c".repeat(40),
 			newRequest,
 			true,
@@ -264,7 +252,7 @@ await test("a frozen channel moves the host to what it names, and freezing what 
 	);
 	// A freeze is no rollback permission.
 	assert.equal(
-		decide({ release: "v0.75.1", freeze: true }, current, "c".repeat(40), newRequest, true).action,
+		decide({ release: "v0.75.1", freeze: true }, applied, "c".repeat(40), newRequest, true).action,
 		"refuse",
 	);
 });
@@ -289,14 +277,7 @@ await test("only a missing applied-state file means first run", async () => {
 		const corrupt = path.join(directory, "applied.json");
 		await writeFile(corrupt, "not json");
 		await assert.rejects(readApplied(corrupt), /JSON/u);
-		await writeFile(
-			corrupt,
-			JSON.stringify({
-				release: "v1.2.3",
-				channelCommit: "d".repeat(40),
-				appliedAt: "September 4, 2026",
-			}),
-		);
+		await writeFile(corrupt, JSON.stringify({ ...applied, appliedAt: "September 4, 2026" }));
 		await assert.rejects(readApplied(corrupt), /ISO timestamp/u);
 		await writeFile(corrupt, JSON.stringify({ ...applied, valuesDigest: "not-a-digest" }));
 		await assert.rejects(readApplied(corrupt), /applied\.valuesDigest/u);
@@ -304,28 +285,24 @@ await test("only a missing applied-state file means first run", async () => {
 		await writeFile(withDigest, JSON.stringify({ ...applied, valuesDigest: "e".repeat(64) }));
 		assert.deepEqual(await readApplied(withDigest), { ...applied, valuesDigest: "e".repeat(64) });
 
-		// The commit is kept from the first record that carried it, and an older record has none.
-		const withCommit = path.join(directory, "with-commit.json");
-		await writeFile(withCommit, JSON.stringify({ ...applied, commit: "c".repeat(40) }));
-		assert.deepEqual(await readApplied(withCommit), { ...applied, commit: "c".repeat(40) });
-		const legacy = path.join(directory, "legacy.json");
-		await writeFile(legacy, JSON.stringify(applied));
-		assert.deepEqual(await readApplied(legacy), applied);
+		const record = path.join(directory, "record.json");
+		await writeFile(record, JSON.stringify(applied));
+		assert.deepEqual(await readApplied(record), applied);
+		await writeFile(corrupt, JSON.stringify({ ...applied, commit: undefined }));
+		await assert.rejects(readApplied(corrupt), /applied\.commit/u);
 		await writeFile(corrupt, JSON.stringify({ ...applied, commit: "v1.2.3" }));
 		await assert.rejects(readApplied(corrupt), /applied\.commit must be a Git commit/u);
 
 		// The rollback target names a tree to keep, so it is a release or a commit like any other.
-		await writeFile(withCommit, JSON.stringify({ ...applied, previous: "v0.75.1" }));
-		assert.deepEqual(await readApplied(withCommit), { ...applied, previous: "v0.75.1" });
+		await writeFile(record, JSON.stringify({ ...applied, previous: "v0.75.1" }));
+		assert.deepEqual(await readApplied(record), { ...applied, previous: "v0.75.1" });
 		await writeFile(corrupt, JSON.stringify({ ...applied, previous: "../checkout" }));
 		await assert.rejects(readApplied(corrupt), /applied\.previous must be/u);
 
-		// The applied request is a SHA-256 or absent, never anything a comparison could match by accident.
-		await writeFile(withCommit, JSON.stringify(current));
-		assert.deepEqual(await readApplied(withCommit), current);
-		for (const channelIdentity of [42, null, "", "A".repeat(64), "1".repeat(63)]) {
+		// The applied request is a SHA-256, never anything a comparison could match by accident.
+		for (const channelIdentity of [undefined, 42, null, "", "A".repeat(64), "1".repeat(63)]) {
 			await writeFile(corrupt, JSON.stringify({ ...applied, channelIdentity }));
-			await assert.rejects(readApplied(corrupt), /applied\.channelIdentity must be/u);
+			await assert.rejects(readApplied(corrupt), /applied\.channelIdentity/u);
 		}
 	} finally {
 		await rm(directory, { recursive: true, force: true });
@@ -430,7 +407,6 @@ await test("the version rides in labels so a dashboard can group by it", () => {
 	assert.match(metrics, /hephaestus_deploy_last_success_timestamp_seconds 1788469200/u);
 	// The heartbeat every run that inspects the channel writes, and what the last-success series means.
 	assert.match(metrics, /hephaestus_deploy_reconcile_timestamp_seconds 1788469200\n/u);
-	assert.match(metrics, /hephaestus_deploy_tooling_pending 0\n/u);
 	assert.match(
 		metrics,
 		/# HELP hephaestus_deploy_last_success_timestamp_seconds When the release this host runs was applied\./u,
@@ -449,7 +425,6 @@ await test("a failed run still publishes a series, or silence and failure look a
 	assert.match(metrics, /hephaestus_deploy_reconcile_success 0/u);
 	assert.doesNotMatch(metrics, /last_success/u);
 	assert.match(metrics, /hephaestus_deploy_reconcile_timestamp_seconds 1788469200\n/u);
-	assert.match(metrics, /hephaestus_deploy_tooling_pending 0\n/u);
 });
 
 await test("a commit lock contains one valid source commit", () => {
@@ -511,7 +486,7 @@ await test("the channel the promotion writes is the channel the host reads back"
 await test("a commit is applied even though it cannot be ordered against a release", () => {
 	// Releases compare by version; commits have no order at all. What stops either from moving
 	// backwards is the channel ancestry check, which runs before this.
-	assert.deepEqual(decide({ release: commit, images }, current, "d".repeat(40), newRequest, true), {
+	assert.deepEqual(decide({ release: commit, images }, applied, "d".repeat(40), newRequest, true), {
 		action: "apply",
 		release: commit,
 	});
@@ -519,7 +494,7 @@ await test("a commit is applied even though it cannot be ordered against a relea
 
 await test("a rewind is still refused when the channel follows a commit", () => {
 	assert.equal(
-		decide({ release: commit, images }, current, "a".repeat(40), newRequest, false).action,
+		decide({ release: commit, images }, applied, "a".repeat(40), newRequest, false).action,
 		"refuse",
 	);
 });
@@ -602,7 +577,7 @@ await test("the database image is kept while git says nothing rebuilt it that da
 			return git(date, "rev-parse", "HEAD");
 		};
 		const dockerfile = path.join(checkout, "docker", "postgres", "Dockerfile");
-		const buildWorkflow = path.join(checkout, ".github", "workflows", "reusable-docker-build.yml");
+		const buildWorkflow = path.join(checkout, ".github", "workflows", "ci-images.yml");
 		await writeFile(dockerfile, "FROM postgres:18\n");
 		await writeFile(buildWorkflow, "on: workflow_call\n");
 		await writeFile(path.join(checkout, "compose.yaml"), "services: {}\n");
@@ -624,7 +599,7 @@ await test("the database image is kept while git says nothing rebuilt it that da
 			path.join(lockDirectory, `${first}.env`),
 			commitLockEnvironment(first, carried),
 		);
-		const ran = { release: first, channelCommit: "e".repeat(40), appliedAt: applied.appliedAt };
+		const ran = { ...applied, release: first, commit: first };
 
 		assert.deepEqual(await commitImages(checkout, lockDirectory, ran, unrelated, channel), carried);
 		// Promoting the commit the host already runs is still the same day as itself.
@@ -678,7 +653,7 @@ await test("a build that finishes late cannot put staging back on an older commi
 	// Two builds of main can finish out of order. The later-finishing older build writes the newer
 	// channel commit, so channel ancestry accepts it — what refuses it is comparing the commit being
 	// asked for against the commit already running.
-	const older = { ...current, release: "b".repeat(40) };
+	const older = { ...applied, release: "b".repeat(40) };
 	const decision = decide(
 		{ release: "a".repeat(40), images },
 		older,
@@ -695,7 +670,7 @@ await test("moving deliberately backwards is still possible", () => {
 	assert.deepEqual(
 		decide(
 			{ release: "a".repeat(40), images, allowRollback: true },
-			{ ...current, release: "b".repeat(40) },
+			{ ...applied, release: "b".repeat(40) },
 			"e".repeat(40),
 			newRequest,
 			true,
@@ -729,14 +704,6 @@ await test("release cutovers distinguish major changes, first installs and an un
 	assert.equal(isMajorCutover("v1.0.0", "c".repeat(40), "1.0.0"), false);
 });
 
-await test("a stopped upgrade reads server.stopped, and replicas only from a chart without it", () => {
-	assert.equal(writersStopped({ replicas: 2, stopped: true }), true);
-	assert.equal(writersStopped({ replicas: 0, stopped: false }), false);
-	assert.equal(writersStopped({ replicas: 0 }), true);
-	assert.equal(writersStopped({ replicas: 1 }), false);
-	assert.equal(writersStopped({ replicas: 0, stopped: null }), false);
-});
-
 await test("a host on a release candidate stops for its major's stable release", () => {
 	assert.equal(isMajorCutover("v1.0.0", "v1.0.0-rc.6", "1.0.0-rc.6"), true);
 	assert.equal(isMajorCutover("v1.0.0", undefined, "1.0.0-rc.6"), true);
@@ -748,6 +715,27 @@ await test("a host on a release candidate stops for its major's stable release",
 	// A candidate of a patch or minor release is not the major's cutover.
 	assert.equal(isMajorCutover("v1.0.1", "v1.0.1-rc.1", "1.0.1-rc.1"), false);
 	assert.equal(isMajorCutover("v1.1.0", "v1.1.0-rc.2", "1.1.0-rc.2"), false);
+	// A candidate of a later patch is past the major's cutover.
+	assert.equal(isMajorCutover("v1.0.1-rc.1", "v1.0.0-rc.28", "1.0.0-rc.28"), true);
+});
+
+await test("a host that passed a major's cutover does not return to its candidate, whichever source names the release", () => {
+	for (const [recorded, installed] of [
+		["v1.0.0", "1.0.0"],
+		["v1.0.1-rc.1", "1.0.1-rc.1"],
+		["v1.1.0-rc.0", "1.0.0-rc.28"],
+	] as const) {
+		assert.throws(
+			() => isMajorCutover("v1.0.0-rc.28", recorded, installed),
+			/major downgrade requires a database restore/u,
+			`recorded ${recorded}, installed ${installed}`,
+		);
+	}
+	assert.throws(
+		() => isMajorCutover("v1.0.0", "v0.95.1", "2.0.0"),
+		/major downgrade requires a database restore/u,
+	);
+	assert.equal(isMajorCutover("v1.0.1", "v1.0.2", "1.0.2"), false);
 });
 
 const stop = (words: string, file = "MIGRATION.md") => ({
@@ -941,73 +929,54 @@ await test("a release's worktree is rebuilt at the accepted commit and checked b
 	}
 });
 
-await test("only a record that kept its commit, or names one, says what tooling to run", () => {
-	assert.equal(appliedCommit(applied), undefined);
-	assert.equal(appliedCommit({ ...applied, commit: "c".repeat(40) }), "c".repeat(40));
-	assert.equal(appliedCommit({ ...applied, release: "f".repeat(40) }), "f".repeat(40));
-	assert.match(
-		renderMetrics({
-			channel: "staging",
-			release: "v0.75.2",
-			commit: "abc",
-			success: true,
-			now: new Date("2026-09-03T21:00:00.000Z"),
-			lastSuccessAt: new Date("2026-09-03T21:00:00.000Z"),
-			toolingPending: true,
-		}),
-		/hephaestus_deploy_tooling_pending 1\n/u,
-	);
-	// A failed run reports the same fact, so it cannot read as the apply that ends it.
-	assert.match(
-		renderMetrics({
-			channel: "staging",
-			release: "v0.75.2",
-			commit: "abc",
-			success: false,
-			now: new Date("2026-09-03T21:00:00.000Z"),
-			toolingPending: true,
-		}),
-		/hephaestus_deploy_tooling_pending 1\n/u,
-	);
-});
-
 const reconcilerSubprocess = {
 	skip: process.platform === "win32" && "the systemd host uses POSIX executable stubs",
 };
 
-async function reconcilerFixture(
-	directory: string,
-	targetRelease = "v1.0.0",
-	initialRelease = targetRelease,
-) {
+interface ReleaseCheckout {
+	/** Holds `checkout` and its bare `origin.git`. */
+	directory: string;
+	/** The source commit of each fixture release. */
+	commits: ReadonlyMap<string, string>;
+	channelCommit: string;
+}
+
+const releaseCheckouts = new Map<string, ReleaseCheckout>();
+afterTests(async () => {
+	for (const { directory } of releaseCheckouts.values()) {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+/** The repositories of a host, built once for each pair of releases. A scenario works on a copy. */
+async function releaseCheckout(
+	targetRelease: string,
+	initialRelease: string,
+): Promise<ReleaseCheckout> {
+	const releases = `${initialRelease} to ${targetRelease}`;
+	const known = releaseCheckouts.get(releases);
+	if (known !== undefined) {
+		return known;
+	}
+	const directory = await mkdtemp(path.join(tmpdir(), "reconcile-template-"));
 	const checkout = path.join(directory, "checkout");
-	const bootstrap = path.join(directory, "bootstrap");
-	const units = path.join(directory, "units");
-	const bin = path.join(directory, "bin");
-	const callsFile = path.join(directory, "calls");
-	const metricsFile = path.join(directory, "deploy.prom");
-	await Promise.all(
-		[checkout, units, bin].map(async (folder) => mkdir(folder, { recursive: true })),
-	);
-	for (const tree of [checkout, bootstrap]) {
-		await mkdir(path.join(tree, "scripts/lib"), { recursive: true });
-		await writeFile(path.join(tree, "package.json"), '{"type":"module"}\n');
-		for (const file of [
-			"reconcile-deployment.ts",
-			"kubernetes-chart.ts",
-			"release-chart.ts",
-			"release-image-lock.ts",
-			"lib/release-identities.ts",
-			"lib/release-signer.ts",
-			"commit-image-lock.ts",
-			"lib/env.ts",
-			"lib/json.ts",
-			"lib/process.ts",
-			"lib/registry.ts",
-			"lib/release-version.ts",
-		]) {
-			await copyFile(path.join(import.meta.dirname, file), path.join(tree, "scripts", file));
-		}
+	await mkdir(path.join(checkout, "scripts/lib"), { recursive: true });
+	await writeFile(path.join(checkout, "package.json"), '{"type":"module"}\n');
+	for (const file of [
+		"reconcile-deployment.ts",
+		"kubernetes-chart.ts",
+		"release-chart.ts",
+		"release-image-lock.ts",
+		"lib/release-identities.ts",
+		"lib/release-signer.ts",
+		"commit-image-lock.ts",
+		"lib/env.ts",
+		"lib/json.ts",
+		"lib/process.ts",
+		"lib/registry.ts",
+		"lib/release-version.ts",
+	]) {
+		await copyFile(path.join(import.meta.dirname, file), path.join(checkout, "scripts", file));
 	}
 	const sourceUnits = path.join(checkout, "deploy/reconcile");
 	await mkdir(sourceUnits, { recursive: true });
@@ -1095,9 +1064,6 @@ async function reconcilerFixture(
 	if (initialRelease !== targetRelease) {
 		gitIn(checkout, "tag", initialRelease, releaseCommit);
 	}
-	// The installed tooling has its own source revision, separate from the runtime's applied record.
-	await rm(bootstrap, { recursive: true, force: true });
-	gitIn(checkout, "worktree", "add", "--quiet", "--detach", bootstrap, "v0.8.0");
 	gitIn(checkout, "checkout", "--quiet", "-b", "deploy-state");
 	await mkdir(path.join(checkout, "channels"));
 	await writeFile(
@@ -1123,10 +1089,41 @@ async function reconcilerFixture(
 	gitIn(checkout, "add", "channels");
 	gitIn(checkout, "commit", "--quiet", "-m", "promotion");
 	const channelCommit = gitIn(checkout, "rev-parse", "HEAD");
-	const origin = path.join(directory, "origin.git");
-	gitIn(checkout, "clone", "--quiet", "--bare", checkout, origin);
-	gitIn(checkout, "remote", "add", "origin", origin);
+	gitIn(checkout, "clone", "--quiet", "--bare", checkout, path.join(directory, "origin.git"));
 	gitIn(checkout, "checkout", "--quiet", "main");
+	const built = { directory, commits, channelCommit };
+	releaseCheckouts.set(releases, built);
+	return built;
+}
+
+async function reconcilerFixture(
+	directory: string,
+	targetRelease = "v1.0.0",
+	initialRelease = targetRelease,
+) {
+	const checkout = path.join(directory, "checkout");
+	const origin = path.join(directory, "origin.git");
+	const bootstrap = path.join(directory, "bootstrap");
+	const units = path.join(directory, "units");
+	const bin = path.join(directory, "bin");
+	const callsFile = path.join(directory, "calls");
+	const metricsFile = path.join(directory, "deploy.prom");
+	const {
+		directory: template,
+		commits,
+		channelCommit,
+	} = await releaseCheckout(targetRelease, initialRelease);
+	const commitOf = (release: string): string => {
+		const sourceCommit = commits.get(release);
+		assert.ok(sourceCommit !== undefined, `the fixture has no ${release}`);
+		return sourceCommit;
+	};
+	await cp(template, directory, { recursive: true });
+	await mkdir(units);
+	await mkdir(bin);
+	gitIn(checkout, "remote", "add", "origin", origin);
+	// The installed tooling has its own source revision, separate from the runtime's applied record.
+	gitIn(checkout, "worktree", "add", "--quiet", "--detach", bootstrap, "v0.9.0");
 	await symlink(bootstrap, path.join(directory, "tooling"));
 	await writeFile(metricsFile, "previous metrics\n");
 	await writeFile(callsFile, "");
@@ -1141,6 +1138,7 @@ exec "${realGit}" "$@"`,
 		systemctl: `if [ "$1" = show ]; then echo yes; fi
 if [ "$1" = daemon-reload ] && [ "$FAIL_RELOAD" = 1 ]; then exit 1; fi`,
 		kubectl: `if [ "$1" = api-resources ]; then echo sandboxclaims.extensions.agents.x-k8s.io
+elif [ "$1" = wait ] && [ "$FAIL_DRAIN" = 1 ]; then exit 1
 elif [ -n "\${CHART_WORKLOADS+set}" ]; then printf '%s\\n' "$CHART_WORKLOADS"
 else echo '{"items":[]}'; fi`,
 	})) {
@@ -1169,22 +1167,25 @@ writeFileSync(path.join(destination, release + ".images.yaml"), JSON.stringify({
 `,
 	);
 	const { helm: defaultHelm } = await fakeHelm(directory, callsFile);
-	const record = { release: initialRelease, channelCommit, appliedAt: applied.appliedAt };
+	// Its commit is older than the installed tooling, so a tick keeps that tooling and goes on.
+	const record = {
+		release: initialRelease,
+		channelCommit,
+		channelIdentity: requestIdentity(JSON.stringify({ release: initialRelease }), "{}\n"),
+		appliedAt: applied.appliedAt,
+		commit: commits.get("v0.8.0") ?? "",
+	};
 	return {
 		bootstrap,
 		checkout,
 		origin,
 		units,
-		releaseCommit,
+		releaseCommit: commitOf(targetRelease),
 		record,
 		metricsFile,
 		calls: async () => readFile(callsFile, "utf8"),
 		/** The source commit a fixture release was tagged at. */
-		commitOf: (release: string): string => {
-			const sourceCommit = commits.get(release);
-			assert.ok(sourceCommit !== undefined, `the fixture has no ${release}`);
-			return sourceCommit;
-		},
+		commitOf,
 		run: ({
 			cli = false,
 			failVerification = false,
@@ -1234,12 +1235,20 @@ await test(
 			const result = fixture.run({ cli: true, channel: "production" });
 
 			assert.notEqual(result.status, 0, "an unpromoted host must not report success");
-			assert.match(result.stderr, /channels\/production\.json/u);
+			assert.match(result.stderr, /no channels\/production\.json on deploy-state/u);
 			assert.match(result.stderr, /has not been promoted yet/u);
 			assert.match(result.stderr, /Run the Release \/ Promote workflow/u);
 			// The whole point: the journal gets the sentence, not a Node stack.
 			assert.doesNotMatch(result.stderr, /^\s+at /mu);
 			assert.doesNotMatch(result.stderr, /OperatorActionRequiredError:/u);
+			assert.equal(await readApplied(path.join(directory, "applied.json")), undefined);
+			assert.equal(await readlink(path.join(directory, "tooling")), fixture.bootstrap);
+			assert.match(
+				await readFile(fixture.metricsFile, "utf8"),
+				/^hephaestus_deploy_reconcile_success 0$/mu,
+			);
+			// A failed channel check starts no workload and changes no installed unit.
+			assert.doesNotMatch(await fixture.calls(), /cosign|docker|systemctl/u);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
@@ -1401,26 +1410,21 @@ await test(
 );
 
 await test(
-	"the symlinked CLI preserves pending tooling after a no-op and a failure",
+	"the symlinked CLI keeps newer tooling after a no-op and a failure",
 	reconcilerSubprocess,
 	async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-cli-"));
 		try {
 			const fixture = await reconcilerFixture(directory);
-			await writeFile(path.join(directory, "applied.json"), JSON.stringify(fixture.record));
+			const accepted = recordWithNewerTooling(fixture);
+			await writeFile(path.join(directory, "applied.json"), JSON.stringify(accepted));
 			const noop = fixture.run({ cli: true });
 			assert.equal(noop.status, 0, noop.stderr);
 			assert.match(noop.stdout, /No change: already running v1\.0\.0/u);
-			const accepted = await readApplied(path.join(directory, "applied.json"));
-			assert.match(accepted?.channelIdentity ?? "", /^[0-9a-f]{64}$/u);
-			assert.deepEqual(accepted, { ...fixture.record, channelIdentity: accepted?.channelIdentity });
+			assert.deepEqual(await readApplied(path.join(directory, "applied.json")), accepted);
 			assert.match(
 				await readFile(fixture.metricsFile, "utf8"),
 				/^hephaestus_deploy_reconcile_success 1$/mu,
-			);
-			assert.match(
-				await readFile(fixture.metricsFile, "utf8"),
-				/^hephaestus_deploy_tooling_pending 1$/mu,
 			);
 			const failed = fixture.run({ cli: true, failVerification: true });
 			assert.notEqual(failed.status, 0);
@@ -1429,12 +1433,16 @@ await test(
 				await readFile(fixture.metricsFile, "utf8"),
 				/^hephaestus_deploy_reconcile_success 0$/mu,
 			);
-			assert.match(
-				await readFile(fixture.metricsFile, "utf8"),
-				/^hephaestus_deploy_tooling_pending 1$/mu,
-			);
 			assert.equal(await readlink(path.join(directory, "tooling")), fixture.bootstrap);
 			assert.deepEqual(await readApplied(path.join(directory, "applied.json")), accepted);
+			await writeFile(fixture.metricsFile, "");
+			await writeFile(path.join(directory, "applied.json"), "{}");
+			assert.match(fixture.run({ cli: true }).stderr, /applied\.release/u);
+			assert.match(
+				await readFile(fixture.metricsFile, "utf8"),
+				/^hephaestus_deploy_reconcile_success 0$/mu,
+				"a record that nobody can read still reports the failure",
+			);
 			// A failed channel check starts no workload and changes no installed unit.
 			assert.doesNotMatch(await fixture.calls(), /docker|systemctl/u);
 		} finally {
@@ -1442,6 +1450,13 @@ await test(
 		}
 	},
 );
+
+/** The record of a host that runs the fixture's release with tooling newer than that release. */
+function recordWithNewerTooling({ bootstrap, record, releaseCommit }: Fixture) {
+	gitIn(bootstrap, "checkout", "--quiet", "--detach", releaseCommit);
+	gitIn(bootstrap, "commit", "--quiet", "--allow-empty", "-m", "newer tooling");
+	return { ...record, commit: releaseCommit };
+}
 
 /**
  * A fake Helm that logs each call; `status` answers HELM_STATUS, or fails as for no release, and
@@ -1463,7 +1478,7 @@ if [ "$1" = upgrade ]; then
 cache="\${KUBECACHEDIR-.kube/cache}"
 mkdir -p "$cache"
 printf 'API discovery' > "$cache/discovery.json"
-[ "$FAIL_HELM" = 1 ] && exit 1
+[ "$FAIL_HELM" = 1 ] && [ "$2" = --install ] && exit 1
 fi
 if [ "$1" = status ]; then
 [ -n "\${HELM_STATUS+set}" ] || exit 1
@@ -1473,7 +1488,7 @@ if [ "$1" = history ]; then printf '%s\\n' "\${HELM_HISTORY-[]}"; fi
 if [ "$1" = list ]; then printf '%s\\n' "\${HELM_RELEASES-[]}"; fi
 if [ "$1" = get ]; then
 if [ -n "\${HELM_VALUES+set}" ]; then printf '%s\\n' "$HELM_VALUES"
-else echo '{"server":{"replicas":0},"sandbox":{"namespace":"sandboxes"}}'; fi
+else echo '{"server":{"replicas":1,"stopped":true},"sandbox":{"namespace":"sandboxes"}}'; fi
 fi
 exit 0
 `,
@@ -1643,15 +1658,20 @@ await test(
 			const unchangedLog = await log();
 			assert.equal(unchangedLog.length, reapplied.length);
 
-			// A record from before the digest was kept adopts the current values and calls Helm no more.
-			const legacy = { ...recorded, valuesDigest: undefined };
-			await writeFile(path.join(directory, "applied.json"), JSON.stringify(legacy));
-			const adopted = fixture.run({ channel: "chart", environment });
-			assert.equal(adopted.status, 0, adopted.stderr);
-			const adoptedLog = await log();
-			assert.equal(adoptedLog.length, reapplied.length);
-			const adoptedRecord = await readApplied(path.join(directory, "applied.json"));
-			assert.equal(adoptedRecord?.valuesDigest, recordedDigest);
+			// A record from before the host had site values applies them once.
+			await writeFile(
+				path.join(directory, "applied.json"),
+				JSON.stringify({ ...recorded, valuesDigest: undefined }),
+			);
+			const added = fixture.run({ channel: "chart", environment });
+			assert.match(added.stdout, /Site values changed: applying .* again/u);
+			const withValues = await readApplied(path.join(directory, "applied.json"));
+			assert.equal(withValues?.valuesDigest, recordedDigest);
+			const { length: applies } = await log();
+			assert.ok(applies > unchangedLog.length, "the added values reach Helm");
+			fixture.run({ channel: "chart", environment });
+			const settledLog = await log();
+			assert.equal(settledLog.length, applies);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
@@ -1801,10 +1821,28 @@ async function promoteTarget(
 	gitIn(checkout, "checkout", "--quiet", "main");
 }
 
-const upgradesWithoutRollback = ({ changes }: { changes: string[] }, scenario: string) => {
-	assert.equal(changes.length, 1, scenario);
-	assert.match(changes[0] ?? "", /^upgrade --install hephaestus /u, scenario);
-	assert.doesNotMatch(changes[0] ?? "", /--rollback-on-failure|server\.stopped/u, scenario);
+const STOP =
+	/^helm upgrade hephaestus \S*\/deploy\/chart\/hephaestus --namespace hephaestus --reuse-values --set server\.stopped=true,migration\.enabled=false$/u;
+const DRAINED =
+	/^kubectl wait --for=delete pods --namespace hephaestus --selector app\.kubernetes\.io\/instance=hephaestus,app\.kubernetes\.io\/component=server /u;
+
+/** The upgrade has no rollback and starts the servers. `first` is what the tick does before it. */
+const upgradesWithoutRollback = (
+	{ changes }: { changes: string[] },
+	scenario: string,
+	first: "stops" | "waits" | "nothing" = "stops",
+) => {
+	const before = { stops: [STOP, DRAINED], waits: [DRAINED], nothing: [] }[first];
+	assert.equal(changes.length, before.length + 1, `${scenario}: ${changes.join("\n")}`);
+	for (const [index, command] of before.entries()) {
+		assert.match(changes[index] ?? "", command, scenario);
+	}
+	assert.match(changes.at(-1) ?? "", /^helm upgrade --install hephaestus /u, scenario);
+	assert.doesNotMatch(
+		changes.at(-1) ?? "",
+		/--rollback-on-failure|--reuse-values|server\.stopped/u,
+		scenario,
+	);
 };
 
 const waitsForOperator = (
@@ -1819,27 +1857,28 @@ const waitsForOperator = (
 };
 
 await test(
-	"a commit host never rolls back across a stop-every-role entry",
+	"a commit host stops its servers for a stop-every-role entry, and never rolls back across it",
 	reconcilerSubprocess,
 	async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-stop-commit-"));
 		try {
 			const fixture = await reconcilerFixture(directory);
 			const appliedFile = path.join(directory, "applied.json");
-			const { helm, log } = await fakeHelm(directory);
-			/** One tick, and the Helm commands of it that change the cluster. */
+			const { helm } = await fakeHelm(directory, path.join(directory, "calls"));
+			/** One tick, and its commands that change the cluster or wait for it. */
 			const tick = async (environment: Record<string, string>) => {
-				const before = await log();
+				const before = await fixture.calls();
 				const result = fixture.run({
 					channel: "chart",
 					environment: { HEPHAESTUS_HELM: helm, ...environment },
 				});
-				const after = await log();
+				const after = await fixture.calls();
 				return {
 					...result,
 					changes: after
 						.slice(before.length)
-						.filter((call) => /^(?:upgrade|rollback) /u.test(call)),
+						.split("\n")
+						.filter((call) => /^(?:helm (?:upgrade|rollback)|kubectl wait) /u.test(call)),
 				};
 			};
 			const install = await tick({});
@@ -1857,6 +1896,33 @@ await test(
 			assert.notEqual(failed.status, 0, "a failed upgrade fails the tick");
 			assert.match(failed.stdout, /while the indexes are rebuilt/u);
 			upgradesWithoutRollback(failed, "the first try");
+			assert.ok(
+				(failed.changes[0] ?? "").includes(`/${source}/`),
+				"the installed chart stops its servers",
+			);
+			upgradesWithoutRollback(
+				await tick({
+					...helmRevision("deployed", { commit: source, stopped: true }),
+					FAIL_HELM: "1",
+				}),
+				"stopped servers",
+				"waits",
+			);
+			const draining = await tick({
+				...helmRevision("failed", { commit: source, stopped: true }),
+				FAIL_DRAIN: "1",
+			});
+			assert.notEqual(draining.status, 0, "a server that still drains");
+			assert.equal(draining.changes.length, 2, draining.changes.join("\n"));
+			assert.match(draining.changes[0] ?? "", STOP, "a failed stop is tried again");
+			assert.match(draining.changes[1] ?? "", DRAINED);
+			const missing = await tick(helmRevision("deployed", { commit: "f".repeat(40) }));
+			assert.notEqual(missing.status, 0, "an installed commit that the checkout does not have");
+			assert.deepEqual(missing.changes, []);
+			assert.match(
+				missing.stderr,
+				/does not have the installed f{40}\. Apply the installed chart/u,
+			);
 			const pending = helmRevision("pending-upgrade", { commit: target });
 			waitsForOperator(await tick(pending), /cannot restore a migration/u, "a cut-off upgrade");
 
@@ -1869,6 +1935,7 @@ await test(
 			upgradesWithoutRollback(
 				await tick({ ...helmRevision("failed", { commit: target }), FAIL_HELM: "1" }),
 				"a failed upgrade, no record",
+				"nothing",
 			);
 			upgradesWithoutRollback(
 				await tick({ ...helmRevision("deployed", { commit: source }), FAIL_HELM: "1" }),
@@ -1885,14 +1952,22 @@ await test(
 			const reworded = await commitEntries(fixture, { fragment: ["for the index rebuild"] });
 			await promoteTarget(fixture, reworded);
 			upgradesWithoutRollback(
+				await tick({ ...helmRevision("failed", { commit: target }), FAIL_HELM: "1" }),
+				"a repair of a failed upgrade",
+				"nothing",
+			);
+			upgradesWithoutRollback(
 				await tick({ ...helmRevision("deployed", { commit: target }), FAIL_HELM: "1" }),
 				"an entry with new words",
 			);
 
 			// `main` reverts the change. An entry of another change does not stand for it.
-			for (const unrelated of [[], ["before the unused tables go"]]) {
+			for (const [unrelated, statuses] of [
+				[[], ["pending-upgrade", "failed", "deployed"]],
+				[["before the unused tables go"], ["deployed"]],
+			] satisfies [string[], string[]][]) {
 				await promoteTarget(fixture, await commitEntries(fixture, { unrelated }));
-				for (const status of ["pending-upgrade", "failed", "deployed"]) {
+				for (const status of statuses) {
 					waitsForOperator(
 						await tick(helmRevision(status, { commit: target })),
 						/does not have:[^]*while the indexes are rebuilt/u,
@@ -1924,7 +1999,10 @@ await test(
 			const returned = await tick(restored);
 			assert.equal(returned.status, 0, returned.stderr);
 			assert.equal(returned.changes.length, 1, "a return while the record names the later commit");
-			assert.match(returned.changes[0] ?? "", new RegExp(`^upgrade --install .*${source}`, "u"));
+			assert.match(
+				returned.changes[0] ?? "",
+				new RegExp(`^helm upgrade --install .*${source}`, "u"),
+			);
 			const restoredRecord = await readApplied(appliedFile);
 			assert.equal(restoredRecord?.release, source);
 		} finally {
@@ -1941,8 +2019,9 @@ await test(
 		try {
 			const fixture = await reconcilerFixture(directory, "v1.0.0-rc.1");
 			const appliedFile = path.join(directory, "applied.json");
-			// Without a recorded commit, the tick keeps the installed tooling and finds the source by its tag.
-			await writeFile(appliedFile, JSON.stringify(fixture.record));
+			// Each promotion signs again, so a later promotion of the same release is another request.
+			const accepted = { ...recordWithNewerTooling(fixture), channelIdentity: "f".repeat(64) };
+			await writeFile(appliedFile, JSON.stringify(accepted));
 			const source = fixture.releaseCommit;
 			const target = await commitEntries(fixture, {
 				guide: ["while the indexes are rebuilt"],
@@ -1968,7 +2047,7 @@ await test(
 			}
 			const refused = await log();
 			assert.ok(!refused.some((call) => /^(?:upgrade|rollback) /u.test(call)), refused.join("\n"));
-			assert.deepEqual(await readApplied(appliedFile), fixture.record);
+			assert.deepEqual(await readApplied(appliedFile), accepted);
 
 			await promoteTarget(fixture, "v1.0.0-rc.2");
 			const stopped = tick(helmRevision("deployed", { ...version, stopped: true }));
@@ -1985,7 +2064,7 @@ await test(
 );
 
 await test(
-	"a release host compares the entries with each release that it ran, and stops when it cannot read one",
+	"a release host compares the entries with each release that it ran, and stops when it cannot read them",
 	reconcilerSubprocess,
 	async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-stop-source-"));
@@ -1997,8 +2076,14 @@ await test(
 			await commitEntries(fixture, { guide: [entry], tag: "v1.0.0-rc.3" });
 			await promoteTarget(fixture, "v1.0.0-rc.3");
 			const { helm, log } = await fakeHelm(directory);
-			const tick = async (release: string, installed: string, environment = {}) => {
-				await writeFile(appliedFile, JSON.stringify({ ...fixture.record, release }));
+			const release = "v1.0.0-rc.2";
+			const accepted = {
+				...recordWithNewerTooling(fixture),
+				release,
+				commit: gitIn(fixture.checkout, "rev-parse", release),
+			};
+			const tick = async (installed: string, environment = {}) => {
+				await writeFile(appliedFile, JSON.stringify(accepted));
 				return fixture.run({
 					environment: {
 						HEPHAESTUS_HELM: helm,
@@ -2008,19 +2093,17 @@ await test(
 				});
 			};
 
-			const returned = await tick("v1.0.0-rc.2", "1.0.0-rc.1");
+			const returned = await tick("1.0.0-rc.1");
 			assert.match(returned.stderr, /requires stopped writers/u, "Helm runs an older release");
-			const unknownRecord = await tick("v1.0.0-rc.0", "1.0.0-rc.2");
-			assert.match(unknownRecord.stderr, /requires stopped writers/u, "an unreadable record");
-			const unknownRevision = await tick("v1.0.0-rc.2", "0.0.0-source");
+			const unknownRevision = await tick("0.0.0-source");
 			assert.match(unknownRevision.stderr, /requires stopped writers/u, "an unreadable revision");
-			const unreadable = await tick("v1.0.0-rc.2", "1.0.0-rc.2", { FAIL_GREP: "1" });
+			const unreadable = await tick("1.0.0-rc.2", { FAIL_GREP: "1" });
 			assert.notEqual(unreadable.status, 0, "Git cannot read the entries");
 			const refused = await log();
 			assert.ok(!refused.some((call) => /^(?:upgrade|rollback) /u.test(call)), refused.join("\n"));
 
 			// The release moved the fragment into the guide.
-			const moved = await tick("v1.0.0-rc.2", "1.0.0-rc.2");
+			const moved = await tick("1.0.0-rc.2");
 			assert.equal(moved.status, 0, moved.stderr);
 			const applies = await log();
 			assert.match(applies.at(-1) ?? "", /^upgrade .*--rollback-on-failure/u);
@@ -2035,7 +2118,7 @@ for (const phase of [
 	"server draining",
 	"claim deletion failed",
 	"Pod remained",
-	"legacy source",
+	"no SandboxClaim API",
 ] as const) {
 	await test(`stopped cutover sandbox cleanup: ${phase}`, reconcilerSubprocess, async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-sandbox-stop-"));
@@ -2051,12 +2134,8 @@ for (const phase of [
 			};
 			const unrelated = { name: "manual-claim", sandboxId: null };
 			const initial = {
-				claims: phase === "legacy source" ? [] : [owned, unrelated],
-				jobs: ["legacy-review"],
-				pods:
-					phase === "legacy source"
-						? ["legacy-review-pod"]
-						: ["owned-conversation", "legacy-review-pod"],
+				claims: phase === "no SandboxClaim API" ? [] : [owned, unrelated],
+				pods: phase === "no SandboxClaim API" ? [] : ["owned-conversation"],
 			};
 			await writeFile(stateFile, JSON.stringify(initial));
 			await writeFile(
@@ -2071,24 +2150,18 @@ const file=${JSON.stringify(stateFile)};
 const state=JSON.parse(readFileSync(file,"utf8"));
 const namespace=args[args.indexOf("--namespace")+1];
 if(args[0]==="api-resources") {
-    if(phase!=="legacy source") console.log("sandboxclaims.extensions.agents.x-k8s.io");
+    if(phase!=="no SandboxClaim API") console.log("sandboxclaims.extensions.agents.x-k8s.io");
 } else if(args[0]==="wait" && namespace==="hephaestus") {
     assert.equal(args[args.indexOf("--selector")+1],"app.kubernetes.io/instance=hephaestus,app.kubernetes.io/component=server");
     if(phase==="server draining") process.exit(1);
 } else if(args[0]==="delete") {
     assert.equal(namespace,"sandboxes");
     assert.ok(args.includes("--cascade=foreground") && args.includes("--wait=true"));
-    if(args[1]==="sandboxclaims.extensions.agents.x-k8s.io") {
-        assert.equal(args[args.indexOf("--selector")+1],"hephaestus.build/sandbox-id");
-        if(phase==="claim deletion failed") process.exit(1);
-        state.claims=state.claims.filter((c)=>c.sandboxId===null);
-        if(phase!=="Pod remained") state.pods=state.pods.filter((p)=>p!=="owned-conversation");
-    } else {
-        assert.equal(args[1],"jobs");
-        assert.equal(args[args.indexOf("--selector")+1],"app.kubernetes.io/part-of=hephaestus");
-        state.jobs=[];
-        state.pods=state.pods.filter((p)=>p!=="legacy-review-pod");
-    }
+    assert.equal(args[1],"sandboxclaims.extensions.agents.x-k8s.io");
+    assert.equal(args[args.indexOf("--selector")+1],"hephaestus.build/sandbox-id");
+    if(phase==="claim deletion failed") process.exit(1);
+    state.claims=state.claims.filter((c)=>c.sandboxId===null);
+    if(phase!=="Pod remained") state.pods=[];
     writeFileSync(file,JSON.stringify(state));
 } else if(args[0]==="wait") {
     assert.equal(namespace,"sandboxes");
@@ -2097,7 +2170,7 @@ if(args[0]==="api-resources") {
 } else {
     assert.equal(args[0],"get");
     assert.equal(args[1],"pods,jobs");
-    console.log(JSON.stringify({items:namespace==="sandboxes" ? [...state.pods,...state.jobs].map((name)=>({metadata:{name}})) : []}));
+    console.log(JSON.stringify({items:namespace==="sandboxes" ? state.pods.map((name)=>({metadata:{name}})) : []}));
 }
 `,
 				{ mode: 0o755 },
@@ -2112,11 +2185,10 @@ if(args[0]==="api-resources") {
 				calls[0] ?? "",
 				/^kubectl wait --for=delete pods --namespace hephaestus --selector app\.kubernetes\.io\/instance=hephaestus,app\.kubernetes\.io\/component=server /u,
 			);
-			if (phase === "ready" || phase === "legacy source") {
+			if (phase === "ready" || phase === "no SandboxClaim API") {
 				assert.equal(result.status, 0, result.stderr);
 				assert.deepEqual(remaining, {
 					claims: phase === "ready" ? [unrelated] : [],
-					jobs: [],
 					pods: [],
 				});
 				const accepted = await readApplied(appliedFile);
@@ -2124,16 +2196,12 @@ if(args[0]==="api-resources") {
 				const claimDelete = calls.findIndex((call) =>
 					call.startsWith("kubectl delete sandboxclaims."),
 				);
-				const jobsDelete = calls.findIndex((call) => call.startsWith("kubectl delete jobs "));
 				const podsGone = calls.indexOf(
 					"kubectl wait --for=delete pods --namespace sandboxes --all --timeout=100s",
 				);
 				const upgrade = calls.findIndex((call) => call.startsWith("helm upgrade "));
-				assert.ok(jobsDelete > 0 && podsGone > jobsDelete && upgrade > podsGone, calls.join("\n"));
-				assert.equal(claimDelete === -1, phase === "legacy source");
-				if (phase === "ready") {
-					assert.ok(claimDelete > 0 && claimDelete < jobsDelete);
-				}
+				assert.ok(podsGone > claimDelete && upgrade > podsGone, calls.join("\n"));
+				assert.equal(claimDelete > 0, phase === "ready");
 			} else {
 				assert.notEqual(result.status, 0, result.stdout);
 				assert.deepEqual(await readApplied(appliedFile), previous);
@@ -2141,7 +2209,7 @@ if(args[0]==="api-resources") {
 				assert.deepEqual(
 					remaining,
 					phase === "Pod remained"
-						? { claims: [unrelated], jobs: [], pods: ["owned-conversation"] }
+						? { claims: [unrelated], pods: ["owned-conversation"] }
 						: initial,
 				);
 				if (phase === "server draining") {
@@ -2179,7 +2247,7 @@ await test(
 			await writeFile(
 				path.join(source, "values.yaml"),
 				JSON.stringify({
-					server: { replicas: 0 },
+					server: { replicas: 1, stopped: true },
 					sandbox: { namespace: `${namespace}-sandboxes` },
 				}),
 			);
@@ -2193,23 +2261,6 @@ await test(
 			);
 			kubectl("create", "namespace", namespace);
 			kubectl("create", "namespace", `${namespace}-sandboxes`);
-			// A legacy Job left by the stopped source release is removed before the cutover.
-			kubectl(
-				"create",
-				"job",
-				"legacy-left",
-				"--namespace",
-				`${namespace}-sandboxes`,
-				"--image=registry.k8s.io/pause:3.10",
-			);
-			kubectl(
-				"label",
-				"job",
-				"legacy-left",
-				"--namespace",
-				`${namespace}-sandboxes`,
-				"app.kubernetes.io/part-of=hephaestus",
-			);
 			helm("install", "hephaestus", source, "--namespace", namespace, "--wait", "--timeout", "30s");
 			await writeFile(
 				path.join(source, "Chart.yaml"),
@@ -2242,10 +2293,6 @@ await test(
 				},
 			});
 			assert.equal(result.status, 0, result.stderr);
-			assert.equal(
-				kubectl("get", "jobs", "--namespace", `${namespace}-sandboxes`, "--output", "name").trim(),
-				"",
-			);
 			const proof = asRecord(
 				parseJson(kubectl("get", "configmap", "transition-proof", "-n", namespace, "-o", "json")),
 				"transition proof",
@@ -2286,7 +2333,10 @@ for (const mode of [
 			if (mode.includes("same major")) {
 				await writeFile(
 					path.join(directory, "applied.json"),
-					JSON.stringify({ ...fixture.record, channelIdentity: "f".repeat(64) }),
+					JSON.stringify({
+						...recordWithNewerTooling(fixture),
+						channelIdentity: "f".repeat(64),
+					}),
 				);
 			}
 			const result = fixture.run({
@@ -2327,19 +2377,14 @@ for (const mode of [
 for (const failure of [
 	"none",
 	"completed before record",
-	"completed with every role",
 	"failed migration",
-	"installed major downgrade",
 	"sandboxes disabled",
 	"verification",
 	"apply",
 	"pending",
 	"reload",
 	"unitcopy",
-	"downgrade",
 	"writers",
-	"writers despite zero replicas",
-	"stopped at capacity",
 	"sandbox",
 ] as const) {
 	await test(`signed release channel: ${failure}`, reconcilerSubprocess, async () => {
@@ -2355,17 +2400,7 @@ for (const failure of [
 					HELM_VALUES: JSON.stringify({
 						release: { version: "v1.0.0", commit: fixture.releaseCommit },
 						images: {},
-						server: { replicas: 1 },
-						webhook: { replicas: 0 },
-					}),
-				},
-				"completed with every role": {
-					HELM_RELEASES: JSON.stringify([
-						{ name: "hephaestus", app_version: "1.0.0", status: "deployed" },
-					]),
-					HELM_VALUES: JSON.stringify({
-						release: { version: "v1.0.0", commit: fixture.releaseCommit },
-						images: {},
+						// The operator can already have started every role.
 						server: { replicas: 1 },
 						webhook: { replicas: 2 },
 					}),
@@ -2375,26 +2410,18 @@ for (const failure of [
 						{ name: "hephaestus", app_version: "1.0.0", status: "failed" },
 					]),
 				},
-				"installed major downgrade": {
-					HELM_RELEASES: JSON.stringify([
-						{ name: "hephaestus", app_version: "2.0.0", status: "deployed" },
-					]),
-				},
 				"sandboxes disabled": {
-					HELM_VALUES: '{"server":{"replicas":0},"sandbox":{"enabled":false,"namespace":""}}',
+					HELM_VALUES:
+						'{"server":{"replicas":1,"stopped":true},"sandbox":{"enabled":false,"namespace":""}}',
 				},
 				verification: { FAIL_CHART_VERIFY: "1" },
 				apply: { FAIL_HELM: "1" },
 				pending: { HELM_STATUS: "pending-upgrade" },
 				reload: { FAIL_RELOAD: "1" },
-				writers: { HELM_VALUES: '{"server":{"replicas":1},"sandbox":{"namespace":"sandboxes"}}' },
-				"writers despite zero replicas": {
+				// A count of zero is a capacity, not a stop.
+				writers: {
 					HELM_VALUES:
 						'{"server":{"replicas":0,"stopped":false},"sandbox":{"namespace":"sandboxes"}}',
-				},
-				"stopped at capacity": {
-					HELM_VALUES:
-						'{"server":{"replicas":2,"stopped":true},"sandbox":{"namespace":"sandboxes"}}',
 				},
 				sandbox: {
 					CHART_WORKLOADS:
@@ -2409,26 +2436,21 @@ for (const failure of [
 			if (failure === "unitcopy") {
 				await mkdir(path.join(fixture.units, "hephaestus-reconcile.timer"));
 			}
-			const previous = {
-				...fixture.record,
-				release: failure === "downgrade" ? "v2.0.0" : "v0.95.1",
-			};
+			const previous = { ...fixture.record, release: "v0.95.1" };
 			await writeFile(path.join(directory, "applied.json"), JSON.stringify(previous));
 			const result = fixture.run({ environment });
 			const record = await readApplied(path.join(directory, "applied.json"));
 			if (
 				failure === "none" ||
 				failure === "sandboxes disabled" ||
-				failure === "stopped at capacity" ||
 				failure === "completed before record" ||
-				failure === "completed with every role" ||
 				failure === "reload" ||
 				failure === "unitcopy"
 			) {
 				assert.equal(record?.release, "v1.0.0");
 				const calls = await log();
 				const upgrade = calls.find((call) => call.startsWith("upgrade ")) ?? "";
-				if (failure === "completed before record" || failure === "completed with every role") {
+				if (failure === "completed before record") {
 					assert.equal(upgrade, "", "a completed cutover does not run migration hooks again");
 				} else {
 					assert.match(upgrade, /chart\/hephaestus-1\.0\.0\.tgz/u);
@@ -2474,22 +2496,10 @@ for (const failure of [
 const candidate = "v1.0.0-rc.28";
 const stable = "v1.0.0";
 for (const [name, installed, recorded, target, outcome] of [
-	["stable installed and recorded", stable, stable, candidate, "refused"],
 	["stable installed with a stale candidate record", stable, candidate, candidate, "refused"],
 	["stable recorded with a candidate installed", candidate, stable, candidate, "refused"],
 	["candidate restored and recorded", candidate, candidate, candidate, "rolling"],
-	["stable patch rollback", "v1.0.2", "v1.0.2", "v1.0.1", "rolling"],
 	["candidate promoted to stable", candidate, candidate, stable, "stopped"],
-	[
-		"later patch candidate installed and recorded",
-		"v1.0.1-rc.1",
-		"v1.0.1-rc.1",
-		candidate,
-		"refused",
-	],
-	["later minor candidate recorded", candidate, "v1.1.0-rc.0", candidate, "refused"],
-	["candidate promoted to a later patch candidate", candidate, candidate, "v1.0.1-rc.1", "stopped"],
-	["candidate to the next candidate", "v1.0.0-rc.27", "v1.0.0-rc.27", candidate, "rolling"],
 ] as const) {
 	await test(`signed release transition: ${name}`, reconcilerSubprocess, async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-release-transition-"));
@@ -2556,108 +2566,78 @@ for (const [name, installed, recorded, target, outcome] of [
 	});
 }
 
-for (const [release, direction, allowRollback] of [
-	["v1.0.0", "behind", false],
-	["v1.0.0", "divergent", false],
-	["v1.0.0", "behind", true],
-	["v1.0.0", "divergent", true],
-	["v0.95.1", "behind", true],
-] as const) {
-	await test(
-		`a commit channel ${direction} ${release} with rollback ${allowRollback} is ${release === "v0.95.1" ? "applied" : "refused"}`,
-		reconcilerSubprocess,
-		async () => {
-			const directory = await mkdtemp(path.join(tmpdir(), "release-commit-order-"));
-			try {
-				const fixture = await reconcilerFixture(directory, release);
-				const { helm, log } = await fakeHelm(directory);
-				let target = fixture.commitOf("v0.9.0");
-				if (direction === "divergent") {
-					gitIn(fixture.checkout, "checkout", "--quiet", "-b", "divergent", target);
-					await writeFile(path.join(fixture.checkout, "branch-marker"), "another source history");
-					gitIn(fixture.checkout, "add", "branch-marker");
-					gitIn(fixture.checkout, "commit", "--quiet", "-m", "divergent source");
-					target = gitIn(fixture.checkout, "rev-parse", "HEAD");
-					gitIn(fixture.checkout, "push", "--quiet", "origin", "divergent:refs/heads/divergent");
-				}
-				gitIn(fixture.checkout, "checkout", "--quiet", "deploy-state");
-				await writeFile(
-					path.join(fixture.checkout, "channels/chart.json"),
-					JSON.stringify({ commit: target, images: chartChannelImages(), allowRollback }),
-				);
-				gitIn(fixture.checkout, "add", "channels/chart.json");
-				gitIn(fixture.checkout, "commit", "--quiet", "-m", "commit promotion");
-				gitIn(
-					fixture.checkout,
-					"push",
-					"--quiet",
-					"origin",
-					"deploy-state:refs/heads/deploy-state",
-				);
-				gitIn(fixture.checkout, "checkout", "--quiet", "main");
-				const record = { ...fixture.record, commit: fixture.releaseCommit };
-				await writeFile(path.join(directory, "applied.json"), JSON.stringify(record));
-				// The first tick finishes adoption of the recorded source before reading a channel.
-				assert.equal(
-					fixture.run({
-						environment: {
-							HEPHAESTUS_HELM: helm,
-							HEPHAESTUS_SECRETS: directory,
-						},
-					}).status,
-					0,
-				);
-				const result = fixture.run({
-					channel: "chart",
-					environment: {
-						HEPHAESTUS_HELM: helm,
-						HEPHAESTUS_SECRETS: directory,
-					},
-				});
-				if (release === "v0.95.1") {
-					assert.equal(result.status, 0, result.stderr);
-					const rollbackRecord = await readApplied(path.join(directory, "applied.json"));
-					const calls = await log();
-					assert.equal(rollbackRecord?.commit, target);
-					assert.ok(calls.some((call) => call.startsWith("upgrade ")));
-					return;
-				}
-				assert.notEqual(result.status, 0, result.stderr);
-				assert.match(
-					result.stderr,
-					allowRollback ? /major downgrade requires a database restore/u : /behind the running/u,
-				);
-				if (allowRollback) {
-					assert.match(result.stderr, /pull-based-deployment#recover-a-stopped-cutover/u);
-				}
-				assert.deepEqual(await readApplied(path.join(directory, "applied.json")), record);
-				assert.deepEqual(await log(), []);
-			} finally {
-				await rm(directory, { recursive: true, force: true });
-			}
-		},
-	);
+/** A host that runs `release` with the tooling of that release: the first tick adopts it before it reads a channel. */
+async function adoptedHost(directory: string, release: string) {
+	const fixture = await reconcilerFixture(directory, release);
+	const { helm, log } = await fakeHelm(directory);
+	const record = { ...fixture.record, commit: fixture.releaseCommit };
+	await writeFile(path.join(directory, "applied.json"), JSON.stringify(record));
+	const environment = { HEPHAESTUS_HELM: helm, HEPHAESTUS_SECRETS: directory };
+	assert.equal(fixture.run({ environment }).status, 0);
+	return { fixture, log, record, tick: () => fixture.run({ channel: "chart", environment }) };
 }
 
 await test(
-	"the CLI explains an unpromoted channel without starting a workload",
+	"a commit channel that does not follow the running v1.0.0 is refused, with and without a rollback",
 	reconcilerSubprocess,
 	async () => {
-		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-missing-channel-"));
+		const directory = await mkdtemp(path.join(tmpdir(), "release-commit-order-"));
 		try {
-			const fixture = await reconcilerFixture(directory);
-			const result = fixture.run({ cli: true, channel: "unpromoted" });
-			assert.notEqual(result.status, 0);
-			assert.match(result.stderr, /no channels\/unpromoted\.json on deploy-state/u);
-			assert.match(result.stderr, /Run the Release \/ Promote workflow/u);
-			assert.equal(await readApplied(path.join(directory, "applied.json")), undefined);
-			assert.equal(await readlink(path.join(directory, "tooling")), fixture.bootstrap);
-			assert.match(
-				await readFile(fixture.metricsFile, "utf8"),
-				/^hephaestus_deploy_reconcile_success 0$/mu,
-			);
-			// A failed channel check starts no workload and changes no installed unit.
-			assert.doesNotMatch(await fixture.calls(), /cosign|docker|systemctl/u);
+			const { fixture, log, record, tick } = await adoptedHost(directory, "v1.0.0");
+			const behind = fixture.commitOf("v0.9.0");
+			gitIn(fixture.checkout, "checkout", "--quiet", "-b", "divergent", behind);
+			await writeFile(path.join(fixture.checkout, "branch-marker"), "another source history");
+			gitIn(fixture.checkout, "add", "branch-marker");
+			gitIn(fixture.checkout, "commit", "--quiet", "-m", "divergent source");
+			const divergent = gitIn(fixture.checkout, "rev-parse", "HEAD");
+			gitIn(fixture.checkout, "push", "--quiet", "origin", "divergent:refs/heads/divergent");
+			for (const [direction, target] of Object.entries({ behind, divergent })) {
+				for (const allowRollback of [false, true]) {
+					const scenario = `${direction}, rollback ${String(allowRollback)}`;
+					await promoteTarget(fixture, target, { allowRollback });
+					const result = tick();
+					assert.notEqual(result.status, 0, scenario);
+					assert.match(
+						result.stderr,
+						allowRollback ? /major downgrade requires a database restore/u : /behind the running/u,
+						scenario,
+					);
+					if (allowRollback) {
+						assert.match(
+							result.stderr,
+							/pull-based-deployment#recover-a-stopped-cutover/u,
+							scenario,
+						);
+					}
+					assert.deepEqual(
+						await readApplied(path.join(directory, "applied.json")),
+						record,
+						scenario,
+					);
+					assert.deepEqual(await log(), [], scenario);
+				}
+			}
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	},
+);
+
+await test(
+	"a commit channel behind v0.95.1 is applied with a rollback",
+	reconcilerSubprocess,
+	async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "release-commit-order-"));
+		try {
+			const { fixture, log, tick } = await adoptedHost(directory, "v0.95.1");
+			const target = fixture.commitOf("v0.9.0");
+			await promoteTarget(fixture, target, { allowRollback: true });
+			const result = tick();
+			assert.equal(result.status, 0, result.stderr);
+			const record = await readApplied(path.join(directory, "applied.json"));
+			assert.equal(record?.commit, target);
+			const calls = await log();
+			assert.ok(calls.some((call) => call.startsWith("upgrade ")));
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
@@ -2853,11 +2833,10 @@ await test(
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-request-"));
 		try {
 			const host = await followingHost(directory);
-			const appliedFile = path.join(directory, "applied.json");
 			const built = await host.publish();
 			host.apply();
 			const first = await host.record();
-			assert.ok(first?.channelIdentity !== undefined);
+			assert.ok(first !== undefined);
 			/** What the reconciler ran during `tick`. */
 			const callsDuring = async (tick: () => unknown): Promise<string> => {
 				const before = await host.calls();
@@ -2886,14 +2865,6 @@ await test(
 			assert.equal(reapplied?.release, built);
 			assert.notEqual(reapplied.channelIdentity, first.channelIdentity);
 			assert.doesNotMatch(await callsDuring(() => host.apply()), imageOrServiceChanges);
-
-			// A record from before requests were kept learns the request at its accepted commit.
-			await writeFile(appliedFile, JSON.stringify({ ...reapplied, channelIdentity: undefined }));
-			calls = await callsDuring(() => {
-				assert.match(host.apply(), /No change: already running/u);
-			});
-			assert.doesNotMatch(calls, imageOrServiceChanges);
-			assert.deepEqual(await host.record(), reapplied);
 
 			// Freezing what runs restarts nothing and becomes the request that runs.
 			await host.promote(built, { freeze: true });

@@ -1,9 +1,10 @@
 /**
  * A self-hoster's release change on a cluster: install the latest published release with its own chart, images and
- * scripts, then upgrade to the candidate with the candidate's chart. A release whose migration guide says
- * "Stop every role" takes the three phases of docs/admin/upgrade.mdx § Stopped schema upgrades; any other takes one
- * rolling upgrade. Both end with the candidate's readiness and authenticated-read checks. Entry-specific steps of a
- * migration note, such as the conversation-sandbox cutover of an older release, are not part of the drill.
+ * scripts, then upgrade to the candidate with the candidate's chart. An upgrade from a release before 1.0.0, or to one
+ * whose migration guide says "Stop every role", takes the three phases of docs/admin/upgrade.mdx § Stopped schema
+ * upgrades; any other takes one rolling upgrade. Both end with the candidate's readiness and authenticated-read checks.
+ * Entry-specific steps of a migration note, such as the conversation-sandbox cutover of an older release, are not part
+ * of the drill.
  *
  * After a rolling upgrade, the drill returns every role to the previous release on the migrated schema, as an operator
  * does when the new release fails after its migration (docs/admin/runtime-roles.mdx § Rollouts and rollback). It
@@ -21,8 +22,10 @@ import {
 	portForward,
 	psql,
 	RELEASE,
+	releaseKeys,
 	revision,
 	SANDBOXES,
+	secretData,
 	signInPod,
 } from "./kubernetes-cluster.ts";
 import { syntheticApi, syntheticSession } from "./lib/capacity-seed.ts";
@@ -31,6 +34,7 @@ import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { latestReleaseOf } from "./lib/previous-release.ts";
 import { output, run } from "./lib/process.ts";
+import { renamedVariables } from "./lib/renamed-settings.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 /** The candidate's review fixture, and the review it seeds with its practice and item. */
@@ -132,6 +136,7 @@ try {
 		commit,
 		"--gateway",
 	);
+	await keepsRenamedKeys();
 
 	// server.stopped stops the servers and keeps the count that sizes PostgreSQL.
 	const phase1 = ["server.stopped=true", "migration.enabled=false"];
@@ -221,9 +226,23 @@ try {
 		await cluster(ROOT, firstApplyCommand, "--work", candidateWork, "--profile", profile);
 		await cluster(ROOT, "verify");
 	}
+	// The last step of the operator, when no rollback is left.
+	await releaseKeys("--remove-old-keys");
 } finally {
 	await run("git", ["worktree", "remove", "--force", checkout], { cwd: ROOT });
 	await rm(checkout, { recursive: true, force: true });
+}
+
+/** Fails unless each key that the previous release has under an old name has the same value under its new name. */
+async function keepsRenamedKeys() {
+	const data = await secretData(`${RELEASE}-app`, NAMESPACE);
+	const pairs = await renamedVariables();
+	const changed = pairs.filter(([before, after]) => before in data && data[before] !== data[after]);
+	if (changed.length > 0) {
+		throw new Error(
+			`The upgrade gave a new value to ${changed.map(([, after]) => after).join(", ")}`,
+		);
+	}
 }
 
 /**

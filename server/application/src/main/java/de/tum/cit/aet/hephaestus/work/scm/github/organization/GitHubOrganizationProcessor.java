@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.organization;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.dto.GitHubOrganizationEventDTO;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -30,12 +30,11 @@ public class GitHubOrganizationProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubOrganizationProcessor.class);
 
     private final OrganizationRepository organizationRepository;
-    private final SourceProviderNamespaces providerNamespaces;
+    private final TeamRepository teamRepository;
 
-    public GitHubOrganizationProcessor(
-            OrganizationRepository organizationRepository, SourceProviderNamespaces providerNamespaces) {
+    public GitHubOrganizationProcessor(OrganizationRepository organizationRepository, TeamRepository teamRepository) {
         this.organizationRepository = organizationRepository;
-        this.providerNamespaces = providerNamespaces;
+        this.teamRepository = teamRepository;
     }
 
     /** Memberships use the stored id of the organization on this provider. A membership event cannot create it. */
@@ -62,16 +61,12 @@ public class GitHubOrganizationProcessor {
         }
         Long organizationId = Objects.requireNonNull(dto.id());
 
-        Organization organization = organizationRepository
+        var existing = organizationRepository.findByNativeIdAndProviderId(organizationId, providerId);
+        boolean isNew = existing.isEmpty()
+                && organizationRepository.insertIfAbsent(organizationId, providerId, dto.login()) == 1;
+        Organization organization = existing.orElseGet(() -> organizationRepository
                 .findByNativeIdAndProviderId(organizationId, providerId)
-                .orElseGet(() -> {
-                    Organization org = new Organization();
-                    org.setNativeId(organizationId);
-                    org.setProvider(providerNamespaces.referenceForMirror(providerId));
-                    return org;
-                });
-
-        boolean isNew = organization.getId() == null;
+                .orElseThrow());
 
         // Update fields
         if (dto.login() != null) {
@@ -131,7 +126,7 @@ public class GitHubOrganizationProcessor {
     }
 
     /**
-     * Delete an organization by its native ID and provider.
+     * Delete an organization by its native ID and provider, with its teams.
      * <p>
      * @param nativeId   the provider's native numeric ID of the organization
      * @param providerId the FK ID of the IdentityProvider entity
@@ -144,6 +139,8 @@ public class GitHubOrganizationProcessor {
         }
 
         organizationRepository.findByNativeIdAndProviderId(nativeId, providerId).ifPresent(org -> {
+            teamRepository.deleteAll(teamRepository.findAllByOrganizationIdAndProviderId(
+                    Objects.requireNonNull(org.getId()), providerId));
             organizationRepository.delete(org);
             log.info("Deleted organization: nativeId={}", nativeId);
         });

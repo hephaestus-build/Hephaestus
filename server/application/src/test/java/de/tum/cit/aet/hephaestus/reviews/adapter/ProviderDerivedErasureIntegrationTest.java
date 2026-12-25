@@ -1,21 +1,26 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.DocumentFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -23,17 +28,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Each integration's erasure removes the practice results derived from its own work, and the feedback on them, and
- * nothing of the other integrations (ADR 0024): SCM through its mirror erasure, Slack and Outline through their ports.
+ * nothing of the other integrations (ADR 0024).
  */
 class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind DOCUMENT = new ItemKind("docs.document");
@@ -44,13 +51,22 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private ItemRepository items;
+    private ConnectionRepository connections;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Autowired
+    private RestoredCollectionErasures collections;
+
+    @Autowired
+    private OutlineDocumentErasure erasure;
+
+    @Autowired
+    private List<ItemErasure> modules;
 
     @Autowired
     private JdbcClient jdbc;
-
-    @Autowired
-    private ApplicationEventPublisher events;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -59,7 +75,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private ConversationContextLocks context;
 
     @Autowired
-    private DocumentFeedbackErasure documents;
+    private ConnectionResultErasure results;
 
     @Autowired
     private ConversationFeedbackErasure conversations;
@@ -80,40 +96,147 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 THREAD, derive(on(THREAD)));
     }
 
-    @Test
-    void shouldEraseOnlyTheDocumentRowsWhenOutlineDisconnects() {
-        assertErases(DOCUMENT, ws -> documents.eraseAllDocumentsForWorkspace(ws));
+    @ParameterizedTest
+    @CsvSource({"GITHUB, scm.pull_request", "GITLAB, scm.pull_request", "OUTLINE, docs.document", "SLACK, chat.thread"})
+    void shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought(IntegrationKind ended, String erased) {
+        disconnect(ended);
+
+        derived.forEach((kind, rows) -> {
+            boolean kept = !kind.equals(new ItemKind(erased));
+            assertThat(exists("result", rows.result())).as("result on %s", kind).isEqualTo(kept);
+            assertThat(exists("feedback", rows.feedback()))
+                    .as("feedback on %s", kind)
+                    .isEqualTo(kept);
+        });
     }
 
+    /** Connections takes the fence before it calls an owner; a caller without it erases nothing. */
     @Test
-    void shouldEraseOnlyThePullRequestRowsWhenTheScmMirrorIsErased() {
-        assertErases(PULL_REQUEST, ws -> underTheFence(ws, () -> events.publishEvent(new ScmMirrorErasedEvent(ws))));
+    void shouldEraseNothingWhenTheCallerHoldsNoContextFence() {
+        var ref = new WorkspaceConnectionRef(
+                IntegrationKind.OUTLINE, scenario.workspace().getId(), "team", 1L);
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> results.erase(ref)))
+                .isInstanceOf(IllegalStateException.class);
+
+        derived.values()
+                .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
     }
 
-    @Test
-    void shouldEraseOnlyTheThreadRowsWhenSlackIsDisconnected() {
-        assertErases(THREAD, ws -> underTheFence(ws, () -> conversations.eraseAllConversationForWorkspace(ws)));
+    /** How work ends while its connection stays, and whether the results on it go. */
+    enum End {
+        DOCUMENT_DELETED_IN_OUTLINE("docs.document", false),
+        COLLECTION_REMOVED("docs.document", true),
+        CHANNEL_ERASED("chat.thread", true),
+        THREAD_TOO_OLD("chat.thread", true);
+
+        private final String kind;
+        private final boolean erases;
+
+        End(String kind, boolean erases) {
+            this.kind = kind;
+            this.erases = erases;
+        }
     }
 
-    /** A Slack channel erasure passes the channel's threads (SlackChannelErasure): only their rows go. */
-    @Test
-    void shouldEraseOnlyTheRowsOfTheErasedThreadsWhenASlackChannelIsErased() {
-        Scenario erasedThread = on(THREAD);
-        Derived erased = derive(erasedThread);
-        Derived kept = derive(on(THREAD));
+    /**
+     * The results and the feedback of the ended work only. A document that Outline deleted keeps them, because a later
+     * sync can bring it back (ADR 0094).
+     */
+    @ParameterizedTest
+    @EnumSource(End.class)
+    void shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt(End end) {
+        var connection = OutlineTestFixtures.connection(connections, scenario.workspace());
+        var document = OutlineTestFixtures.document(documents, connection);
+        var kind = new ItemKind(end.kind);
+        long source = kind.equals(DOCUMENT) ? document.getId() : aSource();
+        long other = kind.equals(DOCUMENT)
+                ? OutlineTestFixtures.document(documents, connection).getId()
+                : aSource();
+        Derived ended = derive(data.onOtherWork(scenario, kind, source));
+        Derived kept = derive(data.onOtherWork(scenario, kind, other));
 
         long ws = scenario.workspace().getId();
-        underTheFence(
-                ws,
-                () -> conversations.eraseForThreads(
-                        ws, List.of(Objects.requireNonNull(erasedThread.item().getSourceId()))));
+        switch (end) {
+            case DOCUMENT_DELETED_IN_OUTLINE ->
+                transactions.executeWithoutResult(status -> erasure.deletedInOutline(ws, source));
+            case COLLECTION_REMOVED ->
+                assertThat(collections.eraseAgain(ws, connection.getId(), document.getCollectionId()))
+                        .isTrue();
+            case CHANNEL_ERASED -> underTheFence(ws, () -> conversations.eraseForThreads(ws, List.of(source)));
+            case THREAD_TOO_OLD -> conversations.expireForThreads(ws, List.of(source));
+        }
 
-        assertThat(exists("result", erased.result())).isFalse();
-        assertThat(exists("feedback", erased.feedback())).isFalse();
+        assertThat(exists("result", ended.result())).isEqualTo(!end.erases);
+        assertThat(exists("feedback", ended.feedback())).isEqualTo(!end.erases);
         assertThat(exists("result", kept.result())).isTrue();
         assertThat(exists("feedback", kept.feedback())).isTrue();
         derived.values()
                 .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
+    }
+
+    /** Each kind has its own source ids, so a thread can have the source id of a removed document. */
+    @Test
+    void shouldKeepTheRowsOfAThreadWithTheSourceIdOfTheRemovedDocument() {
+        var connection = OutlineTestFixtures.connection(connections, scenario.workspace());
+        var document = OutlineTestFixtures.document(documents, connection);
+        long source = document.getId();
+        Derived ended = derive(data.onOtherWork(scenario, DOCUMENT, source));
+        Derived kept = derive(data.onOtherWork(scenario, THREAD, source));
+
+        assertThat(collections.eraseAgain(scenario.workspace().getId(), connection.getId(), document.getCollectionId()))
+                .isTrue();
+
+        assertThat(exists("result", ended.result())).isFalse();
+        assertThat(exists("feedback", ended.feedback())).isFalse();
+        assertThat(exists("result", kept.result())).isTrue();
+        assertThat(exists("feedback", kept.feedback())).isTrue();
+    }
+
+    /** Results that are too old need no context fence, because the answers that read them stay. A second call finds none. */
+    @Test
+    void shouldEraseTheResultsOfAnItemThatIsTooOld() {
+        long ws = scenario.workspace().getId();
+        long source = aSource();
+        Derived old = derive(data.onOtherWork(scenario, THREAD, source));
+
+        for (int call = 0; call < 2; call++)
+            transactions.executeWithoutResult(status ->
+                    modules.forEach(module -> module.erase(ws, THREAD, List.of(source), ItemErasure.Reason.TOO_OLD)));
+
+        assertThat(exists("result", old.result())).isFalse();
+        assertThat(exists("feedback", old.feedback())).isFalse();
+        derived.values()
+                .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
+    }
+
+    /** Reviews takes the reviews and the results, which come before the Mentor's conversation rows in the lock order. */
+    @Test
+    void shouldAskReviewsBeforeTheMentor() {
+        assertThat(modules)
+                .extracting(module -> AopUtils.getTargetClass(module).getSimpleName())
+                .containsExactly("ItemResultErasure", "ConversationSourceErasure");
+    }
+
+    /**
+     * ADR 0184 rule 6: a quiet edit goes with its original, also when it rests on a result that stays. Alone it would
+     * lose the original's withdrawal and show again (#6157).
+     */
+    @Test
+    void shouldEraseTheEditsOfTheErasedFeedback() {
+        var original = Objects.requireNonNull(derived.get(DOCUMENT)).feedback();
+        var edit = Objects.requireNonNull(derived.get(THREAD));
+        jdbc.sql("UPDATE feedback SET replaces_id=:of,composition=jsonb_build_object('editOf',CAST(:of AS text))"
+                        + " WHERE id=:id")
+                .param("of", original)
+                .param("id", edit.feedback())
+                .update();
+
+        disconnect(IntegrationKind.OUTLINE);
+
+        assertThat(exists("feedback", original)).isFalse();
+        assertThat(exists("feedback", edit.feedback())).isFalse();
+        assertThat(exists("result", edit.result())).isTrue();
     }
 
     /** Each erasure's production caller holds the workspace's context fence in its transaction. */
@@ -124,26 +247,17 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private void assertErases(ItemKind erasedKind, Consumer<Long> erasure) {
-        erasure.accept(scenario.workspace().getId());
-
-        derived.forEach((kind, rows) -> {
-            boolean kept = !kind.equals(erasedKind);
-            assertThat(exists("result", rows.result())).as("result on %s", kind).isEqualTo(kept);
-            assertThat(exists("feedback", rows.feedback()))
-                    .as("feedback on %s", kind)
-                    .isEqualTo(kept);
-        });
+    private void disconnect(IntegrationKind kind) {
+        long ws = scenario.workspace().getId();
+        underTheFence(ws, () -> results.erase(new WorkspaceConnectionRef(kind, ws, "instance", 1L)));
     }
 
     private Scenario on(ItemKind kind) {
-        var item = new Item();
-        item.setWorkspaceId(scenario.workspace().getId());
-        item.setKind(kind);
-        item.setSourceId(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
-        item.setCreatedAt(Instant.now().minusSeconds(3600));
-        items.saveAndFlush(item);
-        return new Scenario(scenario.workspace(), scenario.account(), scenario.practice(), item);
+        return data.onOtherWork(scenario, kind, aSource());
+    }
+
+    private static long aSource() {
+        return ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE);
     }
 
     private Derived derive(Scenario on) {

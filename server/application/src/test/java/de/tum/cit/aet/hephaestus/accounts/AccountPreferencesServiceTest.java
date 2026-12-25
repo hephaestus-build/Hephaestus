@@ -18,8 +18,8 @@ class AccountPreferencesServiceTest extends BaseUnitTest {
 
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final Account account = new Account("Octocat");
-    private final AccountPreferencesService service = new AccountPreferencesService(
-            new AccountDirectoryService(accounts, mock(IssuedJwtRepository.class), Clock.systemUTC(), event -> {}));
+    private final AccountPreferencesService service = new AccountPreferencesService(new AccountDirectoryService(
+            accounts, mock(IssuedJwtRepository.class), Clock.systemUTC(), event -> {}, (kind, refs) -> {}));
 
     AccountPreferencesServiceTest() {
         account.setId(42L);

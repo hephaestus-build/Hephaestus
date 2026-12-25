@@ -7,6 +7,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -27,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.async.WebAsyncTask;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -70,6 +75,14 @@ public class TurnContextController {
 
     /** An item listed in the context index is read on demand, then staged in the sandbox for Pi's read tool. */
     @PostMapping("/document")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The turn has no such document, or the gateway hides the run",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
+    @ApiResponse(
+            responseCode = "200",
+            description = "The document, as the context index names it",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = JsonNode.class)))
     @ReadsContext
     public ResponseEntity<byte[]> document(SandboxRun run, @Valid @RequestBody LoadRequest request) {
         var fetched = turns.read(
@@ -77,7 +90,7 @@ public class TurnContextController {
                 turn -> contexts.document(turn, request.path())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)),
                 contexts::bindFetch,
-                document -> !document.repositories().isEmpty());
+                ConversationTurnContexts.Fetched::holdsRepositoryWords);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(fetched.document().getBytes(StandardCharsets.UTF_8));
@@ -88,6 +101,27 @@ public class TurnContextController {
      * refusal as JSON.
      */
     @PostMapping("/load")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The turn may not load context, or the gateway hides the run",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
+    @ApiResponse(
+            responseCode = "200",
+            description = "The item as an archive, or as JSON the refusal that the model reads",
+            headers = {
+                @Header(
+                        name = LOAD_HEADER,
+                        description = "Only with an archive: Base64url of the JSON that the model reads about it",
+                        schema = @Schema(type = "string")),
+                @Header(
+                        name = LOAD_SHA256_HEADER,
+                        description = "Only with an archive: its SHA-256 in hex",
+                        schema = @Schema(type = "string"))
+            },
+            content = {
+                @Content(mediaType = "application/x-tar", schema = @Schema(type = "string", format = "binary")),
+                @Content(mediaType = "application/json", schema = @Schema(type = "object"))
+            })
     @ReadsContext
     public WebAsyncTask<@Nullable ResponseEntity<?>> load(
             SandboxRun run, @Valid @RequestBody LoadRequest request, HttpServletResponse response) {

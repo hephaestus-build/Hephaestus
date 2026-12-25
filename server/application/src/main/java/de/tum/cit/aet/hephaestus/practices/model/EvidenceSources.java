@@ -8,8 +8,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The sources that a result's stored evidence and example name. A new result and the upgrade of an earlier one
- * ({@link ResultSourceKindsChange}) record the same kinds through this one extraction.
+ * The sources that a result's stored evidence and example name. A new result records its kinds through this extraction.
  */
 public final class EvidenceSources {
     private EvidenceSources() {}

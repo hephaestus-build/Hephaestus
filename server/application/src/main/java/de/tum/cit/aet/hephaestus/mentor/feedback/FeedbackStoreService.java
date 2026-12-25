@@ -1,16 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDecisionOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
@@ -29,13 +26,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -54,14 +51,14 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackRepository feedback;
     private final FeedbackOutcomes outcomes;
     private final FeedbackCopyRepository copies;
-    private final FeedbackDecisionService decisions;
+    private final MarkedComments markedComments;
     private final FeedbackResponseService responses;
     private final FeedbackVisibilityService visibility;
     private final FeedbackCompositionContextService composition;
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
     private final FeedbackPreparationStore prepared;
-    private final WorkCopyGenerationRepository generations;
+    private final ConfigAuditPort audit;
 
     @Override
     @Transactional(readOnly = true)
@@ -106,12 +103,6 @@ public class FeedbackStoreService implements FeedbackStore {
     }
 
     @Override
-    public FeedbackDecisionOutcome decide(
-            long workspaceId, UUID feedbackId, long actorId, FeedbackDecisionInput input) {
-        return decisions.decide(workspaceId, feedbackId, actorId, input);
-    }
-
-    @Override
     public void respond(
             long workspaceId,
             UUID feedbackId,
@@ -132,6 +123,15 @@ public class FeedbackStoreService implements FeedbackStore {
             retryWithdrawal(row, send, children);
             return;
         }
+        var marked = markedComments.onWork(row, children, markedComments.of(row));
+        if (row.getDestination() == FeedbackDestination.ON_WORK && !marked.isEmpty()) {
+            // Accepted also while a send runs: a refusal would tell staff of a send that the developer's request
+            // queued. When that send ends, a comment that is still posted gets another try. A comment whose restore was
+            // not confirmed gets one only if the developer asked for its removal; otherwise it needs a later retry.
+            copies.askCorrectionAgain(workspaceId, feedbackId, marked);
+            if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isEmpty()) sendQueue.queueMarkRemoval(row);
+            return;
+        }
         if (row.getDestination() != FeedbackDestination.ON_WORK
                 || (row.getState() != FeedbackState.FAILED && row.getState() != FeedbackState.DELIVERED)
                 || send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()
@@ -139,11 +139,10 @@ public class FeedbackStoreService implements FeedbackStore {
                         .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                                 || (c.getState() == FeedbackCopyState.FAILED
                                         && c.getWriteStartedAt() != null
-                                        && c.getReadback() != FeedbackCopyReadback.ABSENT)))
-            throw conflict("This feedback cannot be retried safely.");
+                                        && c.getReadback() != FeedbackCopyReadback.ABSENT))) throw notRetryable();
         var check = check(row);
-        if (!check.allowed()) throw conflict("Current delivery policy does not permit this retry.");
-        if (copies.retryAbsent(workspaceId, feedbackId) == 0) throw conflict("No absent copy can be retried.");
+        if (!check.allowed() || stoppedSinceReview(row)) throw notRetryable();
+        if (copies.retryNotWritten(workspaceId, feedbackId) == 0) throw notRetryable();
         boolean exposed = row.getDeliveredAt() != null;
         outcomes.update(
                 row,
@@ -154,59 +153,47 @@ public class FeedbackStoreService implements FeedbackStore {
     }
 
     /**
-     * Posts the composed words of a copy that missed its deadline, unchanged, on its person's confirmation (ADR 0122
-     * decision 9). The confirmation takes the place of the seal: the first write starts by {@code deadline}, or the
-     * send's end withholds the copy again. The delivery policy refuses it before anything is queued, and the first
-     * write checks it again, as for any send.
-     *
-     * @return whether the post was queued: false when the policy refuses it, or when newer queued feedback has taken a
-     *     later generation of the copy's lane; on a refusal nothing is queued
+     * One answer for each reason. The reasons differ when the developer asked to remove a comment, and staff must not
+     * learn that.
      */
-    public boolean postExact(Feedback row, Instant deadline) {
-        if (!check(row).allowed()) return false;
-        // A newer review's send that takes the copy lane's next generation holds the lane until it commits, so the card
-        // read before cannot see its copies. Waiting for the lane lets this read see them (G26).
-        var lanes = new TreeSet<String>();
-        for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(row.getWorkspaceId(), row.getId())) {
-            String marker = copy.getWriteMarker();
-            if (marker == null) continue;
-            String lane = DeliveryKeys.workMarkerOf(marker)
-                    .map(DeliveryKeys.WorkMarker::lane)
-                    .orElse(null);
-            if (lane != null) lanes.add(lane);
-        }
-        lanes.forEach(lane -> generations.lockLane(row.getWorkspaceId(), lane));
-        if (feedback.findSuperseding(row.getWorkspaceId(), row.getId(), row.getDeveloperId())
-                .isPresent()) return false;
-        copies.planMissed(row.getWorkspaceId(), row.getId());
-        outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
-        sendQueue.queueBySeal(row, deadline);
-        return true;
+    private static ResponseStatusException notRetryable() {
+        return conflict("This feedback cannot be retried.");
     }
 
     public void recheck(long workspaceId, UUID feedbackId, long actorId) {
         if (actorId <= 0) throw new IllegalArgumentException("A recheck requires an authenticated account.");
-        sendQueue.recheck(lock(workspaceId, feedbackId));
+        audit.record(sendQueue.recheck(lock(workspaceId, feedbackId)));
     }
 
     /**
-     * Runs the recorded withdrawal's correction again after it stopped with a posted copy whose removal the provider
-     * did not acknowledge. It records no decision and keeps the copies' receipts. The copies decide: the withdrawal's own
-     * send may be gone, because the outbox keeps an ended send for 30 days.
+     * Runs the recorded withdrawal's correction again after it stopped with a posted copy whose removal can still
+     * succeed ({@link FeedbackCopy#removalRetryable}). It records no decision and keeps the copies' receipts. The
+     * copies decide: the withdrawal's own send may be gone, because the outbox keeps an ended send for 30 days.
      */
     private void retryWithdrawal(Feedback row, Optional<FeedbackSend> send, List<FeedbackCopy> children) {
         if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent())
             throw conflict("The withdrawal is still in progress.");
-        if (children.stream()
-                .noneMatch(c -> c.getState() == FeedbackCopyState.POSTED
-                        && c.getExternalRef() != null
-                        && c.getReadback() == FeedbackCopyReadback.TRANSIENT))
+        if (children.stream().noneMatch(FeedbackCopy::removalRetryable))
             throw conflict("No withdrawn copy can be retried.");
         sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
     }
 
+    /**
+     * Holds what decides whether the feedback may reach its developer until the caller's transaction ends, so that the
+     * next {@link #check} still holds at the commit. False when somebody changes it now: ask again later.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hold(Feedback row) {
+        return policy.hold(row);
+    }
+
     public FeedbackCheck check(Feedback row) {
         return policy.check(row, FeedbackCheckStage.EGRESS);
+    }
+
+    /** Whether a copy of the feedback that was never posted stays unsent, see {@link FeedbackGate#stoppedSinceReview}. */
+    public boolean stoppedSinceReview(Feedback row) {
+        return policy.stoppedSinceReview(row);
     }
 
     /** Records the developer's first read of ready practice-page feedback, which delivers it. */
@@ -228,6 +215,10 @@ public class FeedbackStoreService implements FeedbackStore {
         if (evaluation != null)
             evaluation.record(new EvaluationObservations.Silence(row.getWorkspaceId(), row.getId(), reason));
         policy.withhold(row, reason);
+    }
+
+    public void replaceUnsent(Feedback row) {
+        policy.replaceUnsent(row);
     }
 
     private static ResponseStatusException conflict(String detail) {

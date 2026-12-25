@@ -16,32 +16,42 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
 class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountMembershipQuery query;
+
+    @Autowired
+    private WorkspaceAdmins admins;
 
     @Autowired
     private AccountMembershipWorkspaces membershipWorkspaces;
@@ -74,13 +84,22 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionRepository restrictions;
 
     @Autowired
+    private IdentityRestrictionService suppression;
+
+    @Autowired
+    private PersonRemovals removals;
+
+    @Autowired
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldAuthorizeOnlyActiveVisibleMembersInTheRequestedWorkspace() {
@@ -128,11 +147,15 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
             identity.setProviderUserKey(account.equals(visible) ? "visible-key" : "erased-key");
             identities.saveAndFlush(identity);
         }
-        var erasedRestriction = new IdentityRestriction();
-        erasedRestriction.setProviderId(Objects.requireNonNull(alias.getId()));
-        erasedRestriction.setProviderUserKey("erased-key");
-        erasedRestriction.setKind(IdentityRestriction.Kind.ERASED);
-        restrictions.saveAndFlush(erasedRestriction);
+        // Erasing through the alias must also restrict the provider row that the account identity names.
+        var request = new PersonDataRequest();
+        entityManager.persist(request);
+        entityManager.flush();
+        var subject = new PersonIdentity(Objects.requireNonNull(alias.getId()), "erased-key", null);
+        removals.holdForErasure(List.of(subject));
+        suppression.suppress(new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false);
+        assertThat(removals.isRemoved(Objects.requireNonNull(provider.getId()), "erased-key", null))
+                .isTrue();
         var hiddenRestriction = new IdentityRestriction();
         hiddenRestriction.setProviderId(Objects.requireNonNull(provider.getId()));
         hiddenRestriction.setProviderUserKey("visible-key");
@@ -313,6 +336,128 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReadAStatusThatTheSameTransactionChangedWithoutAFlush() {
+        var account = accounts.saveAndFlush(new Account("Pending status"));
+        var member = membership(account, "pending-status");
+        member.setRole(Membership.WorkspaceRole.OWNER);
+        memberships.saveAndFlush(member);
+        long workspaceId = member.getWorkspace().getId();
+        long id = Objects.requireNonNull(account.getId());
+
+        assertFollowsAPendingBlock(account, () -> memberships.isActiveMember(workspaceId, id));
+        assertFollowsAPendingBlock(account, () -> memberships.isActiveVisibleMember(workspaceId, id));
+        assertFollowsAPendingBlock(account, () -> memberships.isAdministrator(workspaceId, id));
+        assertFollowsAPendingBlock(
+                account,
+                () -> memberships.findAdministratorAccountIds(workspaceId).contains(id));
+        assertFollowsAPendingBlock(
+                account, () -> memberships.findOwnerAccountIds(workspaceId).contains(id));
+        assertFollowsAPendingBlock(
+                account,
+                () -> memberships
+                        .findEligibleAccountIds(workspaceId, List.of(id), false, true, null)
+                        .contains(id));
+
+        // The count and the redaction list hold a blocked account, so only a deletion takes it out.
+        assertThat(countsMembersOf(workspaceId)).isTrue();
+        account.startDeletion(Instant.now());
+        assertThat(countsMembersOf(workspaceId)).isFalse();
+        assertThat(memberships.findAccountIdsToRedact(workspaceId)).containsExactly(id);
+        account.markDeleted();
+        assertThat(memberships.findAccountIdsToRedact(workspaceId)).isEmpty();
+    }
+
+    private static void assertFollowsAPendingBlock(Account account, BooleanSupplier holds) {
+        assertThat(holds.getAsBoolean()).isTrue();
+        account.block();
+        assertThat(holds.getAsBoolean()).isFalse();
+        account.unblock(false);
+    }
+
+    private boolean countsMembersOf(long workspaceId) {
+        return memberships.countViewableMembersOfTeamWorkspaces().stream()
+                .anyMatch(count -> count.workspaceId() == workspaceId && count.members() == 1);
+    }
+
+    @Test
+    void shouldNameTheLongestStandingOwnerFirst() {
+        var newer = accounts.saveAndFlush(new Account("Newer owner"));
+        var workspace = membership(newer, "owner-order").getWorkspace();
+        var longest = accounts.saveAndFlush(new Account("Longest owner"));
+        addMember(workspace, longest, Membership.WorkspaceRole.OWNER, null);
+        for (var owner : List.of(newer, longest)) {
+            var member = memberships
+                    .findByWorkspace_IdAndId_AccountId(workspace.getId(), Objects.requireNonNull(owner.getId()))
+                    .orElseThrow();
+            member.setRole(Membership.WorkspaceRole.OWNER);
+            member.setJoinedAt(Instant.parse(owner.equals(longest) ? "2026-01-01T00:00:00Z" : "2026-02-01T00:00:00Z"));
+        }
+
+        assertThat(memberships.findOwnerAccountIds(workspace.getId())).containsExactly(longest.getId(), newer.getId());
+    }
+
+    @Test
+    void shouldNotWriteUnrelatedPendingChangesForAMemberCheck() {
+        var account = accounts.saveAndFlush(new Account("Member check"));
+        var workspace = membership(account, "member-check").getWorkspace();
+        workspace.setDisplayName("Pending name");
+
+        assertThat(memberships.isActiveMember(workspace.getId(), Objects.requireNonNull(account.getId())))
+                .isTrue();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT display_name FROM workspace WHERE id = ?", String.class, workspace.getId()))
+                .isEqualTo("member-check");
+    }
+
+    @Test
+    void shouldHoldAWorkspaceAdminByTheRuleOfTheRoleCheck() {
+        var admin = accounts.saveAndFlush(new Account("Workspace admin"));
+        var member = membership(admin, "held-administrators");
+        var workspace = member.getWorkspace();
+        long workspaceId = workspace.getId();
+        member.setRole(Membership.WorkspaceRole.ADMIN);
+        memberships.saveAndFlush(member);
+        var ordinary = accounts.saveAndFlush(new Account("Ordinary member"));
+        addMember(workspace, ordinary, Membership.WorkspaceRole.MEMBER, null);
+        var former = accounts.saveAndFlush(new Account("Former owner"));
+        addMember(workspace, former, Membership.WorkspaceRole.OWNER, Instant.now());
+        var blocked = accounts.saveAndFlush(new Account("Blocked owner"));
+        addMember(workspace, blocked, Membership.WorkspaceRole.OWNER, null);
+        blocked.block();
+        accounts.saveAndFlush(blocked);
+        var instanceAdmin = new Account("Instance admin");
+        instanceAdmin.setAppRole(Account.AppRole.APP_ADMIN);
+        accounts.saveAndFlush(instanceAdmin);
+
+        assertThat(holds(workspaceId, admin)).isTrue();
+        assertThat(holds(workspaceId, ordinary)).isFalse();
+        assertThat(holds(workspaceId, former)).isFalse();
+        assertThat(holds(workspaceId, blocked)).isFalse();
+        assertThat(holds(workspaceId, instanceAdmin)).isTrue();
+        assertThat(holds(membership(ordinary, "held-elsewhere").getWorkspace().getId(), admin))
+                .isFalse();
+
+        // An instance admin enters no personal space of someone else.
+        long space = ((Number) entityManager
+                        .createNativeQuery("INSERT INTO workspace (slug, display_name, account_login, account_type,"
+                                + " status, kind, personal_account_id) VALUES ('me--heldpersonalspac', 'Personal space',"
+                                + " 'me--heldpersonalspac', 'USER', 'ACTIVE', 'PERSONAL', :owner) RETURNING id")
+                        .setParameter("owner", ordinary.getId())
+                        .getSingleResult())
+                .longValue();
+        assertThat(holds(space, instanceAdmin)).isFalse();
+
+        instanceAdmin.block();
+        accounts.saveAndFlush(instanceAdmin);
+        assertThat(holds(workspaceId, instanceAdmin)).isFalse();
+    }
+
+    private boolean holds(long workspaceId, Account account) {
+        return admins.hold(workspaceId, Objects.requireNonNull(account.getId()));
+    }
+
+    @Test
     void shouldSelectOnlyCurrentAccountsWithAnEnabledIdentityOnTheRequestedProvider() {
         var human = accounts.saveAndFlush(new Account("Eligible human"));
         var member = membership(human, "batch-review-eligibility");
@@ -333,8 +478,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(human.getId());
         assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, false, null))
                 .containsExactlyInAnyOrderElementsOf(ids);
+        // The change stays pending: the query itself must flush the identity before it reads the view.
         identity.setDisabledAt(Instant.now());
-        identities.saveAndFlush(identity);
         assertThat(memberships.findEligibleAccountIds(
                         member.getWorkspace().getId(), ids, false, false, provider.getId()))
                 .isEmpty();
@@ -385,20 +530,10 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         identity.setProviderUserKey("123");
         identities.saveAndFlush(identity);
         var connection = connections.saveAndFlush(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
-                "eligibility",
-                new ConnectionConfig.GitHubAppConfig(
-                        workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl(), Set.of())));
-        connectionService.transition(
-                connection,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "eligibility",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+                new GitHubAppConfig(workspace.getId(), provider.getServerUrl())));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
         List<Long> ids = List.of(Objects.requireNonNull(linked.getId()), Objects.requireNonNull(unlinked.getId()));
         assertThat(selections.eligibleAccountIds(workspace.getId(), ids)).containsExactly(linked.getId());
         assertThat(coverage.eligibleAccountIds(workspace.getId())).containsExactly(linked.getId());

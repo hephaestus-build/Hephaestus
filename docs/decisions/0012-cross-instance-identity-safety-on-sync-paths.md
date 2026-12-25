@@ -205,3 +205,10 @@ Supersedes § Decision "For defect 2" on what a definitive 404 does, and correct
   `OrganizationRepository.findByLoginIgnoreCaseAndProvider_Type(String, IdentityProviderType)`;
   `GitProviderType` does not exist, and the unscoped `findByLoginIgnoreCase(String)` is absent as
   decided.
+
+## Update — 2026-12-22
+
+Corrects one name in § Decision "For defect 1".
+The lookup by kind is `OrganizationRepository.findByLoginIgnoreCaseAndProviderIdIn(String, Collection<Long>)`.
+The caller passes the IDs of the providers of its kind, which `IdentityProviderLookup.findByType` gives.
+The rule does not change: no lookup reads an organization by login alone.

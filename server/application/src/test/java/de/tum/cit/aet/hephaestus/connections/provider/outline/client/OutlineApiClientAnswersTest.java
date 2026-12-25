@@ -1,0 +1,189 @@
+package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import reactor.core.publisher.Mono;
+
+/**
+ * Which answers of Outline the client takes as a fact. A removal ends when the client says that a subscription is absent
+ * or deleted, so an incomplete answer must not say that.
+ */
+class OutlineApiClientAnswersTest extends BaseUnitTest {
+
+    private static final String SERVER_URL = "https://wiki.example.com";
+    private static final String KEY = "ol_api_secret";
+
+    private final AtomicInteger calls = new AtomicInteger();
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "200 | {\"success\":true}  | true",
+                "200 | {\"success\":false} | false",
+                "200 | {}                  | false",
+                "202 | {\"success\":true}  | false"
+            })
+    void shouldReportADeletedSubscriptionOnlyWhenOutlineConfirmsIt(int status, String body, boolean deleted) {
+        assertThat(answering(status, body).deleteWebhookSubscription(SERVER_URL, KEY, "sub-1"))
+                .isEqualTo(deleted);
+    }
+
+    @Test
+    void shouldFailWhenOutlineReturnsNoSubscriptionListing() {
+        var client = answering(200, "{}");
+
+        assertThatThrownBy(() -> client.listWebhookSubscriptions(SERVER_URL, KEY))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldFindASubscriptionOnALaterPage() {
+        String full = IntStream.range(0, 100)
+                .mapToObj(i -> "{\"id\":\"other-" + i + "\"}")
+                .collect(Collectors.joining(",", "{\"data\":[", "]}"));
+        var client = answering(200, full, "{\"data\":[{\"id\":\"sub-1\"}]}");
+
+        assertThat(client.listWebhookSubscriptions(SERVER_URL, KEY))
+                .hasSize(101)
+                .extracting(OutlineWebhookSubscription::getId)
+                .contains("sub-1");
+    }
+
+    @Test
+    void shouldReturnTheIdOfTheSubscriptionThatOutlineCreated() {
+        assertThat(create(answering(200, "{\"data\":{\"id\":\"sub-1\"}}"))).isEqualTo("sub-1");
+        assertThat(create(answering(200, "{}"))).isNull();
+    }
+
+    /** Outline can have created the subscription before it failed, and a second request would create another one. */
+    @Test
+    void shouldAskOnlyOnceForASubscriptionWhenOutlineFails() {
+        var client = answering(503, "{}");
+
+        assertThatThrownBy(() -> create(client)).isInstanceOf(OutlineApiException.class);
+
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldFailWhenTheAnswerHasNoDocument() {
+        assertThatThrownBy(() -> answering(200, "{}").findReadableDocument(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldReportAMissingDocumentOnlyWhenOutlineDoesNotHaveIt() {
+        assertThat(answering(404, "{\"error\":\"not_found\"}").getDocumentInfo(SERVER_URL, KEY, "doc-1"))
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    void shouldFailWhenOutlineRefusesToShowADocument(int status) {
+        var client = answering(status, "{}");
+
+        assertThatThrownBy(() -> client.getDocumentInfo(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"403, authorization_error", "403, permission_required", "404, not_found"})
+    void shouldFindNoReadableDocumentWhenOutlineHidesItOrDoesNotHaveIt(int status, String error) {
+        assertThat(answering(status, "{\"error\":\"" + error + "\"}").findReadableDocument(SERVER_URL, KEY, "doc-1"))
+                .isEmpty();
+    }
+
+    /** These say something about the key or the server, and nothing about the document or the collection. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "401 | {\"error\":\"authentication_required\"}",
+                "403 | {\"error\":\"user_suspended\"}",
+                "403 | {\"error\":\"authorization_error\",\"message\":\"API key does not have access to this resource\"}",
+                "403 | {\"error\":\"authorization_error\",\"message\":\"Access token does not have access to this resource\"}",
+                "503 | {}"
+            })
+    void shouldNotTakeARefusedKeyOrAFailureForAnAbsence(int status, String body) {
+        var client = answering(status, body);
+
+        assertThatThrownBy(() -> client.findReadableDocument(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> client.isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "200 | {\"data\":{\"id\":\"col-1\"}}           | false",
+                "403 | {\"error\":\"authorization_error\"}   | false",
+                "404 | {\"ok\":false,\"error\":\"not_found\"} | true"
+            })
+    void shouldReportADeletedCollectionOnlyWhenOutlineSaysSo(int status, String body, boolean deleted) {
+        assertThat(answering(status, body).isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+                .isEqualTo(deleted);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"403, <html>Forbidden</html>", "404, <html>Not Found</html>"})
+    void shouldFailWhenAProxyAnswersInPlaceOfOutline(int status, String body) {
+        var client = answering(status, body);
+
+        assertThatThrownBy(() -> client.getDocumentInfo(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> client.findReadableDocument(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> client.isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldReadTheTeamAndTheUserOfAKey() {
+        var client =
+                answering(200, "{\"data\":{\"team\":{\"id\":\"team-1\",\"name\":\"Acme\"},\"user\":{\"id\":\"u-1\"}}}");
+
+        assertThat(client.validateToken(SERVER_URL + "/", KEY)).isEqualTo(new OutlineIdentity("team-1", "Acme", "u-1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"data\":{}}", "{\"data\":{\"team\":{\"name\":\"Acme\"}}}"})
+    void shouldNotAcceptAKeyWhenOutlineNamesNoTeam(String body) {
+        var client = answering(200, body);
+
+        assertThatThrownBy(() -> client.validateToken(SERVER_URL, KEY)).isInstanceOf(OutlineApiException.class);
+    }
+
+    private static @Nullable String create(OutlineApiClient client) {
+        return client.createWebhookSubscription(
+                SERVER_URL, KEY, "Hephaestus", "https://heph.example.com/hook", "secret", List.of("documents.update"));
+    }
+
+    /** Answers each call with the next body, and every later call with the last one. */
+    private OutlineApiClient answering(int status, String... bodies) {
+        return OutlineClientFixture.client(
+                request -> Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
+                        .header("Content-Type", "application/json")
+                        .body(bodies[Math.min(calls.getAndIncrement(), bodies.length - 1)])
+                        .build()),
+                SERVER_URL);
+    }
+}

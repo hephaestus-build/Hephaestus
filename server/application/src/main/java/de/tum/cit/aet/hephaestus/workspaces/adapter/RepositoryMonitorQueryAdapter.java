@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,10 +17,20 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
     @Override
     @WorkspaceAgnostic(
             "Instance-wide repository exclusion finds monitor identities; withdrawal locks and rechecks each workspace")
-    public List<MonitorRef> findByNameIgnoringCase(String nameWithOwner) {
-        return monitors.findAllWithWorkspaceByNameIgnoringCase(nameWithOwner).stream()
-                .map(monitor -> new MonitorRef(
-                        Objects.requireNonNull(monitor.getWorkspace()).getId(), monitor.getId()))
+    public List<Long> workspacesMonitoring(long nativeId) {
+        return monitors.findWorkspaceIdsByNativeId(nativeId);
+    }
+
+    @Override
+    public List<Long> workspacesMonitoringPath(String nameWithOwner) {
+        return monitors.findWorkspaceIdsByNameWithOwner(nameWithOwner);
+    }
+
+    @Override
+    public List<MonitoredRepository> available(long workspaceId) {
+        return monitors.findByWorkspaceId(workspaceId).stream()
+                .filter(monitor -> monitor.getUnavailableSince() == null)
+                .map(monitor -> new MonitoredRepository(monitor.getNameWithOwner(), monitor.getNativeId()))
                 .toList();
     }
 }

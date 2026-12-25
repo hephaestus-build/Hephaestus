@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixt
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
@@ -12,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +33,9 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private GitLabProjectProcessor gitLabProjects;
+
+    @Autowired
+    private ConnectedRepositories repositories;
 
     private RepositoryToMonitor monitor(String slug) {
         return monitor(slug, ensureGitHubProvider());
@@ -93,7 +99,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         provider.recordRepositoryLoss(stale);
         var lost = reload(monitor);
 
-        assertThat(gitLabProjects.processGraphQlResponse(project, null, source, stale))
+        assertThat(gitLabProjects.processGraphQlResponse(project, null, providerId, stale))
                 .isNotNull();
         var afterStale = reload(monitor);
         assertThat(afterStale.getUnavailableSince()).isEqualTo(lost.getUnavailableSince());
@@ -101,7 +107,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(afterStale.getRepositoryVisibilityConfirmedAt()).isNull();
 
         var fresh = provider.beginReadersProof(scope, id, nativeId, providerId);
-        assertThat(gitLabProjects.processGraphQlResponse(project, null, source, fresh))
+        assertThat(gitLabProjects.processGraphQlResponse(project, null, providerId, fresh))
                 .isNotNull();
         var recovered = reload(monitor);
         assertThat(recovered.getUnavailableSince()).isNull();
@@ -193,5 +199,56 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         provider.retryUnavailableRepository(scope, monitor.getId());
         assertThat(provider.deferUnavailableRepository(scope, monitor.getId())).isFalse();
         assertThat(provider.isRepositoryUnavailable(scope, monitor.getId())).isTrue();
+    }
+
+    @Test
+    void shouldGiveConnectionsNothingForAWorkspaceThatFollowsNoRepository() {
+        monitor("follows");
+        var empty = createWorkspace("empty", "empty", "empty", AccountType.ORG, persistUser("empty-owner"));
+
+        assertThat(repositories.followedIds(empty.getId())).isEmpty();
+        assertThat(repositories.reachableIds(empty.getId())).isEmpty();
+        assertThat(repositories.names(empty.getId(), Set.of(123L))).isEmpty();
+        assertThat(repositories.workspacesFollowing("course/project")).doesNotContain(empty.getId());
+    }
+
+    @Test
+    void shouldAskConnectionsToReachOnlyTheRepositoriesThatTheProviderStillHas() {
+        var missing = monitor("missing");
+        var workspace = Objects.requireNonNull(missing.getWorkspace());
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "course/another", 456L));
+        long scope = workspace.getId();
+        lose(scope, missing.getId());
+        lose(scope, missing.getId());
+
+        assertThat(repositories.reachableIds(scope)).containsExactly(456L);
+        assertThat(repositories.followedIds(scope)).containsExactlyInAnyOrder(123L, 456L);
+        assertThat(repositories.names(scope, Set.of(456L, 123L, 789L)))
+                .containsExactly("course/another", "course/project");
+        assertThat(repositories.names(scope, Set.of(123L))).containsExactly("course/project");
+        assertThat(repositories.workspacesFollowing("course/project")).containsExactly(scope);
+    }
+
+    /** An event of one repository reaches each workspace that follows it. Admission decides later about a paused one. */
+    @Test
+    void shouldNameEachWorkspaceThatFollowsTheRepositoryUntilItStops() {
+        var first = monitor("first");
+        var second = monitor("second");
+        long active = Objects.requireNonNull(first.getWorkspace()).getId();
+        long paused = Objects.requireNonNull(second.getWorkspace()).getId();
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", paused);
+
+        for (int call = 0; call < 2; call++) {
+            assertThat(repositories.workspacesFollowing("course/project")).containsExactly(active, paused);
+            assertThat(repositories.workspacesFollowing("Course/Project")).isEmpty();
+            assertThat(repositories.followedIds(paused)).containsExactly(123L);
+        }
+
+        monitors.deleteById(first.getId());
+        assertThat(repositories.workspacesFollowing("course/project")).containsExactly(paused);
+        assertThat(repositories.followedIds(active)).isEmpty();
+        assertThat(repositories.reachableIds(active)).isEmpty();
+        assertThat(repositories.names(active, Set.of(123L))).isEmpty();
+        assertThat(repositories.followedIds(paused)).containsExactly(123L);
     }
 }

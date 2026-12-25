@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { assert, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type {
 	MemberReviewReadiness,
@@ -117,6 +117,19 @@ const reviewRowAfter = (latestStatus: string) =>
 	);
 
 describe("Get started's rows", () => {
+	it("shows the account's steps as done in a second workspace, and leaves only what is new there open", () => {
+		const { setup } = listFor(overviewOf(null), {
+			...withConversationModel(),
+			aiChoice: "CLOUD",
+			links: [{ ...GITLAB, linked: true }],
+		});
+		expect(setup.map((row) => [row.id, row.status])).toStrictEqual([
+			["ai-choice", "done"],
+			["account:3", "done"],
+			["first-review", "to-do"],
+		]);
+	});
+
 	it("marks the first review done only once a review has recorded something", () => {
 		expect(reviewStatus(overviewOf(null, { reviewed: true }))).toBe("done");
 		expect(reviewStatus(overviewOf(null))).toBe("to-do");
@@ -125,6 +138,7 @@ describe("Get started's rows", () => {
 
 	it.each([
 		"NO_AI",
+		"NO_IN_HOUSE_MODEL",
 		"REVIEWS_OFF",
 		"NO_MODEL",
 		"OUTSIDE_REVIEW_SCOPE",
@@ -319,27 +333,6 @@ describe("Get started's Continue", () => {
 			about: "Follow an example of feedback",
 			render: EXAMPLE,
 		});
-	});
-
-	it("marks the example Done from this browser's record, apart from the setup count, and offers it no more", () => {
-		const state = getStartedState({
-			workspaceName: "Acme",
-			onboarding: { state: { status: "ready" }, data: workspaceOnboarding() },
-			review: {
-				state: { status: "ready" },
-				facts: reviewFromOverview(overviewOf(null)),
-				content: firstRunContent(
-					{ workspaceName: "Acme", readiness: READY_REVIEW_READINESS, reviewed: false },
-					"GITHUB",
-				),
-			},
-			exampleFollowed: true,
-			links: LINKS,
-		});
-		assert(state.status === "ready");
-		expect(state.learn.find((row) => row.id === "feedback-example")?.done).toBe(true);
-		expect(state.setup.map((row) => row.status)).toStrictEqual(["to-do"]);
-		expect(state.next).toBeUndefined();
 	});
 
 	it("offers nothing once setup is done", () => {

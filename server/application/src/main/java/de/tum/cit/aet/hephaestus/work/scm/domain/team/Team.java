@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import jakarta.persistence.CascadeType;
@@ -8,26 +9,37 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+// Each write names only the columns that it changed, so a sync that read a team before another one set its
+// organization does not take that organization away again.
+@DynamicUpdate
 @Entity
 @Table(
         name = "team",
         uniqueConstraints = {
             @UniqueConstraint(
-                    name = "uk_team_provider_organization_slug",
-                    columnNames = {"provider_id", "organization", "slug"}),
+                    name = "uk_team_organization_slug",
+                    columnNames = {"organization_id", "slug"}),
             @UniqueConstraint(
                     name = "uq_team_provider_native_id",
                     columnNames = {"provider_id", "native_id"}),
@@ -46,8 +58,8 @@ public class Team extends BaseGitServiceEntity {
      * For GitHub: the team slug (e.g., "backend-core").
      * For GitLab: relative path from root group (e.g., "group1/alpha").
      * <p>
-     * Combined with {@code organization} and {@code provider_id}, this forms
-     * the natural key for team lookups.
+     * A label that the provider can give to another team. Find a team by {@code provider_id}
+     * and {@code native_id}.
      */
     @NonNull
     @Column(length = 512)
@@ -60,7 +72,23 @@ public class Team extends BaseGitServiceEntity {
     @Enumerated(EnumType.STRING)
     private Privacy privacy;
 
-    private String organization;
+    /**
+     * The GitHub organization or the connected GitLab group that the team belongs to, found by its provider ID.
+     * Empty while no ID proves one: then no workspace shows the team and no sync removes it, until the sync of its own
+     * organization lists it.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id", foreignKey = @ForeignKey(name = "fk_team_organization"))
+    @ToString.Exclude
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private @Nullable Organization organization;
+
+    /**
+     * Since when the team has no organization: the time of the upgrade that found no proof by ID. A check constraint
+     * demands it for each team without an organization. Its retention counts from here and not from the last sync,
+     * because no sync could claim the team before that upgrade.
+     */
+    private @Nullable Instant organizationMissingSince;
 
     @NonNull
     @Column(length = 512)
@@ -86,6 +114,20 @@ public class Team extends BaseGitServiceEntity {
     @OneToMany(mappedBy = "team", cascade = CascadeType.REMOVE, orphanRemoval = true)
     @ToString.Exclude
     private Set<TeamMembership> memberships = new HashSet<>();
+
+    public void setOrganization(Organization organization) {
+        this.organization = organization;
+        this.organizationMissingSince = null;
+    }
+
+    /** The present login of the organization, only to show it. */
+    public @Nullable String getOrganizationLogin() {
+        return organization == null ? null : organization.getLogin();
+    }
+
+    public boolean belongsTo(long organizationId) {
+        return organization != null && Objects.equals(organization.getId(), organizationId);
+    }
 
     public void addMembership(TeamMembership membership) {
         memberships.add(membership);

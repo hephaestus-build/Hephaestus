@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails.FileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange.ChangeType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.diff.Edit;
 import org.eclipse.jgit.diff.RawTextComparator;
+import org.eclipse.jgit.errors.CorruptObjectException;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.PersonIdent;
@@ -89,15 +91,43 @@ final class GitCommitWalks {
         }
     }
 
-    void forEachCommitMessage(Repository repo, String base, String head, Consumer<String> consumer) throws IOException {
+    void forEachCommitSignature(Repository repo, String base, String head, Consumer<CommitSignature> consumer)
+            throws IOException {
+        ObjectId from = repo.resolve(base);
+        ObjectId to = repo.resolve(head);
+        if (from == null || to == null) {
+            throw new IllegalStateException("The mirror does not hold the pinned range " + base + ".." + head);
+        }
         try (RevWalk walk = new RevWalk(repo)) {
-            walk.markStart(walk.parseCommit(repo.resolve(head)));
-            walk.markUninteresting(walk.parseCommit(repo.resolve(base)));
-            for (RevCommit commit : walk) {
+            walk.setRetainBody(false);
+            walk.markStart(walk.parseCommit(to));
+            walk.markUninteresting(walk.parseCommit(from));
+            // The walk's iterator would throw a commit it cannot read as an unchecked RevWalkException.
+            for (RevCommit commit = walk.next(); commit != null; commit = walk.next()) {
                 checkInterrupted();
-                consumer.accept(commit.getFullMessage());
+                walk.parseBody(commit);
+                consumer.accept(signature(commit));
+                commit.disposeBody();
             }
         }
+    }
+
+    /** As {@link #details}, JGit reports some malformed objects unchecked. */
+    private static CommitSignature signature(RevCommit commit) {
+        try {
+            return new CommitSignature(
+                    commit.getName(),
+                    address(commit.getAuthorIdent()),
+                    address(commit.getCommitterIdent()),
+                    commit.getFullMessage());
+        } catch (RuntimeException e) {
+            throw new GitOperationException("Cannot read commit " + commit.getName(), e);
+        }
+    }
+
+    /** Empty when the commit names no readable person. */
+    private static String address(@Nullable PersonIdent person) {
+        return person == null || person.getEmailAddress() == null ? "" : person.getEmailAddress();
     }
 
     void forEachMissingCommit(
@@ -122,7 +152,8 @@ final class GitCommitWalks {
             throws IOException {
         List<RevCommit> page = new ArrayList<>(PAGE_SIZE);
         int capturedPages = 0;
-        for (RevCommit commit : walk) {
+        // The walk's iterator would throw a commit it cannot read as an unchecked RevWalkException.
+        for (RevCommit commit = walk.next(); commit != null; commit = walk.next()) {
             checkInterrupted();
             page.add(commit);
             if (page.size() == PAGE_SIZE) {
@@ -162,9 +193,21 @@ final class GitCommitWalks {
         return any;
     }
 
+    /** Reads one commit. Only JGit runs here, and it reports some malformed objects unchecked, such as a bad date. */
     private static CommitDetails details(Repository repo, RevCommit commit) throws IOException {
+        try {
+            return readDetails(repo, commit);
+        } catch (RuntimeException e) {
+            throw new GitOperationException("Cannot read commit " + commit.getName(), e);
+        }
+    }
+
+    private static CommitDetails readDetails(Repository repo, RevCommit commit) throws IOException {
         PersonIdent author = commit.getAuthorIdent();
         PersonIdent committer = commit.getCommitterIdent();
+        if (author == null || committer == null) {
+            throw new CorruptObjectException(commit.getId(), "no readable author or committer");
+        }
         List<FileChange> changes = fileChanges(repo, commit);
         int additions = 0;
         int deletions = 0;

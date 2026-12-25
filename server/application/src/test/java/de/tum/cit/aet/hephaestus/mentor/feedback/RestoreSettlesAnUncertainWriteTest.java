@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,12 +14,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -35,9 +36,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -46,13 +45,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import java.sql.Timestamp;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -133,16 +127,22 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
     }
 
     /**
-     * The person withdrew the copy from its card while its write was uncertain. The restore check finds both started
-     * copies on the work, so the withdrawal queues their retraction, and the command waits for it.
+     * An earlier release withdrew the copy while its write was uncertain. The restore check finds both started copies on
+     * the work, so the withdrawal queues their retraction.
      */
     @Test
-    void shouldQueueTheRetractionAndKeepThePendingWithdrawWhenTheRestoreCheckRecoversTheStartedCopies() {
+    void shouldQueueTheRetractionOfAWithdrawnCopyWhenTheRestoreCheckRecoversTheStartedCopies() {
         prepare(true);
         long workspaceId = workspace.getId();
         var uncertain = leaveBothCopiesUncertain();
         var reconciling = reconcilingSend(uncertain);
-        UUID operationId = pendingWithdraw();
+        jdbc.update(
+                "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)"
+                        + " VALUES(?,?,?,'WITHDRAW',?,'Withdrawn from the practice page.')",
+                UUID.randomUUID(),
+                workspaceId,
+                feedbackId,
+                developerId);
         markHistory(
                 TARGET,
                 List.of(
@@ -163,14 +163,6 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                         Long.class, workspaceId, FeedbackSendQueue.lane(feedbackId) + ":"))
                 .as("the withdrawal queues the retraction of the recovered copies")
                 .isOne();
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForMap(
-                                "SELECT state,reason,settled_at FROM card_command WHERE workspace_id=? AND operation_id=?",
-                                workspaceId,
-                                operationId))
-                .containsEntry("state", "PENDING")
-                .containsEntry("reason", null)
-                .containsEntry("settled_at", null);
         assertThat(jdbc.queryForObject(
                         "SELECT action FROM feedback_decision WHERE workspace_id=? AND feedback_id=?"
                                 + " ORDER BY decided_at DESC, id DESC LIMIT 1",
@@ -209,11 +201,11 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         String project = monitorRestoreProject(kind, number);
         String providerTarget =
                 kind == IntegrationKind.GITLAB ? "gitlab:" + number + "!" + number : "github:" + number + "#" + number;
-        long workspaceId = workspace.getId();
-        doReturn(Optional.of(providerTarget)).when(deliveryTargets).find(workspaceId, itemId);
-        doReturn(Optional.of(new WorkRestoreTarget.Target(providerTarget, itemId, null, AT)))
-                .when(restoreTargets)
-                .restoreTarget(workspaceId, itemId);
+        workIs(
+                itemId,
+                providerTarget,
+                kind == IntegrationKind.GITLAB ? ScriptedGitLabNotes.SERVER : "https://github.com",
+                project);
         prepare(true);
         var uncertain = leaveBothCopiesUncertain();
         var summary = children().getFirst();
@@ -280,19 +272,18 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                                 gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, origin)))
                 : ensureGitHubProvider();
         String owner = workspace.getAccountLogin();
-        ConnectionConfig config = isGitLab
-                ? new ConnectionConfig.GitLabConfig(origin, (long) number, null, Set.of(), null)
-                : new ConnectionConfig.GitHubPatConfig(owner, origin, Set.of());
-        var connection = new Connection(workspace, kind, null, config);
+        ConnectionConfig config =
+                isGitLab ? new GitLabConfig(origin, (long) number, null) : new GitHubPatConfig(origin);
+        var connection = new Connection(workspace.getId(), kind, config);
         connection.setCredentials(new BearerToken("restore-test-token", null), credentials);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
 
         String name = "restore-" + number;
         String project = owner + "/" + name;
         var repository = new Repository();
         repository.setNativeId((long) number);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(name);
         repository.setNameWithOwner(project);
         repository.setHtmlUrl(origin + "/" + project);
@@ -457,47 +448,6 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         int generation = Objects.requireNonNull(original.gen()) + 1;
         var newerKey = deliveryKey(TARGET, FeedbackSendAction.POST, generation);
         return marker(TARGET, newerKey, generation, Objects.requireNonNull(original.part()));
-    }
-
-    /**
-     * The rows that the card's {@code WITHDRAW} stores for the copy: the person's decision and the open command of a
-     * practice-page card.
-     */
-    private UUID pendingWithdraw() {
-        long workspaceId = workspace.getId();
-        UUID page = feedback.saveAndFlush(Feedback.builder()
-                        .id(UUID.randomUUID())
-                        .workspaceId(workspaceId)
-                        .reviewId(reviewId)
-                        .developerId(developerId)
-                        .destination(FeedbackDestination.PRACTICE_PAGE)
-                        .state(FeedbackState.DELIVERED)
-                        .body("Add a focused regression test.")
-                        .createdAt(AT)
-                        .deliveredAt(AT)
-                        .build())
-                .getId();
-        Instant confirmedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        jdbc.update(
-                "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)"
-                        + " VALUES(?,?,?,'WITHDRAW',?,'Withdrawn from the practice page.',?)",
-                UUID.randomUUID(),
-                workspaceId,
-                feedbackId,
-                developerId,
-                Timestamp.from(confirmedAt));
-        UUID operationId = UUID.randomUUID();
-        // Its row security needs the workspace owner context that a card request sets, so the fixture writes as owner.
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "INSERT INTO card_command(operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,"
-                                + "confirmed_at) VALUES(?,?,?,?,'WITHDRAW','PENDING',?)",
-                        operationId,
-                        workspaceId,
-                        page,
-                        feedbackId,
-                        Timestamp.from(confirmedAt));
-        return operationId;
     }
 
     /** Holds the restore barrier, rechecks the feedback, and returns the send that reconciles {@code uncertain}. */

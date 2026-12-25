@@ -48,12 +48,12 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-@Component
+@TestComponent
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeModelTestFixtures {
@@ -307,8 +307,9 @@ public class PracticeModelTestFixtures {
         jdbc.update(
                 """
                 INSERT INTO review_item_copied_identity
-                    (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id)
-                VALUES (?,?,?,?,?,?,?,?)
+                    (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id,
+                     only_named,made_change)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
                 """,
                 result.getWorkspaceId(),
                 result.getReviewId(),
@@ -317,7 +318,9 @@ public class PracticeModelTestFixtures {
                 person.providerType(),
                 person.providerOrigin(),
                 person.subject(),
-                person.teamId());
+                person.teamId(),
+                person.onlyNamed(),
+                person.madeChange());
     }
 
     @Transactional

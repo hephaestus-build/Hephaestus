@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
@@ -28,16 +27,15 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Retention chooses the results it deletes only under FOR UPDATE. The JPA write lock (FOR NO KEY UPDATE) lets a new
- * feedback citation in, so a result could then stay while the advice written from it lost its text.
+ * feedback citation in after that choice.
  */
 class ResultRetentionLockOrderTest extends BaseUnitTest {
     private static final long WORKSPACE = 7L;
 
     @Test
-    void shouldLockTheCandidatesForUpdateBeforeChoosingTheSetThatItRedactsAndDeletes() {
+    void shouldLockTheCandidatesForUpdateBeforeChoosingTheSetThatItDeletes() {
         var reviews = mock(ReviewRepository.class);
         var results = mock(ResultRepository.class);
-        var erasure = mock(FeedbackErasure.class);
         UUID candidate = UUID.randomUUID();
         UUID review = UUID.randomUUID();
         var result = mock(Result.class);
@@ -51,7 +49,7 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
         var service = new ResultRetentionService(
                 reviews,
                 results,
-                erasure,
+                mock(FeedbackErasure.class),
                 mock(ScanReportService.class),
                 mock(ScanReportRepository.class),
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
@@ -61,10 +59,9 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
 
         service.purgeWorkspace(WORKSPACE, Instant.now());
 
-        var order = inOrder(results, erasure);
+        var order = inOrder(results);
         order.verify(results).lockInIdOrder(eq(WORKSPACE), any());
         order.verify(results).withoutFeedbackBasis(eq(WORKSPACE), any());
-        order.verify(erasure).beforeResultsDeleted(WORKSPACE, List.of(candidate), AdviceStaleCause.RETENTION);
         order.verify(results).deleteWithoutFeedbackBasis(eq(WORKSPACE), any());
     }
 }

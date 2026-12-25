@@ -63,7 +63,11 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
                         .toList())
                 .stream()
                 .collect(Collectors.toMap(Repository::getId, Function.identity()));
-        repositoryRows.values().forEach(repository -> access.authorize(workspaceId, repository));
+        var providers = access.providersFor(repositoryRows.values());
+        repositoryRows
+                .values()
+                .forEach(repository -> access.authorize(
+                        workspaceId, repository, Objects.requireNonNull(providers.get(repository.getProviderId()))));
         Map<Long, Instant> result = new HashMap<>();
         for (var row : complete) {
             Instant at = row.getMergedAt();

@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -17,12 +19,16 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Public-channel membership is a fenced, durable effect; unknown writes read membership before any retry. */
@@ -31,6 +37,8 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class SlackJoinAdapter implements ActionAdapter {
     private static final Duration REREAD = Duration.ofMinutes(1);
+
+    private static final Duration UNTIL_RESUME = Duration.ofMinutes(5);
 
     /** The restore reason of a join whose workspace has no Slack credential that can read the channel any more. */
     static final String NO_CONNECTION = "NO_CONNECTION";
@@ -71,7 +79,8 @@ class SlackJoinAdapter implements ActionAdapter {
     private final ObjectProvider<SlackMessageService> clients;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
-    private final ConnectionService connections;
+    private final SlackConnections connections;
+    private final WorkspaceSummaryQuery workspaces;
     private final ObjectMapper mapper;
 
     @Override
@@ -82,6 +91,20 @@ class SlackJoinAdapter implements ActionAdapter {
     @Override
     public ActionVariants variants() {
         return ActionVariants.one(SlackChannelJoin.class);
+    }
+
+    /** A join that ends has no way back, so it waits for the resume. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WAITS;
+    }
+
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        var join = mapper.treeToValue(payload, SlackChannelJoin.class);
+        long workspace = Objects.requireNonNull(workspaceId);
+        // The channel stays locked until the join's start commits, so its setup cannot change in between.
+        return channels.findForUpdate(workspace, join.channelId()).isPresent() && wanted(workspace, join);
     }
 
     @Override
@@ -100,7 +123,7 @@ class SlackJoinAdapter implements ActionAdapter {
                 || found.info().archived()) return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
         if (found.info().member()) return new ActionResult.Done(join.channelId());
         if (found.info().privateChannel()) return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
-        if (attempt.writeStarted()) return new ActionResult.Retry(Duration.ZERO);
+        if (attempt.writeStarted()) return new ActionResult.Absent(Duration.ZERO, true);
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         try {
             client.joinPublicChannel(workspace, join.channelId());
@@ -108,8 +131,10 @@ class SlackJoinAdapter implements ActionAdapter {
         } catch (SlackSendException failed) {
             if ("silent_mode_engaged".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
+            // The workspace stopped during this attempt, before anything left.
+            if (failed.isNotConnected() && !active(workspace)) return new ActionResult.NotWritten(UNTIL_RESUME);
             if (failed.isRateLimited())
-                return new ActionResult.Defer(
+                return new ActionResult.NotWritten(
                         Duration.ofMillis(Math.max(REREAD.toMillis(), failed.retryAfterMillis())));
             return failed.isOutcomeUnknown()
                     ? new ActionResult.Reread(REREAD)
@@ -134,7 +159,7 @@ class SlackJoinAdapter implements ActionAdapter {
         if (client == null) return new CheckResult.Unprovable(ActionStopReason.NOT_CONFIGURED.name());
         SlackMessageService.ConversationLookup lookup;
         try {
-            lookup = client.lookupConversationDetailed(workspace, join.channelId());
+            lookup = client.lookupConversationDetailed(workspace, join.channelId(), ConnectionPurpose.RESTORE_READBACK);
         } catch (MissingCredentialKeyException | CredentialUnreadableException unreadable) {
             return new CheckResult.Unprovable(NO_CONNECTION);
         }
@@ -152,6 +177,10 @@ class SlackJoinAdapter implements ActionAdapter {
         };
     }
 
+    private boolean active(long workspace) {
+        return workspaces.findState(workspace).filter(WorkspaceState::active).isPresent();
+    }
+
     /** The join's channel row, consent setup and Slack team are still the ones it was proposed for. */
     private boolean wanted(long workspace, SlackChannelJoin join) {
         Long revision = events.findLatestSetupRevision(workspace, join.channelId());
@@ -162,8 +191,8 @@ class SlackJoinAdapter implements ActionAdapter {
                         .isPresent()
                 && (revision == null ? 0L : revision) == join.setupRevision()
                 && connections
-                        .findSlackConfig(workspace)
-                        .filter(config -> join.teamId().equals(config.teamId()))
+                        .findActiveTeamId(workspace)
+                        .filter(join.teamId()::equals)
                         .isPresent();
     }
 }

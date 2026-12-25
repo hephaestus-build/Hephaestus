@@ -10,18 +10,21 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
@@ -30,18 +33,19 @@ import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDataSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabRepositorySync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncStatistics;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
@@ -50,7 +54,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -115,7 +119,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private SourceConnections sources;
 
     enum Provider {
         GITHUB,
@@ -130,6 +134,9 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private SyncConnections syncConnections;
 
     @Autowired
     private SyncJobRepository jobRepository;
@@ -154,6 +161,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
     private SyncJobService jobs;
     private LockProvider otherReplica;
     private String lockName = "";
+    private long workspaceId;
     private long connectionId;
     private @Nullable AnnotationConfigApplicationContext server;
     private @Nullable WebServer webServer;
@@ -161,7 +169,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
     @BeforeEach
     void setUp() {
         // The server context stops this instance on close; the shared test context keeps its own.
-        jobs = new SyncJobService(jobRepository, connectionRepository, workspaceQueries, events, transactions);
+        jobs = new SyncJobService(jobRepository, syncConnections, workspaceQueries, events, transactions);
         otherReplica = new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
                 .withJdbcTemplate(jdbc)
                 .usingDbTime()
@@ -421,6 +429,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 "scheduled-group",
                 AccountType.ORG,
                 persistUser("scheduled-owner"));
+        workspaceId = workspace.getId();
         connectionId = connectionRepository
                 .saveAndFlush(activeConnection(workspace, provider))
                 .getId();
@@ -438,7 +447,6 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
 
     private GitHubDataSyncScheduler gitHubScheduler(List<SyncSession> sessions, Executor executor) {
         SyncTargetProvider targets = mock(SyncTargetProvider.class);
-        when(targets.getSyncStatistics()).thenReturn(new SyncStatistics(1, 0, 0, 1, false));
         when(targets.getSyncSessions(IntegrationKind.GITHUB)).thenAnswer(ignored -> {
             scheduledSync.set(Thread.currentThread());
             return sessions;
@@ -452,19 +460,21 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 targets,
                 properties(),
                 executor,
-                connectionQueries,
+                sources,
                 jobs,
                 new GitHubScopeSync(
                         targets,
                         contextProvider(),
+                        mock(WorkspaceRepositoryMonitorService.class),
                         mock(GitHubDataSyncService.class),
                         mock(GitHubDeletionSweepService.class),
                         mock(GitHubSubIssueSyncService.class),
                         issueTypes,
                         mock(GitHubIssueDependencySyncService.class),
                         mock(GitHubTeamSyncService.class),
-                        mock(RateLimitTracker.class),
-                        mock(GitHubHeadCheckRunsReread.class)));
+                        mock(GitHubGraphQlClientProvider.class),
+                        mock(GitHubHeadCheckRunsReread.class),
+                        SourceWritesFixture.over(transactions)));
     }
 
     private GitLabDataSyncScheduler gitLabScheduler(List<SyncSession> sessions, Executor executor) {
@@ -474,16 +484,17 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
             scheduledSync.set(Thread.currentThread());
             return sessions;
         });
-        GitLabWorkspaceInitializationService initialization = mock(GitLabWorkspaceInitializationService.class);
-        when(initialization.initializeIfWebhookMissing(sessions.getFirst().scopeId()))
+        GitLabIssueTypeSyncService issueTypes = mock(GitLabIssueTypeSyncService.class);
+        when(issueTypes.syncIssueTypesForGroup(
+                        sessions.getFirst().scopeId(), sessions.getFirst().accountLogin()))
                 .thenAnswer(ignored -> {
                     passGate();
-                    return false;
+                    return 0;
                 });
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 targets,
                 mock(RepositoryRepository.class),
-                mock(GitLabRateLimitTracker.class),
+                mock(GitLabGraphQlClientProvider.class),
                 mock(WorkspaceActorSelector.class),
                 mock(GitLabProjectSyncService.class),
                 mock(ActivityLedgerRepair.class),
@@ -502,19 +513,19 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 targets,
                 properties(),
                 executor,
-                connectionQueries,
+                sources,
                 jobs,
                 new GitLabScopeSync(
                         targets,
                         contextProvider(),
                         mock(GitLabDeletionSweepService.class),
-                        initialization,
+                        mock(GitLabOrganizationLinkService.class),
                         mock(GitLabRepositoryMonitors.class),
                         workspaceLookup,
                         repositorySync,
                         null,
                         null,
-                        null,
+                        issueTypes,
                         null,
                         null));
     }
@@ -575,8 +586,8 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
 
     private SyncJob latestJob() {
         return jobRepository
-                .findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        connectionId, EnumSet.allOf(SyncJobStatus.class))
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspaceId, connectionId, EnumSet.allOf(SyncJobStatus.class))
                 .orElseThrow();
     }
 
@@ -600,17 +611,10 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
 
     private static Connection activeConnection(Workspace workspace, Provider provider) {
         Connection connection = provider == Provider.GITHUB
-                ? new Connection(
-                        workspace,
-                        IntegrationKind.GITHUB,
-                        workspace.getAccountLogin(),
-                        new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of()))
+                ? new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null))
                 : new Connection(
-                        workspace,
-                        IntegrationKind.GITLAB,
-                        workspace.getAccountLogin(),
-                        new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                        workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connection;
     }
 

@@ -22,17 +22,15 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.connection.api.PatWorkspaceRegistryController;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackController;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationClaimController;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationController;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.conversation.support.OwnSupportShareController;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityController;
 import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
@@ -45,9 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookController;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationClaimController;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightController;
+import de.tum.cit.aet.hephaestus.work.project.HostCaptureDeletionController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -58,6 +54,7 @@ import de.tum.cit.aet.hephaestus.workspaces.onboarding.AccountAiChoiceController
 import de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingController;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostPairingController;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostTeamController;
+import de.tum.cit.aet.hephaestus.workspaces.project.HostWorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectJoinController;
 import de.tum.cit.aet.hephaestus.workspaces.project.UserHostPairingController;
 import java.lang.annotation.Annotation;
@@ -115,7 +112,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
      * GitHub and GitLab. They work on the identifiers of the provider and reach a workspace through the relationships of
      * the entities, so the domain above them filters by workspace.
      */
-    static final Pattern SOURCE_CONTROL = Pattern.compile(Pattern.quote(BASE_PACKAGE) + "\\.[a-z]+\\.scm(?:\\..*)?");
+    static final Pattern SOURCE_CONTROL = Pattern.compile(
+            Pattern.quote(BASE_PACKAGE) + "\\.(?:[a-z]+\\.scm|connections\\.provider\\.git(?:hub|lab))(?:\\..*)?");
 
     /**
      * The SQL of a {@code @Query} or {@code @NativeQuery} method. ArchUnit exposes only directly declared
@@ -310,9 +308,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // (ActivityControllerIntegrationTest).
             NotificationPreferencesController.class,
             MyProductFeedbackController.class,
-            // The caller's own support shares: each read binds the caller's account, and a share names its workspace
-            // only for display (SupportShareIntegrationTest).
-            OwnSupportShareController.class,
             // The caller's own memberships: the workspaces come from their active membership rows, and each one is
             // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
             WorkAcrossWorkspacesController.class,
@@ -324,18 +319,11 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
-            PatWorkspaceRegistryController.class,
-            GitLabPreflightController.class,
+            GitLabTokenValidationController.class,
             // Unauthenticated provider deliveries and redirects. The workspace comes from the verified payload or the
             // signed state, never from the request.
             WebhookController.class,
-            GitLabConnectionWebhookController.class,
-            OutlineWebhookController.class,
             OAuthCallbackController.class,
-            // The Slack request signature: the workspace is the one active connection of the signed team. An unbound
-            // team resolves to none (SlackWorkspaceResolverIntegrationTest), and so do two matches
-            // (ConnectionServiceTest), which the database refuses to store.
-            SlackInteractivityController.class,
             // GitHub's own authorization: the caller's linked GitHub user must reach the installation in the path.
             GitHubInstallationClaimController.class,
             // The sandbox token: the sandbox's own row names the workspace, and a run in the path resolves only
@@ -351,6 +339,11 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // choose one. A route of one team is under its workspace (WorkspaceHostTeamController;
             // HostClientSessionIntegrationTest).
             HostTeamController.class,
+            // The same session without a team: the account's own workspaces, and the delete of a board that it
+            // captured, which must also work after the account left the workspace
+            // (HostPrivateReviewControllerIntegrationTest).
+            HostWorkspaceController.class,
+            HostCaptureDeletionController.class,
             // A pairing request precedes any account, team and workspace; the caller's own read, approval and refusal
             // name none (HostPairingIntegrationTest).
             HostPairingController.class,
@@ -554,6 +547,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             boolean hasWorkspaceAwareDependency = dependencies.contains("SyncTargetProvider")
                                     || dependencies.contains("SyncContextProvider")
                                     || dependencies.contains("WorkspaceLookup")
+                                    || dependencies.contains("ActiveWorkspaceIds")
+                                    || dependencies.contains("WorkspaceProviderAccounts")
                                     || dependencies.contains("WorkspaceRepository")
                                     || dependencies.contains("WorkspaceService")
                                     ||
@@ -565,9 +560,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         javaClass,
                                         String.format(
                                                 "SCHEDULED JOB CONTEXT: %s has @Scheduled methods but no workspace"
-                                                        + " iteration dependencies. Add SyncTargetProvider or"
-                                                        + " WorkspaceLookup to iterate workspaces and set context, or"
-                                                        + " mark it @WorkspaceAgnostic if truly system-wide.",
+                                                        + " iteration dependencies. Add SyncTargetProvider,"
+                                                        + " WorkspaceLookup, ActiveWorkspaceIds or"
+                                                        + " WorkspaceProviderAccounts to iterate workspaces and set"
+                                                        + " context, or mark it @WorkspaceAgnostic if truly system-wide.",
                                                 javaClass.getSimpleName())));
                             }
                         }
@@ -663,10 +659,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "Comment", // Through PR -> repository.organization.workspaceId
                                         "Commit", // Through repository.organization.workspaceId
                                         "BotCommand", // BotCommandReceivedEvent carries workspaceId directly
-                                        "WorkspaceCreatedEvent", // Carries workspaceId + kind
+                                        "WorkspaceCreatedEvent", // Carries workspaceId directly
                                         "ConnectionCredentialsReplacedEvent", // Carries workspaceId and connectionId
                                         // explicitly
-                                        "IntegrationAttentionChangedEvent", // Carries an explicit workspaceId and
+                                        "ConnectionProblemChangedEvent", // Carries an explicit workspaceId and
                                         // connectionId
                                         "ProductFeedbackSubmittedEvent", // Instance-admin fan-out; submission UUID
                                         "ProductFeedbackCleanupNeedsActionEvent", // Instance-admin fan-out; cleanup
@@ -677,7 +673,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // account
                                         // covers instance or workspace feedback
                                         // ConnectionLifecycleEvent.Activated / .Deactivated carry workspaceId directly
-                                        // (published from ConnectionService.transition; consumed by vendor adapters).
+                                        // (published from ConnectionLifecycle; consumed by vendor adapters).
                                         "Activated",
                                         "Deactivated",
                                         "SyncStateChangedEvent", // Carries workspaceId directly
@@ -708,6 +704,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
+                                        // The @WorkspaceAgnostic sweeper reprices calls that share one instance price.
+                                        "LlmModelPriceCompletedEvent",
                                         // An account-wide security change; an unlink ends the account's Slack grants
                                         // in every workspace of that link.
                                         "AccountSecurityChangedEvent",

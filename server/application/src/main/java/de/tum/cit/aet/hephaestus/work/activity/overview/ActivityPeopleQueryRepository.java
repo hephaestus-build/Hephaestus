@@ -7,17 +7,21 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCoverageDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.ActivityWorkReferenceDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.workspaces.framework.MonitoredRepositoryScope;
+import de.tum.cit.aet.hephaestus.workspaces.resource.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -26,54 +30,42 @@ import org.springframework.data.repository.query.Param;
 @org.springframework.stereotype.Repository
 interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> {
     /**
-     * An account shows on public pages only by its own answer. An unclaimed account never answered: it
-     * is hidden while it holds a membership, and otherwise reads as a contributor without an account,
-     * so an admin who hides and shows a contributor again leaves them as they were.
-     */
-    String ACCOUNT_HIDES_PUBLIC = """
-        NOT a.public_activity_visible AND (a.status <> 'UNCLAIMED'
-            OR EXISTS (SELECT 1 FROM membership asked WHERE asked.account_id = a.id AND asked.left_at IS NULL))
-        """;
-
-    /**
-     * The workspace's hidden members as actors, read once per query. A membership lookup for each event
-     * row scans identity once for each row.
+     * The workspace's hidden members as actors, read once per query and not once for each event row.
      */
     String HIDDEN_ACTORS = """
         hidden_actors AS MATERIALIZED (
             SELECT u.id FROM membership h
-            JOIN identity i ON i.account_id = h.account_id AND i.team_key = ''
-            JOIN "user" u ON u.provider_id = i.provider_id AND CAST(u.native_id AS text) = i.provider_user_key
+            JOIN person_view p ON p.account_id = h.account_id AND p.provider_team_id = ''
+            JOIN "user" u ON u.provider_id = p.provider_id AND CAST(u.native_id AS text) = p.provider_user_key
             WHERE h.workspace_id = :#{#scope.workspaceId()} AND h.hidden
         )
         """;
 
     String NOT_HIDDEN = " NOT IN (SELECT id FROM hidden_actors) ";
+
+    /**
+     * A person with an account shows on public pages only by their own answer. An unclaimed account never answered:
+     * it is hidden while it holds a membership, and otherwise reads as a contributor without an account, so an admin
+     * who hides and shows a contributor again leaves them as they were. An answer that has no account
+     * counts only without a team, as GitHub and GitLab people have none.
+     */
     String PUBLIC_PERSON = """
               AND u.type = 'USER'
-              AND EXISTS (SELECT 1 FROM identity_provider p WHERE p.id = u.provider_id AND p.type IN ('GITHUB', 'GITLAB'))
               AND u.id""" + NOT_HIDDEN + """
               AND NOT EXISTS (SELECT 1 FROM activity_automation a
                   WHERE a.workspace_id = :#{#scope.workspaceId()} AND a.user_id = u.id)
-              AND NOT EXISTS (SELECT 1 FROM identity_restriction s
-                  WHERE s.kind = 'ERASED' AND s.provider_id = u.provider_id AND s.provider_user_key = CAST(u.native_id AS text) AND s.team_key = '')
-              AND NOT EXISTS (SELECT 1 FROM identity_restriction o
-                  WHERE o.kind = 'HIDE_PUBLIC' AND o.team_key = '' AND o.provider_id = u.provider_id AND o.provider_user_key = CAST(u.native_id AS text))
-              AND NOT EXISTS (SELECT 1 FROM identity l JOIN account a ON a.id = l.account_id
-                  WHERE l.provider_id = u.provider_id AND l.provider_user_key = CAST(u.native_id AS text)
-                      AND (a.status IN ('DELETING', 'DELETED') OR (
-        """ + ACCOUNT_HIDES_PUBLIC + """
-                      )))
+              AND NOT EXISTS (SELECT 1 FROM person_view p
+                  WHERE p.provider_id = u.provider_id AND p.provider_user_key = CAST(u.native_id AS text)
+                      AND (p.account_id IS NOT NULL OR p.provider_team_id = '')
+                      AND (p.public_activity = 'HIDDEN' OR (p.public_activity = 'NOT_ANSWERED' AND EXISTS (
+                          SELECT 1 FROM membership asked WHERE asked.account_id = p.account_id AND asked.left_at IS NULL))))
               AND (:#{#scope.withoutAccount().name()} = 'SHOWN'
-                  OR (:#{#scope.withoutAccount().name()} = 'HIDDEN') = EXISTS (SELECT 1 FROM identity v
-                      JOIN account va ON va.id = v.account_id
-                      WHERE v.provider_id = u.provider_id AND v.provider_user_key = CAST(u.native_id AS text)
-                          AND va.public_activity_visible))
+                  OR (:#{#scope.withoutAccount().name()} = 'HIDDEN') = EXISTS (SELECT 1 FROM person_view p
+                      WHERE p.provider_id = u.provider_id AND p.provider_user_key = CAST(u.native_id AS text)
+                          AND p.public_activity = 'SHOWN'))
         """;
-    String PUBLIC_REPOSITORY_CONDITION = """
-        r.visibility = 'PUBLIC' AND NOT r.is_private
-            AND EXISTS (SELECT 1 FROM identity_provider p WHERE p.id = r.provider_id AND p.type IN ('GITHUB', 'GITLAB'))
-        """;
+
+    String PUBLIC_REPOSITORY_CONDITION = "r.visibility = 'PUBLIC' AND NOT r.is_private";
     String PUBLIC_MONITOR = PublicRepositoryVisibility.MONITOR;
     String MONITOR_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm WHERE rtm.id = m.id AND "
             + MonitoredRepositoryScope.NATIVE_RTM_R + ")";
@@ -89,14 +81,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         """ + PUBLIC_PERSON + """
         )
         """;
-    String MONITORS = """
-        monitored AS (
-            SELECT DISTINCT r.id, r.provider_id FROM repository_to_monitor m
-            JOIN repository r ON r.name_with_owner = m.name_with_owner
-            WHERE m.workspace_id = :#{#scope.workspaceId()} AND
-        """ + MONITOR_AUTHORITY + PUBLIC_REPOSITORY_FILTER + """
-        )
-        """;
     String NORMALIZED_HEAD = """
         , normalized AS (
             SELECT DISTINCT ON (e.actor_id, e.event_type, e.target_id)
@@ -109,6 +93,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     // mark is a staff choice, and a count of one or none would tell a reader the mark on an author they know.
     String INTERNAL_HELPED_AUTHOR = " AND author_machine.user_id IS NULL ";
     String NORMALIZED_HELPED = " THEN pr.author_id END AS helped_id ";
+    /**
+     * The scope names its repositories, which {@link #findRepositories} read in the same transaction. Joining the
+     * monitors again here makes the planner expect one repository, and then it reads the events once per repository.
+     */
     String SOURCE_HEAD = """
             FROM activity_event e
             JOIN "user" u ON u.id = e.actor_id
@@ -118,14 +106,14 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             LEFT JOIN activity_automation author_machine ON author_machine.workspace_id = :#{#scope.workspaceId()} AND author_machine.user_id = pr.author_id
             WHERE e.workspace_id = :#{#scope.workspaceId()}
               AND u.type IN ('USER', 'BOT')
-              AND EXISTS (SELECT 1 FROM monitored mr WHERE mr.id = e.repository_id AND mr.provider_id = u.provider_id)
+              AND EXISTS (SELECT 1 FROM repository r WHERE r.id = e.repository_id AND r.provider_id = u.provider_id)
         """;
+
     String PUBLIC_SOURCE = """
               AND u.id IN (SELECT id FROM public_people)
               AND e.event_type IN ('PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'REVIEW_APPROVED', 'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED', 'ISSUE_CREATED')
         """;
-    String SOURCE_TAIL = " AND (:own = true OR e.actor_id" + NOT_HIDDEN + ")" + """
-              AND (:person = 0 OR e.actor_id = :person)
+    String COUNTED_EVENTS = """
               AND e.repository_id IN (:#{#scope.repositoryIds()})
               AND (:#{#scope.teamIds().isEmpty()} = true OR (
                   EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()}))
@@ -145,6 +133,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND e.event_type IN ('PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'REVIEW_APPROVED',
                   'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED', 'ISSUE_CREATED', 'COMMENT_CREATED', 'REVIEW_COMMENT_CREATED', 'PULL_REQUEST_CLOSED', 'ISSUE_CLOSED')
         """;
+    String SOURCE_TAIL = " AND (:own = true OR e.actor_id" + NOT_HIDDEN + ")"
+            + " AND (:person = 0 OR e.actor_id = :person)\n" + COUNTED_EVENTS;
     String SOURCE = SOURCE_HEAD + PUBLIC_SOURCE + SOURCE_TAIL;
     String INTERNAL_SOURCE = SOURCE_HEAD + SOURCE_TAIL;
     String NORMALIZED_EVENTS_END = """
@@ -163,12 +153,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String NORMALIZED_TAIL = NORMALIZED_EVENTS_END + MARKED_HEAD;
     // People helped counts every human author of a reviewed pull request in a public repository, as the provider
     // shows them. Counting only authors who chose to show would tell a reader each known author's choice.
-    String PUBLIC_EVENTS =
-            PUBLIC_PEOPLE + ", " + MONITORS + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_EVENTS_END;
-    String NORMALIZED =
-            PUBLIC_PEOPLE + ", " + MONITORS + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_TAIL;
+    String PUBLIC_EVENTS = PUBLIC_PEOPLE + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_EVENTS_END;
+    String NORMALIZED = PUBLIC_PEOPLE + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_TAIL;
 
-    String INTERNAL_NORMALIZED = "WITH " + HIDDEN_ACTORS + ", " + MONITORS + NORMALIZED_HEAD + INTERNAL_HELPED_AUTHOR
+    String INTERNAL_NORMALIZED = "WITH " + HIDDEN_ACTORS + NORMALIZED_HEAD + INTERNAL_HELPED_AUTHOR
             + NORMALIZED_HELPED
             + INTERNAL_SOURCE + NORMALIZED_TAIL;
     String HEADLINE_COUNTS = """
@@ -281,6 +269,46 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 : findInternalPerson(scope, range, person, own);
     }
 
+    /**
+     * The latest activity of each of {@code people}, from the events that the counts read. It does not check who is
+     * hidden: {@code people} come from {@link #findPeople} in the same transaction. One index search for each person;
+     * sorting the events of the period reads all of them.
+     */
+    @Query(value = """
+        SELECT last.actor_id, last.occurred_at, work.issue_type AS type, work.number, work.title, work.state,
+            coalesce(work.is_draft, false) AS draft, work.html_url,
+            r.id AS repository_id, r.name_with_owner AS repository_key, r.name AS repository_name
+        FROM "user" person CROSS JOIN LATERAL (
+            SELECT e.actor_id, e.occurred_at, e.target_type, e.target_id, e.repository_id, prr.pull_request_id
+        """ + SOURCE_HEAD + COUNTED_EVENTS + """
+              AND e.actor_id = person.id
+              AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()}
+            ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1
+        ) last
+        LEFT JOIN issue_comment comment ON last.target_type = 'issue_comment' AND comment.id = last.target_id
+        LEFT JOIN pull_request_review_comment code_comment
+            ON last.target_type = 'review_comment' AND code_comment.id = last.target_id
+        LEFT JOIN issue work ON work.deleted_at IS NULL AND work.id = CASE last.target_type
+            WHEN 'review' THEN last.pull_request_id
+            WHEN 'issue_comment' THEN comment.issue_id
+            WHEN 'review_comment' THEN code_comment.pull_request_id
+            ELSE last.target_id END
+            AND work.repository_id = last.repository_id
+        LEFT JOIN repository r ON r.id = work.repository_id
+        WHERE person.id IN (:people)
+        """, nativeQuery = true)
+    List<LastWorkRow> findLastWork(
+            @Param("scope") ActivityScope scope,
+            @Param("range") TimeRange range,
+            @Param("people") Collection<Long> people);
+
+    default Map<Long, ActivityLastWorkDTO> lastWork(ActivityScope scope, TimeRange range, Collection<Long> people) {
+        return people.isEmpty()
+                ? Map.of()
+                : findLastWork(scope, range, people).stream()
+                        .collect(Collectors.toMap(LastWorkRow::getActorId, LastWorkRow::lastWork));
+    }
+
     @Query(value = INTERNAL_PERSON, nativeQuery = true)
     List<CountRow> findInternalPerson(
             @Param("scope") ActivityScope scope,
@@ -313,11 +341,11 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         SELECT u.id, u.login, u.name, u.avatar_url, u.html_url,
             u.type = 'BOT' AS bot, a.user_id IS NOT NULL AS classified
         FROM "user" u
-        LEFT JOIN membership wm ON wm.workspace_id = :workspace AND wm.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.team_key = '')
+        LEFT JOIN membership wm ON wm.workspace_id = :workspace AND wm.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
         LEFT JOIN activity_automation a ON a.workspace_id = :workspace AND a.user_id = u.id
         WHERE u.id = :person AND u.type IN ('USER', 'BOT') AND (:own = true OR (NOT coalesce(wm.hidden, false)
           AND NOT EXISTS (SELECT 1 FROM membership h
-              WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.team_key = ''))))
+              WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = ''))))
           AND ((:own = true AND wm.account_id IS NOT NULL AND wm.left_at IS NULL) OR EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
               WHERE e.workspace_id = :workspace AND e.actor_id = u.id AND r.provider_id = u.provider_id
                   AND e.repository_id IN (:repositoryIds) AND EXISTS (
@@ -357,7 +385,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     @Query(value = """
         SELECT u.id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
-        FROM "user" u JOIN membership h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.team_key = '')
+        FROM "user" u JOIN membership h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
         WHERE h.workspace_id = :workspace AND h.left_at IS NOT NULL AND u.type = 'USER'
         ORDER BY lower(coalesce(u.name, u.login)), u.id
         """, nativeQuery = true)
@@ -402,8 +430,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             UNION
             SELECT t.id FROM team t JOIN hidden h ON t.parent_id = h.team_id
         )
-        SELECT t.id, t.slug AS key, t.name, t.parent_id FROM workspace w JOIN organization o ON o.id = w.organization_id
-        JOIN team t ON t.provider_id = o.provider_id AND lower(t.organization) = lower(w.account_login)
+        SELECT t.id, t.slug AS key, t.name, t.parent_id FROM workspace w JOIN team t ON t.organization_id = w.organization_id
         WHERE w.id = :workspace AND t.id NOT IN (SELECT team_id FROM hidden)
         ORDER BY t.name, t.slug
         """, nativeQuery = true)
@@ -481,6 +508,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         return new ActivityCoverageDTO(row.getSince(), row.getComplete(), row.getTotal());
     }
 
+    /** Who acted in the period: reading the actors of all time costs more than the timeline itself. */
     @Query(value = "WITH " + HIDDEN_ACTORS + """
         SELECT u.id FROM "user" u
         WHERE u.type = 'USER' AND u.id""" + NOT_HIDDEN + """
@@ -490,13 +518,14 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()})))
             AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
                 WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id
-                    AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id)
+                    AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id
+                    AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
         """, nativeQuery = true)
-    List<Long> findActorIds(@Param("scope") ActivityScope scope);
+    List<Long> findActorIds(@Param("scope") ActivityScope scope, @Param("range") TimeRange range);
 
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.actor_id = :person)
-            OR EXISTS (SELECT 1 FROM membership m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.team_key = '' WHERE member_actor.id = :person))
+            OR EXISTS (SELECT 1 FROM membership m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.provider_team_id = '' WHERE member_actor.id = :person))
         """, nativeQuery = true)
     boolean canClassify(@Param("workspace") long workspace, @Param("person") long userId);
 
@@ -645,6 +674,50 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     getDiscussionComments(),
                     getCodeComments(),
                     getIssuesClosed());
+        }
+    }
+
+    interface LastWorkRow {
+        long getActorId();
+
+        Instant getOccurredAt();
+
+        @Nullable
+        String getType();
+
+        int getNumber();
+
+        String getTitle();
+
+        String getState();
+
+        boolean getDraft();
+
+        @Nullable
+        String getHtmlUrl();
+
+        long getRepositoryId();
+
+        String getRepositoryKey();
+
+        String getRepositoryName();
+
+        /** Without a type there is no work, and no other column of it is read. */
+        default ActivityLastWorkDTO lastWork() {
+            String type = getType();
+            return new ActivityLastWorkDTO(
+                    getOccurredAt(),
+                    type == null
+                            ? null
+                            : ActivityWorkReferenceDTO.of(
+                                    type,
+                                    getNumber(),
+                                    getTitle(),
+                                    getState(),
+                                    getDraft(),
+                                    getHtmlUrl(),
+                                    new ActivityRepositoryDTO(
+                                            getRepositoryId(), getRepositoryKey(), getRepositoryName())));
         }
     }
 

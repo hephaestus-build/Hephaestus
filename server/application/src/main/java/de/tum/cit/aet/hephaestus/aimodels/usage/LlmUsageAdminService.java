@@ -6,9 +6,12 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.aimodels.usage.AdminLlmUsageReportDTO.InstallationBudgetChoice;
+import de.tum.cit.aet.hephaestus.aimodels.usage.AdminLlmUsageReportDTO.InstallationUsageDTO;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateInfoDTO;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -29,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LlmUsageAdminService {
 
     private final LlmUsageEventRepository usageRepository;
+    private final LlmBudgetRepository budgetRepository;
     private final WorkspaceCommands workspaceCommands;
     private final ConfigAuditPort configAudit;
     private final AgentRuns runs;
@@ -38,11 +42,13 @@ public class LlmUsageAdminService {
 
     public LlmUsageAdminService(
             LlmUsageEventRepository usageRepository,
+            LlmBudgetRepository budgetRepository,
             WorkspaceCommands workspaceCommands,
             ConfigAuditPort configAudit,
             AgentRuns runs,
             FxRateLookup fxRateLookup) {
         this.usageRepository = usageRepository;
+        this.budgetRepository = budgetRepository;
         this.workspaceCommands = workspaceCommands;
         this.configAudit = configAudit;
         this.runs = runs;
@@ -59,20 +65,36 @@ public class LlmUsageAdminService {
                 usageRepository.aggregateByWorkspace(window.from(), window.to()).stream()
                         .map(row -> toRollup(row, month, isCurrentMonth))
                         .toList();
-        return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces);
+        var budget = budgetRepository.installationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+        var spend = usageRepository.installationSpend(window.from(), window.to());
+        var installation = new InstallationUsageDTO(
+                budget.monthlyUsd(),
+                budget.origin() == null
+                        ? InstallationBudgetChoice.NOT_CHOSEN
+                        : InstallationBudgetChoice.valueOf(budget.origin()),
+                spend.getConfirmedUsd(),
+                new LlmUnmeasuredUsageDTO(spend.getUnmeasuredCalls(), spend.getUpperBoundUsd()),
+                spend.getUnknown(),
+                isCurrentMonth ? window.to() : null);
+        return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces, installation);
     }
 
-    /** Sets the host's cap on this workspace. The audit write joins this transaction. */
+    /**
+     * The workspace command resolves the team workspace before it checks the choice.
+     * A hidden or missing workspace must return 404 even when the request has no choice.
+     */
     @Transactional
-    public void updateBudget(String workspaceSlug, @Nullable BigDecimal monthlyLlmBudgetUsd) {
-        var change = workspaceCommands.updateInstanceLlmBudget(workspaceSlug, monthlyLlmBudgetUsd);
-        BigDecimal before = change.previousLimit();
+    public void updateBudget(String workspaceSlug, UpdateLlmBudgetRequestDTO request) {
+        var change = workspaceCommands.updateInstanceLlmBudget(workspaceSlug, request::chosenAmountUsd);
+        var monthlyLlmBudgetUsd = request.monthlyBudgetUsd();
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_INSTANCE_LLM_BUDGET,
                 change.workspaceId(),
                 change.workspaceId(),
-                new LlmBudgetSnapshot(before),
-                new LlmBudgetSnapshot(monthlyLlmBudgetUsd)));
+                new LlmBudgetSnapshot(
+                        change.previousLimit(),
+                        LlmBudgetChoice.of(change.previousLimit(), change.previousUnlimitedOrigin())),
+                new LlmBudgetSnapshot(monthlyLlmBudgetUsd, LlmBudgetChoice.chosen(monthlyLlmBudgetUsd))));
         // A raised cap takes effect on the next claim rather than up to an hour later. A run released under a lowered
         // cap is held again at its next claim.
         runs.releaseHolds(change.workspaceId(), AgentRunHold.BUDGET);
@@ -93,6 +115,8 @@ public class LlmUsageAdminService {
                 row.getDisplayName(),
                 row.getMonthlyBudgetUsd(),
                 row.getByoMonthlyBudgetUsd(),
+                LlmBudgetChoice.of(row.getMonthlyBudgetUsd(), origin(row.getInstanceUnlimitedOrigin())),
+                LlmBudgetChoice.of(row.getByoMonthlyBudgetUsd(), origin(row.getOwnProviderUnlimitedOrigin())),
                 row.getPricedTotalCostUsd(),
                 row.getByoTotalCostUsd(),
                 new LlmUnmeasuredUsageDTO(row.getInstanceUnmeasuredCalls(), row.getInstanceUpperBoundUsd()),
@@ -105,6 +129,11 @@ public class LlmUsageAdminService {
                 isCurrentMonth && ownProviderVerdict != LlmBudgetVerdict.WITHIN);
     }
 
-    /** {@code null} = uncapped. */
-    public record LlmBudgetSnapshot(@Nullable BigDecimal monthlyLlmBudgetUsd) implements ConfigAuditSnapshot {}
+    private static @Nullable LlmBudgetOrigin origin(@Nullable String stored) {
+        return stored == null ? null : LlmBudgetOrigin.valueOf(stored);
+    }
+
+    /** The amount, or {@code null} when the choice has none. */
+    public record LlmBudgetSnapshot(@Nullable BigDecimal monthlyLlmBudgetUsd, LlmBudgetChoice choice)
+            implements ConfigAuditSnapshot {}
 }

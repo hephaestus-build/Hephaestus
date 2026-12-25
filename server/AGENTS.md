@@ -12,14 +12,9 @@ Logging: [guide](../docs/contributor/structured-logging.mdx).
 
 ## Local development loop
 
-- **No devtools.** Hot reload is JVM HotSwap through the IDE — IntelliJ's Spring Boot run config with
-  _Update Classes and Resources_ on save. Method-body edits reload. Signature changes, new methods and
-  `@Configuration` edits need a full restart
-  ([ref](https://docs.spring.io/spring-boot/how-to/hotswapping.html)).
+- **No devtools.** After a code change, restart the server that you started.
 - **`ddl-auto: validate`** locally — Liquibase owns DDL. If the validator fails on boot your DB has
   drifted: `vp run dev:reset`.
-- **`BufferingApplicationStartup`** is wired in `Application.main()`. `StartupBudgetIntegrationTest`
-  reads its timeline and fails on a slow step. `/actuator/startup` is not exposed.
 
 ## Build traps
 
@@ -80,17 +75,18 @@ a nullness contract.
 | `unit` | no Spring context | `vp run test:server:unit` |
 | `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
 | `integration` | full context + Testcontainers | `vp run test:server:integration` |
-| `database` | contract tests against a running PostgreSQL | the _App Server: Database_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
+| `database` | migrations and schema contracts + Testcontainers | from `server/`, `./gradlew :application:databaseTest` |
 | `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
 What each test must protect, and when a golden file is acceptable: [What a test protects](../docs/contributor/testing.mdx#what-a-test-protects).
 
-**JUnit tags, not filename patterns, select tests.** Keep descriptive `*Test` and `*IntegrationTest`
-names for readers. `vp run test:server:selection` rejects an untagged test: every test that JUnit discovers must be in a tier.
+Test the cases of a rule in `unit`. Use `integration` for what needs the context or PostgreSQL:
+a query, a transaction, access, or one journey through the parts.
+
+**JUnit tags, not filename patterns, select tests.**
+`vp run test:server:selection` rejects an untagged test: every test that JUnit discovers must be in a tier.
 It also proves actual tier coverage and disjoint integration shards.
-It uses Gradle's test dry-run reports in one invocation, without executing Spring contexts. Its inventories
-write only to `application/build/test-selection/`, never execution or coverage reports.
 
 Name tests `should[ExpectedBehavior]When[Condition]`. Controller-level integration tests extend `AbstractWorkspaceIntegrationTest` or a domain-specific base.
 They exercise access control through `WebTestClient` + `TestAuthUtils`.
@@ -109,14 +105,14 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 ([Testing Guide](../docs/contributor/testing.mdx#gradle-recipes)).
 
 **Rows written by earlier tests are already there.** Assert on the row you created.
-Never assert on a count or on "the only" result.
-Never write cleanup that another test depends on having run.
+`vp run gate:test-faults` refuses to clear or count a whole table, and [other faults](../docs/contributor/testing.mdx#refused-in-a-new-test).
 
 ## Things that bite
 
 - **Build every HTTP client from the builder Spring injects** (`WebClient.Builder`, `RestClient.Builder`,
   `RestTemplateBuilder`), so the application's codecs, observation and customizers apply. Set the client's own
   connector, request factory or codecs on that builder. `HttpClientConstructionArchTest` enforces it.
+- **Call a provider only through its client** in `connections/provider/<tool>/client`: `ProviderClientsArchTest`.
 - **Transactions follow [Transactions and side effects](../docs/contributor/transactions.mdx).** It owns the
   boundary, the after-commit, the network-call and the locking rules. `SpringCorrectnessArchitectureTest` enforces the ones a test can see.
 - **Keep proxied methods overridable.** Spring's class-based proxies and Hibernate entity proxies
@@ -125,7 +121,7 @@ Never write cleanup that another test depends on having run.
   uninitialized proxy fields rather than the target's state.
 - **`Issue` is SINGLE_TABLE with `PullRequest` as a subclass.** A JPQL query over `Issue` therefore
   returns pull requests too. Any query that means "issues only" must say `WHERE TYPE(i) = Issue`
-  explicitly — see `ConversationContextQueryRepository` and `ReviewableArtifactOwnershipRepository`. A test
+  explicitly — see `ConversationContextQueryRepository` and `IssueRepository`. A test
   with a mocked repository cannot catch a missing `TYPE(…)`.
 - **Integration tests use the dev migration context and `ddl-auto: validate`.** They do not replace
   production-context or released-state upgrade checks. Run `vp run db:check-drift` to replay and
@@ -134,16 +130,16 @@ Never write cleanup that another test depends on having run.
   The whole `ApplicationContext` fails to build, naming something else.
   `NativeQueryCommentArchTest` turns that into a named failure.
 - **`EntityManager` is injected as a `@PersistenceContext` field**, not through the constructor
-  (`WorkspaceMembershipService`, `GitHubUserProcessor`). Everything else is constructor injection through
+  (`ConnectionLifecycle`, `GitHubUserProcessor`). Everything else is constructor injection through
   `@RequiredArgsConstructor`.
 - **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`, and `@ConditionalOnAgentRuntime` for
-  agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`WorkspaceSyncTargetProvider`),
+  agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`ReviewHealthService`),
   or it crash-loops a server without sandboxes.
 - **A test-tree `package-info.java` shadows the main one.** Test classes sit first on the classpath.
   Thus, a `@NullMarked`-only `package-info` under `src/test` hides a main package's `@NamedInterface` from Modulith.
   The architecture tier reports the package as non-exposed. Main's annotation already
   covers the test package. Do not add a second file.
-- **`SlackMessageService` resolves bot tokens per workspace at send time** through `ConnectionService`.
+- **Code outside Connections never holds a Slack bot token.** It names a connection, and `SlackCalls` reads its token.
   There is no global `App` bean and no `slack.token` property. Admins connect each workspace through
   `/oauth/callback/slack`.
 
@@ -154,7 +150,7 @@ Never write cleanup that another test depends on having run.
   `@RequireWorkspaceAdminMembership` for staff reads of review records,
   `@PreAuthorize("hasAuthority('app_admin')")` for instance-admin routes.
   No staff route returns a person's private content: `StaffRoutesReturnNoPrivateContentTest` enforces it,
-  and `docs/contributor/instance-admin.mdx` § Support shares has its one exception. Admin mutations declare
+  and `docs/contributor/instance-admin.mdx` § Private content explains it. Admin mutations declare
   `@Audited` or `@AuditExempt` — an ArchUnit rule enforces it.
 - Express lifecycle transitions as HTTP methods (`PATCH /workspaces/{slug}/status`), not RPC verbs.
 - Every error is an RFC-7807 `ProblemDetail` produced by a `@RestControllerAdvice` — the rules are in
@@ -199,19 +195,21 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 ## Webhook receiver
 
 `connections/webhook/` is the receive-side substrate.
-One `POST /webhooks/{kind}` entry point serves GitHub and the Slack Events API.
-It resolves the kind through `IntegrationKindRouting` and hands it to `WebhookIngestPipeline`.
-The pipeline selects that adapter's `WebhookSignatureVerifier` and `SubjectKeyDeriver`.
-It stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
+`WebhookController` receives each delivery, at `/webhooks/{kind}` and at each address below it.
+`WebhookIngestPipeline` gives the path, the query, the headers and the body to the `WebhookSignatureVerifier` of that adapter.
+The verifier refuses each path that its provider does not use. It reads no database.
+
+The `Verified` result carries the delivery key and a `VerifiedEvent`.
+The event has the subject, the sender and the headers to store. It says whether it only removes.
+`ConnectionLookup` compares the sender with the connections.
+
+Each tool names its paths in its `ConnectableTool`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.
+`DeclaredWebhookRoutesIntegrationTest` lists the open paths.
+The pipeline stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 
-The server runs the receiver.
-
-Configuration binds to
-`hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
-`work/scm/gitlab/workspace/GitLabWebhookService`.
-GitLab and Outline each have a connection endpoint in the adapter's `webhook` package.
-That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.
+GitLab and Outline deliver to an address for each connection, and their verifiers check the route credential in it.
+`ConnectionLookup` then admits only a webhook that `ConnectionWebhooks` holds for the connection.
 
 - **Reception stops while no server runs.** The chart uses a rolling update. Inbox leases order provider events across replicas.
   GitHub never retries a failed delivery itself. `GitHubWebhookRedelivery` asks it to redeliver failed
@@ -219,23 +217,15 @@ That endpoint verifies a route credential and calls `WebhookIngestPipeline#publi
   The first run of an installation reads back 71 hours. A GitLab webhook missed during a restart is lost. Reconciliation
   recovers its effect.
 - **Subject grammar**: `github.<owner>.<repo>.<event>`, where dots inside a path segment become `~`.
-  `ConsumerSubjectMath#buildSubjectPrefix` matches it.
-  GitLab has no shared endpoint. Each connection's group hook posts to its own route.
-  Where the tier has no group hooks, its project hooks post there instead.
+  GitLab has no address without a connection. Each connection's group webhook posts to its own route.
+  Where the tier has no group webhooks, its project webhooks post there instead.
   `GitLabSubjectKeyDeriver.deriveConnectionSubject` publishes `gitlab.?connection.<connectionId>.<event>`
-  after the route credential is verified. `ConsumerSubjectMath#connectionFilter` matches it.
+  after the route credential is verified.
   Outline publishes `outline.<subscriptionId>.<event>`. Each subject parser accepts exactly its grammar's
-  component count. Producer and consumer must agree —
+  component count. The deriver and the parser must agree —
   `SubjectGrammarRoundTripTest` enforces it for every committed fixture.
 - **ArchUnit guards the primitives**: `HexEncodingArchTest` (only `HexFormat.of()`),
-  `LocaleSafetyArchTest` (no `Locale.getDefault()`). `application/build.gradle.kts` sets per-package JaCoCo branch floors.
+  `LocaleSafetyArchTest` (no `Locale.getDefault()`). `application/build.gradle.kts` sets JaCoCo branch floors.
   The unit coverage task and `verification` check them.
-  These checks run through `test:server:unit`, `test:server:verification`, and the _App Server: Unit_ CI job. Raise a floor when
+  These checks run through `test:server:unit`, `test:server:verification`, and the CI unit job. Raise a floor when
   its package clears the next step.
-
-## Container image
-
-Paketo Cloud Native Buildpacks with Application CDS. No `Dockerfile`. From `server/`:
-`./gradlew :application:bootJar`, then
-`pack build hephaestus/server --path application/build/libs/hephaestus-application-*.jar --descriptor application/project.toml --run-image <the run image pinned in .github/workflows/cicd.yml>`.
-Pinning and rationale: `docs/decisions/0067-the-server-image-builds-with-buildpacks-and-cds.md`.

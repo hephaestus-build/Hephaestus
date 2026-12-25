@@ -124,7 +124,7 @@ public class ModelAssignmentService {
         }
         if (instanceModelId != null) {
             LlmModel model = llmModelRepository
-                    .findById(instanceModelId)
+                    .findVisibleById(instanceModelId, workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("LlmModel", instanceModelId));
             binding.setInstanceModel(model);
             binding.setWorkspaceModel(null);

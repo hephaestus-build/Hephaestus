@@ -2,16 +2,19 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -28,7 +31,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Synchronizes GitLab work item types as IssueType entities.
@@ -48,8 +50,8 @@ public class GitLabIssueTypeSyncService {
     private final OrganizationRepository organizationRepository;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabProperties gitLabProperties;
-    private final TransactionTemplate transactionTemplate;
+    private final GitLabSyncProperties gitLabProperties;
+    private final SourceWrites sourceWrites;
     private final WorkspaceActorSelector actorSelector;
 
     public GitLabIssueTypeSyncService(
@@ -57,15 +59,15 @@ public class GitLabIssueTypeSyncService {
             OrganizationRepository organizationRepository,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
-            GitLabProperties gitLabProperties,
-            TransactionTemplate transactionTemplate,
+            GitLabSyncProperties gitLabProperties,
+            SourceWrites sourceWrites,
             WorkspaceActorSelector actorSelector) {
         this.issueTypeRepository = issueTypeRepository;
         this.organizationRepository = organizationRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
         this.actorSelector = actorSelector;
     }
 
@@ -80,31 +82,32 @@ public class GitLabIssueTypeSyncService {
         String safeGroupPath = sanitizeForLog(groupPath);
 
         // ADR 0012: a group path is unique only on its own GitLab instance.
-        Long organizationId = actorSelector
+        Organization organization = actorSelector
                 .connectedProviderId(scopeId)
                 .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(groupPath, providerId))
-                .map(Organization::getId)
                 .orElse(null);
-        if (organizationId == null) {
+        if (organization == null) {
             log.debug("Organization not found, skipping issue type sync: groupPath={}", safeGroupPath);
             return 0;
         }
+        long organizationId = organization.getId();
 
         try {
-            graphQlClientProvider.acquirePermission();
+            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITLAB);
             graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    client.documentName(GET_WORK_ITEM_TYPES_DOCUMENT).variable("fullPath", groupPath),
-                    gitLabProperties.graphqlTimeout());
+                    client.documentName(GET_WORK_ITEM_TYPES_DOCUMENT).variable("fullPath", groupPath));
 
             var handleResult = responseHandler.handle(response, "issue types for " + safeGroupPath, log);
             if (handleResult.action() != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE) {
-                graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid response for work item types"));
                 return 0;
             }
-            graphQlClientProvider.recordSuccess();
+            if (!GitLabGraphQlResponseHandler.isGroup(Objects.requireNonNull(response), organization.getNativeId())) {
+                log.warn("Skipped issue type sync: reason=notTheStoredGroup, groupPath={}", safeGroupPath);
+                return 0;
+            }
 
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> nodes = (List<Map<String, Object>>) (List<?>) Objects.requireNonNull(response)
@@ -117,13 +120,16 @@ public class GitLabIssueTypeSyncService {
             }
 
             // GitLab has answered: the write is its own short transaction, so no connection waits on GitLab.
-            int synced = Objects.requireNonNull(transactionTemplate.execute(status -> store(organizationId, nodes)));
+            int synced = sourceWrites.write(grant, () -> store(organizationId, nodes));
 
             log.info("Synced GitLab issue types: groupPath={}, count={}", safeGroupPath, synced);
             return synced;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.info("Issue type sync interrupted: groupPath={}", safeGroupPath);
+            return 0;
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped issue type sync: reason=connectionEnded, scopeId={}", scopeId);
             return 0;
         } catch (DataAccessException | TransactionException e) {
             // A failed write is not a GitLab error: the caller sees it, as it did when the sync ran in one transaction.

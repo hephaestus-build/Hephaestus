@@ -13,19 +13,24 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedQuery;
@@ -145,6 +150,12 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeVersionService practiceVersions;
+
+    @Autowired
+    PracticeVersionRepository versionRows;
+
+    @Autowired
+    PracticePageFeedbackBasis pageBasis;
 
     @MockitoBean
     ScmItemSourceAccess source;
@@ -396,6 +407,89 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
         assertThat(cards).isNotEmpty();
         assertThat(fingerprintReads()).isLessThanOrEqualTo(cards.size());
+    }
+
+    /** The page reads the practices of its cards at once, so 50 results cost it no more statements than one. */
+    @Test
+    void shouldReadFiftyPracticePageCardsAtTheStatementCountOfOne() {
+        problemOnNewWork();
+        long one = practicePageCost(1);
+        for (int card = 1; card < 50; card++) problemOnNewWork();
+
+        assertThat(practicePageCost(50)).isEqualTo(one);
+    }
+
+    /** The time closes a card on the page and in the profile's changes. */
+    @Test
+    void shouldCloseACardWhenItsPracticeFirstAskedSomethingElse() {
+        var practice = scenario.practice();
+        var asked = practice.getCurrentVersion();
+        var definition = practiceVersions.definitionOf(asked);
+        practiceVersions.append(practice, definition, null);
+        var proposed = practiceVersions.propose(
+                practice, DefinitionTestFixtures.withCriteria(definition, "A proposed criterion."), null);
+        var card = UUID.randomUUID();
+        assertThat(pageBasis.practiceChangedAt(Map.of(card, List.of(checkedWith(asked)))))
+                .as("neither the same question nor a proposed version is a change")
+                .isEmpty();
+
+        var first = practiceVersions.append(
+                practice, DefinitionTestFixtures.withCriteria(definition, "A first other criterion."), null);
+        var second = practiceVersions.append(
+                practice, DefinitionTestFixtures.withCriteria(definition, "A second other criterion."), null);
+        var twoResults = UUID.randomUUID();
+        var onTheProposed = UUID.randomUUID();
+        var onTheFirst = UUID.randomUUID();
+        var onTheSecond = UUID.randomUUID();
+        var withoutVersion = UUID.randomUUID();
+        var partlyWithoutVersion = UUID.randomUUID();
+
+        assertThat(pageBasis.practiceChangedAt(Map.of(
+                        card, List.of(checkedWith(asked)),
+                        twoResults, List.of(checkedWith(first), checkedWith(asked)),
+                        onTheProposed, List.of(checkedWith(proposed)),
+                        onTheFirst, List.of(checkedWith(first)),
+                        onTheSecond, List.of(checkedWith(second)),
+                        withoutVersion, List.of(checkedWith(null)),
+                        partlyWithoutVersion, List.of(checkedWith(null), checkedWith(asked)))))
+                .containsOnly(
+                        Map.entry(card, savedAt(first)),
+                        Map.entry(twoResults, savedAt(first)),
+                        Map.entry(onTheProposed, savedAt(first)),
+                        Map.entry(onTheFirst, savedAt(second)),
+                        Map.entry(partlyWithoutVersion, savedAt(first)));
+    }
+
+    @Test
+    void shouldShowThePresentTitleAndGuidanceOfAPracticeThatChangedAfterTheResult() {
+        problemOnNewWork();
+        var original = DefinitionTestFixtures.definition();
+        practiceVersions.append(
+                scenario.practice(),
+                new PracticeDefinition(
+                        "Present title",
+                        original.reviewOn(),
+                        original.appliesWhen(),
+                        original.about(),
+                        original.reads(),
+                        original.reviewedBy(),
+                        original.criteria(),
+                        original.script(),
+                        original.scan(),
+                        original.lineNotes(),
+                        new PracticeGuidance("Present reason.", "Present example.", null, null, null),
+                        null),
+                null);
+
+        assertThat(practicePageFeedback.getOwnPracticePageFeedback(
+                        scenario.workspace().getId()))
+                .singleElement()
+                .isInstanceOfSatisfying(PracticePageFeedbackDTO.class, card -> {
+                    assertThat(card.practiceName()).isEqualTo("Present title");
+                    assertThat(card.whyItMatters()).isEqualTo("Present reason.");
+                    assertThat(card.whatGoodLooksLike()).isEqualTo("Present example.");
+                    assertThat(card.groupSlug()).isEqualTo("review-quality");
+                });
     }
 
     @Test
@@ -716,6 +810,46 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
             seeded++;
             withCustody(result);
         }
+    }
+
+    /** A result of the scenario's practice, checked with {@code version}; null as in history from before versions. */
+    private ResultFacts checkedWith(@Nullable PracticeVersion version) {
+        return Result.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(scenario.workspace().getId())
+                .reviewId(UUID.randomUUID())
+                .practiceId(scenario.practice().getId())
+                .practiceVersionId(version == null ? null : version.getId())
+                .itemId(scenario.item().getId())
+                .developerId(scenario.account().getId())
+                .outcome(ResultOutcome.NOT_MET)
+                .evidenceVersion((short) 1)
+                .recordedAt(Instant.now())
+                .build()
+                .facts();
+    }
+
+    /** The stored time, which has fewer digits than the time of the saved object. */
+    private Instant savedAt(PracticeVersion version) {
+        return versionRows
+                .findById(Objects.requireNonNull(version.getId()))
+                .orElseThrow()
+                .getCreatedAt();
+    }
+
+    /** A problem on work of its own, with delivered Practice page feedback about it. */
+    private void problemOnNewWork() {
+        var result =
+                data.result(onNewWork(), ResultOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
+        practicePageFeedback(result, true);
+        withCustody(result);
+    }
+
+    private long practicePageCost(int cards) {
+        return writingCost(
+                () -> practicePageFeedback.getOwnPracticePageFeedback(
+                        scenario.workspace().getId()),
+                read -> assertThat(read).hasSize(cards));
     }
 
     private void withCustody(Result result) {

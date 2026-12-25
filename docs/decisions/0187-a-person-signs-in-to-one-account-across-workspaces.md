@@ -6,7 +6,7 @@
 
 **Supersedes:** [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
 
-**Builds on:** [ADR 0056](0056-one-practice-model-for-items-and-scans.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md)
+**Builds on:** [ADR 0056](0056-one-practice-model-for-items-and-scans.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md)
 
 ## Context
 
@@ -93,7 +93,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
 10. **The signed-in app and API use the instance host.** The workspace address is `/w/<slug>` there.
     An optional workspace host redirects each `GET` or `HEAD` request to the instance host with HTTP 308. Other methods return HTTP 404.
     This includes a redirect for `/`. [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#amendment-of-2026-11-30-only-a-read-moves-and-the-public-page-follows) reserves the signed-out public page for a later change.
-    Enforced by: `WebAppIntegrationTest#shouldMoveEveryPathOfAWorkspaceHostToTheInstanceHost` and `#shouldGrantAWorkspaceHostNoCrossOriginAccess`.
+    Enforced by: `WebAppIntegrationTest#shouldGrantAHostUnderTheInstanceHostNoCrossOriginAccess`.
 11. **Membership belongs to the account.** `membership_pkey (account_id, workspace_id)` has a foreign key to `account`.
     A member needs no linked identity. Read the role from the database on each request.
     An instance admin without membership enters with audited `ADMIN` access and cannot become `OWNER` through that access.
@@ -132,7 +132,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
 - We maintain signing keys and token rotation. The signed cookie has no encryption. Its claims remain readable.
   `SameSite=Lax` permits cookies on some cross-site navigations. The stricter cookie recommendation below remains an open gap.
 - Browser sessions have no separate idle timeout. By default an access token lasts 24 hours and renewal stops at seven days.
-- One browser passkey verification covers ordinary protected admin reads until `adminMaxAge` expires. Sensitive operations use the shorter recent verification window.
+- One browser passkey verification covers ordinary protected admin reads until `adminMaxAge` expires. Sensitive operations use the shorter recent verification window. Turning silent mode on does not: it uses `adminMaxAge`.
 - A deletion can remain pending until an operator confirms removal of feedback copies on a provider.
 
 ## Confirmation
@@ -164,3 +164,10 @@ Reconsider identity resolution if an upstream provider cannot supply a stable su
 - [Spring Session JDBC with an opaque cookie](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#considered-options) requires a rewrite of the installed-client flow and session tests.
 - [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md#considered-options) explains why Figma sign-in applies beyond pairing and why the code choice stays.
 - [ADR 0088's earlier decisions](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#already-priced-and-declined) record the other alternatives, including workspace sign-in, membership keyed on a code host user and impersonation.
+
+## Update — 2026-12-24: rule 10, a workspace has no host of its own
+
+[ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) supersedes ADR 0155.
+Rule 10 now reads: the signed-in app and API use the instance host, and the workspace address is `/w/<slug>` there.
+No workspace host exists, so nothing redirects from one.
+The reason is in ADR 0200: the host only repeated an address that the workspace already has.

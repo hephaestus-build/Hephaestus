@@ -92,7 +92,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         Instant now = clock.instant();
         Instant oldest = now.minus(Duration.ofMillis(Math.round(visibility.maxAgeSeconds() * 1000)));
         List<MonitoredRepository> monitored = new ArrayList<>();
-        for (RepositoryRepository.MonitoredRepositoryRow row : repositories.findMonitoredReaders(workspaceId)) {
+        for (RepositoryRepository.MonitoredRepositoryRow row : repositories.findMonitoredRepositories(workspaceId)) {
             AvailableMonitor monitor = available.get(row.getNativeId());
             if (monitor == null) continue;
             monitored.add(new MonitoredRepository(
@@ -172,7 +172,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         identities
                 .activeLinksForAccounts(accounts)
                 .forEach((account, links) -> links.stream()
-                        .filter(link -> link.teamKey().isEmpty())
+                        .filter(link -> link.providerTeamId().isEmpty())
                         .forEach(link -> nativeId(link.providerUserKey())
                                 .ifPresent(nativeId -> usersByProvider
                                         .computeIfAbsent(link.providerId(), _ -> new HashMap<>())

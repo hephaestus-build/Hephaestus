@@ -1,25 +1,27 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.slack.api.SlackConfig;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import mockwebserver3.MockResponse;
@@ -34,13 +36,13 @@ import org.mockito.Mock;
 
 class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     private static final String LOCATOR = "slack:T1/D1/110.000001?question=7c9e6679-7425-40de-944b-e07fc1f90ae7";
+    private static final Grant GRANT = new Grant(7L, 42L, "T1", 1L);
 
     @Mock
-    private SlackCredentialProvider credentials;
+    private SlackGrants grants;
 
     private MockWebServer slackApi;
-    private SlackMessageService messages;
-    private SlackRateLimitTracker rateLimits;
+    private LocalSlackMessages messages;
     private boolean silent;
     private boolean barrierUp;
 
@@ -50,22 +52,18 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
         barrierUp = false;
         slackApi = new MockWebServer();
         slackApi.start();
-        SlackConfig config = new SlackConfig();
+        var config = LocalSlack.configOf(slackApi.url("/").toString());
         config.setHttpClientCallTimeoutMillis(1000);
-        config.setMethodsEndpointUrlPrefix(slackApi.url("/api/").toString());
-        config.getMethodsConfig().setStatsEnabled(false);
-        rateLimits = new SlackRateLimitTracker(new SimpleMeterRegistry());
-        messages = new SlackMessageService(
-                SlackSendFence.client(config),
-                credentials,
-                rateLimits,
-                new OutboundEgressGuard(() -> silent, () -> barrierUp),
-                new SlackMetrics(new SimpleMeterRegistry()),
-                new VirtualSlackTime());
+        var time = new VirtualSlackTime();
+        messages = new LocalSlackMessages(
+                grants,
+                LocalSlack.calls(config, grants, (_, _, _) -> {}, time.clock()),
+                EgressGuards.of(() -> silent, () -> barrierUp),
+                time);
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws Exception {
         messages.close();
         slackApi.close();
     }
@@ -141,7 +139,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReturnSlacksWaitOnARateLimitWithoutASecondCallOrAPostThrottle() {
+    void shouldReturnSlacksWaitOnARateLimitWithoutASecondCall() {
         connected();
         slackApi.enqueue(new MockResponse.Builder()
                 .code(429)
@@ -152,13 +150,21 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("ratelimited", Duration.ofSeconds(7)));
         assertThat(slackApi.getRequestCount()).isOne();
-        assertThat(rateLimits.remainingPostThrottle(7L)).isEqualTo(Duration.ZERO);
     }
 
     @Test
     void shouldDeleteWhileSlackThrottlesPosts() {
         connected();
-        rateLimits.recordPostThrottle(7L, 60_000);
+        when(grants.find(7L)).thenReturn(Optional.of(GRANT));
+        slackApi.enqueue(new MockResponse.Builder()
+                .code(429)
+                .addHeader("Retry-After", "60")
+                .build());
+        var post = new SlackMessageService.Outgoing("D1", null, List.of(), "hi", null);
+        assertThatThrownBy(() -> messages.postAdmitted(7L, post, () -> true))
+                .isInstanceOfSatisfying(
+                        SlackSendException.class,
+                        limited -> assertThat(limited.isRateLimited()).isTrue());
         slackApi.enqueue(answer("{\"ok\":true}"));
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Deleted());
@@ -189,7 +195,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("silent_mode_engaged", null));
         assertThat(slackApi.getRequestCount()).isZero();
-        verifyNoInteractions(credentials);
+        verifyNoInteractions(grants);
     }
 
     @Test
@@ -198,7 +204,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("silent_mode_engaged", null));
         assertThat(slackApi.getRequestCount()).isZero();
-        verifyNoInteractions(credentials);
+        verifyNoInteractions(grants);
     }
 
     @Test
@@ -213,7 +219,8 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldReportAWorkspaceWithoutAConnectionForTheTeam() {
-        when(credentials.resolveActiveTeam(eq(7L), eq("T1"), any())).thenReturn(Optional.empty());
+        when(grants.find(eq(7L), eq("T1"), eq(ConnectionPurpose.PERSON_ERASURE), any()))
+                .thenReturn(Optional.empty());
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.NotDeletable("no_active_slack_connection"));
         assertThat(slackApi.getRequestCount()).isZero();
@@ -221,7 +228,8 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldReportAConnectionWhoseTokenCannotBeRead() {
-        when(credentials.resolveActiveTeam(eq(7L), eq("T1"), any()))
+        found();
+        when(grants.token(GRANT))
                 .thenThrow(new CredentialUnreadableException(
                         1L, IntegrationKind.SLACK, new IllegalStateException("tampered")));
 
@@ -231,8 +239,8 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveTheDeleteToALaterCallWhileTheCredentialKeyIsMissing() {
-        when(credentials.resolveActiveTeam(eq(7L), eq("T1"), any()))
-                .thenThrow(new MissingCredentialKeyException("no key for this credential"));
+        found();
+        when(grants.token(GRANT)).thenThrow(new MissingCredentialKeyException("no key for this credential"));
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("credential_key_missing", null));
         assertThat(slackApi.getRequestCount()).isZero();
@@ -252,7 +260,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     void shouldRefuseALocatorThatNamesNoMessageWithoutCallingSlack(String locator) {
         assertThat(delete(locator)).isEqualTo(new Outcome.NotDeletable("invalid_locator"));
         assertThat(slackApi.getRequestCount()).isZero();
-        verifyNoInteractions(credentials);
+        verifyNoInteractions(grants);
     }
 
     private Outcome delete(String locator) {
@@ -260,8 +268,13 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     }
 
     private void connected() {
-        when(credentials.resolveActiveTeam(eq(7L), eq("T1"), any()))
-                .thenReturn(Optional.of(new BearerToken("xoxb-t1", null)));
+        found();
+        when(grants.token(GRANT)).thenReturn(new BearerToken("xoxb-t1", null));
+    }
+
+    private void found() {
+        when(grants.find(eq(7L), eq("T1"), eq(ConnectionPurpose.PERSON_ERASURE), any()))
+                .thenReturn(Optional.of(GRANT));
     }
 
     private static MockResponse answer(String body) {

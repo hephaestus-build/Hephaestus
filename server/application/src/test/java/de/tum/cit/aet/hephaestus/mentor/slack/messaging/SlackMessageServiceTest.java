@@ -4,36 +4,42 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBot;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Bot;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
-import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
@@ -42,6 +48,7 @@ import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import okio.ByteString;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,15 +58,20 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class SlackMessageServiceTest extends BaseUnitTest {
+    private static final Grant GRANT = new Grant(7L, 42L, "T1", 1L);
+    private static final Bot BOT = new Bot(GRANT, "UBOT");
+    private static final Grant RESTORE_GRANT = new Grant(7L, 42L, "T1", 1L, ConnectionPurpose.RESTORE_READBACK);
+    private static final Bot RESTORE_BOT = new Bot(RESTORE_GRANT, "UBOT");
 
     @Mock
-    private SlackCredentialProvider credentialProvider;
+    private SlackGrants grants;
 
-    private SlackMessageService service;
-    private SlackRateLimitTracker rateLimits;
+    @Mock
+    private SlackTokenAnswers tokenAnswers;
+
+    private LocalSlackMessages service;
 
     /** Read by the guard on the test's thread, and set by a local Slack server's thread in one test. */
     private volatile boolean silentModeEngaged;
@@ -71,17 +83,11 @@ class SlackMessageServiceTest extends BaseUnitTest {
     void setUp() {
         silentModeEngaged = false;
         time = new VirtualSlackTime();
-        rateLimits = new SlackRateLimitTracker(new SimpleMeterRegistry());
-        service = new SlackMessageService(
-                credentialProvider,
-                rateLimits,
-                new OutboundEgressGuard(() -> silentModeEngaged, () -> false),
-                new SlackMetrics(new SimpleMeterRegistry()),
-                new SlackProperties(SlackProperties.SLACK));
+        service = localMessages(LocalSlack.configOf(SlackProperties.SLACK));
     }
 
     @AfterEach
-    void closeService() {
+    void closeService() throws Exception {
         service.close();
     }
 
@@ -95,7 +101,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 .isInstanceOf(SlackSendException.class)
                 .satisfies(
                         ex -> assertThat(((SlackSendException) ex).slackError()).isEqualTo("silent_mode_engaged"));
-        verifyNoInteractions(credentialProvider);
+        verifyNoInteractions(grants);
     }
 
     @FunctionalInterface
@@ -117,31 +123,45 @@ class SlackMessageServiceTest extends BaseUnitTest {
     void shouldSkipTheDirectHomeReplyWhileSilentModeIsEngaged() {
         silentModeEngaged = true;
         assertThatCode(() -> service.publishHomeView(
-                        7L, "T123", "U123", View.builder().build(), null, () -> true))
+                        7L,
+                        "T123",
+                        "U123",
+                        new HomeView(View.builder().build(), null),
+                        ConnectionPurpose.WORK,
+                        () -> true))
                 .doesNotThrowAnyException();
-        verifyNoInteractions(credentialProvider);
+        verifyNoInteractions(grants);
     }
 
     @Test
     void shouldSendNeitherReplyWhenAReinstalledTeamDoesNotHaveTheRecordedDecision() throws Exception {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
-            var local = new SlackMessageService(
-                    SlackSendFence.client(localConfig(slackApi, 1000)),
-                    credentialProvider,
-                    new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                    new OutboundEgressGuard(() -> false, () -> false),
-                    new SlackMetrics(new SimpleMeterRegistry()),
+            var local = new LocalSlackMessages(
+                    grants,
+                    LocalSlack.calls(localConfig(slackApi, 1000), grants, tokenAnswers, time.clock()),
+                    EgressGuards.open(),
                     time);
             try {
                 BooleanSupplier eligible = () -> false;
-                when(credentialProvider.resolveActiveTeam(7L, "TOLD", eligible)).thenReturn(Optional.empty());
+                when(grants.find(7L, "TOLD", ConnectionPurpose.CONSENT_WITHDRAWAL, eligible))
+                        .thenReturn(Optional.empty());
 
                 assertThatThrownBy(() -> local.sendEphemeralForTeam(
-                                7L, "TOLD", "C123", "U123", new EphemeralMessage(List.of(), "saved"), eligible))
+                                7L,
+                                "TOLD",
+                                new Reader("C123", "U123"),
+                                new EphemeralMessage(List.of(), "saved"),
+                                ConnectionPurpose.CONSENT_WITHDRAWAL,
+                                eligible))
                         .isInstanceOf(SlackSendException.class);
                 assertThatThrownBy(() -> local.publishHomeView(
-                                7L, "TOLD", "U123", View.builder().build(), "original-view", eligible))
+                                7L,
+                                "TOLD",
+                                "U123",
+                                new HomeView(View.builder().build(), "original-view"),
+                                ConnectionPurpose.CONSENT_WITHDRAWAL,
+                                eligible))
                         .isInstanceOf(SlackSendException.class);
                 assertThat(slackApi.getRequestCount()).isZero();
             } finally {
@@ -167,25 +187,25 @@ class SlackMessageServiceTest extends BaseUnitTest {
             });
             slackApi.start();
             SlackConfig config = localConfig(slackApi, 1000);
-            config.getMethodsConfig().setStatsEnabled(false);
             BooleanSupplier eligible = () -> true;
-            when(credentialProvider.resolveActiveTeam(7L, "T123", eligible))
-                    .thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
-            var local = new SlackMessageService(
-                    SlackSendFence.client(config),
-                    credentialProvider,
-                    new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                    new OutboundEgressGuard(() -> false, () -> false),
-                    new SlackMetrics(new SimpleMeterRegistry()),
-                    time);
+            when(grants.find(7L, "T123", ConnectionPurpose.WORK, eligible)).thenReturn(Optional.of(GRANT));
+            tokenIs("xoxb-test");
+            var local = new LocalSlackMessages(
+                    grants, LocalSlack.calls(config, grants, tokenAnswers, time.clock()), EgressGuards.open(), time);
             try {
                 var allowed =
                         View.builder().type("home").callbackId("allowed-view").build();
                 var withdrawn =
                         View.builder().type("home").callbackId("withdrawn-view").build();
-                local.publishHomeView(7L, "T123", "U123", allowed, null, eligible);
-                assertThatThrownBy(
-                                () -> local.publishHomeView(7L, "T123", "U123", withdrawn, "original-view", eligible))
+                local.publishHomeView(
+                        7L, "T123", "U123", new HomeView(allowed, null), ConnectionPurpose.WORK, eligible);
+                assertThatThrownBy(() -> local.publishHomeView(
+                                7L,
+                                "T123",
+                                "U123",
+                                new HomeView(withdrawn, "original-view"),
+                                ConnectionPurpose.WORK,
+                                eligible))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
                                 refused -> assertThat(refused.slackError()).isEqualTo("hash_conflict"));
@@ -203,7 +223,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     @Test
     void postMessage_noToken_throwsSlackSendException() {
-        when(credentialProvider.resolve(any(IntegrationRef.class))).thenReturn(Optional.empty());
+        when(grants.find(anyLong())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.postAdmitted(
                         7L,
@@ -220,9 +240,9 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRejectAPostWhenSilentModeEngagesDuringCredentialResolution() {
-        when(credentialProvider.resolve(any(IntegrationRef.class))).thenAnswer(invocation -> {
+        when(grants.find(anyLong())).thenAnswer(_ -> {
             silentModeEngaged = true;
-            return Optional.of(new BearerToken("token", null));
+            return Optional.of(GRANT);
         });
 
         assertThatThrownBy(() -> service.postAdmitted(
@@ -232,29 +252,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 .isInstanceOf(SlackSendException.class)
                 .satisfies(
                         ex -> assertThat(((SlackSendException) ex).slackError()).isEqualTo("silent_mode_engaged"));
-    }
-
-    @Test
-    void shouldCallSlackAtTheConfiguredApiBase() {
-        assertThat(SlackMessageService.nativeConfig(new SlackProperties(SlackProperties.SLACK))
-                        .getMethodsEndpointUrlPrefix())
-                .isEqualTo("https://slack.com/api/");
-        assertThat(SlackMessageService.nativeConfig(new SlackProperties("http://slack.fake:8080/"))
-                        .getMethodsEndpointUrlPrefix())
-                .isEqualTo("http://slack.fake:8080/api/");
-    }
-
-    @Test
-    void shouldGiveItsOwnSlackClientACallDeadlineAndLeaveTheSharedClientUnchanged() {
-        assertThat(ReflectionTestUtils.getField(service, "slack"))
-                .isInstanceOfSatisfying(
-                        Slack.class,
-                        own -> assertThat(own.getHttpClient().getOkHttpClient().callTimeoutMillis())
-                                .isEqualTo(SlackMessageService.NATIVE_CALL_TIMEOUT_MS));
-        assertThat(Slack.getInstance().getHttpClient().getOkHttpClient().callTimeoutMillis())
-                .isZero();
-        assertThat(Slack.getInstance().getConfig().getHttpClientCallTimeoutMillis())
-                .isNull();
     }
 
     @Test
@@ -272,9 +269,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             });
             slackApi.start();
             SlackConfig config = localConfig(slackApi, 300);
-            // Without the SDK's stats, no auth.test comes before the write; the deadline would bound that call too.
-            config.getMethodsConfig().setStatsEnabled(false);
-            SlackMessageService local = localService(config);
+            LocalSlackMessages local = localService(config);
             try {
                 assertThatThrownBy(() -> local.postAdmitted(
                                 7L,
@@ -299,9 +294,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
             slackApi.enqueue(json("{\"ok\":true,\"channel\":\"D1ABCDEFGH\",\"ts\":\"171234.5678\"}"));
-            SlackConfig config = localConfig(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
-            config.getMethodsConfig().setStatsEnabled(false);
-            try (SlackMessageService local = localService(config)) {
+            SlackConfig config = localConfig(slackApi);
+            try (LocalSlackMessages local = localService(config)) {
                 assertThat(local.postAdmitted(
                                 7L, new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null), () -> {
                                     silentModeEngaged = true;
@@ -314,54 +308,68 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDeferAPostBeforeAdmissionWhenTheWorkspaceIsThrottled() throws Exception {
+    void shouldDeferAPostBeforeAdmissionUntilTheLimitOfAnEarlierPostEnds() throws Exception {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
+            slackApi.enqueue(limitedFor(121));
             slackApi.enqueue(json("{\"ok\":true,\"channel\":\"D1ABCDEFGH\",\"ts\":\"171234.5678\"}"));
-            SlackConfig config = localConfig(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
-            config.getMethodsConfig().setStatsEnabled(false);
-            rateLimits.recordPostThrottle(7L, 120_750L);
-            rateLimits.recordPostThrottle(7L, 0L);
             var admissions = new AtomicInteger();
 
-            try (SlackMessageService local = localService(config)) {
-                assertThatThrownBy(() -> local.postAdmitted(
-                                7L,
-                                new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null),
-                                () -> admissions.incrementAndGet() == 1))
-                        .isInstanceOfSatisfying(SlackSendException.class, failure -> {
-                            assertThat(failure.isRateLimited()).isTrue();
-                            assertThat(failure.retryAfterMillis()).isPositive();
-                            assertThat(failure.retryAfterMillis() % 1000).isZero();
-                        });
+            try (LocalSlackMessages local = localService(slackApi)) {
+                assertLimited(() -> post(local, 7L, admissions), 121);
+                time.advance(250);
+                assertLimited(() -> post(local, 7L, admissions), 121);
             }
-            assertThat(admissions).hasValue(0);
-            assertThat(slackApi.getRequestCount()).isZero();
+            assertThat(admissions).hasValue(1);
+            assertThat(slackApi.getRequestCount()).isOne();
             assertThat(time.waits()).isEmpty();
         }
     }
 
     @Test
-    void shouldAdmitAPostWhenOnlyAnotherWorkspaceHasAnActiveThrottle() throws Exception {
+    void shouldAdmitAPostWhenSlackLimitsOnlyAnotherTeam() throws Exception {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
+            slackApi.enqueue(limitedFor(121));
             slackApi.enqueue(json("{\"ok\":true,\"channel\":\"D1ABCDEFGH\",\"ts\":\"171234.5678\"}"));
-            SlackConfig config = localConfig(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
-            config.getMethodsConfig().setStatsEnabled(false);
-            rateLimits.recordPostThrottle(7L, 0L);
-            rateLimits.recordPostThrottle(8L, 120_750L);
             var admissions = new AtomicInteger();
 
-            try (SlackMessageService local = localService(config)) {
-                assertThat(local.postAdmitted(
-                                7L,
-                                new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null),
-                                () -> admissions.incrementAndGet() == 1))
+            try (LocalSlackMessages local = localService(slackApi)) {
+                var other = new Grant(8L, 43L, "T2", 1L);
+                when(grants.find(8L)).thenReturn(Optional.of(other));
+                when(grants.token(other)).thenReturn(new BearerToken("xoxb-other", null));
+                assertLimited(() -> post(local, 8L, admissions), 121);
+
+                assertThat(post(local, 7L, admissions))
                         .isEqualTo(new SlackMessageService.Posted("D1ABCDEFGH", "171234.5678"));
             }
-            assertThat(admissions).hasValue(1);
-            assertThat(slackApi.getRequestCount()).isOne();
+            assertThat(admissions).hasValue(2);
+            assertThat(slackApi.getRequestCount()).isEqualTo(2);
         }
+    }
+
+    private static SlackMessageService.Posted post(
+            SlackMessageService messages, long workspaceId, AtomicInteger admissions) {
+        return messages.postAdmitted(
+                workspaceId,
+                new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null),
+                () -> admissions.incrementAndGet() > 0);
+    }
+
+    private static void assertLimited(ThrowingCallable call, long seconds) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(SlackSendException.class, failure -> {
+            assertThat(failure.isRateLimited()).isTrue();
+            assertThat(failure.retryAfterMillis()).isEqualTo(TimeUnit.SECONDS.toMillis(seconds));
+        });
+    }
+
+    private static MockResponse limitedFor(long seconds) {
+        return new MockResponse.Builder()
+                .code(429)
+                .addHeader("Retry-After", String.valueOf(seconds))
+                .addHeader("Content-Type", "application/json")
+                .body("{\"ok\":false,\"error\":\"ratelimited\"}")
+                .build();
     }
 
     /** Slack limits each Web API method on its own; a throttled history read does not throttle chat.postMessage. */
@@ -373,7 +381,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
                     String path = request.getUrl().encodedPath();
-                    if (path.equals("/api/auth.test")) return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     if (path.equals("/api/conversations.history"))
                         return historyCalls.getAndIncrement() == 0
                                 ? new MockResponse.Builder()
@@ -387,11 +394,10 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             slackApi.start();
-            SlackConfig config = localConfig(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
-            config.getMethodsConfig().setStatsEnabled(false);
+            SlackConfig config = localConfig(slackApi);
 
-            try (SlackMessageService local = localService(config)) {
-                local.fetchHistoryPage(7L, "C1ABCDEFGH", "100.000001", "200.000001", null, 15);
+            try (LocalSlackMessages local = localService(config)) {
+                local.fetchHistoryPage(GRANT, "C1ABCDEFGH", "100.000001", "200.000001", null, 15);
                 assertThat(historyCalls).hasValue(2);
 
                 assertThat(local.postAdmitted(
@@ -408,9 +414,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
             slackApi.enqueue(throttled());
-            SlackConfig config = localConfig(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
-            config.getMethodsConfig().setStatsEnabled(false);
-            try (SlackMessageService local = localService(config)) {
+            SlackConfig config = localConfig(slackApi);
+            try (LocalSlackMessages local = localService(config)) {
                 assertThatThrownBy(() -> local.postAdmitted(
                                 7L,
                                 new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null),
@@ -434,16 +439,13 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
                     paths.add(request.getUrl().encodedPath());
-                    if (request.getUrl().encodedPath().equals("/api/auth.test")) {
-                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
-                    }
                     // An operator engages Silent Mode while Slack throttles the write.
                     silentModeEngaged = true;
                     return throttled();
                 }
             });
             slackApi.start();
-            SlackMessageService local = localService(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            LocalSlackMessages local = localService(slackApi);
             try {
                 assertThatThrownBy(() -> local.sendEphemeralForWorkspace(7L, "D1ABCDEFGH", "U1", List.of(), "hi"))
                         .isInstanceOfSatisfying(
@@ -453,7 +455,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 local.close();
             }
 
-            assertThat(paths).containsExactly("/api/auth.test", "/api/chat.postEphemeral");
+            assertThat(paths).containsExactly("/api/chat.postEphemeral");
         }
     }
 
@@ -470,11 +472,10 @@ class SlackMessageServiceTest extends BaseUnitTest {
     void shouldRefuseAHistoryPageThatHasMoreButNoCursor() throws Exception {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
-            slackApi.enqueue(json("{\"ok\":true,\"team_id\":\"T1\"}"));
             slackApi.enqueue(json("{\"ok\":true,\"messages\":[],\"has_more\":true}"));
-            SlackMessageService local = localService(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            LocalSlackMessages local = localService(slackApi);
             try {
-                assertThatThrownBy(() -> local.fetchHistoryPage(7L, "C1", "100.000001", "200.000001", null, 15))
+                assertThatThrownBy(() -> local.fetchHistoryPage(GRANT, "C1", "100.000001", "200.000001", null, 15))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
                                 refused -> assertThat(refused.slackError()).isEqualTo("history_truncated"));
@@ -482,7 +483,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 local.close();
             }
 
-            assertThat(slackApi.takeRequest().getUrl().encodedPath()).isEqualTo("/api/auth.test");
             assertThat(bodyOf(slackApi.takeRequest()))
                     .as("both ends of the range are read, so a stored message on an end is never missed")
                     .contains("inclusive=1");
@@ -493,17 +493,16 @@ class SlackMessageServiceTest extends BaseUnitTest {
     void shouldReadAPageOfChannelMembersWithItsCursor() throws Exception {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
-            slackApi.enqueue(json("{\"ok\":true,\"team_id\":\"T1\"}"));
             slackApi.enqueue(
                     json("{\"ok\":true,\"members\":[\"U1\",\"U2\"],\"response_metadata\":{\"next_cursor\":\"c2\"}}"));
             slackApi.enqueue(json("{\"ok\":false,\"error\":\"channel_not_found\"}"));
-            SlackMessageService local = localService(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            LocalSlackMessages local = localService(slackApi);
             try {
-                var page = local.fetchMemberPage(7L, "C1", null, 1000);
+                var page = local.fetchMemberPage(GRANT, "C1", null, 1000);
 
                 assertThat(page.members()).containsExactly("U1", "U2");
                 assertThat(page.nextCursor()).isEqualTo("c2");
-                assertThatThrownBy(() -> local.fetchMemberPage(7L, "C1", "c2", 1000))
+                assertThatThrownBy(() -> local.fetchMemberPage(GRANT, "C1", "c2", 1000))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
                                 refused -> assertThat(refused.slackError()).isEqualTo("channel_not_found"));
@@ -513,36 +512,43 @@ class SlackMessageServiceTest extends BaseUnitTest {
         }
     }
 
-    /**
-     * A gateway whose own Slack client calls {@code slackApi} with a deadline of {@code callTimeoutMs}. The test closes
-     * it.
-     */
-    private SlackMessageService localService(MockWebServer slackApi, int callTimeoutMs) {
-        return localService(localConfig(slackApi, callTimeoutMs));
+    /** Messages whose calls go to {@code slackApi} under the workspace's connection. The test closes them. */
+    private LocalSlackMessages localService(MockWebServer slackApi) {
+        return localService(localConfig(slackApi));
+    }
+
+    private static SlackConfig localConfig(MockWebServer slackApi) {
+        return LocalSlack.configOf(slackApi.url("/").toString());
     }
 
     private static SlackConfig localConfig(MockWebServer slackApi, int callTimeoutMs) {
-        SlackConfig config = new SlackConfig();
+        SlackConfig config = localConfig(slackApi);
         config.setHttpClientCallTimeoutMillis(callTimeoutMs);
-        config.setMethodsEndpointUrlPrefix(slackApi.url("/api/").toString());
         return config;
     }
 
-    private SlackMessageService localService(SlackConfig config) {
-        // A token the SDK has not seen, so its team id cache asks auth.test first, as for a new workspace.
-        when(credentialProvider.resolve(any(IntegrationRef.class)))
-                .thenReturn(Optional.of(new BearerToken("xoxb-" + UUID.randomUUID(), null)));
-        return serviceWithLocalSlack(config);
+    private LocalSlackMessages localService(SlackConfig config) {
+        lenient().when(grants.find(anyLong())).thenReturn(Optional.of(GRANT));
+        lenient().when(grants.find(anyLong(), any())).thenReturn(Optional.of(GRANT));
+        lenient().when(grants.token(GRANT)).thenReturn(new BearerToken("xoxb-test", null));
+        return localMessages(config);
     }
 
-    private SlackMessageService serviceWithLocalSlack(SlackConfig config) {
-        return new SlackMessageService(
-                SlackSendFence.client(config),
-                credentialProvider,
-                rateLimits,
-                new OutboundEgressGuard(() -> silentModeEngaged, () -> false),
-                new SlackMetrics(new SimpleMeterRegistry()),
+    private LocalSlackMessages localMessages(SlackConfig config) {
+        return new LocalSlackMessages(
+                grants,
+                LocalSlack.calls(config, grants, tokenAnswers, time.clock()),
+                EgressGuards.of(() -> silentModeEngaged, () -> false),
                 time);
+    }
+
+    private void tokenIs(String token) {
+        when(grants.token(GRANT)).thenReturn(new BearerToken(token, null));
+    }
+
+    private void restoreFindsTheBot() {
+        when(grants.findBot(7L, "T1", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.of(RESTORE_BOT));
+        when(grants.token(RESTORE_GRANT)).thenReturn(new BearerToken("test-token", null));
     }
 
     private static MockResponse json(String body) {
@@ -557,6 +563,45 @@ class SlackMessageServiceTest extends BaseUnitTest {
         ByteString body = request.getBody();
         assertThat(body).isNotNull();
         return body == null ? "" : body.utf8();
+    }
+
+    @Test
+    void shouldReportATokenThatSlackRefusesExceptWhileARestoreReads() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    return json("{\"ok\":false,\"error\":\"token_revoked\"}");
+                }
+            });
+            api.start();
+            String token = "xoxb-test";
+            when(grants.find(7L)).thenReturn(Optional.of(GRANT));
+            tokenIs(token);
+            restoreFindsTheBot();
+            try (var local = localMessages(localConfig(api))) {
+                assertThatThrownBy(() ->
+                                local.readOwnMessages(historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> true))
+                        .isInstanceOf(SlackSendException.class);
+                assertThat(api.getRequestCount()).isPositive();
+                verifyNoInteractions(tokenAnswers);
+
+                List<Runnable> calls = List.of(
+                        () -> local.lookupConversation(7L, "C1"),
+                        () -> assertThatThrownBy(() -> local.isCurrentFullMember(7L, "T1", "U1"))
+                                .isInstanceOf(RuntimeException.class),
+                        () -> assertThatThrownBy(() -> local.postAdmitted(
+                                        7L,
+                                        new SlackMessageService.Outgoing("D1", null, List.of(), "hi", null),
+                                        () -> true))
+                                .isInstanceOf(SlackSendException.class));
+                for (Runnable call : calls) {
+                    call.run();
+                    verify(tokenAnswers).answered(7L, token, SlackTokenAnswer.ENDED);
+                    clearInvocations(tokenAnswers);
+                }
+            }
+        }
     }
 
     @Test
@@ -580,7 +625,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
                     return switch (request.getUrl().encodedPath()) {
-                        case "/api/auth.test" -> json("{\"ok\":true,\"team_id\":\"T1\"}");
                         case "/api/chat.postMessage" -> {
                             posts.incrementAndGet();
                             assertThat(URLDecoder.decode(bodyOf(request), StandardCharsets.UTF_8))
@@ -608,7 +652,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             api.start();
-            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+            try (var local = localMessages(localConfig(api))) {
                 var route = bind(local, "90.000001");
                 assertThatThrownBy(() -> route.post(
                                 List.of(),
@@ -621,8 +665,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
                                 error -> assertThat(error.slackError()).isEqualTo("invalid_receipt"));
                 assertThat(route.readPost("opaque", 1).ts()).containsExactly("110.000001");
                 assertThat(posts).hasValue(1);
-                verify(credentialProvider).resolveActiveBinding(7L, 42L, "T1");
-                verify(credentialProvider, never()).resolve(any(IntegrationRef.class));
+                verify(grants).findBot(7L, 42L, "T1", ConnectionPurpose.WORK);
+                verify(grants, never()).find(anyLong());
             }
         }
     }
@@ -637,9 +681,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
                     .body("{\"ok\":false,\"error\":\"ratelimited\"}")
                     .build());
             api.start();
-            var config = SlackMessageService.nativeConfig(
-                    new SlackProperties(api.url("/").toString()));
-            try (var local = serviceWithLocalSlack(config)) {
+            var config = localConfig(api);
+            try (var local = localMessages(config)) {
                 assertThatThrownBy(() -> bind(local, null).readPost("opaque", 1))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
@@ -654,8 +697,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
-                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
-                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     return json("""
                             {"ok":true,"has_more":false,"messages":[{"user":"UBOT",
                             "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"opaque"}}}]}
@@ -663,7 +704,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             api.start();
-            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+            try (var local = localMessages(localConfig(api))) {
                 assertThat(bind(local, null).readPost("opaque", 1))
                         .isEqualTo(new SlackMessageService.Matches(List.of(), true));
             }
@@ -676,8 +717,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
-                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
-                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     return json("""
                             {"ok":true,"has_more":false,"messages":[
                             {"ts":"110.000001","user":"UBOT",
@@ -690,7 +729,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             api.start();
-            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+            try (var local = localMessages(localConfig(api))) {
                 assertThat(bind(local, null).readPost("opaque", 1))
                         .isEqualTo(new SlackMessageService.Matches(List.of("112.000001"), false));
             }
@@ -699,8 +738,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
-                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
-                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     return json("""
                             {"ok":true,"has_more":false,"messages":[{"ts":"110.000001","user":"UBOT",
                             "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt"}}}]}
@@ -708,7 +745,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             api.start();
-            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+            try (var local = localMessages(localConfig(api))) {
                 assertThat(bind(local, null).readPost("opaque", 1))
                         .isEqualTo(new SlackMessageService.Matches(List.of(), true));
             }
@@ -722,9 +759,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
                     {"ok":true,"has_more":false,"messages":[{"bot_id":"B1","ts":"110.000001"}]}
                     """));
             api.start();
-            var config = SlackMessageService.nativeConfig(
-                    new SlackProperties(api.url("/").toString()));
-            try (var local = serviceWithLocalSlack(config)) {
+            var config = localConfig(api);
+            try (var local = localMessages(config)) {
                 assertThat(bind(local, null).readPost("opaque", 1))
                         .isEqualTo(new SlackMessageService.Matches(List.of(), true));
             }
@@ -739,7 +775,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
         var config = localConfig(api, 1000);
         api.close();
         var asked = new AtomicInteger();
-        try (var local = serviceWithLocalSlack(config)) {
+        try (var local = localMessages(config)) {
             var route = bind(local, null);
             assertThatThrownBy(() -> route.post(
                             List.of(),
@@ -757,9 +793,11 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     private SlackMessageService.BoundRoute bind(SlackMessageService service, @Nullable String parent) {
-        when(credentialProvider.resolveActiveBinding(7L, 42L, "T1"))
-                .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("xoxb-" + UUID.randomUUID(), null))));
-        return service.bind(new Route(Transport.SLACK, "T1", "D1", parent, "100.000001", 7L, 42L, 9L, "U1"))
+        when(grants.findBot(7L, 42L, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(BOT));
+        tokenIs("xoxb-test");
+        return service.bind(
+                        new Route(Transport.SLACK, "T1", "D1", parent, "100.000001", 7L, 42L, 9L, "U1"),
+                        ConnectionPurpose.WORK)
                 .orElseThrow();
     }
 
@@ -767,16 +805,15 @@ class SlackMessageServiceTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldSendTheFullRestoreWindowAndCursorToSlack(boolean threaded) throws Exception {
         try (MockWebServer api = new MockWebServer()) {
+            when(grants.token(RESTORE_GRANT)).thenReturn(new BearerToken("test-token", null));
             api.start();
             api.enqueue(json("""
                 {"ok":true,"messages":[],"has_more":true,"response_metadata":{"next_cursor":"more"}}
                 """));
-            SlackConfig config = localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
-            config.getMethodsConfig().setStatsEnabled(false);
-            try (var local = serviceWithLocalSlack(config)) {
+            SlackConfig config = localConfig(api);
+            try (var local = localMessages(config)) {
                 var target = new SlackConversation("T1", "D1", threaded ? "90.000001" : null, "100.0", "200.0");
-                var page = local.deliveryPage(
-                        7L, target, new BoundBot("U1", new BearerToken("test-token", null)), "prior");
+                var page = local.deliveryPage(7L, target, RESTORE_BOT, "prior");
                 assertThat(page.nextCursor()).isEqualTo("more");
             }
             var request = api.takeRequest();
@@ -805,16 +842,19 @@ class SlackMessageServiceTest extends BaseUnitTest {
                   {"user":"UBOT","ts":"111.000002","text":"marker"}
                 ]}
                 """));
-            when(credentialProvider.resolveRestoreTeam(7L, "T1"))
-                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("test-token", null))));
-            var config = SlackMessageService.nativeConfig(
-                    new SlackProperties(api.url("/").toString()));
+            restoreFindsTheBot();
+            var config = localConfig(api);
 
-            try (var local = serviceWithLocalSlack(config)) {
-                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+            try (var local = localMessages(config)) {
+                assertThat(local.readOwnMessages(
+                                historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> "marker".equals(m.getText())))
                         .isEqualTo(new SlackMessageService.Matches(List.of("111.000002"), false));
             }
         }
+    }
+
+    private static SlackMessageService.History historyOf(String team) {
+        return new SlackMessageService.History(7L, team, "C1", null, "100.0");
     }
 
     @Test
@@ -824,13 +864,12 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.enqueue(json("""
                 {"ok":true,"messages":[{"ts":"110.000001","text":"marker"}]}
                 """));
-            when(credentialProvider.resolveRestoreTeam(7L, "T1"))
-                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("test-token", null))));
-            var config = SlackMessageService.nativeConfig(
-                    new SlackProperties(api.url("/").toString()));
+            restoreFindsTheBot();
+            var config = localConfig(api);
 
-            try (var local = serviceWithLocalSlack(config)) {
-                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+            try (var local = localMessages(config)) {
+                assertThat(local.readOwnMessages(
+                                historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> "marker".equals(m.getText())))
                         .isEqualTo(new SlackMessageService.Matches(List.of(), true));
             }
         }
@@ -838,13 +877,14 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseRestoreHistoryWhenTheRecordedTeamHasNoCredential() {
-        when(credentialProvider.resolveRestoreTeam(7L, "TOLD")).thenReturn(Optional.empty());
+        when(grants.findBot(7L, "TOLD", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.readRestoreMessages(7L, "TOLD", "C1", null, "100.0", m -> true))
+        assertThatThrownBy(
+                        () -> service.readOwnMessages(historyOf("TOLD"), ConnectionPurpose.RESTORE_READBACK, m -> true))
                 .isInstanceOfSatisfying(
                         SlackSendException.class,
                         error -> assertThat(error.slackError()).isEqualTo("no_active_slack_connection"));
-        verify(credentialProvider, never()).resolve(any(IntegrationRef.class));
+        verify(grants, never()).find(anyLong());
     }
 
     @Test
@@ -854,8 +894,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
-                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
-                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     pages.incrementAndGet();
                     return bodyOf(request).contains("cursor=older")
                             ? json(
@@ -865,7 +903,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             api.start();
-            var local = localService(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            var local = localService(api);
             try {
                 var found =
                         local.readWorkspaceMessages(7L, "C1", null, "1.0", m -> "announcement".equals(m.getText()), 20);
@@ -883,8 +921,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
-                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
-                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     return bodyOf(request).contains("cursor=older")
                             ? json("{\"ok\":true,\"messages\":[],\"has_more\":false}")
                             : json(
@@ -892,7 +928,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             api.start();
-            var local = localService(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            var local = localService(api);
             try {
                 assertThat(local.readWorkspaceMessages(7L, "C1", null, "1.0", m -> false, 20))
                         .isEqualTo(new SlackMessageService.Matches(List.of(), false));
@@ -911,8 +947,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
-                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
-                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     pages.incrementAndGet();
                     return bodyOf(request).contains("cursor=older")
                             ? new MockResponse.Builder()
@@ -926,7 +960,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             api.start();
-            var local = localService(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            var local = localService(api);
             try {
                 assertThatThrownBy(() -> local.readWorkspaceMessages(7L, "C1", null, "1.0", m -> false, 20))
                         .isInstanceOf(SlackSendException.class);
@@ -943,8 +977,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
             api.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
-                    if (request.getUrl().encodedPath().equals("/api/auth.test"))
-                        return json("{\"ok\":true,\"team_id\":\"T1\"}");
                     return bodyOf(request).contains("cursor=older")
                             ? json("{\"ok\":false,\"error\":\"missing_scope\"}")
                             : json(
@@ -952,7 +984,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 }
             });
             api.start();
-            var local = localService(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            var local = localService(api);
             try {
                 assertThatThrownBy(() -> local.readWorkspaceMessages(7L, "C1", null, "1.0", m -> false, 20))
                         .isInstanceOfSatisfying(

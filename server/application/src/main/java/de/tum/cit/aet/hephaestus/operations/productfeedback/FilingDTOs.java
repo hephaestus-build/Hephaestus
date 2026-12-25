@@ -128,6 +128,8 @@ final class FilingDTOs {
         INSTALLED,
         /** The app cannot reach the repository: not installed, suspended, or the repository is gone. */
         MISSING,
+        /** The name leads to another repository than the one that an admin saved. Nothing is filed there. */
+        ANOTHER_REPOSITORY,
         /** The private repository is public. Nothing is filed there. */
         NOT_PRIVATE,
         /** The public repository is private. Its issues are not public; this is fine for a test instance. */
@@ -166,6 +168,7 @@ final class FilingDTOs {
 
     /**
      * @param newNoticeVersion true to raise the notice version, so that every person chooses again
+     * @param acceptAnotherRepository true to replace the saved private repository by the one that has its name now
      */
     record UpdateProductFeedbackDestinationsDTO(
             @Size(max = 200) @Pattern(regexp = "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") @Nullable
@@ -180,7 +183,8 @@ final class FilingDTOs {
             int dailyDraftLimit,
 
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean paused,
-            @Schema(requiredMode = RequiredMode.REQUIRED) boolean newNoticeVersion) {}
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean newNoticeVersion,
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean acceptAnotherRepository) {}
 
     /** A report that failed to file and waits for an admin. */
     record ProductFeedbackNeedsActionDTO(

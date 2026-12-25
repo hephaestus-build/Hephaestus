@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.call;
 
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.GatewayAttempts;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -22,16 +24,18 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The model calls of a review job's attempt. The frozen route is no permission: each call reads the team AI rule and
- * its members' choices again.
+ * its members' choices again, and the choices of the people who wrote what the attempt captured.
  */
 @Component
 @ConditionalOnServerRole
@@ -43,6 +47,9 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     private final ReviewMemberAiPolicy members;
     private final TeamAiReviewCheck teamAi;
     private final ReviewJobLifecycleService lifecycle;
+    private final AttemptCopyReceipts receipts;
+    private final ReviewRunKind reviewRuns;
+    private final TransactionTemplate transactions;
 
     @Override
     public CallSource source() {
@@ -82,7 +89,26 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
         var job = job(attempt).orElse(null);
         if (job == null) return Refusal.AI_CHOICE;
         if (!teamAi.permits(attempt.workspaceId(), job.reviewId())) return Refusal.TEAM_AI_NOT_PERMITTED;
-        return members.allows(job, model) ? null : Refusal.AI_CHOICE;
+        if (!members.allows(job, model)) return Refusal.AI_CHOICE;
+        // The results of a sealed review were read under the capture of the attempt that sealed it. A composition reads
+        // that capture and captures nothing again.
+        Integer sealed = job.admitted() ? job.admissionAttempt() : null;
+        if (!receipts.writerRefusesAi(job.id(), job.workspaceId(), sealed == null ? job.attempt() : sealed))
+            return null;
+        return sealed == null ? Refusal.INPUTS_OUTDATED : Refusal.INPUTS_GONE;
+    }
+
+    /**
+     * Puts the job back for an attempt that captures again. Each return spends a retry, so a check that refused every
+     * capture would end the review at its retry limit. A call that another one's refusal ended changes nothing.
+     */
+    @Override
+    public void inputsOutdated(CallAttempt attempt) {
+        UUID run = attempt.runId();
+        if (run == null) return;
+        var fence = new AgentRunFence(run, attempt.workspaceId(), ReviewRunKind.epoch(attempt.number()));
+        transactions.executeWithoutResult(
+                status -> reviewRuns.requeue(attempt.id(), fence, AgentRuns.Charge.SPEND, Duration.ZERO, null));
     }
 
     /**

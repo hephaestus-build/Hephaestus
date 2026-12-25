@@ -9,6 +9,7 @@ import { readQueue, reorderMigrations } from "./reorder-migrations.ts";
 
 const generated = (file: string) =>
 	file === "server/openapi.yaml" ||
+	file === "server/agent-gateway.yaml" ||
 	file.startsWith("webapp/src/api/") ||
 	file.startsWith("extension/src/api/") ||
 	file.startsWith("figma-plugin/src/api/") ||
@@ -191,7 +192,7 @@ export async function rebaseGenerated(
 	// A reset here could discard edits made while the build was running.
 	await regenerate();
 	console.log(
-		"Review the regenerated diff, commit it, then run format, check and the affected tests before a leased push.",
+		"Review the regenerated diff, commit it, then run format and the affected tests before a leased push.",
 	);
 }
 

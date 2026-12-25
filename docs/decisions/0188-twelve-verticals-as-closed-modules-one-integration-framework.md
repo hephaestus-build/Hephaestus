@@ -1,6 +1,6 @@
 # ADR 0188: Twelve verticals as closed modules, one integration framework
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md)
 **Date:** 2026-12-18 (amended 2026-12-20)
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-20.
@@ -97,7 +97,7 @@ Connections registers the adapters and checks their contracts.
 Check the actual grant, scope and destination again at use. An advertised operation grants no permission.
 A tool can supply selected evidence without a connection or a writer.
 The Mentor holds its rows, its rules and the code that hosts its runs. This replaces the split of ADR 0138 rule 3.
-Two parts of that rule still hold. Outside `mentor.slack`, the Mentor names no provider adapter, and only the modules that `MentoringModules` lists may depend on it.
+Two parts of that rule still hold. Outside `mentor.slack`, the Mentor names no provider adapter, and no other module may depend on it.
 AI Models and Reviews are closed. Neither depends on the Mentor or on the other.
 Keep one database and the migration history. Move one operation with its callers, failure tests and guard.
 
@@ -142,8 +142,9 @@ The `conversation` nested module still reads that data only through the assessme
 
 ### Published interfaces
 
-A named interface of a module holds records, interfaces, enumerations and exceptions.
+A named interface of a module holds records, interfaces, enumerations, annotations and exceptions.
 It never holds an entity, a repository or a persistence projection.
+It also never holds a controller, a Spring bean or a type, other than an enumeration, that an entity stores as a JSON column.
 A caller in another module reads facts as records through a query interface, and changes them through a command interface of the owner.
 
 The four seams above go first: Connections for Work, Reviews for the Mentor, Practices for Reviews, and Accounts for Work.
@@ -190,7 +191,7 @@ A view that combined a review and its feedback moves up to the Mentor, so its ro
 ## Confirmation
 
 `ModulithVerificationTest` verifies declared modules. `ProviderCouplingArchTest` counts provider names and item kinds.
-`RepositoryOwnershipArchTest` and `TableOwnershipArchTest` check persistence boundaries.
+`RepositoryOwnershipArchTest`, `ModuleBordersArchTest` and `ForeignKeyDirectionDatabaseTest` check persistence boundaries.
 `ScmMemberBoundaryArchTest` freezes caller and member type pairs across the source control boundary.
 `vp run gate:architecture-debt` compares the debt lists against the branch base.
 The [context map](../contributor/system-design.mdx) describes the current modules.
@@ -201,27 +202,25 @@ All twelve modules are closed. The gate checks the remaining exceptions against 
 | --- | --- |
 | `open-modules.txt` | Empty. No module may open. `ModulithVerificationTest` checks every module's declared dependencies on the Mentor. |
 | `hidden-types.txt` | Each use of a type that its closed module does not expose. This list now covers all twelve verticals and can only shrink. |
-| `moved-repository-uses.txt`, `moved-entity-uses.txt`, `moved-table-reads.txt` | Each use of another module's rows that the move exposed |
-| `moved-jpql-reads.txt` | Each entity that a JPQL query of another module names |
+| `published-types.txt` | Each entity, repository, projection, stored JSON type, controller, Spring bean or class with behavior that a module publishes. A projection is an interface that Spring Data fills, and a stored JSON type is the declared type of a column. `PublishedTypesArchTest` refuses a new one. It does not read generated client models. |
+| `moved-repository-uses.txt`, `moved-entity-uses.txt` | Each use of another module's rows that the move exposed |
+| `borders/` | Each use of a class or a table and each foreign key that must go, for the order of the ten modules in `target-modules.tsv` |
 | `moved-cycle-modules.txt` | Each closed module that shares a cycle with an open one. A module can enter only from `open-modules.txt`, in the change that closes it. |
 | `moved-meter-names.txt` | Each class that names a meter of another module |
 | `moved-mentor-packages.txt` | Each package and class that the moves brought into the Mentor |
 
 The rules for the Mentor's own code, such as its telemetry and its clock, do not cover the entries of `moved-mentor-packages.txt`.
-`split-foreign-keys.txt` holds each foreign key against a module edge that a move exposed. No such key touches the Mentor.
-It also holds each key between two modules that declare each other, such as Connections and Workspaces, until the cycle closes.
-A new key in this list needs its own reason. The list has fewer than 10 entries, so the gate refuses new keys.
 Review each remaining event subscription and shared writer before removing its entry.
 
 The amendment of 2026-12-20 adds these checks:
 
 - A test fails when a class outside its owner writes one of the owner's tables, also in native SQL.
-- A test fails when a named interface holds an entity, a repository or a persistence projection.
+- `PublishedTypesArchTest` fails when a named interface holds a new entity, repository, persistence projection or other type that § Published interfaces forbids.
 - A platform test fails for a dependency on a module, an HTTP endpoint or a table outside its list. It also fails for an empty scan and for a product term in a type name. The product terms come from the practice feedback language.
 - A test fails when the committed module view differs from the model.
 - The table-writer test starts with a debt list of the present cross writes, such as the erasure of Reviews in `feedback`.
 
-The design is complete when these lists are empty: `moved-table-reads.txt`, `moved-jpql-reads.txt`, `moved-entity-uses.txt` and `moved-repository-uses.txt`.
+The design is complete when `moved-entity-uses.txt`, `moved-repository-uses.txt` and `TableUses.PLATFORM_USES` are empty, and the lists in `borders/` name no table.
 No module may then depend on all the others.
 
 ### Bytecode fixtures
@@ -253,3 +252,8 @@ Reconsider a separate Feedback module if a second producer of feedback appears b
 - [Parnas, On the Criteria To Be Used in Decomposing Systems into Modules](https://experts.mcmaster.ca/scholarly-works/2169027) motivates keeping changeable storage decisions behind the responsible module.
 - [Spring Modulith verification](https://docs.spring.io/spring-modulith/reference/verification.html) defines the checks for cycles, exposed interfaces and permitted dependencies.
 - [Backstage extension points](https://backstage.io/docs/backend-system/architecture/extension-points/) show how the module being extended publishes a contract. Hephaestus can do this with ordinary Spring beans.
+
+## Update — 2026-12-23: no migration class stays outside its module
+
+[ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) removed the released changelogs that named the eight classes in `core` and `integration`, so those classes are gone.
+`src/migrations/java` stays: a changelog that reached main still names each class in it. A migration class belongs to the module that owns the rows.

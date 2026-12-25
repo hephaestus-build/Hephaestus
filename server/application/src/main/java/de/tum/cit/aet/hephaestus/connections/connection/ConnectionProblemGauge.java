@@ -1,0 +1,65 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import io.micrometer.core.instrument.Tags;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+/**
+ * Counts the connections that wait for an admin, such as one whose token the provider refuses. It reads the stored
+ * state, so a restart keeps the count and a replaced token ends it. The labels name no workspace and no connection.
+ */
+@Component
+@ConditionalOnServerRole
+public final class ConnectionProblemGauge {
+
+    private final ConnectionRepository connections;
+    private final ActiveWorkspaceIds workspaces;
+    private final IntegrationCatalog tools;
+
+    /** One problem of one connection. A connection with two problems counts once for each. */
+    private record WaitingConnection(long workspaceId, IntegrationKind kind, ConnectionProblemType problem) {}
+
+    public ConnectionProblemGauge(
+            ConnectionRepository connections,
+            ActiveWorkspaceIds workspaces,
+            IntegrationCatalog tools,
+            StoredGauges gauges) {
+        this.connections = connections;
+        this.workspaces = workspaces;
+        this.tools = tools;
+        var read = gauges.read(ConnectionMetricNames.CONNECTION_PROBLEMS, this::waiting);
+        for (IntegrationKind kind : IntegrationKind.values()) {
+            for (ConnectionProblemType problem : ConnectionProblemType.values()) {
+                read.gauge(
+                        ConnectionMetricNames.CONNECTION_PROBLEMS,
+                        "Active connections with a problem that an admin must solve",
+                        Tags.of(
+                                "kind", kind.name().toLowerCase(Locale.ROOT),
+                                "problem", problem.name().toLowerCase(Locale.ROOT)),
+                        waiting -> waiting.stream()
+                                .filter(connection -> connection.kind() == kind && connection.problem() == problem)
+                                .count());
+            }
+        }
+    }
+
+    /** A suspended workspace does not sync, and a disconnected connection needs nothing, so neither counts. */
+    private List<WaitingConnection> waiting() {
+        var found = connections.findActiveRows(tools.readableKinds()).stream()
+                .flatMap(connection -> connection.problems().stream()
+                        .map(problem ->
+                                new WaitingConnection(connection.workspaceId(), connection.kind(), problem.type())))
+                .toList();
+        if (found.isEmpty()) return found;
+        var active = Set.copyOf(workspaces.activeWorkspaceIds());
+        return found.stream()
+                .filter(connection -> active.contains(connection.workspaceId()))
+                .toList();
+    }
+}

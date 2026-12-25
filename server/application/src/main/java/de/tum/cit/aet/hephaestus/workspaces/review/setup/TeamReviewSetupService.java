@@ -83,7 +83,7 @@ public class TeamReviewSetupService {
     /** The checks of a new offer, with each practice held so that its delete waits for this transaction. */
     private Checked checked(long workspaceId, List<Long> ids) {
         var held = ids.stream()
-                .map(id -> setups.holdActivePractice(workspaceId, id)
+                .map(id -> setups.holdPracticeInUse(workspaceId, id)
                         .orElseThrow(() -> new EntityNotFoundException("practice", Long.toString(id))))
                 .toList();
         var first = held.getFirst();

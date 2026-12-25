@@ -26,10 +26,20 @@ public interface AttemptCallScope extends CallOwner {
      */
     default void teamWorkRefused(CallAttempt attempt) {}
 
+    /**
+     * The proxy refused a call of the attempt with {@link Refusal#INPUTS_OUTDATED}, so the owner puts the work back for
+     * an attempt that captures it again. Call it outside a transaction, as {@link #teamWorkRefused}.
+     */
+    default void inputsOutdated(CallAttempt attempt) {}
+
     enum Refusal {
         /** An AI choice, or the workspace's routing, does not permit the model for this work. */
         AI_CHOICE,
         /** No team AI rule lets a model read the work, whatever its members chose. */
-        TEAM_AI_NOT_PERMITTED
+        TEAM_AI_NOT_PERMITTED,
+        /** A capture now would no longer copy what the call reads. The attempt ends, and another one captures again. */
+        INPUTS_OUTDATED,
+        /** As {@link #INPUTS_OUTDATED}, for work that captures nothing again: it ends without this call. */
+        INPUTS_GONE
     }
 }

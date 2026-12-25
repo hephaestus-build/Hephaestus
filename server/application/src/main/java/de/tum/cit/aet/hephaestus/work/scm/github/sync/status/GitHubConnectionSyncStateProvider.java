@@ -1,15 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.work.framework.CronSchedules;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService.BackfillProgress;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmBackfillRollup;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
@@ -17,8 +15,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.RepoBackfillProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
+import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.time.Clock;
 import java.time.Instant;
@@ -38,9 +37,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitHubConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final ConnectionQueries connectionQueries;
-    private final ScopedRateLimitTracker rateLimitTracker;
-    private final GitHubInstallationSuspensionTracker suspensionTracker;
+    private final SourceConnections sources;
+    private final GitHubCalls gitHub;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryRepository repositoryRepository;
@@ -48,17 +46,15 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final Clock clock;
 
     public GitHubConnectionSyncStateProvider(
-            ConnectionQueries connectionQueries,
-            ScopedRateLimitTracker rateLimitTracker,
-            GitHubInstallationSuspensionTracker suspensionTracker,
+            SourceConnections sources,
+            GitHubCalls gitHub,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
             RepositoryRepository repositoryRepository,
             ScmResourceCountReader countReader,
             Clock clock) {
-        this.connectionQueries = connectionQueries;
-        this.rateLimitTracker = rateLimitTracker;
-        this.suspensionTracker = suspensionTracker;
+        this.sources = sources;
+        this.gitHub = gitHub;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
         this.repositoryRepository = repositoryRepository;
@@ -72,30 +68,24 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     @Override
-    public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
+    public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        ConnectionQueries.ConnectionView connection = connectionQueries
-                .findReferenced(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, null, connectionId))
-                .orElse(null);
-
-        // App-installation workspaces have a vendor-managed webhook (registered at install time), so we
-        // report TRUE. PAT connections have no webhook signal we track, so webhookRegistered stays null
-        // (unknown) rather than a claimed FALSE.
-        Boolean webhookRegistered = null;
-        Long installationId = null;
-        if (connection != null && connection.config() instanceof ConnectionConfig.GitHubAppConfig appConfig) {
-            webhookRegistered = Boolean.TRUE;
-            installationId = appConfig.installationId();
-        }
-
+        var connection = sources.find(workspaceId, connectionId);
+        // GitHub registers the webhook with the installation. A person can register one for a token connection, and
+        // Hephaestus does not hear of it.
+        Boolean webhookRegistered = connection
+                        .filter(source -> source.authMode() == AuthMode.INSTALLATION_APP)
+                        .isPresent()
+                ? Boolean.TRUE
+                : null;
         boolean vendorHealthDegraded =
-                installationId != null && suspensionTracker.isInstallationMarkedSuspended(installationId);
+                connection.filter(source -> source.health().providerSuspended()).isPresent();
 
         return new ConnectionSyncDetails(
                 webhookRegistered,
                 CronSchedules.nextRun(syncSchedulerProperties.cron(), clock),
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
-                rateLimitTracker.snapshot(workspaceId),
+                gitHub.limitOf(workspaceId).orElse(null),
                 ScmBackfillRollup.summarize(
                         syncSchedulerProperties.backfill().enabled(),
                         monitors.monitors(workspaceId).stream()
@@ -105,7 +95,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     @Override
-    public List<SyncResourceState> resources(IntegrationRef ref, long connectionId) {
+    public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId);
         if (monitored.isEmpty()) {

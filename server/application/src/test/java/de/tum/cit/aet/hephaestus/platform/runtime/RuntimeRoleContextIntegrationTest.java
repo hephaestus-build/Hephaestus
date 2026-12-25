@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.zaxxer.hikari.HikariDataSource;
@@ -15,28 +18,33 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReconciler;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackEventsApiSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackSignatureVerifier;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityController;
 import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityRawBodyFilter;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackPurgeContributor;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspacePurgeAdapter;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackWebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
@@ -49,8 +57,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryItemLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationReconciler;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -73,7 +80,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Tag;
@@ -175,10 +182,10 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(GitHubInstallationLifecycle.class);
             assertThat(application).hasSingleBean(GitHubInstallationProvisioning.class);
             assertThat(application).hasSingleBean(GitHubInstallationReconciler.class);
-            assertThat(application).hasSingleBean(GitHubWorkspaceProvisioningAdapter.class);
+            assertThat(application).hasSingleBean(GitHubProvisioningAdapter.class);
             assertThat(application).hasSingleBean(SlackRetentionPurger.class);
-            assertThat(application).hasSingleBean(SlackWorkspaceContentEraser.class);
-            assertThat(application).hasSingleBean(SlackWorkspacePurgeAdapter.class);
+            assertThat(application).hasSingleBean(SlackDataEraser.class);
+            assertThat(application).hasSingleBean(SlackPurgeContributor.class);
             // Reviews and AI Models read these in every role, also where no gateway or sandbox runs.
             assertThat(application).hasSingleBean(GatewayLimits.class);
             assertThat(application).hasSingleBean(ReviewSandboxDefaults.class);
@@ -187,6 +194,7 @@ class RuntimeRoleContextIntegrationTest {
             if (agents) {
                 assertThat(application).hasSingleBean(ResultAdmissionPolicy.class);
                 assertThat(application).hasSingleBean(SandboxDispatcher.class);
+                assertSandboxTokenCannotActAsAPerson(application);
             } else {
                 assertThat(application).doesNotHaveBean(SandboxDispatcher.class);
             }
@@ -199,6 +207,38 @@ class RuntimeRoleContextIntegrationTest {
             assertDatabaseConnections(application, database, maximum);
             assertSlackIngress(application);
         });
+    }
+
+    /** The same server must recognize its sandbox credential and refuse it on both application routes. */
+    private static void assertSandboxTokenCannotActAsAPerson(AssertableWebApplicationContext application)
+            throws Exception {
+        UUID sandbox = UUID.randomUUID();
+        String token = application
+                .getBean(AttemptTokenIssuer.class)
+                .issueForSandbox(
+                        sandbox,
+                        1,
+                        "conversation:" + UUID.randomUUID(),
+                        Instant.now().plusSeconds(600));
+        assertThat(application
+                        .getBean(AttemptTokenVerifier.class)
+                        .verifySandbox(token)
+                        .sandboxId())
+                .isEqualTo(sandbox);
+
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(application)
+                .addFilter(application.getBean("springSecurityFilterChain", Filter.class))
+                .build();
+        String bearer = "Bearer " + token;
+        mvc.perform(get(ApiPath.of("/user")).header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")));
+        mvc.perform(post(
+                                ApiPath.of("/workspaces/example/practices/reviews/feedback/{feedbackId}/retry"),
+                                UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")));
     }
 
     /**
@@ -272,18 +312,21 @@ class RuntimeRoleContextIntegrationTest {
      * change before it answers Slack.
      */
     private static void assertSlackIngress(AssertableWebApplicationContext application) throws Exception {
+        assertThat(application).hasSingleBean(SlackConnections.class);
+        assertThat(application.getBeansOfType(ProviderEventAdmission.class))
+                .as("one admission for the messages, one for the clicks")
+                .hasSize(2);
+        assertThat(application).hasSingleBean(SlackBotTokenRevocationService.class);
         assertThat(application).hasSingleBean(SlackSignatureVerifier.class);
-        assertThat(application).hasSingleBean(SlackWebhookSignatureVerifier.class);
-        assertThat(application).hasSingleBean(SlackInteractivityController.class);
+        assertThat(application).hasSingleBean(SlackEventsApiSignatureVerifier.class);
         assertThat(application).hasSingleBean(SlackInteractivityHandler.class);
         assertSignedInteractivityIsAnswered(application);
     }
 
     /**
      * A button press through what the server registers for the path, in the servlet order: the payload
-     * bound, the raw-body cache, the security chain, then the controller's signature check and the real handler. The
-     * press names a team no workspace is connected to, so the handler looks it up in the migrated database, finds
-     * nothing to change and the request is answered 200.
+     * bound, the security chain, then the signature check of the receiver and the real handler. The press names a team
+     * no workspace is connected to, so the receiver looks it up in the migrated database, finds nobody and answers 200.
      */
     private static void assertSignedInteractivityIsAnswered(AssertableWebApplicationContext application)
             throws Exception {
@@ -294,9 +337,7 @@ class RuntimeRoleContextIntegrationTest {
                 .sorted(Comparator.comparingInt(registration -> registration.getOrder()))
                 .map(registration -> Objects.requireNonNull(registration.getFilter()))
                 .toList();
-        assertThat(guards)
-                .<Class<?>>extracting(Object::getClass)
-                .containsExactly(WebhookPayloadSizeFilter.class, SlackInteractivityRawBodyFilter.class);
+        assertThat(guards).<Class<?>>extracting(Object::getClass).containsExactly(WebhookPayloadSizeFilter.class);
         var builder = MockMvcBuilders.webAppContextSetup(application);
         guards.forEach(filter -> builder.addFilter(filter, SLACK_INTERACTIVITY));
         MockMvc mvc = builder.addFilter(application.getBean("springSecurityFilterChain", Filter.class))
@@ -340,9 +381,8 @@ class RuntimeRoleContextIntegrationTest {
         String team = "TROLECONSENT";
         String actor = "UROLEACTOR";
         String otherMember = "UROLEOTHER";
-        var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         application.getBean(ConnectionRepository.class).saveAndFlush(connection);
         linkSlackMember(application, workspace, team, actor);
         linkSlackMember(application, workspace, team, otherMember);
@@ -400,7 +440,7 @@ class RuntimeRoleContextIntegrationTest {
         var identity = new Identity();
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setProviderUserKey(slackUserId);
         application.getBean(IdentityRepository.class).saveAndFlush(identity);
     }

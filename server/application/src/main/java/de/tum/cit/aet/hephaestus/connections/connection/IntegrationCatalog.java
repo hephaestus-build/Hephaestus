@@ -1,0 +1,40 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+
+/** The tools that a workspace can connect in this version, from what each tool's folder registers. */
+@Component
+public class IntegrationCatalog {
+    private final Set<IntegrationKind> connectable;
+    private final Set<IntegrationKind> readable;
+
+    public IntegrationCatalog(List<ConnectableTool> tools, List<ConnectionSettingsType> settings) {
+        readable = settings.stream().map(ConnectionSettingsType::kind).collect(Collectors.toUnmodifiableSet());
+        connectable = tools.stream().map(ConnectableTool::kind).collect(Collectors.toUnmodifiableSet());
+        if (connectable.size() != tools.size()) {
+            throw new IllegalStateException("Two connectable tools of one kind: " + tools);
+        }
+    }
+
+    /**
+     * A tool that this instance turns off is one of them. A stored connection can also be of a kind that is
+     * not one of them. It then needs no adapter to end.
+     */
+    public Set<IntegrationKind> connectableKinds() {
+        return connectable;
+    }
+
+    /**
+     * The tools whose stored settings this version can read. A connection of another tool can remain after a downgrade,
+     * and one such row fails every query that loads its settings, so a query for more than one tool asks for these.
+     */
+    Set<IntegrationKind> readableKinds() {
+        return readable;
+    }
+}

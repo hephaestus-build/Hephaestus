@@ -50,6 +50,21 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             nativeQuery = true)
     long lockAdministratorBootstrap();
 
+    /**
+     * Whether nobody ever took the account over: a sign-in and a link each mark the identity that they proved, and a
+     * roster marks none. A block hides this from the status.
+     */
+    @Query("""
+        SELECT COUNT(a) > 0 FROM Account a
+        WHERE a.id = :accountId AND (a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.UNCLAIMED
+          OR (a.status <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
+            AND EXISTS (SELECT 1 FROM Identity i WHERE i.account = a)
+            AND NOT EXISTS (
+              SELECT 1 FROM Identity i WHERE i.account = a AND (i.lastLoginAt IS NOT NULL
+                OR i.linkedVia <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity.LinkedVia.ROSTER))))
+        """)
+    boolean neverClaimed(@Param("accountId") long accountId);
+
     default boolean lockBootstrapAndCheckAdministratorHistory() {
         lockAdministratorBootstrap();
         return existsByAppRole(Account.AppRole.APP_ADMIN);
@@ -57,20 +72,20 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
 
     @Modifying
     @Query(value = """
-        INSERT INTO identity_restriction (id, provider_id, provider_user_key, team_key, kind)
-        SELECT gen_random_uuid(), l.provider_id, l.provider_user_key, l.team_key, 'HIDE_PUBLIC' FROM identity l
+        INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind)
+        SELECT gen_random_uuid(), l.provider_id, l.provider_user_key, l.provider_team_id, 'HIDE_PUBLIC' FROM identity l
         JOIN account a ON a.id = l.account_id
         JOIN identity_provider p ON p.id = l.provider_id
         WHERE a.id = :accountId AND p.type IN ('GITHUB', 'GITLAB')
           AND (NOT a.public_activity_visible OR a.status IN ('DELETING', 'DELETED'))
-        ON CONFLICT (provider_id, provider_user_key, team_key, kind) DO NOTHING
+        ON CONFLICT (provider_id, provider_user_key, provider_team_id, kind) DO NOTHING
         """, nativeQuery = true)
     int retainPublicActivityObjections(@Param("accountId") long accountId);
 
     @Modifying
     @Query(value = """
         DELETE FROM identity_restriction o USING identity l
-        WHERE l.account_id = :accountId AND l.provider_id = o.provider_id AND l.provider_user_key = o.provider_user_key AND l.team_key = o.team_key AND o.kind = 'HIDE_PUBLIC'
+        WHERE l.account_id = :accountId AND l.provider_id = o.provider_id AND l.provider_user_key = o.provider_user_key AND l.provider_team_id = o.provider_team_id AND o.kind = 'HIDE_PUBLIC'
         """, nativeQuery = true)
     int clearLinkedPublicActivityObjections(@Param("accountId") long accountId);
 
@@ -94,14 +109,6 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
          ORDER BY a.id
         """)
     List<Long> findActiveVerifiedAdministratorIds();
-
-    @Query("""
-        SELECT a.id FROM Account a
-         WHERE a.appRole = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole.APP_ADMIN
-           AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
-         ORDER BY a.id
-        """)
-    List<Long> findActiveAdministratorIds();
 
     @Query("""
         SELECT a.primaryEmail FROM Account a
@@ -201,6 +208,13 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     @Query(value = "SELECT EXISTS (SELECT 1 FROM account WHERE id = :id AND status = 'ACTIVE')", nativeQuery = true)
     boolean isActive(@Param("id") long id);
 
+    /** The instance role of an active account, from the row and never from a managed {@link Account}. */
+    @Query("""
+        SELECT a.appRole FROM Account a
+        WHERE a.id = :id AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
+        """)
+    Optional<Account.AppRole> findActiveInstanceRole(@Param("id") long id);
+
     /**
      * The consent fields as the row holds them: a projection reads the columns, never an {@link Account} that the
      * persistence context already holds.
@@ -243,6 +257,10 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             nativeQuery = true)
     Optional<IssuanceAuthority> lockAuthorityForShare(@Param("id") Long id);
 
+    /** The instance role of an active account, share-locked. The row of any other account stays unlocked. */
+    @Query(value = "SELECT app_role FROM account WHERE id = :id AND status = 'ACTIVE' FOR SHARE", nativeQuery = true)
+    Optional<String> lockActiveRoleForShare(@Param("id") long id);
+
     interface AccountStatusRow {
         Long getId();
 
@@ -266,6 +284,30 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
     @Query(value = "SELECT status FROM account WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
     Optional<String> tryLockStatusForShare(@Param("id") long id);
+
+    interface StandingRow {
+        long getId();
+
+        Account.Status getStatus();
+
+        @Nullable
+        AiChoice getAiChoice();
+    }
+
+    /** Status and AI choice per account as last committed, never as a cached entity holds them; takes no lock. */
+    @Query(
+            value =
+                    "SELECT id AS \"id\", status AS \"status\", ai_choice AS \"aiChoice\" FROM account WHERE id IN (:ids)",
+            nativeQuery = true)
+    List<StandingRow> findStandings(@Param("ids") Collection<Long> ids);
+
+    /** {@link #findStandings} with every row share-locked in id order. It skips a row that another transaction holds. */
+    @Query(
+            value =
+                    "SELECT id AS \"id\", status AS \"status\", ai_choice AS \"aiChoice\" FROM account WHERE id IN (:ids)"
+                            + " ORDER BY id FOR SHARE SKIP LOCKED",
+            nativeQuery = true)
+    List<StandingRow> tryLockStandingsForShare(@Param("ids") Collection<Long> ids);
 
     /** Share-locks the account for a token issuance; whether it may be issued one. */
     default boolean lockForIssuance(Long id) {

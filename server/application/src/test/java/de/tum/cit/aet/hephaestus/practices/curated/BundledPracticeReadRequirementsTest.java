@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -88,7 +88,7 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
                 .map(Objects::requireNonNull)
                 .toList();
         assertThat(scans).hasSize(13).allSatisfy(scan -> {
-            assertThat(scan.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+            assertThat(scan.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
             assertThat(scan.reads().sources())
                     .extracting(source -> source.source().value())
                     .containsExactly("scm.repository.tree");

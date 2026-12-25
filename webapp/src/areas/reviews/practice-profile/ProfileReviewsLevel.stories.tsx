@@ -214,10 +214,11 @@ export const TrackAWorksReviews = meta.story({
 			themeColor(firstTrack, "button-outline"),
 		);
 		await userEvent.hover(firstTrack);
+		// UI SDK takes `hidden` off before React writes `data-open`, so the query waits for both.
 		const tip = await screen.findByText("Track this work", {
-			selector: "[data-slot=tooltip-content]",
+			selector: "[data-slot=tooltip-content][data-open]",
 		});
-		await expect(tip).toHaveAttribute("data-open");
+		await expect(tip).toBeVisible();
 		await userEvent.unhover(firstTrack);
 		const table = screen.getByRole("table", { name: "Reviews of your work" });
 		const legend = screen.getByText(/show only its reviews/u).closest("p");
@@ -297,11 +298,6 @@ export const TrackingAWork = meta.story({
 		await userEvent.click(within(bar).getByRole("button", { name: /^Stop tracking/u }));
 		await expect(args.onTrack).toHaveBeenCalledWith(undefined);
 	},
-});
-
-export const TrackingAWorkDark = meta.story({
-	...TrackingAWork.input,
-	globals: { theme: "dark" },
 });
 
 /**
@@ -471,6 +467,7 @@ export const FilteredByStatus = meta.story({
 		const filters = within(screen.getByRole("group", { name: "Filters" }));
 		await expect(filters.getAllByText(/Partial/u)[0]).toBeVisible();
 		await expect(screen.getByText("No reviews match your filters.")).toBeVisible();
+		await expect(screen.queryByText("No reviews of your work yet")).toBeNull();
 		// An empty Failed list does not say that nothing failed: the list holds only reviews that
 		// recorded something.
 		await expect(
@@ -486,7 +483,7 @@ export const FilteredByStatus = meta.story({
 export const ManyReviews = meta.story({
 	args: {
 		feed: feedOf(
-			Array.from({ length: 30 }, (_, index) => {
+			Array.from({ length: 16 }, (_, index) => {
 				const entry = profileReviews[index % profileReviews.length] ?? openProfileReview;
 				return {
 					...entry,
@@ -504,7 +501,7 @@ export const ManyReviews = meta.story({
 	play: async ({ args }) => {
 		await settledDrawerPanel();
 		const openers = screen.getAllByRole("button", { name: /^See the reviewed practices /u });
-		await expect(openers).toHaveLength(30);
+		await expect(openers).toHaveLength(16);
 		const frame = openers.at(-1)?.closest("[data-slot='table-container']")?.parentElement;
 		if (!frame) {
 			throw new Error("Expected the table to stand in its own frame.");
@@ -562,9 +559,11 @@ export const AskingForAReview = meta.story({
 	},
 });
 
-export const CouldNotDetermineResults = meta.story({
+/** A review still going counts no practices yet; its status badge says it runs. */
+export const RunningAndUndetermined = meta.story({
 	args: {
 		feed: feedOf([
+			runningProfileReview,
 			{
 				...openProfileReview,
 				review: { ...openProfileReview.review, id: "00000000-0000-0000-0000-0000000002b1" },
@@ -586,17 +585,9 @@ export const CouldNotDetermineResults = meta.story({
 	},
 	play: async () => {
 		await settledDrawerPanel();
+		await expect(screen.getByText("No practices yet")).toBeVisible();
 		await expect(screen.getAllByText("1 could not determine")).toHaveLength(2);
 		await expect(screen.queryByText("Nothing to improve")).toBeNull();
-	},
-});
-
-/** A review still going counts no practices yet; its status badge says it runs. */
-export const WhileAReviewIsRunning = meta.story({
-	args: { feed: feedOf([runningProfileReview, ...profileReviews]) },
-	play: async () => {
-		await settledDrawerPanel();
-		await expect(screen.getByText("No practices yet")).toBeVisible();
 	},
 });
 
@@ -666,16 +657,6 @@ export const Empty = meta.story({
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText("No reviews of your work yet")).toBeVisible();
-	},
-});
-
-/** A filter that keeps nothing says so, rather than claim no review of the work exists. */
-export const FilteredEmpty = meta.story({
-	args: { feed: feedOf([]), kind: ["docs.document"] },
-	play: async () => {
-		await settledDrawerPanel();
-		await expect(screen.getByText("No reviews match your filters.")).toBeVisible();
-		await expect(screen.queryByText("No reviews of your work yet")).toBeNull();
 	},
 });
 

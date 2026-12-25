@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,14 +72,17 @@ class PreparedReviewTest extends BaseUnitTest {
     @Test
     void shouldRestoreTheFirstSupportedCitationAtThePlacedLine() {
         var anchor = new ComposedFeedback.Anchor(problemId, 1);
-        when(projection.anchors(job, List.of()))
-                .thenReturn(Map.of(
-                        new ComposedFeedback.Anchor(UUID.randomUUID(), 0),
-                        location,
-                        new ComposedFeedback.Anchor(problemId, 2),
-                        location,
-                        anchor,
-                        location));
+        when(projection.admitted(job, List.of(), false))
+                .thenReturn(new AdmittedResultProjectionService.Admitted(
+                        List.of(),
+                        Set.of(),
+                        Map.of(
+                                new ComposedFeedback.Anchor(UUID.randomUUID(), 0),
+                                location,
+                                new ComposedFeedback.Anchor(problemId, 2),
+                                location,
+                                anchor,
+                                location)));
         var trace = new FeedbackCompositionTrace(
                 List.of(new CopySupport(FeedbackCopyKind.LINE_NOTE, 1, List.of(support))), List.of(), null, null);
         stored(new PreparedReviewOnWork(
@@ -97,6 +101,7 @@ class PreparedReviewTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheSupportedSummaryWhenTheNoteHasLostItsAnchor() {
+        noCitationsAdmitted();
         var trace = new FeedbackCompositionTrace(
                 List.of(
                         new CopySupport(FeedbackCopyKind.SUMMARY, 0, List.of(support)),
@@ -116,6 +121,7 @@ class PreparedReviewTest extends BaseUnitTest {
 
     @Test
     void shouldIgnoreAnUncomposedReceipt() {
+        noCitationsAdmitted();
         var skipped = new QuietDecision(List.of(support), QuietDecision.NOT_COMPOSED, List.of());
         stored(new PreparedReviewOnWork(
                 null, List.of(), new FeedbackCompositionTrace(List.of(), List.of(skipped), null, null)));
@@ -125,11 +131,17 @@ class PreparedReviewTest extends BaseUnitTest {
 
     @Test
     void shouldKeepADecisionToStayQuietEvenWithoutText() {
+        noCitationsAdmitted();
         var quiet = new QuietDecision(List.of(support), "BELOW_BAR", List.of());
         stored(new PreparedReviewOnWork(
                 null, List.of(), new FeedbackCompositionTrace(List.of(), List.of(quiet), null, null)));
 
         assertThat(admission.preparedReview(job).orElseThrow().withheld()).containsExactly(quiet);
+    }
+
+    private void noCitationsAdmitted() {
+        when(projection.admitted(job, List.of(), false))
+                .thenReturn(new AdmittedResultProjectionService.Admitted(List.of(), Set.of(), Map.of()));
     }
 
     private void stored(PreparedReviewOnWork review) {

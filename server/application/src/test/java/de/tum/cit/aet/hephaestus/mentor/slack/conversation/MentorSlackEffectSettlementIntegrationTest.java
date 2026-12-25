@@ -2,28 +2,18 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
@@ -42,16 +32,15 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,6 +62,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
  */
 class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
     private static final long WORKSPACE = 997_981L;
+    private static final Route ROUTE =
+            new Route(Transport.SLACK, "T1", "D1", null, "100.000001", WORKSPACE, 42L, 9L, "U1");
 
     @Autowired
     private AgentActions actions;
@@ -113,14 +104,13 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         workspace();
         var ref = new EffectRef(UUID.randomUUID());
         String key = "test-effect:" + ref.effectId();
-        var route = new Route(Transport.SLACK, "T1", "D1", null, "100.000001", WORKSPACE, 42L, 9L, "U1");
         var intent = new EffectIntent(
                 ref,
                 key,
                 kind,
                 kind == EffectKind.RETENTION_NOTICE ? null : new RequestRef(UUID.randomUUID(), 1),
                 new Audience(Transport.SLACK, 42L, "D1", null),
-                route,
+                ROUTE,
                 new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(WORKSPACE, 42L, 0L, "U1")),
                 kind == EffectKind.ANSWER ? new BasisRef(UUID.randomUUID()) : null,
                 Instant.now().plusSeconds(120));
@@ -140,41 +130,33 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))
-                .thenAnswer(call -> Optional.of(new ObservationTarget(ref, route, kind, epoch(action), 5L)));
+                .thenAnswer(call -> Optional.of(new ObservationTarget(ref, ROUTE, kind, epoch(action), 5L)));
         if (ending == Ending.REFUSED_BY_THE_PROOF) {
             when(runtime.check(any(), any())).thenReturn(allowed, new Proof.Refused(ProofRefusal.STOPPED));
         } else {
             when(runtime.check(any(), any())).thenReturn(allowed);
         }
-        SlackMessageService.BoundRoute bound = mock();
-        when(bound.observesAskerInDm()).thenReturn(true);
-        when(bound.readPost(key, 3))
-                .thenReturn(new SlackMessageService.Matches(List.of(), ending == Ending.UNCONFIRMED));
-        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
-                .thenAnswer(call -> {
-                    boolean admitted = call.<BooleanSupplier>getArgument(3).getAsBoolean();
-                    if (!admitted) throw new SlackSendException(WORKSPACE, "D1", "not_admitted");
-                    if (ending == Ending.EXPIRED) throw new SlackSendException(WORKSPACE, "D1", "ratelimited", 600_000);
-                    if (ending == Ending.REFUSED_BY_SLACK)
-                        throw new SlackSendException(WORKSPACE, "D1", "restricted_action");
-                    return new SlackMessageService.Posted("D1", "101.000001");
-                });
+        var slack = new SlackDm(ROUTE);
+        if (ending == Ending.UNCONFIRMED) slack.neverEnds();
+        if (ending == Ending.EXPIRED) slack.limitsWrites(Duration.ofMinutes(10));
+        if (ending == Ending.REFUSED_BY_SLACK) slack.refusesWrites("restricted_action");
 
-        assertThat(executor(runtime, bound).runNow(action)).isPresent();
+        assertThat(executor(runtime, slack).runNow(action)).isPresent();
 
         verify(runtime)
                 .settleAction(
                         action,
                         switch (ending) {
-                            case DELIVERED -> new EffectOutcome.Delivered("101.000001");
+                            case DELIVERED -> new EffectOutcome.Delivered(SlackDm.POSTED);
                             case UNCONFIRMED -> new EffectOutcome.Unconfirmed();
                             case EXPIRED -> new EffectOutcome.Expired();
                             case REFUSED_BY_THE_PROOF -> new EffectOutcome.Refused("STOPPED");
                             case REFUSED_BY_SLACK -> new EffectOutcome.Refused("REJECTED");
                         });
-        verify(bound, times(ending == Ending.UNCONFIRMED ? 0 : 1))
-                .post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
-        verify(bound).readPost(anyString(), anyInt());
+        assertThat(slack.requests(SlackDm.POST))
+                .isEqualTo(ending == Ending.UNCONFIRMED || ending == Ending.REFUSED_BY_THE_PROOF ? 0 : 1);
+        // One page shows the asker's question. The search for an earlier post reads up to three.
+        assertThat(slack.requests(SlackDm.READ)).isEqualTo(ending == Ending.UNCONFIRMED ? 4 : 2);
     }
 
     /**
@@ -197,15 +179,15 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref)).thenReturn(Optional.empty());
-        SlackMessageService.BoundRoute bound = mock();
+        var slack = new SlackDm(ROUTE);
 
-        assertThat(executor(runtime, bound).runNow(action)).isPresent();
+        assertThat(executor(runtime, slack).runNow(action)).isPresent();
 
         assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", action))
                 .containsEntry("state", "CANCELLED")
                 .containsEntry("stop_reason", "WITHDRAWN");
         verify(runtime).settleAction(action, new EffectOutcome.Refused("STOPPED"));
-        verifyNoInteractions(bound);
+        assertThat(slack.requests()).isEmpty();
     }
 
     private enum Removal {
@@ -224,7 +206,6 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         workspace();
         var ref = new EffectRef(UUID.randomUUID());
         String key = "retract:" + ref.effectId();
-        var route = new Route(Transport.SLACK, "T1", "D1", null, "100.000001", WORKSPACE, 42L, 9L, "U1");
         String ts = SlackTs.ofInstant(Instant.now().minus(Duration.ofHours(removal == Removal.TOO_OLD ? 25 : 1)));
         var allowed = new Proof.Allowed(
                 new EffectIntent(
@@ -233,7 +214,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                         EffectKind.RETRACT,
                         new RequestRef(UUID.randomUUID(), 1),
                         new Audience(Transport.SLACK, 42L, "D1", null),
-                        route,
+                        ROUTE,
                         new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(WORKSPACE, 42L, 0L, "U1")),
                         null,
                         Instant.now().plusSeconds(120)),
@@ -255,28 +236,19 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))
                 .thenAnswer(
-                        call -> Optional.of(new ObservationTarget(ref, route, EffectKind.RETRACT, epoch(action), 5L)));
+                        call -> Optional.of(new ObservationTarget(ref, ROUTE, EffectKind.RETRACT, epoch(action), 5L)));
         if (removal == Removal.REFUSED_BY_THE_PROOF) {
             when(runtime.check(any(), any())).thenReturn(allowed, new Proof.Refused(ProofRefusal.STOPPED));
         } else {
             when(runtime.check(any(), any())).thenReturn(allowed);
         }
-        SlackMessageService.BoundRoute bound = mock();
-        when(bound.readPost("original-key", 3)).thenReturn(new SlackMessageService.Matches(List.of(), true));
-        doAnswer(call -> {
-                    boolean admitted = call.<BooleanSupplier>getArgument(1).getAsBoolean();
-                    if (!admitted) throw new SlackSendException(WORKSPACE, "D1", "not_admitted");
-                    if (removal == Removal.ABSENT) throw new SlackSendException(WORKSPACE, "D1", "message_not_found");
-                    if (removal == Removal.EXPIRED)
-                        throw new SlackSendException(WORKSPACE, "D1", "ratelimited", 600_000);
-                    if (removal == Removal.REFUSED_BY_SLACK)
-                        throw new SlackSendException(WORKSPACE, "D1", "cant_delete_message");
-                    return null;
-                })
-                .when(bound)
-                .delete(anyString(), any());
+        var slack = new SlackDm(ROUTE);
+        slack.neverEnds();
+        if (removal == Removal.ABSENT) slack.refusesWrites("message_not_found");
+        if (removal == Removal.EXPIRED) slack.limitsWrites(Duration.ofMinutes(10));
+        if (removal == Removal.REFUSED_BY_SLACK) slack.refusesWrites("cant_delete_message");
 
-        assertThat(executor(runtime, bound).runNow(action)).isPresent();
+        assertThat(executor(runtime, slack).runNow(action)).isPresent();
 
         verify(runtime)
                 .settleAction(
@@ -290,13 +262,12 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                             case REFUSED_BY_THE_PROOF -> new EffectOutcome.Refused("STOPPED");
                             case REFUSED_BY_SLACK -> new EffectOutcome.Refused("CANT_DELETE_MESSAGE");
                         });
-        verify(bound, times(removal == Removal.TOO_OLD || removal == Removal.UNCONFIRMED ? 0 : 1))
-                .delete(anyString(), any());
+        boolean asked =
+                removal != Removal.TOO_OLD && removal != Removal.UNCONFIRMED && removal != Removal.REFUSED_BY_THE_PROOF;
+        assertThat(slack.requests(SlackDm.DELETE)).isEqualTo(asked ? 1 : 0);
     }
 
-    private ActionExecutor executor(MentorEffectProof runtime, SlackMessageService.BoundRoute bound) {
-        SlackMessageService slack = mock();
-        when(slack.bind(any())).thenReturn(Optional.of(bound));
+    private ActionExecutor executor(MentorEffectProof runtime, SlackDm slack) {
         SlackHephaestusUiLinks links = mock();
         when(links.userSettingsUrl()).thenReturn("https://app.example.test/settings");
         when(links.conversationUrl(any())).thenReturn("https://app.example.test/w/ase/conversation");
@@ -304,7 +275,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         return ActionTestSupport.withAdapter(
                 context,
                 new MentorSlackEffectAdapter(
-                        provider(slack),
+                        provider(slack.messages()),
                         provider(links),
                         provider(runtime),
                         linkHosts,

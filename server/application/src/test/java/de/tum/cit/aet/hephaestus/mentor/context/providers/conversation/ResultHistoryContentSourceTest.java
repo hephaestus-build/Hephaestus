@@ -5,14 +5,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessments;
 import de.tum.cit.aet.hephaestus.reviews.result.TeamObservationReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
@@ -23,19 +27,72 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.io.IOException;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultHistoryContentSourceTest extends BaseUnitTest {
+    private final ProblemAnswers answers = mock(ProblemAnswers.class);
+
+    @Test
+    void shouldNameAnAnsweredProblemWithoutItsWordsAndKeepTheOutcomeAndTheOtherProblems() {
+        var results = mock(ResultHistoryQuery.class);
+        UUID id = UUID.randomUUID();
+        UUID answered = UUID.randomUUID();
+        UUID open = UUID.randomUUID();
+        var entry = notMet(
+                id,
+                new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null),
+                Instant.parse("2026-11-01T22:30:48Z"),
+                "v1");
+        when(entry.problems())
+                .thenReturn(List.of(
+                        new ProblemHistoryEntry(answered, Severity.MAJOR, "The answered point.", "src/app.ts", 53),
+                        new ProblemHistoryEntry(open, Severity.MINOR, "The open point.", "src/app.ts", 80)));
+        when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(entry));
+        when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(entry));
+        when(answers.answeredNow(1L, 2L, List.of(answered, open)))
+                .thenReturn(Map.of(answered, FeedbackResolution.NOT_APPLICABLE));
+        var source = source(results, mock(RegisteredItemLabels.class));
+
+        var row = source.buildPayload(1L, 2L).path("results").get(0);
+
+        assertThat(row.path("outcome").asString()).isEqualTo("NOT_MET");
+        assertThat(row.has("summary"))
+                .as("the words of the result can state the answered problem")
+                .isFalse();
+        assertThat(row.path("problems").get(0))
+                .isEqualTo(new JsonMapper()
+                        .readTree("{\"problemId\":\"" + answered
+                                + "\",\"developerResponse\":{\"resolution\":\"NOT_APPLICABLE\"}}"));
+        assertThat(row.path("problems").get(1).path("summary").asString()).isEqualTo("The open point.");
+        assertThat(row.path("problems").get(1).has("developerResponse")).isFalse();
+
+        var detail = source.inspect(1, 2, id).path("result");
+
+        assertThat(detail.path("summary").asString()).isEqualTo("The description omits why.");
+        assertThat(detail.path("problems").get(0).path("summary").asString()).isEqualTo("The answered point.");
+        assertThat(detail.path("problems")
+                        .get(0)
+                        .path("developerResponse")
+                        .path("resolution")
+                        .asString())
+                .isEqualTo("NOT_APPLICABLE");
+    }
+
     @Test
     void shouldListEachResultWithItsIdAndThePracticePageWordsWhenTheWordsMayBeCopied() {
         var results = mock(ResultHistoryQuery.class);
@@ -74,6 +131,63 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
                 .isEqualTo(shownRow.path("problems"));
 
         assertThat(rows).hasSize(1);
+        var listed = mock(ConversationContextRequest.Sources.class);
+        source.contribute(
+                new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null, Access.FULL, listed), new HashMap<>());
+        verify(listed).result(shownId, ResultHistoryContentSource.OUTPUT_KEY);
+        verifyNoMoreInteractions(listed);
+        var read = mock(ConversationContextRequest.Sources.class);
+        String path = ResultHistoryContentSource.resourceOf(shownId);
+        assertThat(source.read(1L, 2L, path, read)).isPresent();
+        verify(read).result(shownId, path);
+    }
+
+    @Test
+    void detailLeavesTheReviewScopeOutOfConversation() throws IOException {
+        var results = mock(ResultHistoryQuery.class);
+        UUID id = UUID.randomUUID();
+        var shown = entry(id, new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null));
+        var stored = new JsonMapper()
+                .readTree(new ClassPathResource("practice-results/scoped-met.json").getContentAsByteArray())
+                .path("coverage");
+        when(shown.coverage()).thenReturn(stored);
+        when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(shown));
+
+        var detail = source(results, mock(RegisteredItemLabels.class))
+                .inspect(1, 2, id)
+                .path("result")
+                .path("coverage");
+
+        assertThat(detail.has("scope")).isFalse();
+        assertThat(detail.has("scopeRequired")).isFalse();
+        assertThat(detail.path("receipts")).isEqualTo(stored.path("receipts"));
+    }
+
+    /** The history that the composer reads keeps the exact quotes. A conversation gets them without a key. */
+    @Test
+    void shouldShowNoKeyOfAQuoteAnExampleOrASearchInAConversation() {
+        var results = mock(ResultHistoryQuery.class);
+        UUID id = UUID.randomUUID();
+        var stored = entry(id, new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null));
+        var key = "glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0";
+        var json = new JsonMapper();
+        when(stored.evidence())
+                .thenReturn(json.readTree("{\"citations\":[{\"quote\":\"TOKEN=@\"}]}".replace("@", key)));
+        when(stored.example()).thenReturn(json.readTree("{\"citation\":{\"quote\":\"TOKEN=@\"}}".replace("@", key)));
+        when(stored.coverage()).thenReturn(json.readTree("""
+            {"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,
+             "receipts":[{"sourceKind":"scm.repository.tree","sourcePath":"repos/HEAD","path":".","version":"v1",
+                          "status":"SEARCHED","pattern":"\\\\b@","matches":0}]}
+            """.replace("@", key)));
+        when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(stored));
+
+        var detail = source(results, mock(RegisteredItemLabels.class))
+                .inspect(1, 2, id)
+                .path("result");
+
+        assertThat(detail.at("/evidence/citations/0/quote").asString()).isEqualTo("TOKEN=glpat-***");
+        assertThat(detail.at("/example/citation/quote").asString()).isEqualTo("TOKEN=glpat-***");
+        assertThat(detail.at("/coverage/receipts/0/pattern").asString()).isEqualTo("\\bglpat-***");
     }
 
     @Test
@@ -113,8 +227,8 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
                 "org/repo",
                 "https://example.com/pr/421",
                 IntegrationKind.GITHUB);
-        when(labels.labels(1, List.of(pullRequest, gone))).thenReturn(Map.of(41L, label));
-        when(labels.labels(1, List.of(pullRequest))).thenReturn(Map.of(41L, label));
+        when(labels.modelLabels(1, List.of(pullRequest, gone))).thenReturn(Map.of(41L, label));
+        when(labels.modelLabels(1, List.of(pullRequest))).thenReturn(Map.of(41L, label));
         var source = source(results, labels);
 
         var rows = source.buildPayload(1L, 2L).path("results");
@@ -207,9 +321,10 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         }
     }
 
-    private static ResultHistoryContentSource source(ResultHistoryQuery results, RegisteredItemLabels labels) {
+    private ResultHistoryContentSource source(ResultHistoryQuery results, RegisteredItemLabels labels) {
         return new ResultHistoryContentSource(
                 assessments(results, labels),
+                answers,
                 new JsonMapper(),
                 new HistoryCopies(mock(PersonDataCopyRecorder.class)),
                 mock(ConversationConsentGate.class));

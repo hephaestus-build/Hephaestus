@@ -4,19 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -35,25 +38,25 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceStatusRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -93,10 +96,13 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionProvisioning connect;
 
     @Autowired
-    private ConnectionAuditRepository connectionAuditRepository;
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ScriptedGitHub gitHub;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -117,7 +123,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private TransactionTemplate transactions;
 
     @Autowired
-    private IntegrationAttentionService attention;
+    private ConnectionProblemRecorder recorder;
 
     @Test
     @WithAdminUser
@@ -143,7 +149,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertNotNull(problem.getProperties());
         assertThat(problem.getProperties().get("errors"))
                 .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
-                .containsKeys("workspaceSlug", "displayName", "accountLogin", "accountType");
+                .containsKeys("workspaceSlug", "displayName", "accountLogin", "kind", "accessToken");
     }
 
     @Test
@@ -153,7 +159,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "override-name",
                 "Cups\u202E",
                 "override-org",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,
@@ -188,7 +194,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "unauthenticated",
                 "Unauthenticated",
                 "unauthenticated",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITLAB,
                 null,
                 null,
@@ -220,7 +226,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "mentor-space",
                 "Mentor Space",
                 "mentor-org",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,
@@ -241,6 +247,64 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isPresent();
     }
 
+    /** A workspace that starts with a token GitHub refuses would never sync, and nobody would know why. */
+    @Test
+    @WithMentorUser
+    void shouldCreateNoWorkspaceWhenGitHubDoesNotConfirmTheToken() {
+        persistUser("mentor");
+        gitHub.refuseToken("ghp_revoked_at_creation");
+        gitHub.unknownAccount("no-such-org");
+
+        createGitHubWorkspace("token-refused", "refused-org", "ghp_revoked_at_creation", null)
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(detail -> assertThat(detail).asString().startsWith("GitHub does not accept this token"));
+        createGitHubWorkspace("account-unknown", "no-such-org", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody(Void.class);
+        createGitHubWorkspace("other-server", "org", "ghp_dummy_token_for_test", "https://github.example.com")
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody(Void.class);
+
+        for (String slug : List.of("token-refused", "account-unknown", "other-server")) {
+            assertThat(workspaceRepository.findByWorkspaceSlug(slug)).isEmpty();
+        }
+    }
+
+    /** The erasure of a person renames their workspace only if it is stored as a person's. */
+    @Test
+    @WithMentorUser
+    void shouldStoreAPersonAsAPersonWhateverTheRequestSays() {
+        persistUser("mentor");
+        gitHub.person("octo-person");
+
+        createGitHubWorkspace("person-space", "octo-person", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+
+        assertThat(workspaceRepository.findByWorkspaceSlug("person-space"))
+                .get()
+                .extracting(Workspace::getAccountType)
+                .isEqualTo(AccountType.USER);
+    }
+
+    private WebTestClient.ResponseSpec createGitHubWorkspace(
+            String slug, String account, String token, @Nullable String serverUrl) {
+        return webTestClient
+                .post()
+                .uri("/workspaces")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CreateWorkspaceRequestDTO(
+                        slug, slug, account, null, IntegrationKind.GITHUB, token, serverUrl, null, null))
+                .exchange();
+    }
+
     @Test
     @WithMentorUser
     void createWorkspaceEndpointAssignsOwnerMembershipAndListsWorkspace() {
@@ -250,7 +314,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "controller-space",
                 "Controller Space",
                 "controller",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,
@@ -426,42 +490,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEmpty();
     }
 
-    @Test
-    @WithAdminUser
-    void updateTokenOnAGitHubAppConnectionReturnsConnectionModeConflictProblemDetail() {
-        User owner = persistUser("app-token-owner");
-        Workspace workspace = createWorkspace("app-token-space", "App Token", "app-token", AccountType.ORG, owner);
-        ensureAdminMembership(workspace);
-        seedGitHubAppConnection(workspace);
-
-        ProblemDetail problem = webTestClient
-                .patch()
-                .uri("/workspaces/{workspaceSlug}/token", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceTokenRequestDTO("ghp_replacement_token_for_test"))
-                .exchange()
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectHeader()
-                .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
-                .expectBody(ProblemDetail.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(problem).isNotNull();
-        assertThat(problem.getTitle()).isEqualTo("Connection mode conflict");
-        assertThat(problem.getDetail()).contains("App installation");
-    }
-
     private void seedGitHubAppConnection(Workspace workspace) {
-        Connection connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "app-token", null, Set.of()));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         connection.setDisplayName("app-token");
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.save(connection);
     }
 
@@ -496,7 +529,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "duplicate-space",
                 "Duplicate",
                 "duplicate",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "ghp_dummy_token_for_test",
                 null,
@@ -584,11 +617,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace =
                 createWorkspace("repo-conflict", "Repo Conflict", "repo-conflict", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        connectionService.provisionPatConnection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "pat",
-                new ConnectionConfig.GitHubPatConfig("repo-conflict", null, Set.of()),
+        connect.withToken(
+                workspace.getId(),
+                new GitHubPatConfig(null),
+                "repo-conflict",
                 "ghp_dummy_token_for_test",
                 "repo-conflict-" + workspace.getId());
 
@@ -731,8 +763,19 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         // The repeated narrowing changed nothing, so it recorded nothing.
         AuditedRequestCheck.acceptUnchanged(ScmWorkspaceController.class, "updateGitLabRepositorySelection");
         assertThat(selectionChanges(workspace))
-                .extracting(ConnectionAudit::getDetail, ConnectionAudit::getActorAccountId)
-                .containsExactlyInAnyOrder(tuple("ALL → SELECTED", actor), tuple("SELECTED → ALL", actor));
+                .containsExactly(
+                        new ConfigAuditRows.Row(
+                                workspace.getId().toString(),
+                                "UPDATED",
+                                "{\"projects\":\"ALL\"}",
+                                "{\"projects\":\"SELECTED\"}",
+                                actor),
+                        new ConfigAuditRows.Row(
+                                workspace.getId().toString(),
+                                "UPDATED",
+                                "{\"projects\":\"SELECTED\"}",
+                                "{\"projects\":\"ALL\"}",
+                                actor));
     }
 
     @ParameterizedTest
@@ -745,12 +788,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
         connectActivitySource(
                 joined, source == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider());
-        Connection slack = new Connection(
-                joined,
-                IntegrationKind.SLACK,
-                "T-answer",
-                new ConnectionConfig.SlackConfig("T-answer", "Engineering", null, Set.of()));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        Connection slack =
+                new Connection(joined.getId(), IntegrationKind.SLACK, new SlackConfig("T-answer", "Engineering", null));
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionRepository.save(slack);
 
         Map<String, Object> answer = webTestClient
@@ -845,7 +885,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .getRepositorySelection())
                 .isEqualTo(RepositorySelection.SELECTED);
         assertThat(selectionChanges(administered))
-                .extracting(ConnectionAudit::getActorAccountId)
+                .extracting(ConfigAuditRows.Row::actorAccountId)
                 .containsExactly(accountId(mentor));
     }
 
@@ -857,20 +897,14 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "selection-github", "Selection GitHub", "selection-github", AccountType.ORG, gitHubOwner);
         ensureOwnerMembership(gitHub);
         seedGitHubAppConnection(gitHub);
-        Workspace paused = seedActiveGitLabWorkspace("selection-paused", 7601L);
-        connectionService.transition(
+        Workspace disconnected = seedActiveGitLabWorkspace("selection-disconnected", 7601L);
+        ConnectionFixtures.end(
+                connectionLifecycle,
                 connectionRepository
-                        .findActive(paused.getId(), IntegrationKind.GITLAB)
-                        .orElseThrow(),
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED,
-                        "TEST_SUSPENDED",
-                        "SYSTEM",
-                        "selection-test",
-                        UUID.randomUUID().toString(),
-                        "Paused"));
+                        .findActive(disconnected.getId(), IntegrationKind.GITLAB)
+                        .orElseThrow());
 
-        for (Workspace refused : List.of(gitHub, paused)) {
+        for (Workspace refused : List.of(gitHub, disconnected)) {
             webTestClient
                     .get()
                     .uri("/workspaces/{workspaceSlug}/repositories/selection", refused.getWorkspaceSlug())
@@ -997,7 +1031,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertNotNull(listed);
         assertThat(listed).singleElement().satisfies(project -> {
             assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(administeredRoot));
-            assertThat(project.nameWithOwner()).isEqualTo("stopped-administered/kept-project");
+            assertThat(project.pathWithNamespace()).isEqualTo("stopped-administered/kept-project");
         });
         webTestClient
                 .delete()
@@ -1022,80 +1056,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .containsExactly(Objects.requireNonNull(repositoryId).toString());
         assertThat(kept(joined, joinedRoot)).isTrue();
         assertThat(stoppedProjectRemovals(administered))
-                .extracting(ConnectionAudit::getDetail, ConnectionAudit::getActorAccountId)
-                .containsExactly(tuple("stopped-administered/kept-project", accountId(mentor)));
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldRefuseToRemoveKeptProjectWorkWhenTheGitLabConnectionIsPaused() {
-        Workspace workspace = seedActiveGitLabWorkspace("stopped-paused", 7801L);
-        long root = stopKeptProject(workspace, 7801L);
-        long repositoryId = Objects.requireNonNull(itemRepository
-                .findByIdAndWorkspaceId(root, workspace.getId())
-                .orElseThrow()
-                .getSourceId());
-        Connection active = connectionRepository
-                .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                .orElseThrow();
-        Connection paused = connectionService.transition(
-                active,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED,
-                        "TEST_SUSPENDED",
-                        "SYSTEM",
-                        "stopped-project-test",
-                        UUID.randomUUID().toString(),
-                        "Paused"));
-        UUID receipt = listedReceipt(workspace, root);
-
-        ProblemDetail problem = webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
-                        workspace.getWorkspaceSlug(),
-                        root,
-                        receipt)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody(ProblemDetail.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(problem).isNotNull();
-        assertThat(problem.getDetail()).contains("Resume the GitLab connection");
-        assertThat(kept(workspace, root)).isTrue();
-        assertThat(repositoryRepository.findById(repositoryId)).isPresent();
-        assertThat(listedReceipt(workspace, root)).isEqualTo(receipt);
-        assertThat(stoppedProjectRemovals(workspace)).isEmpty();
-
-        connectionService.transition(
-                paused,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_RESUMED",
-                        "SYSTEM",
-                        "stopped-project-test",
-                        UUID.randomUUID().toString(),
-                        "Resumed"));
-        webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
-                        workspace.getWorkspaceSlug(),
-                        root,
-                        receipt)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-
-        assertThat(kept(workspace, root)).isFalse();
-        assertThat(repositoryRepository.findById(repositoryId)).isEmpty();
-        assertThat(stoppedProjectRemovals(workspace)).hasSize(1);
+                .containsExactly(new ConfigAuditRows.Row(
+                        "7702", "DELETED", "{\"gitlabProjectId\":7702}", null, accountId(mentor)));
     }
 
     @Test
@@ -1175,7 +1137,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         String name = workspace.getWorkspaceSlug() + "/kept-project";
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(ensureGitLabProvider());
+        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         repository.setName("kept-project");
         repository.setNameWithOwner(name);
         repository.setHtmlUrl("https://gitlab.com/" + name);
@@ -1212,33 +1174,12 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .stopReceipt();
     }
 
-    private List<ConnectionAudit> stoppedProjectRemovals(Workspace workspace) {
-        return connectionRepository
-                .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        workspace.getId(), IntegrationKind.GITLAB, IntegrationState.ACTIVE)
-                .or(() -> connectionRepository.findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        workspace.getId(), IntegrationKind.GITLAB, IntegrationState.SUSPENDED))
-                .map(
-                        connection -> connectionAuditRepository
-                                .findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(
-                                        workspace.getId(), connection.getId())
-                                .stream()
-                                .filter(audit -> audit.getEventType().equals("STOPPED_PROJECT_WORK_REMOVED"))
-                                .toList())
-                .orElseThrow();
+    private List<ConfigAuditRows.Row> stoppedProjectRemovals(Workspace workspace) {
+        return ConfigAuditRows.of(jdbc, workspace.getId(), "STOPPED_PROJECT_WORK");
     }
 
-    private List<ConnectionAudit> selectionChanges(Workspace workspace) {
-        Long connectionId = connectionRepository
-                .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        workspace.getId(), IntegrationKind.GITLAB, IntegrationState.ACTIVE)
-                .orElseThrow()
-                .getId();
-        return connectionAuditRepository
-                .findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(workspace.getId(), connectionId)
-                .stream()
-                .filter(audit -> audit.getEventType().equals("PROJECT_SELECTION_CHANGED"))
-                .toList();
+    private List<ConfigAuditRows.Row> selectionChanges(Workspace workspace) {
+        return ConfigAuditRows.of(jdbc, workspace.getId(), "PROJECT_SELECTION");
     }
 
     // GitLab creation follows every project of the group unless the creator selects projects.
@@ -1499,18 +1440,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace =
                 createWorkspace("github-suspended", "GitHub suspended", "github-suspended", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        Connection connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "7001",
-                new ConnectionConfig.GitHubAppConfig(7001L, "github-suspended", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(7001L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.save(connection);
-        attention.report(
-                connection.getId(),
-                workspace.getId(),
-                IntegrationAttentionChangedEvent.Problem.PROVIDER_SUSPENDED,
-                false);
+        recorder.report(connection.getId(), workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
         workspaceLifecycleService.suspendWorkspace(workspace.getWorkspaceSlug());
 
         webTestClient
@@ -1547,6 +1481,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
+        // One row names the request of the owner, and one the end of the deletion.
+        AuditedRequestCheck.acceptBulk(WorkspaceController.class, "purgeWorkspace", 2);
 
         Workspace purged = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);

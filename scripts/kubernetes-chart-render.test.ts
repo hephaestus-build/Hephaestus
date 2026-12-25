@@ -71,6 +71,7 @@ import {
 	secretName,
 } from "./kubernetes-chart-render-support.ts";
 import { isRecord } from "./lib/json.ts";
+import { renamedVariables } from "./lib/renamed-settings.ts";
 import { packageReleaseChart } from "./release-chart.ts";
 
 await test("a release package runs the release's images with the operator's values alone", async (t) => {
@@ -143,6 +144,16 @@ await test("a started server becomes ready within seconds and keeps its 720 s st
 	assert.equal(get(startup, "periodSeconds"), 2);
 	assert.equal(get(server, "readinessProbe", "periodSeconds"), 5);
 	assert.deepEqual(startupWindow(startup), { shortest: 720, longest: 720 });
+});
+
+await test("a disk stall of a minute does not restart a started server", () => {
+	const probe = get(container(workload(rendered(layersFor("small")), "server")), "livenessProbe");
+	// The first failed check can start with the stall, so the last one starts this much later.
+	const lastCheck =
+		Number(get(probe, "periodSeconds")) * (Number(get(probe, "failureThreshold")) - 1);
+	assert.ok(lastCheck > 60, `${lastCheck} s from the first to the last failed check`);
+	// A hung server must still end within minutes.
+	assert.ok(lastCheck <= 120, `${lastCheck} s from the first to the last failed check`);
 });
 
 await test("admin assurance follows the operator's value and defaults to on", () => {
@@ -288,6 +299,26 @@ await test("the server receives no stream settings: the receiver stores into the
 		render([...layersFor("small"), { webhook: { stream: { maxAge: "7d" } } }]).stderr,
 		/webhook/u,
 	);
+});
+
+await test("a Secret from before the new key names reaches the server, which then refuses it", async () => {
+	const server = workload(rendered(layersFor("small")), "server");
+	const secretKeys = new Set(
+		list(get(container(server), "env")).flatMap((entry) => {
+			const key = get(entry, "valueFrom", "secretKeyRef", "key");
+			return typeof key === "string" ? [key] : [];
+		}),
+	);
+	const pairs = await renamedVariables();
+	const renamed = pairs.filter(([before]) => secretKeys.has(before));
+	assert.equal(renamed.length, 13);
+	for (const [before, after] of renamed) {
+		// The kubelet starts no container without a key that is not optional, so the server could not name the command.
+		for (const key of [before, after]) {
+			assert.equal(get(env(server, key), "valueFrom", "secretKeyRef", "key"), key);
+			assert.equal(get(env(server, key), "valueFrom", "secretKeyRef", "optional"), true, key);
+		}
+	}
 });
 
 await test("email follows the relay's TLS mode, and authenticates only with a username", () => {
@@ -1084,7 +1115,7 @@ await test("chart list inputs keep their order in environment bindings for each 
 		);
 		for (const component of ["server"]) {
 			assert.equal(
-				envValue(workload(resources, component), "HEPHAESTUS_INTEGRATION_OUTLINE_ALLOWED_ORIGINS"),
+				envValue(workload(resources, component), "OUTLINE_ALLOWED_ORIGINS"),
 				populated ? origins.join(",") : "",
 				component,
 			);

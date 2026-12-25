@@ -1,0 +1,100 @@
+package de.tum.cit.aet.hephaestus.work.registry;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+/** Asks the one holder of each item kind whom a source names, and Accounts which of these people are restricted. */
+@Component
+class RegisteredSourceSuppressions implements SourceSuppressions {
+    private static final Logger log = LoggerFactory.getLogger(RegisteredSourceSuppressions.class);
+
+    private final List<SourcePeople> holders;
+    private final Removals people;
+    /** The kinds whose missing holder this process logged already, so a read of many sources logs it once. */
+    private final Set<String> unattributedKindsLogged = ConcurrentHashMap.newKeySet();
+
+    RegisteredSourceSuppressions(List<SourcePeople> holders, Removals people) {
+        var kinds =
+                holders.stream().flatMap(holder -> holder.itemKinds().stream()).toList();
+        if (kinds.size() != new HashSet<>(kinds).size()) {
+            throw new IllegalStateException("Each item kind requires exactly one person source attribution owner");
+        }
+        this.holders = List.copyOf(holders);
+        this.people = people;
+    }
+
+    @Override
+    public boolean isSuppressed(long workspaceId, String itemKind, long sourceId) {
+        return cause(workspaceId, itemKind, sourceId).suppressed();
+    }
+
+    @Override
+    public SourceSuppression cause(long workspaceId, String itemKind, long sourceId) {
+        var holder = holder(itemKind);
+        if (holder == null) return SourceSuppression.ATTRIBUTION_UNKNOWN;
+        return restricted(holder, workspaceId, itemKind, List.of(sourceId)).isEmpty()
+                ? SourceSuppression.NONE
+                : SourceSuppression.PERSON_RESTRICTED;
+    }
+
+    @Override
+    public Set<Long> suppressed(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        if (sourceIds.isEmpty()) return Set.of();
+        var holder = holder(itemKind);
+        return holder == null ? Set.copyOf(sourceIds) : restricted(holder, workspaceId, itemKind, sourceIds);
+    }
+
+    /** The one holder of the kind, or null when none attributes it, logged once for each kind in this process. */
+    private @Nullable SourcePeople holder(String itemKind) {
+        for (var holder : holders) if (holder.itemKinds().contains(itemKind)) return holder;
+        if (unattributedKindsLogged.add(itemKind)) {
+            // The kind alone: a source id, a person or an account must not reach the log.
+            log.atError()
+                    .addKeyValue("event.name", "person_data.source_owner_missing")
+                    .addKeyValue("item.kind", itemKind)
+                    .log("No person source attribution owner for an item kind; its sources are suppressed");
+        }
+        return null;
+    }
+
+    /**
+     * The sources among {@code sourceIds} that are a restricted person's: an erasure took their author off them, or
+     * their attribution names an account that a restriction holds, checked for all sources in one read, or a restricted
+     * native identity.
+     */
+    private Set<Long> restricted(SourcePeople holder, long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        Set<Long> suppressed = new HashSet<>(holder.sourcesOfErasedAuthors(workspaceId, itemKind, sourceIds));
+        var accounts = holder.accountsForSources(workspaceId, itemKind, sourceIds);
+        var restrictedAccounts = people.removedAccounts(
+                accounts.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+        accounts.forEach((sourceId, named) -> {
+            if (named.stream().anyMatch(restrictedAccounts::contains)) suppressed.add(sourceId);
+        });
+        var unsettled =
+                sourceIds.stream().filter(id -> !suppressed.contains(id)).toList();
+        if (unsettled.isEmpty()) return Set.copyOf(suppressed);
+        Map<PersonIdentity, Boolean> checked = new HashMap<>();
+        holder.identitiesForSources(workspaceId, itemKind, unsettled).forEach((sourceId, identities) -> {
+            if (identities.stream()
+                    .anyMatch(identity -> checked.computeIfAbsent(
+                            identity, key -> people.isRemoved(key.providerId(), key.subject(), key.teamId()))))
+                suppressed.add(sourceId);
+        });
+        return Set.copyOf(suppressed);
+    }
+}

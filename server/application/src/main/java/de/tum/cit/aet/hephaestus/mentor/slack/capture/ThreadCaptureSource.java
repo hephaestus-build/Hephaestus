@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -41,21 +44,27 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class ThreadCaptureSource {
     public static final SourceKind SOURCE = ThreadItemDescriptor.RECORD_SOURCE;
+    /** The limitation of a thread of which the store does not hold every message. */
+    static final String THREAD_NOT_STORED_WHOLE = "THREAD_NOT_STORED_WHOLE";
+
     public static final String OUTPUT_KEY = "inputs/context/conversation_thread.json";
     private final ObjectMapper mapper;
     private final SlackThreadProjector projection;
     private final SlackThreadRepository threads;
-    private final ConnectionService connections;
+    private final SlackConnections connections;
+    private final ConnectionQueries activeConnections;
 
     public ThreadCaptureSource(
             ObjectMapper mapper,
             SlackThreadProjector projection,
             SlackThreadRepository threads,
-            ConnectionService connections) {
+            SlackConnections connections,
+            ConnectionQueries activeConnections) {
         this.mapper = mapper;
         this.projection = projection;
         this.threads = threads;
         this.connections = connections;
+        this.activeConnections = activeConnections;
     }
 
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
@@ -70,19 +79,7 @@ public class ThreadCaptureSource {
                 || integration.workspaceId() != pinned.item().workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
-        var instanceKey = integration.instanceKey();
-        boolean connected =
-                connections.findActiveConnections(pinned.item().workspaceId(), IntegrationKind.SLACK).stream()
-                        .anyMatch(connection -> Objects.equals(connection.getInstanceKey(), instanceKey));
-        if (!connected) {
-            return contribution(
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER)));
-        }
+        if (!connected(integration)) return unconnected(integration);
         Long sourceId = pinned.item().sourceId();
         if (sourceId == null) throw new IllegalArgumentException("Thread source id is required");
         var thread = threads.findByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId);
@@ -95,6 +92,9 @@ public class ThreadCaptureSource {
                     Map.of(),
                     Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND)));
         }
+        var candidate = threads.findConsentedCandidateRow(pinned.item().workspaceId(), sourceId);
+        if (candidate.isPresent() && !candidate.get().getSlackTeamId().equals(integration.providerAccountId()))
+            return noProvider();
         var row = thread.get();
         var readability =
                 projection.threadReadability(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
@@ -128,6 +128,15 @@ public class ThreadCaptureSource {
             }
             case READABLE -> {}
         }
+        if (candidate.isEmpty()) {
+            return contribution(
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(SOURCE, new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE)));
+        }
         var payload = projection.threadPayload(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
         String lastTs = row.getLastTs();
         byte[] record = mapper.writeValueAsBytes(payload);
@@ -152,18 +161,18 @@ public class ThreadCaptureSource {
                                 case CONSENT_NOT_ACTIVE, READABLE ->
                                     new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE);
                             }));
+        if (!connected(integration)) return unconnected(integration);
         Instant effectiveAt = projection.sourceEffectiveAt(lastTs);
         var files = new LinkedHashMap<String, byte[]>();
         var texts = new ArrayList<CitableText>();
         register(files, texts, OUTPUT_KEY, "context/conversation_thread.json", record);
         registerRecordStrings(payload, "", files, texts);
+        var missing = new ArrayList<String>();
+        if (payload.path("truncated").asBoolean()) missing.add(THREAD_NOT_STORED_WHOLE);
+        if (LeftOutWords.in(payload.path("messages"), "text")) missing.add(LeftOutWords.LIMITATION);
         return new CaptureContribution(
                 files,
-                Map.of(
-                        SOURCE,
-                        payload.path("truncated").asBoolean()
-                                ? SourceCompleteness.PARTIAL
-                                : SourceCompleteness.COMPLETE),
+                Map.of(SOURCE, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL),
                 Map.of(SOURCE, pinned.version().value()),
                 Map.of(),
                 effectiveAt == null ? Map.of() : Map.of(SOURCE, effectiveAt),
@@ -175,10 +184,36 @@ public class ThreadCaptureSource {
                 Map.of(),
                 Map.of(),
                 null,
-                Map.of(),
+                missing.isEmpty() ? Map.of() : Map.of(SOURCE, missing),
                 List.of(),
                 List.of(),
                 texts);
+    }
+
+    private boolean connected(WorkspaceConnectionRef pinned) {
+        String team = pinned.providerAccountId();
+        if (team == null || team.isBlank()) return false;
+        var matches = activeConnections.findActiveRefs(pinned.workspaceId(), IntegrationKind.SLACK).stream()
+                .filter(ref -> team.equals(ref.providerAccountId()))
+                .toList();
+        return matches.size() == 1 && pinned.equals(matches.getFirst());
+    }
+
+    /** A refused token can be accepted again, so the capture fails as a wait. Any other end leaves no provider. */
+    private CaptureContribution unconnected(WorkspaceConnectionRef pinned) {
+        if (connections.refusesToken(pinned.workspaceId()))
+            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack refuses the token");
+        return noProvider();
+    }
+
+    private static CaptureContribution noProvider() {
+        return contribution(
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER)));
     }
 
     private static CaptureContribution contribution(

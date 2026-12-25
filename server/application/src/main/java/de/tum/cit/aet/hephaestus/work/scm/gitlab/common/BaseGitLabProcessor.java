@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -26,6 +25,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Base class for GitLab entity processors with shared helper methods.
@@ -38,6 +38,7 @@ import org.slf4j.LoggerFactory;
  * collisions. Synthetic label IDs use negative deterministic hashes to avoid
  * colliding with real provider-assigned IDs.
  */
+@NamedInterface(name = "gitlab-common", propagate = false)
 public abstract class BaseGitLabProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(BaseGitLabProcessor.class);
@@ -61,17 +62,12 @@ public abstract class BaseGitLabProcessor {
     protected final GitLabUserService gitLabUserService;
     protected final UserRepository userRepository;
     protected final LabelRepository labelRepository;
-    protected final GitLabProperties gitLabProperties;
 
     protected BaseGitLabProcessor(
-            GitLabUserService gitLabUserService,
-            UserRepository userRepository,
-            LabelRepository labelRepository,
-            GitLabProperties gitLabProperties) {
+            GitLabUserService gitLabUserService, UserRepository userRepository, LabelRepository labelRepository) {
         this.gitLabUserService = gitLabUserService;
         this.userRepository = userRepository;
         this.labelRepository = labelRepository;
-        this.gitLabProperties = gitLabProperties;
     }
 
     // User Resolution
@@ -197,7 +193,7 @@ public abstract class BaseGitLabProcessor {
         long nativeId = dto.id() != null
                 ? GitLabSyncConstants.toEntityId(dto.id())
                 : generateDeterministicLabelId(repository.getId(), dto.title());
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
 
         labelRepository.insertIfAbsent(
                 nativeId, Objects.requireNonNull(providerId), dto.title(), dto.color(), repository.getId());
@@ -228,7 +224,7 @@ public abstract class BaseGitLabProcessor {
         }
 
         long nativeId = generateDeterministicLabelId(repository.getId(), title);
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
 
         labelRepository.insertIfAbsent(nativeId, Objects.requireNonNull(providerId), title, color, repository.getId());
         return labelRepository

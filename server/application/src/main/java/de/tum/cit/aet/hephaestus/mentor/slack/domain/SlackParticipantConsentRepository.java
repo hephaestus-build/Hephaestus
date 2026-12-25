@@ -35,20 +35,6 @@ public interface SlackParticipantConsentRepository
         """, nativeQuery = true)
     int lockDecision(@Param("workspaceId") long workspaceId, @Param("slackUserId") String slackUserId);
 
-    /** Permanent person-erasure controls are separate from reversible workspace consent. */
-    @Query(value = """
-        SELECT EXISTS (
-            SELECT 1 FROM identity_restriction s
-            JOIN identity_provider p ON p.id = s.provider_id
-                AND p.type = 'SLACK' AND p.server_url = 'https://slack.com'
-            JOIN connection c ON c.workspace_id = :workspaceId
-                AND c.config->>'teamId' = s.team_key
-            WHERE s.provider_user_key = :slackUserId AND s.kind = 'ERASED'
-        )
-        """, nativeQuery = true)
-    boolean isPersonProcessingSuppressed(
-            @Param("workspaceId") long workspaceId, @Param("slackUserId") String slackUserId);
-
     /**
      * Records a channel-message ingestion choice made at {@code decidedAt}, unless the same or a later choice is already stored.
      * Slack can deliver an action again after a later one, and an older choice must not undo it. An equal time identifies the

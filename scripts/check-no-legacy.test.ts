@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { RETIRED_NAME } from "./lib/retired-name.ts";
 
-import { check, findings } from "./check-no-legacy.ts";
+import { check, findings, refusedOnWindows } from "./check-no-legacy.ts";
 
 const server = "server/application/src/main/java/example/Settings.java";
 const route = "webapp/src/routes/previous.tsx";
@@ -72,7 +72,7 @@ await describe("route, server and docs redirects", async () => {
 	}
 	await it("permits login redirects only under the authentication and OAuth packages", () => {
 		const redirect = 'return new RedirectView("/login", false);';
-		for (const folder of ["accounts/auth", "connections/oauth"]) {
+		for (const folder of ["accounts/auth", "connections/connection/oauth"]) {
 			assert.deepEqual(findings(server.replace("example", folder), redirect), []);
 		}
 		for (const folder of [
@@ -174,16 +174,14 @@ await it("a route redirect cannot hide behind an import name or expression body"
 	assert.ok(findings(route, source).some((finding) => finding.rule === "route-alias"));
 });
 
-const hostGuard =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/WorkspaceHostGuardConfiguration.java";
-await it("a second permanent redirect in the workspace host guard cannot use its exemption", () => {
-	const original = readFileSync(path.join(import.meta.dirname, "../", hostGuard), "utf8");
-	assert.deepEqual(findings(hostGuard, original), []);
-	const changed = original.replace(
-		"chain.doFilter(request, response);",
-		"response.setStatus(HttpServletResponse.SC_PERMANENT_REDIRECT);\n            chain.doFilter(request, response);",
+await it("a comparison with a permanent redirect is no redirect, and one beside it is refused", () => {
+	const comparison = "return answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY);";
+	assert.deepEqual(findings(server, comparison), []);
+	assert.equal(
+		findings(server, `${comparison}\nreturn ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY);`)
+			.length,
+		1,
 	);
-	assert.ok(findings(hostGuard, changed).some((finding) => finding.rule === "path-alias"));
 });
 await it("numeric Java redirects and absolute redirect views are refused", () => {
 	for (const source of [
@@ -207,16 +205,6 @@ await it("parentheses cannot hide route redirect expression bodies", () => {
 				(finding) => finding.rule === "route-alias",
 			),
 		);
-	}
-});
-
-await it("a changed workspace host source or destination is refused", () => {
-	const original = readFileSync(path.join(import.meta.dirname, "../", hostGuard), "utf8");
-	for (const changed of [
-		original.replace('!host.endsWith("." + baseDomain)', '!host.endsWith(".old." + baseDomain)'),
-		original.replace("WorkspaceAddresses.of(webappUrl, label)", '"https://old." + webappUrl'),
-	]) {
-		assert.ok(findings(hostGuard, changed).some((finding) => finding.rule === "path-alias"));
 	}
 });
 
@@ -322,5 +310,67 @@ await describe("the retired short name", async () => {
 			const lines = retired(file, appended).map(({ line }) => line);
 			assert.deepEqual(lines, [original.split("\n").length + 1], file);
 		}
+	});
+});
+
+// Joined, because the gate reads this file too.
+const former = (separator: string) => ["dead", "letter"].join(separator);
+const compound = ["Dead", "Letter"].join("");
+await describe("the former name of a failed event", async () => {
+	for (const [file, source] of [
+		[server, `class ${compound}Controller {}`],
+		[server, `/** The event becomes a ${former("\n * ")}. */`],
+		["server/application/src/test/java/example/FailedEventTest.java", `String ${former("_")};`],
+		["server/openapi.yaml", `  /admin/${former("-")}s:`],
+		["webapp/src/api/types.gen.ts", `export type ${compound} = {};`],
+		["deploy/chart/hephaestus/files/hephaestus-alerts.yml", `alert: HephaestusInbox${compound}`],
+		["docs/admin/monitoring.mdx", `The counter counts the ${former(" ")}s.`],
+	] satisfies [string, string][]) {
+		await it(`rejects ${source}`, () =>
+			assert.deepEqual(
+				findings(file, source).map(({ rule }) => rule),
+				["failed-event"],
+			));
+	}
+	for (const file of [
+		"CHANGELOG.md",
+		"MIGRATION.md",
+		".changeset/pre/inbox.md",
+		".changeset/failed-event-name.md",
+		".migration/connections-final-names.md",
+		"docs/decisions/0080-the-inbox.md",
+	]) {
+		await it(`permits it in ${file}`, () =>
+			assert.deepEqual(findings(file, `Replay the ${former(" ")}.`), []));
+	}
+	await it("permits it in the glossary row that says to avoid it, and nowhere else on that page", () => {
+		const page = "docs/contributor/practice-feedback-language.mdx";
+		assert.deepEqual(findings(page, `| **Failed event** | An event. | ${former(" ")} |`), []);
+		assert.equal(findings(page, `| **Webhook** | A ${former(" ")}. |  |`).length, 1);
+	});
+});
+
+void describe("file names", () => {
+	void it("refuses a path that a checkout on Windows cannot hold", () => {
+		for (const file of [
+			"a:b.txt",
+			"webapp/src/con.ts",
+			"docs/NUL",
+			"docs/end.",
+			"docs/end /a.md",
+		]) {
+			assert.deepEqual(refusedOnWindows(["README.md", file]), [file], file);
+		}
+		for (const [first, second] of [
+			["a/Name.ts", "a/name.ts"],
+			["docs/Foo", "docs/foo/bar.md"],
+			["docs/Foo/a.md", "docs/foo/b.md"],
+		] as const) {
+			assert.deepEqual(refusedOnWindows([first, second]), [second], second);
+		}
+		assert.deepEqual(
+			refusedOnWindows(["docs/connection.md", "docs/com.md", ".github/a.yml", "docs/a.b/c"]),
+			[],
+		);
 	});
 });

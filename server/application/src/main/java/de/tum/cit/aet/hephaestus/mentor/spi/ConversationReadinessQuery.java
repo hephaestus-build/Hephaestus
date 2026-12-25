@@ -7,4 +7,10 @@ package de.tum.cit.aet.hephaestus.mentor.spi;
  */
 public interface ConversationReadinessQuery {
     boolean isReady(long workspaceId);
+
+    /**
+     * Whether Hephaestus can answer this person in the workspace now: {@link #isReady}, with a model within their own AI
+     * choice. Without a choice, nothing answers them.
+     */
+    boolean answers(long workspaceId, long accountId);
 }

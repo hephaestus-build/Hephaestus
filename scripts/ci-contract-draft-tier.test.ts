@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
 
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
-import { minimatch } from "minimatch";
+import { Minimatch } from "minimatch";
 import { type Document, isMap } from "yaml";
 
 import {
@@ -20,6 +21,7 @@ import {
 	runStep,
 	step,
 } from "./ci-contract-support.ts";
+import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
 import { DRAFT_TIER_STEP, REUSED_DRAFT_STEP } from "./report-ci-latency.ts";
 import { REUSABLE_LEGS, draftRecord } from "./resolve-draft-run.ts";
@@ -56,33 +58,45 @@ const filters = asRecord(
 	"filters",
 );
 
+const compile = (pattern: string) => new Minimatch(pattern, { dot: true });
+
+/** Each filter's patterns, compiled once: one test matches every tracked file against them. */
+const matchers = Object.entries(filters).map(([name, value]) => {
+	const patterns = asArray(value, name).map((pattern) => asString(pattern, "path pattern"));
+	return {
+		name,
+		included: patterns.filter((pattern) => !pattern.startsWith("!")).map(compile),
+		excluded: patterns
+			.filter((pattern) => pattern.startsWith("!"))
+			.map((pattern) => compile(pattern.slice(1))),
+	};
+});
+
 /** The filter outputs for `files`, as `dorny/paths-filter` with `some-with-excludes` decides. */
 function filterOutputs(files: readonly string[]): Record<string, string> {
 	return Object.fromEntries(
-		Object.entries(filters).map(([name, value]) => {
-			const patterns = asArray(value, name).map((pattern) => asString(pattern, "path pattern"));
-			const matches = files.some(
-				(file) =>
-					patterns
-						.filter((pattern) => !pattern.startsWith("!"))
-						.some((pattern) => minimatch(file, pattern, { dot: true })) &&
-					patterns
-						.filter((pattern) => pattern.startsWith("!"))
-						.every((pattern) => !minimatch(file, pattern.slice(1), { dot: true })),
-			);
-			return [name, String(matches)];
-		}),
+		matchers.map(({ name, included, excluded }) => [
+			name,
+			String(
+				files.some(
+					(file) =>
+						included.some((pattern) => pattern.match(file)) &&
+						!excluded.some((pattern) => pattern.match(file)),
+				),
+			),
+		]),
 	);
 }
 
 // A server change with its unit test, a web app change that also changes the Storybook setup, an
-// extension change and a release note. None of them reaches the chart, the sandbox or the drills.
+// extension change, a patched package and a release note. None of them reaches the chart, the sandbox or the drills.
 const CHANGE = filterOutputs([
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/PracticeService.java",
 	"server/application/src/test/java/de/tum/cit/aet/hephaestus/practices/PracticeServiceTest.java",
 	"webapp/src/components/practice/PracticeCard.tsx",
 	"webapp/.storybook/preview.tsx",
 	"extension/src/background/index.ts",
+	"patches/example.patch",
 	".changeset/draft-tier.md",
 ]);
 
@@ -101,6 +115,10 @@ interface PullRequest {
 	readonly fork?: boolean;
 	/** The base is another pull request's branch, so the run is a layer of a stack. */
 	readonly layer?: boolean;
+	/** The diff changes the version, which makes a push to `main` repeat the source checks. */
+	readonly versionBump?: boolean;
+	/** The diff has a path that no quality leg names. */
+	readonly unnamedPath?: boolean;
 }
 
 /** What the opt-in step wrote: the live labels, base and draft state, or nothing after a failed read. */
@@ -182,7 +200,8 @@ function detect(
 			},
 			alias_base: { outputs: { commit: "base" } },
 			queue_run: { outputs: {} },
-			version_bump: { outputs: {} },
+			version_bump: { outputs: { changed: String(pullRequest.versionBump === true) } },
+			unnamed_paths: { outputs: { found: String(pullRequest.unnamedPath === true) } },
 			version: { outputs: { version: "1.0.0" } },
 			group_base: { outputs: {} },
 		},
@@ -330,23 +349,32 @@ function stepRuns(workflow: Document, job: string, name: string, inputs: Record<
 	if (condition === undefined) {
 		return true;
 	}
+	const source = asString(condition, `${name} condition`).replaceAll(/^\$\{\{\s*|\s*\}\}$/gu, "");
+	const cancelled = {
+		name: "cancelled",
+		minArgs: 0,
+		maxArgs: 0,
+		call: () => new data.BooleanData(false),
+	};
 	const parsed = new Parser(
-		new Lexer(asString(condition, `${name} condition`)).lex().tokens,
-		["inputs"],
-		[],
+		new Lexer(source).lex().tokens,
+		["inputs", "steps"],
+		[cancelled],
 	).parse();
-	return new Evaluator(parsed, dictionary({ inputs })).evaluate().coerceString() === "true";
+	const context = dictionary({ inputs, steps: { build: { outcome: "success" } } });
+	return (
+		new Evaluator(parsed, context, new Map([[cancelled.name, cancelled]]))
+			.evaluate()
+			.coerceString() === "true"
+	);
 }
 
-/** The Webapp stories steps that need a browser. The job itself still runs, to build Storybook. */
-const STORY_BROWSER_CHECKS = [
-	"Run story tests and generated-asset check",
-	"Check affected story renders",
-];
+/** The steps of Webapp Storybook build that need a browser. The job itself still runs, to build Storybook. */
+const STORY_BROWSER_CHECKS = ["Check the generated assets", "Check affected story renders"];
 
 /**
  * The legs that one pull-request run starts, every job it needs succeeding, as display names. A
- * caller of an expanded reusable workflow is its jobs, and Webapp stories also names its browser
+ * caller of an expanded reusable workflow is its jobs, and Webapp Storybook build also names its browser
  * checks, which its steps select.
  */
 function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_request") {
@@ -361,11 +389,14 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 			continue;
 		}
 		const runs = jobRuns(cicd, name, eventName, completions);
-		// A leg that published an image reports its digest, as the image build does.
-		const digests = { "server-digest": "sha256:server", "postgres-digest": "sha256:postgres" };
+		// The build reports what it pushed, and the publication the index that it signed.
+		const digests: Record<string, Record<string, string>> = {
+			"Image-build": { "amd64-digests": '{"server":"sha256:server","postgres":"sha256:postgres"}' },
+			Docker: { "server-digest": "sha256:index" },
+		};
 		completions[name] = {
 			result: runs ? "success" : "skipped",
-			outputs: name === "Docker" && runs ? digests : {},
+			outputs: runs ? (digests[name] ?? {}) : {},
 		};
 		if (!runs) {
 			continue;
@@ -383,14 +414,18 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 			inner[job] = { result: selected ? "success" : "skipped" };
 			if (selected) {
 				legs.push(`${display} / ${String(workflow.getIn(["jobs", job, "name"]))}`);
-				if (job === "webapp-stories") {
+				if (job === "webapp-storybook-build") {
 					legs.push(
 						...STORY_BROWSER_CHECKS.filter((check) => stepRuns(workflow, job, check, inputs)).map(
-							(check) => `${display} / Webapp stories / ${check}`,
+							(check) => `${display} / Webapp Storybook build / ${check}`,
 						),
 					);
 				}
 			}
+		}
+		// GitHub skips a caller whose jobs all skip.
+		if (Object.values(inner).every(({ result }) => result === "skipped")) {
+			completions[name] = { result: "skipped" };
 		}
 	}
 	return {
@@ -404,8 +439,7 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 
 // What every one of these pull requests runs: Changes, the cheap quality legs and their own tests, the
 // affected unit and route tests, the server package and its unit and architecture tests, the
-// generated-artifact check, Security, Release notes and the Visual review, which is evidence for a
-// reviewer and no gate. Workflow lint runs for a workflow change.
+// generated-artifact check, Security and Release notes. Workflow lint runs for a workflow change.
 const DRAFT_TIER = [
 	"Build / Generated API",
 	"Changes",
@@ -416,7 +450,7 @@ const DRAFT_TIER = [
 	"Quality / Tooling and docs tests (2 of 2)",
 	"Quality / Clean install",
 	"Quality / Webapp",
-	"Quality / Webapp stories",
+	"Quality / Webapp Storybook build",
 	"Quality / Webapp test report",
 	"Quality / Webapp tests (1 of 3)",
 	"Quality / Webapp tests (2 of 3)",
@@ -424,9 +458,9 @@ const DRAFT_TIER = [
 	"Release notes",
 	"Security",
 	"Server package",
+	"Server test classes",
 	"Server tests / Architecture",
 	"Server tests / Unit",
-	"Visual-review",
 ].toSorted();
 
 /** What a layer of a stack leaves to its merge group, of the legs that a draft runs. */
@@ -434,8 +468,10 @@ const NOT_IN_A_LAYER = ["Build / Generated API", "Server tests / Architecture"];
 
 /** What a ready pull request adds: the shared suites that a draft leaves to its ready run. */
 const READY_ONLY = [
-	"Quality / Webapp stories / Check affected story renders",
-	"Quality / Webapp stories / Run story tests and generated-asset check",
+	"Quality / Webapp Storybook build / Check affected story renders",
+	"Quality / Webapp Storybook build / Check the generated assets",
+	"Quality / Webapp stories (1 of 2)",
+	"Quality / Webapp stories (2 of 2)",
 	"Quality / Webapp story plays",
 	"Quality / Windows",
 	"Server tests / Integration (review)",
@@ -454,6 +490,7 @@ const FULL_INTEGRATION = [
 /** What `ci:full` adds to a ready pull request: the queue tier's browser suites and drills. */
 const QUEUE_ONLY = [
 	"Browser tests / Extension",
+	"Browser tests / Restarts",
 	"Browser tests / Webapp",
 	"Build / PostgreSQL drills",
 ];
@@ -461,7 +498,24 @@ const QUEUE_ONLY = [
 /** The legs of a ready layer of a stack that package, test or run the server. */
 function layerServerLegs(change: Record<string, string>): string[] {
 	return simulate({ draft: false, full: "false", layer: true }, change).legs.filter((leg) =>
-		/^(?:Build|Browser tests|Images|Server)\b/u.test(leg),
+		/^(?:Build|Browser tests|Images|Image publication|Server)\b/u.test(leg),
+	);
+}
+
+/**
+ * One tracked file for each distinct selection of filters. A sample path for each pattern would miss the
+ * files that several patterns match and those that a pattern excludes.
+ */
+function trackedChanges(): Map<string, string> {
+	return new Map(
+		execFileSync("git", ["ls-files", "-z"], {
+			encoding: "utf8",
+			env: environmentWithoutGitRepository(),
+			maxBuffer: 64 * 1024 * 1024,
+		})
+			.split("\0")
+			.filter(Boolean)
+			.map((file) => [JSON.stringify(filterOutputs([file])), file]),
 	);
 }
 
@@ -562,7 +616,11 @@ void describe("ci-contract: draft tier", () => {
 		const migration = filterOutputs([
 			"server/application/src/main/resources/db/changelog/next/20260101000000.xml",
 		]);
-		assert.deepEqual(layerServerLegs(migration), ["Server package", "Server tests / Unit"]);
+		assert.deepEqual(layerServerLegs(migration), [
+			"Server package",
+			"Server test classes",
+			"Server tests / Unit",
+		]);
 		assert.deepEqual(
 			layerServerLegs(filterOutputs(["webapp/src/components/practice/PracticeCard.tsx"])),
 			[],
@@ -587,6 +645,70 @@ void describe("ci-contract: draft tier", () => {
 			),
 			[],
 		);
+	});
+
+	// Without the classes a selected suite fails. Classes that no suite reads only take a runner.
+	void test("the test classes compile exactly when a suite that reads them runs", () => {
+		const seen = new Set<boolean>();
+		for (const file of trackedChanges().values()) {
+			const change = filterOutputs([file]);
+			for (const [pullRequest, event] of [
+				[{ draft: false, full: "false" }, "merge_group"],
+				[{ draft: false, full: "false" }, "pull_request"],
+				[{ draft: true, full: "false" }, "pull_request"],
+				[{ draft: false, full: "true" }, "pull_request"],
+				[{ draft: false, full: "false", layer: true }, "pull_request"],
+				[{ draft: false, full: "false", fork: true }, "pull_request"],
+				[{ draft: true, full: "false", fork: true }, "pull_request"],
+				[{ draft: false, full: "false" }, "workflow_dispatch"],
+				[{ draft: false, full: "false" }, "push"],
+				[{ draft: false, full: "false", versionBump: true }, "push"],
+				[{ draft: false, full: "false", unnamedPath: true }, "merge_group"],
+				[{ draft: false, full: "false", unnamedPath: true }, "pull_request"],
+			] as const) {
+				const { legs } = simulate(pullRequest, change, event);
+				const reads = legs.some((leg) =>
+					/^(?:Server tests \/|Build \/ Database migrations$)/u.test(leg),
+				);
+				seen.add(reads);
+				assert.equal(
+					legs.includes("Server test classes"),
+					reads,
+					JSON.stringify({ file, pullRequest, event, legs }),
+				);
+			}
+		}
+		assert.equal(seen.size, 2);
+	});
+
+	// The gate fails a merge group whose selected stage skipped, so its list must not name a stage that the
+	// stage's own condition skips for the same change.
+	void test("a merge group whose stages all pass is green for a change to any tracked file", async () => {
+		const verdict = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
+		const gated = needsOf(cicd, "all-ci-passed");
+		const changes = trackedChanges();
+		assert.ok(changes.size > 10);
+		let refusals = 0;
+		for (const file of changes.values()) {
+			const group = simulate({ draft: false, full: "false" }, filterOutputs([file]), "merge_group");
+			const results = Object.fromEntries(gated.map((name) => [name, group.results[name] ?? ""]));
+			const run = await runStep(render(verdict, results, group.outputs, { event: "merge_group" }), {
+				NEEDS: JSON.stringify(jobsOf(results)),
+				MERGE_GROUP: "true",
+			});
+			assert.deepEqual(run.outputs, { status: "success" }, `${file}: ${run.diagnosis}`);
+			// The suites cannot run without the test classes, so a group that selects them needs that job too.
+			if (results["server-test-classes"] === "success") {
+				const without = { ...results, "server-test-classes": "skipped" };
+				const refused = await runStep(
+					render(verdict, without, group.outputs, { event: "merge_group" }),
+					{ NEEDS: JSON.stringify(jobsOf(without)), MERGE_GROUP: "true" },
+				);
+				assert.deepEqual(refused.outputs, { status: "failure" }, file);
+				refusals += 1;
+			}
+		}
+		assert.ok(refusals > 0);
 	});
 
 	void test("a failed pull-request read leaves the draft tier for the fuller tier", () => {
@@ -678,11 +800,11 @@ void describe("ci-contract: draft tier", () => {
 			ready.legs,
 			[
 				"Changes",
-				"Quality / Webapp stories",
+				"Quality / Webapp Storybook build",
 				"Release notes",
 				"Security",
 				"Server package",
-				"Visual-review",
+				"Server test classes",
 				...READY_ONLY,
 			].toSorted(),
 		);
@@ -830,6 +952,50 @@ void describe("ci-contract: draft tier", () => {
 			);
 			assert.equal(run.failed, false, run.diagnosis);
 			assert.equal(run.outputs.status, "success");
+		},
+	);
+
+	void test(
+		"the CI Status Gate asks a pull request for the Kubernetes stage only when it built its images",
+		{ skip: !bashRunsRunnerSteps() },
+		async () => {
+			const verdict = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
+			const change = filterOutputs(["deploy/chart/hephaestus/templates/postgresql.yaml"]);
+			assert.equal(change.kubernetes, "true");
+			const gate = async (
+				{ outputs, results }: ReturnType<typeof simulate>,
+				changed: Record<string, string> = {},
+			) => {
+				const judged = Object.fromEntries(
+					needsOf(cicd, "all-ci-passed").map((name) => [name, results[name] ?? ""]),
+				);
+				const all = { ...judged, ...changed };
+				const run = await runStep(render(verdict, all, outputs), {
+					NEEDS: JSON.stringify(jobsOf(all)),
+					MERGE_GROUP: "false",
+				});
+				return run.outputs.status;
+			};
+			const ready = simulate({ draft: false, full: "false" }, change);
+			assert.equal(ready.results.Kubernetes, "success");
+			assert.equal(await gate(ready), "success");
+			assert.equal(await gate(ready, { Kubernetes: "skipped" }), "failure");
+			// The stage skips itself when the build gave no digest of the server image. The gate then refuses the run.
+			const withoutServer = jobRuns(cicd, "Kubernetes", "pull_request", {
+				"detect-changes": { result: "success", outputs: ready.outputs },
+				"Image-build": { result: "success", outputs: { "amd64-digests": '{"agent":"sha256:a"}' } },
+			});
+			assert.equal(withoutServer, false);
+			for (const [name, pullRequest] of Object.entries({
+				fork: { draft: false, full: "false", fork: true },
+				draft: { draft: true, full: "false" },
+				"light layer": { draft: false, full: "false", layer: true },
+			} satisfies Record<string, PullRequest>)) {
+				const run = simulate(pullRequest, change);
+				assert.equal(run.outputs.kubernetes, "true", name);
+				assert.equal(run.results.Kubernetes, "skipped", name);
+				assert.equal(await gate(run), "success", name);
+			}
 		},
 	);
 });

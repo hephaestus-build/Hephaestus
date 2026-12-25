@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -325,6 +325,25 @@ class ReviewGateTest {
     }
 
     @Test
+    void shouldNotSelectAStoppedPracticeForARequestOrABackfill() {
+        var active = practice(1, DefinitionTestFixtures.definition());
+        var stopped = ReviewTestData.stopped(practice(2, DefinitionTestFixtures.definition()));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(active, stopped));
+        for (var origin : List.of(ReviewOrigin.REQUEST, ReviewOrigin.BACKFILL))
+            assertThat(gate.evaluate(
+                            WorkspacePortFixtures.reviewWorkspace(workspace),
+                            snapshot(Map.of()),
+                            origin,
+                            Set.of(),
+                            Set.of(),
+                            List.of()))
+                    .as(origin.name())
+                    .isInstanceOfSatisfying(
+                            GateDecision.Run.class,
+                            run -> assertThat(run.matchedPractices()).containsExactly(active));
+    }
+
+    @Test
     void shouldSelectPracticesBeforeRecipientSpecificModelBinding() {
         var practice = practice(1, DefinitionTestFixtures.definition());
         when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice));
@@ -393,7 +412,7 @@ class ReviewGateTest {
 
     private static ItemSnapshot snapshot(ItemKind kind, Map<String, String> state) {
         return ItemFixtures.snapshot(new ItemRef(1, 1, kind, 1L, null, null), state)
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, "test", null))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "test", 1L))
                 .label(ItemFixtures.label()
                         .itemId(1)
                         .title("Review")

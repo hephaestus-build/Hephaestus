@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.dto;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -34,8 +34,8 @@ public record WorkspaceDTO(
         @Schema(
                 description =
                         "When GitHub reported that the app installation of this workspace was uninstalled. The workspace"
-                                + " stays suspended until the app is installed again on the same organization, or an"
-                                + " owner deletes it. Null if it is not closed")
+                                + " stays suspended until the app is installed again on the same GitHub organization"
+                                + " or personal account, or an owner deletes it. Null if it is not closed")
         @Nullable
         Instant closingAt,
 
@@ -44,6 +44,13 @@ public record WorkspaceDTO(
                         + " sets it 30 days ahead and can cancel it. Null while no erasure is set")
         @Nullable
         Instant eraseAfter,
+
+        @Schema(
+                description =
+                        "When an owner deleted the workspace, while Hephaestus is still finishing the deletion."
+                                + " The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it")
+        @Nullable
+        Instant deletionRequestedAt,
 
         @NonNull @Schema(description = "Git provider account login associated with this workspace")
         String accountLogin,
@@ -78,9 +85,8 @@ public record WorkspaceDTO(
                 description =
                         "Whether team mentoring is on. While it is on, an AI model can read the work that a team submits.")
         Boolean teamMentorEnabled) {
-    public static WorkspaceDTO from(
-            Workspace workspace, WorkspaceConnectionSummaries.Summary metadata, String workspaceAddress) {
-        var kind = metadata.kind();
+    public static WorkspaceDTO from(Workspace workspace, @Nullable SourceInstance source, String workspaceAddress) {
+        var kind = source == null ? null : source.kind();
         return new WorkspaceDTO(
                 workspace.getId(),
                 workspace.getWorkspaceSlug(),
@@ -90,10 +96,11 @@ public record WorkspaceDTO(
                 workspace.getStatus(),
                 workspace.getClosingAt(),
                 workspace.getEraseAfter(),
+                workspace.getDeletionRequestedAt(),
                 workspace.getAccountLogin(),
                 kind == null ? null : kind.name(),
-                kind == null ? null : IdentityProviderType.from(kind),
-                metadata.serverUrl(),
+                kind == null ? null : kind.scmProviderType(),
+                source == null ? null : source.serverUrl(),
                 workspace.getCreatedAt(),
                 workspace.getUpdatedAt(),
                 workspace.getFeatures().getPracticesEnabled(),

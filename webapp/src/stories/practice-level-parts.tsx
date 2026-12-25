@@ -1,4 +1,5 @@
 import type { PracticeStanding, ResultDetail, ReviewedPractice } from "@/api/types.gen";
+import type { PracticeLevelParts } from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
 import {
 	offersGuide,
 	PracticeGuidance,
@@ -11,7 +12,6 @@ import {
 	practiceObservationsTab,
 	practiceTimeframe,
 } from "@/areas/reviews/practice-profile/practice-level-slots";
-import type { PracticeLevelParts } from "@/areas/reviews/practice-profile/PracticeGroupDetailDrawer";
 import type { PracticeObservationsProps } from "@/areas/reviews/practice-profile/PracticeObservations";
 import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
 import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";

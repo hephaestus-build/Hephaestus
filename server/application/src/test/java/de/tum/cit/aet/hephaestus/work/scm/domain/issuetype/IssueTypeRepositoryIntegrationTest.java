@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,7 @@ class IssueTypeRepositoryIntegrationTest extends BaseIntegrationTest {
         org.setNativeId(nativeId);
         org.setLogin(login);
         org.setHtmlUrl("https://gitlab.example.com/" + login);
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
         return organizationRepository.save(org);

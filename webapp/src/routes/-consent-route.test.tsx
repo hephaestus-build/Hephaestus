@@ -5,7 +5,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { FirstLoginConsent } from "@/api/types.gen";
-import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { consentOutstanding } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
@@ -57,6 +57,29 @@ describe("first-login consent route", () => {
 			}),
 		);
 		await waitFor(() => expect(router.state.location.pathname).toBe("/about"));
+	});
+
+	it("moves focus into the next page when a save by keyboard ends the setup", async () => {
+		// The answer names no research organization. The page then replaces the pressed button before it
+		// leaves, so focus is on the main content that the next page removes.
+		server.use(
+			http.get("*/user/consent", () => HttpResponse.json(notice)),
+			http.put("*/user/consent", () =>
+				HttpResponse.json({ ...notice, completed: true, researchOrganization: undefined }),
+			),
+		);
+		const { router } = renderRouteAtWithRouter("/consent?returnTo=%2Fabout");
+		await screen.findByRole("heading", { name: "Get set up" }, ROUTE_RENDER_WAIT);
+		await userEvent.click(screen.getByRole("checkbox", { name: /terms of use/iu }));
+		await userEvent.click(screen.getByRole("radio", { name: /keep my data out of research/u }));
+		screen.getByRole("button", { name: "Save and continue" }).focus();
+		await userEvent.keyboard("{Enter}");
+
+		await waitFor(() => expect(router.state.location.pathname).toBe("/about"));
+		await waitFor(() => {
+			expect(screen.queryByRole("heading", { name: "Get set up" })).toBeNull();
+			expect(document.activeElement).toBe(screen.getByRole("main"));
+		});
 	});
 
 	it("records an affirmative research choice", async () => {

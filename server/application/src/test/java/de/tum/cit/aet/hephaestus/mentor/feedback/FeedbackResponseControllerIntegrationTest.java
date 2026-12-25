@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -31,8 +32,8 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         client.put()
                 .uri(route(parent.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(
-                        new FeedbackResponseRequestDTO(FeedbackUsefulness.HELPFUL, FeedbackResolution.ADDRESSED, null))
+                .bodyValue(new FeedbackResponseRequestDTO(
+                        FeedbackUsefulness.HELPFUL, FeedbackResolution.ADDRESSED, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -102,7 +103,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         client.put()
                 .uri(route(parent.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null))
+                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -131,5 +132,29 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRemoveACommentOnlyWithADisagreementAndOnlyForItsDeveloper() {
+        var onWork = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var copy = summary(onWork, FeedbackCopyState.POSTED);
+        put(onWork.getId(), FeedbackResolution.ADDRESSED).expectStatus().isBadRequest();
+
+        long other = anotherMember("Other developer");
+        jdbc.update("UPDATE feedback SET person_account_id=? WHERE id=?", other, onWork.getId());
+        put(onWork.getId(), FeedbackResolution.DISAGREE).expectStatus().isNotFound();
+
+        assertThat(responses.findCurrent(workspace.getId(), onWork.getId())).isEmpty();
+        assertThat(copies.findById(copy.getId()).orElseThrow().getRemovalAskedAt())
+                .isNull();
+    }
+
+    private WebTestClient.ResponseSpec put(UUID id, FeedbackResolution resolution) {
+        return client.put()
+                .uri(route(id))
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(new FeedbackResponseRequestDTO(null, resolution, null, true))
+                .exchange();
     }
 }

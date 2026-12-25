@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -16,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Resolves a {@link ModelBindingSource} binding to the effective {@link ResolvedLlmModel} the runtime
  * needs, collapsing the two catalog scopes (instance vs workspace BYO) behind one shape. The credential
- * is resolved separately and live (never frozen) via {@link #resolveCredential}.
+ * is resolved separately and live (never frozen) via {@link #resolveProxyCredential}.
  */
 @Service
 @RequiredArgsConstructor
@@ -28,6 +29,7 @@ public class LlmModelResolver {
     private final WorkspaceLlmModelRepository workspaceLlmModelRepository;
     private final LlmModelWorkspaceGrantRepository grantRepository;
     private final SystemSecrets secrets;
+    private final LlmKeyRefusals keyRefusals;
 
     @Transactional(readOnly = true)
     public ResolvedLlmModel resolve(ModelBindingSource config) {
@@ -117,19 +119,6 @@ public class LlmModelResolver {
         return new LlmModelUnavailableException("The configured model is not available");
     }
 
-    @Transactional(readOnly = true)
-    public @Nullable String resolveCredential(ModelBindingSource config) {
-        LlmModel instance = config.getInstanceModel();
-        if (instance != null) {
-            return instance.getConnection().apiKey(secrets);
-        }
-        WorkspaceLlmModel byo = config.getWorkspaceModel();
-        if (byo != null) {
-            return byo.getConnection().apiKey(secrets);
-        }
-        return null;
-    }
-
     /** Freeze the connection id without its credential so {@link ConfigSnapshot} can resolve a live credential for the same provider. */
     public record ConnectionRef(
             @Nullable UsageFundingSource scope,
@@ -154,7 +143,18 @@ public class LlmModelResolver {
             LlmAuthMode authMode,
             String upstreamModelId,
             @Nullable String apiKey,
-            long callPoolId) {}
+            long callPoolId) {
+        /** Whether a call with this credential carries {@code storedKey}. A blank key is sent as none. */
+        boolean sent(@Nullable String storedKey) {
+            return Objects.equals(blankToNull(storedKey), apiKey);
+        }
+
+        @Override
+        public String toString() {
+            return "ProxyCredential[baseUrl=" + baseUrl + ", apiProtocol=" + apiProtocol + ", authMode=" + authMode
+                    + ", upstreamModelId=" + upstreamModelId + ", apiKey=***, callPoolId=" + callPoolId + "]";
+        }
+    }
 
     @Transactional(readOnly = true)
     public ConnectionRef connectionRef(ModelBindingSource config) {
@@ -314,6 +314,11 @@ public class LlmModelResolver {
                     .orElse(null);
         }
         return null;
+    }
+
+    /** The provider answered a call that carried {@code used} with this HTTP status. */
+    public void answered(ConnectionRef ref, ProxyCredential used, int status) {
+        keyRefusals.answered(ref, used, status);
     }
 
     /**

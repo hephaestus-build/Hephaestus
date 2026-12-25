@@ -31,7 +31,7 @@ const meta = preview.meta({
 		onScopeChange: fn(),
 		selectedIds: [11],
 		onSelectedChange: fn(),
-		choices: { status: "ready", projects: PROJECTS, page: 1, hasNextPage: true, search: "" },
+		choices: { status: "ready", items: PROJECTS, page: 1, hasNextPage: true, search: "" },
 		onSearch: fn(),
 		onPreviousPage: fn(),
 		onNextPage: fn(),
@@ -117,10 +117,10 @@ export const LoadError = meta.story({
 export const Empty = meta.story({
 	args: {
 		selectedIds: [],
-		choices: { status: "ready", projects: [], page: 1, hasNextPage: false, search: "" },
+		choices: { status: "ready", items: [], page: 1, hasNextPage: false, search: "" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No projects to show on this page.")).toBeVisible();
+		await expect(canvas.getByText("No projects to show.")).toBeVisible();
 		await expect(canvas.queryByRole("navigation", { name: "Project pages" })).toBeNull();
 	},
 });
@@ -132,7 +132,7 @@ export const Empty = meta.story({
 export const EmptyIntermediatePage = meta.story({
 	args: {
 		selectedIds: [],
-		choices: { status: "ready", projects: [], page: 2, hasNextPage: true, search: "" },
+		choices: { status: "ready", items: [], page: 2, hasNextPage: true, search: "" },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No projects to show on this page.")).toBeVisible();
@@ -144,13 +144,13 @@ export const EmptyIntermediatePage = meta.story({
 	},
 });
 
-/** This search page has nothing to show. */
+/** The search matches nothing, and no other page follows. */
 export const NoMatch = meta.story({
 	args: {
-		choices: { status: "ready", projects: [], page: 1, hasNextPage: false, search: "zzz" },
+		choices: { status: "ready", items: [], page: 1, hasNextPage: false, search: "zzz" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No matching projects on this page.")).toBeVisible();
+		await expect(canvas.getByText("No matching projects.")).toBeVisible();
 	},
 });
 
@@ -159,7 +159,7 @@ export const Phone = meta.story({
 	args: {
 		choices: {
 			status: "ready",
-			projects: [
+			items: [
 				project(
 					31,
 					"Infrastructure",

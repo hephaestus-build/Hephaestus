@@ -191,6 +191,9 @@ tasks.withType<JavaCompile>().configureEach {
         // Crashes on a literal after a text block once the formatter joins the line:
         // google/error-prone#6103.
         disable("StringConcatToTextBlock")
+        // Since 2.54.0 it reports the usual guard here: an empty Map.of() for no input,
+        // and otherwise the map that the method filled.
+        disable("MixedMutabilityReturnType")
         error(
             "NullAway",
             "RequireExplicitNullMarking",
@@ -201,16 +204,22 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:JSpecifyMode", "true")
         option("NullAway:TreatGeneratedAsUnannotated", "true")
         option("NullAway:HandleTestAssertionLibraries", "true")
+        // Spring sets such a field, as it sets the @MockitoBean fields that NullAway knows.
+        option(
+            "NullAway:ExcludedFieldAnnotations",
+            "org.springframework.test.context.bean.override.convention.TestBean",
+        )
         excludedPaths.set(".*/build/generated/.*")
     }
 }
 
 // Error Prone and NullAway report findings and leave the bytecode as javac writes it. So CI's
-// package job compiles the tests without them (-PtestAnalysis=false), and the server quality leg
-// compiles them with the analysis. docs/contributor/ci-cd.mdx § Build once.
-val testAnalysis = providers.gradleProperty("testAnalysis").map(String::toBoolean).orElse(true)
+// package job compiles without them (-PcompileAnalysis=false), and the server quality leg compiles
+// the same sources with the analysis. docs/contributor/ci-cd.mdx § Build once.
+val compileAnalysis =
+    providers.gradleProperty("compileAnalysis").map(String::toBoolean).orElse(true)
 
-tasks.named<JavaCompile>("compileTestJava") { options.errorprone.enabled.set(testAnalysis) }
+tasks.withType<JavaCompile>().configureEach { options.errorprone.enabled.set(compileAnalysis) }
 
 // Released changelogs name these classes, so their packages cannot change.
 sourceSets.main { java.srcDir("src/migrations/java") }
@@ -231,6 +240,9 @@ pmd {
     ruleSets = emptyList()
     ruleSetFiles = files(rootProject.file("pmd-ruleset.xml"))
     isConsoleOutput = true
+    // The default is one thread. The number is an input of the task, so it is the same everywhere:
+    // otherwise CI could not reuse the output of its cache job.
+    threads = 4
 }
 
 tasks.withType<Pmd>().configureEach {
@@ -275,6 +287,14 @@ require(!providers.gradleProperty("testSelection").isPresent) {
 val testJvmArgs = providers.gradleProperty("testJvmArgs").orElse("")
 val releaseVersion = providers.gradleProperty("hephaestus.releaseVersion")
 val integrationShard = providers.environmentVariable("HEPHAESTUS_INTEGRATION_SHARD").orElse("")
+// The comma-separated classes of the `affected` shard.
+// scripts/affected-integration-tests.ts selects them for a ready pull request.
+val affectedIntegrationTests =
+    providers.environmentVariable("HEPHAESTUS_INTEGRATION_AFFECTED").orElse("").map { names ->
+        names.split(',').map(String::trim).filter(String::isNotEmpty).onEach {
+            require(Regex("[A-Za-z_][\\w.]*").matches(it)) { "Not a class name: '$it'" }
+        }
+    }
 val testPostgresImage = providers.environmentVariable("HEPHAESTUS_TEST_POSTGRES_IMAGE").orElse("")
 val packagedServer = providers.gradleProperty("packagedServer").map(String::toBoolean).orElse(false)
 // Stable catalogue case IDs for live checks and their credential-free staging proof.
@@ -416,7 +436,7 @@ val integrationInventories =
     mapOf("integrationReviewInventory" to "review") +
         (1..integrationPartition.count).associate { "integrationShard${it}Inventory" to "$it" }
 
-// The limit of one test task, and of one integration shard.
+// The limit of one test task. The integration tier sets its own.
 val testTaskTimeout: Duration = Duration.ofMinutes(20)
 val testInventories =
     mapOf("testInventory" to "") +
@@ -494,9 +514,12 @@ fun Test.selectTestTier(tag: String) {
 tasks.test {
     selectTestTier(testTiers.getValue("test"))
     // The unit tier is the longest chain after packaging. Unit tests share no container or port, so
-    // two JVMs split it; org.gradle.workers.max caps forks at two anyway. A profile keeps one JVM:
-    // both forks would dump to the one recording file, and its history compares one JVM's runs.
-    maxParallelForks = if (profileTests.get()) 1 else 2
+    // four JVMs split it. org.gradle.workers.max caps them at two; the CI job raises it to its four
+    // cores. A profile keeps one JVM: all forks would dump to the one recording file, and its
+    // history compares one JVM's runs.
+    maxParallelForks = if (profileTests.get()) 1 else 4
+    // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
+    if (!profileTests.get()) maxHeapSize = "2g"
     finalizedBy("jacocoTestReport")
 }
 
@@ -504,10 +527,19 @@ fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards) {
     when (shard) {
         "" -> Unit
         "review" -> filter { reviewShardTests.forEach(::includeTestsMatching) }
+        "affected" -> {
+            val names = affectedIntegrationTests.get()
+            require(names.isNotEmpty()) {
+                "The affected shard needs HEPHAESTUS_INTEGRATION_AFFECTED"
+            }
+            filter { names.forEach(::includeTestsMatching) }
+        }
         else -> {
             val index =
                 shard.toIntOrNull()?.takeIf { it in 1..shards.count }
-                    ?: error("Unknown integration shard: $shard (review or 1 to ${shards.count})")
+                    ?: error(
+                        "Unknown integration shard: $shard (review, affected or 1 to ${shards.count})"
+                    )
             filter { reviewShardTests.forEach(::excludeTestsMatching) }
             include(IntegrationShardSpec(index, shards))
         }
@@ -520,8 +552,13 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
         group = "verification"
         selectTestTier(tag)
         shouldRunAfter(tasks.test)
-        // This tier runs whole in one JVM, so it outgrows the limit of one integration shard.
-        if (tag == "database") timeout.set(Duration.ofMinutes(30))
+        if (tag == "database") {
+            // Each JVM starts its own PostgreSQL, so its classes share no database with another
+            // JVM.
+            // org.gradle.workers.max caps the JVMs at two; the CI job raises it to its four cores.
+            maxParallelForks = if (profileTests.get()) 1 else 4
+            maxHeapSize = "2g"
+        }
         if (tag == "live") {
             // Real provider records carry real names, which only the report may count.
             systemProperty("hephaestus.test.personal-data-scan", "report")
@@ -647,10 +684,16 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
             }
             selectIntegrationShard(integrationShard.get(), integrationPartition)
-            // An unsharded run holds every shard, so it gets every shard's limit.
-            if (integrationShard.get().isEmpty()) {
-                timeout.set(testTaskTimeout.multipliedBy(integrationPartition.count + 1L))
-            }
+            // The slowest shard on a slow runner needs more than another test task.
+            // Its CI job stops after 30 minutes.
+            // An unsharded run holds every shard, so it gets a limit for each.
+            timeout.set(
+                if (integrationShard.get().isEmpty()) {
+                    testTaskTimeout.multipliedBy(integrationPartition.count + 1L)
+                } else {
+                    Duration.ofMinutes(25)
+                }
+            )
         }
         if (tag in setOf("live", "integration") && criteriaCases.isPresent) {
             // Validate the selected inputs before live credentials or model setup are reached.
@@ -714,12 +757,10 @@ tasks.jacocoTestReport {
     }
 }
 
-// The move to the owners split one handler package between the Mentor and Reviews. Its one floor
-// still covers
-// the same classes, so it counts both parts together. When the Mentor's part reaches 0.73, give
-// each part this floor below and delete the task.
-val splitHandlerCoverage =
-    tasks.register<JacocoCoverageVerification>("splitHandlerCoverage") {
+// One floor for the classes of a package that a move split. It counts all parts together, so the
+// split hides no class and adds no floor of its own.
+fun joinedCoverage(taskName: String, floor: String, classes: List<String>) =
+    tasks.register<JacocoCoverageVerification>(taskName) {
         dependsOn(tasks.test)
         executionData(tasks.test.get())
         // The source set output brings compileJava with it. A packaged run must not compile, so it
@@ -727,10 +768,9 @@ val splitHandlerCoverage =
         val root = layout.buildDirectory.dir("classes/java/main").get()
         val mainClasses =
             if (packagedServer.get()) files(root) else sourceSets.main.get().output.classesDirs
-        val packages = listOf("mentor", "reviews").map { "de/tum/cit/aet/hephaestus/$it/handler" }
-        classDirectories.setFrom(
-            mainClasses.asFileTree.matching { include(packages.map { "$it/*.class" }) }
-        )
+        val patterns = classes.map { "de/tum/cit/aet/hephaestus/$it.class" }
+        val packages = patterns.map { it.substringBeforeLast('/') }.toSet()
+        classDirectories.setFrom(mainClasses.asFileTree.matching { include(patterns) })
         // Local variables: the action may not capture the script, which the configuration cache
         // cannot store.
         val rootDirectory = root.asFile
@@ -740,7 +780,7 @@ val splitHandlerCoverage =
                 counted.asFileTree.files
                     .map { it.parentFile.relativeTo(rootDirectory).invariantSeparatorsPath }
                     .toSet()
-            require(found == packages.toSet()) {
+            require(found == packages) {
                 "The floor must count exactly $packages, but it counts ${found.size} packages: ${found.sorted().take(5)}"
             }
         }
@@ -749,29 +789,81 @@ val splitHandlerCoverage =
                 limit {
                     counter = "BRANCH"
                     value = "COVEREDRATIO"
-                    minimum = "0.73".toBigDecimal()
+                    minimum = floor.toBigDecimal()
                 }
             }
         }
     }
 
+val joinedFloors =
+    listOf(
+        // When the Mentor's part reaches 0.73, give each part this floor below and delete this one.
+        joinedCoverage(
+            "splitHandlerCoverage",
+            "0.73",
+            listOf("mentor/handler/*", "reviews/handler/*"),
+        ),
+        joinedCoverage(
+            "outlineConnectionCoverage",
+            "0.70",
+            listOf(
+                "connections/provider/outline/*",
+                "connections/provider/outline/client/*",
+                "connections/provider/outline/connection/*",
+                "connections/provider/outline/credential/*",
+                "connections/provider/outline/webhook/*",
+            ),
+        ),
+        joinedCoverage(
+            "gitLabConnectionCoverage",
+            "0.70",
+            listOf(
+                "connections/provider/gitlab/*",
+                "connections/provider/gitlab/client/*",
+                "connections/provider/gitlab/connection/*",
+                "connections/provider/gitlab/credential/*",
+                "connections/provider/gitlab/webhook/*",
+            ),
+        ),
+        joinedCoverage(
+            "webhookReceiverCoverage",
+            "0.70",
+            listOf("connections/webhook/*", "connections/inbox/ProviderEventReceiver*"),
+        ),
+    )
+
 tasks.jacocoTestCoverageVerification {
-    dependsOn(tasks.test, splitHandlerCoverage)
+    dependsOn(tasks.test, joinedFloors)
     violationRules {
         rule {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.connections.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook",
                     "de.tum.cit.aet.hephaestus.work.outline.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.provider.outline.webhook",
                     "de.tum.cit.aet.hephaestus.agentruns.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",
                     "de.tum.cit.aet.hephaestus.mentor.context.providers",
-                    "de.tum.cit.aet.hephaestus.reviews.context.providers",
+                )
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "0.70".toBigDecimal()
+            }
+        }
+        // The floor of a whole package also counts the classes beside these.
+        // This one names the classes that receive, parse or verify a delivery.
+        rule {
+            element = "CLASS"
+            includes =
+                listOf(
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubject*",
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhook*",
+                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier*",
+                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken*",
+                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubject*",
                 )
             limit {
                 counter = "BRANCH"
@@ -784,6 +876,7 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.mentor.slack.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.provider.slack.webhook",
                     "de.tum.cit.aet.hephaestus.work.evidence",
                 )
             limit {
@@ -841,13 +934,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidator",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy",
-            "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateService",
+            "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateService",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicy",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidator",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
-            "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContext",
-            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential",
+            "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext",
+            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken",
         )
     )
     targetTests.set(
@@ -855,13 +948,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidatorTest",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuardTest",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicyTest",
-            "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateServiceTest",
+            "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateServiceTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicyTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidatorTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookieTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
-            "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContextTest",
-            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredentialTest",
+            "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContextTest",
+            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretTokenTest",
         )
     )
 }
@@ -938,13 +1031,24 @@ for ((taskName, command) in
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
                 // reply_coverage is the JDBC store for Slack delivery receipts.
+                // support_share keeps earlier shares until their age limit (ADR 0197).
+                // After the last share is deleted, one release can remove its hourly job and its
+                // person-data stores. A later release can then drop the table and this exclusion.
+                // card_command keeps the commands that people confirmed on a feedback card, for
+                // their export and erasure. Only an earlier release wrote it.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
                 // ClientSessionMigratedSchemaTest
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.
-                "--exclude-objects=table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                // workspace_source_provider is the view that Connections offers to the SQL of
+                // other modules.
+                // workspace_standing is the view that Workspaces offers to the SQL of other
+                // modules.
+                // person_view and account_view are the views that Accounts offers to the SQL of
+                // other modules.
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,view:account_view,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,column:signature_signer_login,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }
@@ -964,12 +1068,20 @@ if (packagedServer.get()) {
     }
     // The coverage floors read the restored main classes; the default source set output would
     // schedule compileJava.
-    // splitHandlerCoverage already reads them, and only its own packages.
+    // The joined floors already read them, and only their own packages.
     tasks.withType<JacocoReportBase>().configureEach {
-        if (name != splitHandlerCoverage.name) {
+        if (joinedFloors.none { it.name == name }) {
             classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
         }
     }
+}
+
+// Mockito's inline maker rewrites the mocked class and each class above it, java.lang.Object
+// included, and each rewrite stops all threads. So the mocks of this tier are subclasses
+// (src/integrationTest). Without an agent, a test that selects the inline maker fails.
+tasks.named<Test>("integrationTest") {
+    classpath += files("src/integrationTest/resources")
+    jvmArgs("-XX:-EnableDynamicAgentLoading")
 }
 
 // Separate reports let one invocation prove tier coverage and disjoint shards without overwriting

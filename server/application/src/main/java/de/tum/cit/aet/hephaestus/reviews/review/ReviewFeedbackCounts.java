@@ -30,4 +30,17 @@ public interface ReviewFeedbackCounts {
      */
     Map<UUID, ReviewFeedbackCountsDTO> byResult(
             long workspaceId, Collection<UUID> resultIds, TeamContent content, boolean member);
+
+    /** Whether the work has or can still get feedback of the review, whoever that feedback is for. */
+    OnWork onWork(long workspaceId, UUID reviewId);
+
+    @NamedInterface(name = "review", propagate = false)
+    enum OnWork {
+        /** Nothing was prepared for the work, neither to post nor to withhold. */
+        NONE,
+        /** Everything that was prepared for the work is withheld, and Hephaestus never posts it on its own. */
+        WITHHELD,
+        /** Something is posted, can still be posted, or gave its place to newer feedback on the same work. */
+        POSSIBLE
+    }
 }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import java.io.Serial;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A write that the connection's current mode cannot take, such as a bearer token for a GitHub App
@@ -12,6 +13,10 @@ public class ConnectionModeConflictException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     public ConnectionModeConflictException(String message) {
-        super(message);
+        this(message, null);
+    }
+
+    ConnectionModeConflictException(String message, @Nullable Throwable cause) {
+        super(message, cause);
     }
 }

@@ -17,7 +17,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * for deletions, which would otherwise take the whole budget every night. Marketplace-approved and internal apps keep
  * the old tiers — raise the budgets and shrink the interval for those installs.
  */
-@ConfigurationProperties(prefix = "hephaestus.sync.slack")
+@ConfigurationProperties(prefix = "hephaestus.integration.slack.sync")
 public record SlackSyncProperties(
         @DefaultValue("0 0 4 * * *") String cron,
         @DefaultValue("120") int historyRequestBudget,
@@ -29,19 +29,19 @@ public record SlackSyncProperties(
         @DefaultValue("30") int reconcileRequestBudget) {
     public SlackSyncProperties {
         if (historyRequestBudget < 1) {
-            throw new IllegalArgumentException("sync.slack.historyRequestBudget must be >= 1");
+            throw new IllegalArgumentException("slack.sync.historyRequestBudget must be >= 1");
         }
         if (historyPageLimit < 1 || historyPageLimit > 1000) {
-            throw new IllegalArgumentException("sync.slack.historyPageLimit must be in [1, 1000]");
+            throw new IllegalArgumentException("slack.sync.historyPageLimit must be in [1, 1000]");
         }
         if (historyRequestInterval.isNegative()) {
-            throw new IllegalArgumentException("sync.slack.historyRequestInterval must not be negative");
+            throw new IllegalArgumentException("slack.sync.historyRequestInterval must not be negative");
         }
         if (repliesRequestBudget < 0) {
-            throw new IllegalArgumentException("sync.slack.repliesRequestBudget must be >= 0");
+            throw new IllegalArgumentException("slack.sync.repliesRequestBudget must be >= 0");
         }
         if (reconcileRequestBudget < 0) {
-            throw new IllegalArgumentException("sync.slack.reconcileRequestBudget must be >= 0");
+            throw new IllegalArgumentException("slack.sync.reconcileRequestBudget must be >= 0");
         }
     }
 }

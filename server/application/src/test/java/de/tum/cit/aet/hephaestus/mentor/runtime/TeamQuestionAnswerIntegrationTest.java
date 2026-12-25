@@ -287,6 +287,34 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
         assertThat(counted("CANNOT_SAY")).isEqualTo(1);
     }
 
+    /** While the practice is stopped, a question reads none of its results. */
+    @Test
+    void shouldReadNoResultOfAStoppedPractice() {
+        practiceState("STOPPED");
+        ask(QUESTION);
+        gateway.reply(() -> reply("The review does not say why.", true));
+
+        assertThat(run())
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(gateway.inputs).singleElement().asString().doesNotContain(result.toString());
+        assertThat(sourcesOfTheAnswer()).noneMatch(source -> source.startsWith("RESULT:"));
+    }
+
+    /** The member asks after the resume, so the answer may use the review from before the stop (ADR 0118). */
+    @Test
+    void shouldAnswerFromAReviewFromBeforeTheStopOnceThePracticeIsResumed() {
+        practiceState("STOPPED");
+        practiceState("ACTIVE");
+        ask(QUESTION);
+        gateway.reply(() -> reply(ANSWER, false, result));
+
+        assertThat(run())
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(sourcesOfTheAnswer()).contains("RESULT:" + result + ":true");
+    }
+
     /**
      * Condition (a): a result of the practice that answers on request is read only while every current member reads
      * it. One that a member cannot read does not reach the call.
@@ -470,10 +498,11 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
     void shouldSendNeitherTheAskersGoalNorTheirNameAndIgnoreTheirOwnAiChoice() {
         String canary = "canary-goal-" + UUID.randomUUID();
         owner.update(
-                "INSERT INTO personal_goal(account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)",
+                "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id, workspace_revision) VALUES (?, ?, ?, 1, ?, 1)",
                 student,
                 UUID.randomUUID(),
-                canary);
+                canary,
+                workspace);
         owner.update("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", student);
         ask(QUESTION);
         gateway.reply(() -> reply(ANSWER, false, result));
@@ -625,6 +654,14 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
                 "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?", mode, workspace, practice);
     }
 
+    private void practiceState(String state) {
+        owner.update(
+                "UPDATE practice SET state = ?, stopped_at = now() WHERE workspace_id = ? AND id = ?",
+                state,
+                workspace,
+                practice);
+    }
+
     private void expireTheVersion() {
         owner.update(
                 "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ? AND workspace_id = ?",
@@ -658,7 +695,7 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> feedback() {
         return owner.queryForList(
-                "SELECT state FROM team_feedback WHERE review_id = ? UNION ALL SELECT kind FROM team_message"
+                "SELECT state FROM review_feedback WHERE review_id = ? UNION ALL SELECT kind FROM team_message"
                         + " WHERE thread_id = ? AND kind = 'REVIEW_FEEDBACK'",
                 String.class,
                 review,

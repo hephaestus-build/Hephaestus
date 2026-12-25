@@ -15,17 +15,24 @@ import { hasText } from "@/lib/text";
 import type { TeamProjectPerson, TeamProjectRow, TeamReviewPractice } from "./team-projects";
 import { TeamProjectCard, type TeamProjectCardProps } from "./TeamProjectCard";
 
-export type TeamProjectsState =
+/** A read that has no teams to show yet. */
+type TeamProjectsUnread =
 	| { status: "loading"; rows: number }
-	| { status: "error"; error: unknown; pending: boolean; onRetry?: () => void }
-	/** The team mentor is off, so the workspace has no team projects to show or create. */
-	| { status: "off" }
+	| { status: "error"; error: unknown; pending: boolean; onRetry?: () => void };
+
+export type TeamProjectsState =
+	| TeamProjectsUnread
+	/** The team mentor is off. Nobody can use the teams from before, but an admin can still take access to them away. */
+	| {
+			status: "off";
+			list: TeamProjectsUnread | { status: "ready"; teams: readonly TeamProjectRow[] };
+	  }
 	| {
 			status: "ready";
 			teams: readonly TeamProjectRow[];
 			/** Every current workspace member, the only people a team can draw from. */
 			workspaceMembers: readonly TeamProjectPerson[];
-			/** Every active practice, to name each review setup's practices and show who reviews them. */
+			/** Every practice in use, to name each review setup's practices and show who reviews them. */
 			practices: readonly TeamReviewPractice[];
 	  };
 
@@ -161,6 +168,28 @@ export function TeamProjectsPage({
 	);
 }
 
+function UnreadTeamProjects({ state }: { state: TeamProjectsUnread }) {
+	if (state.status === "error") {
+		return (
+			<QueryErrorAlert
+				error={state.error}
+				title="Team projects could not load"
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	return (
+		<ul aria-hidden className="flex flex-col gap-3">
+			{Array.from({ length: state.rows }, (_, index) => (
+				<li key={index}>
+					<Skeleton className="h-32 w-full" />
+				</li>
+			))}
+		</ul>
+	);
+}
+
 function TeamProjectsBody({
 	state,
 	onAddMember,
@@ -173,35 +202,49 @@ function TeamProjectsBody({
 	failedTeamIds,
 }: Omit<TeamProjectsPageProps, "onCreate" | "creating">) {
 	switch (state.status) {
-		case "loading": {
-			return (
-				<ul aria-hidden className="flex flex-col gap-3">
-					{Array.from({ length: state.rows }, (_, index) => (
-						<li key={index}>
-							<Skeleton className="h-32 w-full" />
-						</li>
-					))}
-				</ul>
-			);
-		}
+		case "loading":
 		case "error": {
-			return (
-				<QueryErrorAlert
-					error={state.error}
-					title="Team projects could not load"
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			);
+			return <UnreadTeamProjects state={state} />;
 		}
 		case "off": {
+			const { list } = state;
 			return (
-				<EmptyState
-					icon={<UsersIcon />}
-					title="The team mentor is off"
-					headingLevel={2}
-					description="Turn on the team mentor to create team projects and add their members."
-				/>
+				<>
+					<EmptyState
+						icon={<UsersIcon />}
+						title="The team mentor is off"
+						headingLevel={2}
+						description={
+							list.status === "ready" && list.teams.length > 0
+								? "Members cannot open these team projects now. You can still remove a member, a join link or a team project."
+								: "Turn on the team mentor to create team projects and add their members."
+						}
+					/>
+					{list.status === "ready" ? (
+						<ul className="flex flex-col gap-3">
+							{list.teams.map((team) => (
+								<li key={team.id}>
+									<TeamProjectCard
+										mentorOff
+										team={team}
+										candidates={[]}
+										onAddMember={onAddMember}
+										onRemoveMember={onRemoveMember}
+										onRemoveTeam={onRemoveTeam}
+										practices={[]}
+										onOfferSetup={onOfferSetup}
+										onWithdrawSetup={onWithdrawSetup}
+										joinLink={joinLink?.(team)}
+										pending={pendingTeamIds?.has(team.id) === true}
+										writeError={failedTeamIds?.has(team.id) === true}
+									/>
+								</li>
+							))}
+						</ul>
+					) : (
+						<UnreadTeamProjects state={list} />
+					)}
+				</>
 			);
 		}
 		case "ready": {

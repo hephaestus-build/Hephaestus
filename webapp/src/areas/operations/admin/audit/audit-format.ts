@@ -16,6 +16,8 @@ const HIGH_RISK_EVENTS = new Set([
 	// Pseudonymous personal data left the instance, or an admin attested its removal downstream.
 	"RESEARCH_DATASET_RELEASED",
 	"RESEARCH_REMOVAL_RECORDED",
+	// Days can become available for an export again, or an admin reserved more of them.
+	"RESEARCH_RESERVED_DAYS_CHANGED",
 ]);
 
 export function eventSeverity(eventType: string, result: string): AuditSeverity {
@@ -53,13 +55,16 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	RESEARCH_CONSENT_REVOKED: "Research consent revoked",
 	RESEARCH_DATASET_RELEASED: "Research dataset released",
 	RESEARCH_REMOVAL_RECORDED: "Research removal recorded",
+	RESEARCH_RESERVED_DAYS_CHANGED: "Reserved research days changed",
 	WORKSPACE_ELEVATION: "Workspace reached as instance admin",
 	WORKSPACE_OWNER_CHANGE: "Workspace owner change",
 	WORKSPACE_DELETION: "Workspace deletion",
-	PROVIDER_RESOURCE_RELEASE: "Provider removal release",
+	PROVIDER_RESOURCE_RELEASE: "Provider resource cleanup release",
 	PRACTICE_REPOSITORY_CHANGE: "Practice repository change",
 	WORKSPACE_LLM_CONNECTION_CHANGE: "Workspace AI provider change",
-	INSTALLATION_EVENT_REPLAYED: "Installation event replayed",
+	INSTANCE_EVENT_REPLAYED: "Instance event replayed",
+	// Rows from before the rename. The log is append-only.
+	INSTALLATION_EVENT_REPLAYED: "Instance event replayed (older entries)",
 	GITHUB_INSTALLATION_ADOPTED: "GitHub installation adopted",
 	GITHUB_INSTALLATION_DECLINED: "GitHub installation declined",
 	LLM_CONNECTION_CREATED: "Connection added",
@@ -76,6 +81,9 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	LOGIN_PROVIDER_DELETED: "Login provider deleted",
 	SILENT_MODE_CHANGED: "Silent mode changed",
 	RESTORE_CHECKS_STOPPED: "Restore checks stopped",
+	RESTORE_HOLD_RAISED: "Sends held again",
+	PUBLIC_ADDRESS_CONFIRMED: "New public address confirmed",
+	PROVIDER_CHANGES_HELD: "Provider changes held",
 	OPERATOR_STATEMENT_CHANGED: "Operator statement changed",
 	PUBLIC_ACTIVITY_CHANGED: "Public activity publication changed",
 	PUBLIC_USAGE_CHANGED: "Hephaestus in numbers turned on or off",

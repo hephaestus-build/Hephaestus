@@ -26,17 +26,19 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,6 +56,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
     private final ItemSourceAccess source = mock(ItemSourceAccess.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
+    private final ItemIndexService items = mock(ItemIndexService.class);
 
     private final PracticeAssessments assessments = new PracticeAssessments(
             mock(ResultHistoryQuery.class),
@@ -67,11 +70,10 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         when(source.permits(RuntimeReviewTestData.ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         return new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
     }
 
     private final Map<UUID, List<ReviewAssignmentQuery.Retained>> attribution = new HashMap<>();
-    private final Set<UUID> teamJobs = new HashSet<>();
 
     private void listed(ReviewJob... retained) {
         when(jobs.recent(eq(1L), any(), any()))
@@ -87,7 +89,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
             for (ReviewAssignmentQuery.RetainedRun run :
                     call.<Collection<ReviewAssignmentQuery.RetainedRun>>getArgument(1))
                 if (attribution.containsKey(run.jobId())) answered.put(run.jobId(), attribution.get(run.jobId()));
-            return new ReviewAssignmentQuery.RetainedRuns(answered, Set.copyOf(teamJobs));
+            return answered;
         });
     }
 
@@ -117,7 +119,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, status);
         listed(job);
         attributed(job, List.of(about(5L)));
-        when(labels.labels(eq(1L), any()))
+        when(labels.modelLabels(eq(1L), any()))
                 .thenReturn(Map.of(
                         2L,
                         new ItemLabel(2, "Guide", "Onboarding guide", "document", 69, null, "https://docs/x", null)));
@@ -163,7 +165,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 });
         attributed(waiting, List.of(about(5L)));
         listed(waiting);
-        when(labels.labels(eq(1L), any())).thenReturn(Map.of());
+        when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
         var reviewed = new ReviewAssignmentQuery.ReviewedItem(RuntimeReviewTestData.REVIEW, ASSIGNMENT.itemId());
         when(assignments.recordedForDeveloper(1L, 5L, Set.of(reviewed)))
                 .thenReturn(Map.of(reviewed, new ReviewAssignmentQuery.Recorded(status, null, null)));
@@ -192,7 +194,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                                 ReviewStopReason.PREPARATION_FAILED,
                                 new ReviewAssignmentQuery.AssignmentCounts(1, 0, 0, 1, 0))));
         var reader = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
         var detail = reader.read(
                         1,
                         5,
@@ -239,7 +241,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
             attributed(job, List.of(about(5L)));
         }
         listed(first, retry, unreadable);
-        when(labels.labels(eq(1L), any())).thenReturn(Map.of());
+        when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
         var reviewed = new ReviewAssignmentQuery.ReviewedItem(RuntimeReviewTestData.REVIEW, ASSIGNMENT.itemId());
         when(assignments.recordedForDeveloper(
                         1L,
@@ -283,7 +285,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         attributed(own, List.of(about(5L)));
         attributed(retired, List.of());
         attributed(partial, List.of(about(5L)));
-        when(labels.labels(eq(1L), any())).thenReturn(Map.of());
+        when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
 
         var payload = attempts().overview(1, 5);
 
@@ -298,44 +300,6 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveOutATeamReviewsRunWithoutCallingTheDevelopersListIncomplete() {
-        var own = RuntimeReviewTestData.job();
-        var team = RuntimeReviewTestData.job();
-        listed(team, own);
-        teamJobs.add(team.getId());
-        attributed(own, List.of(about(5L)));
-        when(labels.labels(eq(1L), any())).thenReturn(Map.of());
-
-        var payload = attempts().overview(1, 5);
-
-        assertThat(payload.path("attempts"))
-                .singleElement()
-                .satisfies(row -> assertThat(row.path("jobId").asString())
-                        .isEqualTo(own.getId().toString()));
-        assertThat(payload.path("coverage").path("attributionComplete").asBoolean())
-                .as("no run about this developer is missing")
-                .isTrue();
-        assertThat(payload.path("coverage").has("attributionNote")).isFalse();
-        assertThat(payload.toString()).doesNotContain(team.getId().toString());
-    }
-
-    @Test
-    void shouldStillSayTheListIsIncompleteForAnUnattributableRunBesideATeamReviewsRun() {
-        var unknown = RuntimeReviewTestData.job();
-        var team = RuntimeReviewTestData.job();
-        listed(team, unknown);
-        teamJobs.add(team.getId());
-        attributed(unknown, List.of());
-
-        var payload = new ReviewAttemptsContentSource(
-                        jobs, assignments, assessments, List.of(source), labels, new JsonMapper())
-                .overview(1, 5);
-
-        assertThat(payload.path("coverage").path("attributionComplete").asBoolean())
-                .isFalse();
-    }
-
-    @Test
     void shouldNotShowOrCountRunsAttributedToAnotherDeveloperOrToNobody() {
         var foreign = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(foreign, ReviewJobStatus.FAILED);
@@ -346,7 +310,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
         // No source is consulted: the developer filter comes first.
         var payload = new ReviewAttemptsContentSource(
-                        jobs, assignments, assessments, List.of(source), labels, new JsonMapper())
+                        jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper())
                 .overview(1, 5);
 
         assertThat(payload.path("attempts")).isEmpty();
@@ -362,7 +326,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         listed(unknown);
         attributed(unknown, List.of());
         var attempts = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
 
         var answer = attempts.read(
                 1, 5, "inputs/context/review_attempts/pull_request/42.json", ConversationContextRequest.Sources.NONE);
@@ -377,10 +341,39 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNameTheReviewedWorkAndThePullRequestOfAReview() {
+        var review = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("scm.pull_request_review"), 43L, 9L, null);
+        var run = RuntimeReviewTestData.job();
+        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, review, 5L)));
+        listed(run);
+        when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
+        when(items.findAll(1L, List.of(ASSIGNMENT.itemId()))).thenReturn(Map.of(ASSIGNMENT.itemId(), review));
+        when(items.findAll(1L, List.of(9L)))
+                .thenReturn(Map.of(9L, new ItemRef(1, 9, new ItemKind("scm.pull_request"), 42L, null, null)));
+        when(source.kinds()).thenReturn(Set.of(review.kind()));
+        when(source.permits(review, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
+        var named = new ArrayList<String>();
+        var sources = new ConversationContextRequest.Sources() {
+            @Override
+            public void scmItem(long itemId, String file) {
+                named.add(itemId + " " + file);
+            }
+        };
+
+        new ReviewAttemptsContentSource(
+                        jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper())
+                .contribute(
+                        new ConversationContextRequest(1L, 5L, UUID.randomUUID(), null, Access.FULL, sources),
+                        new HashMap<>());
+
+        assertThat(named).containsExactly("42 " + ReviewAttemptsContentSource.OUTPUT_KEY);
+    }
+
+    @Test
     void shouldAnswerOnlyItsOwnItemPathsAndSayNotFoundForWorkWithoutAttempts() {
         when(jobs.recent(eq(1L), any(), any())).thenReturn(List.of());
-        var attempts =
-                new ReviewAttemptsContentSource(jobs, assignments, assessments, List.of(), labels, new JsonMapper());
+        var attempts = new ReviewAttemptsContentSource(
+                jobs, assignments, assessments, List.of(), labels, items, new JsonMapper());
 
         assertThat(attempts.read(
                         1,

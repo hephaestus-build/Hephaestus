@@ -111,7 +111,11 @@ export function WorkspaceGitLabProjectSelection({
 			<>
 				<RadioGroup
 					value={selection}
-					onValueChange={(value) => choose(value)}
+					// The radio shows the stored choice, so it refuses the change and asks for it instead.
+					onValueChange={(value, details) => {
+						details.cancel();
+						choose(value);
+					}}
 					disabled={pending}
 					aria-label="Projects to follow"
 					data-agent-confirm="Changes which projects of the GitLab group this workspace follows."

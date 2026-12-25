@@ -151,6 +151,14 @@ public class LlmUsageEvent {
     @Column(name = "started_at", nullable = false, updatable = false)
     private Instant startedAt;
 
+    /**
+     * Database time when the end of the call was first recorded. {@code null} for an open call, for a call that its
+     * claim settled and that reported no end since, and for a row from before this column.
+     */
+    @Nullable
+    @Column(name = "ended_at", updatable = false)
+    private Instant endedAt;
+
     @Nullable
     @Column(name = "model", length = 128)
     private String model;

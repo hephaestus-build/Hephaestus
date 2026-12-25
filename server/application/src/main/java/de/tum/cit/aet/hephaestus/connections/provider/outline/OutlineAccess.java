@@ -1,0 +1,79 @@
+package de.tum.cit.aet.hephaestus.connections.provider.outline;
+
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+
+/** The workspace's only usable Outline binding. Every supplied identifier must match it. */
+public interface OutlineAccess {
+    /** The binding that is active now. A step that waits after this keeps the grant that it got. */
+    Optional<Grant> findActive(long workspaceId);
+
+    /** The binding of the connection that the reference names, while it is the usable one. */
+    Optional<Grant> find(WorkspaceConnectionRef ref);
+
+    /** Whether the connection of the grant still stores the same key and may be used. A replacement is never selected. */
+    boolean isCurrent(Grant grant);
+
+    /** @throws ConnectionEndedException unless {@link #isCurrent} */
+    void requireCurrent(Grant grant);
+
+    /** Whether a call for this grant can be made: it is current, and its stored key is readable. */
+    boolean isUsable(Grant grant);
+
+    /** Outline accepted or refused the key of this grant in a call that began at {@code askedAt}. */
+    void observeKey(Grant grant, Instant askedAt, boolean refused);
+
+    default Grant require(long workspaceId) {
+        return findActive(workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
+    }
+
+    /**
+     * A queued operation carries the binding, never the credential or a supplier that can decrypt it. The address and
+     * the team stay as long as {@code connection} is current: only a reconnect can change them.
+     */
+    record Grant(long workspaceId, String teamId, String serverUrl, ConnectionFencingToken connection) {
+        // Paging and resilience retries are synchronous. Bind only the check and the observer for this call,
+        // never the credential or a transaction spanning the network.
+        private static final ScopedValue<Runnable> ATTEMPT_CHECK = ScopedValue.newInstance();
+        private static final ScopedValue<BiConsumer<Instant, Boolean>> KEY_OBSERVER = ScopedValue.newInstance();
+
+        public <T extends @Nullable Object> T call(OutlineAccess access, Supplier<T> request) {
+            Runnable check = () -> access.requireCurrent(this);
+            check.run();
+            return ScopedValue.where(ATTEMPT_CHECK, check)
+                    .where(KEY_OBSERVER, (askedAt, refused) -> access.observeKey(this, askedAt, refused))
+                    .call(request::get);
+        }
+
+        public static void checkAttempt() {
+            if (ATTEMPT_CHECK.isBound()) ATTEMPT_CHECK.get().run();
+        }
+
+        /** Without a grant the key is not the one that a connection uses, such as a new key before it is stored. */
+        public static void observeKey(Instant askedAt, boolean refused) {
+            if (KEY_OBSERVER.isBound()) KEY_OBSERVER.get().accept(askedAt, refused);
+        }
+
+        public WorkspaceConnectionRef ref() {
+            return new WorkspaceConnectionRef(connection.kind(), workspaceId, teamId, connection.connectionId());
+        }
+
+        /** Whether the connection has not started again and has the same key since these generations were read. */
+        public boolean isOf(long lifecycleGeneration, long credentialGeneration) {
+            return connection.lifecycleGeneration() == lifecycleGeneration
+                    && connection.credentialGeneration() == credentialGeneration;
+        }
+
+        public long connectionId() {
+            return connection.connectionId();
+        }
+    }
+}

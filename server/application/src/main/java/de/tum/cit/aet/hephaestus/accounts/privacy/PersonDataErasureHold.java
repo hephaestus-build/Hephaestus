@@ -2,9 +2,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.CannotAcquireLockException;
@@ -19,22 +20,24 @@ import org.springframework.web.server.ResponseStatusException;
 class PersonDataErasureHold {
 
     private final IdentityRestrictionService suppression;
-    private final PersonDataWriteFence writes;
+    private final PersonRemovals removals;
     private final PersonDataCopyFence copies;
     private final AdministratorWorkspaceHold administratorWorkspaces;
 
-    void acquire(PersonScope person) {
+    void acquire(List<PersonIdentity> identities) {
         if (PrivacyJournalReply.isBound()) {
             try {
                 copies.holdForErasureInRequest();
             } catch (CannotAcquireLockException timeout) {
                 throw new ResponseStatusException(
-                        HttpStatus.CONFLICT, "A copy is being processed. Try the erasure request again.", timeout);
+                        HttpStatus.CONFLICT,
+                        "Another erasure or a copy is still being processed. Try the erasure request again.",
+                        timeout);
             }
         } else {
             copies.holdForErasure();
         }
-        writes.holdForErasure(person.identities());
+        removals.holdForErasure(identities);
     }
 
     void suppress(

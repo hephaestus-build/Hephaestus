@@ -39,7 +39,11 @@ import {
 	turnOutcome,
 	turnState,
 	anchorChecks,
+	type Copies,
 	fencedChecks,
+	choiceChecks,
+	deletionChecks,
+	leaveChecks,
 	removedTurn,
 	seenResult,
 	useKubectl,
@@ -123,9 +127,9 @@ await test("the generated Secret holds every key that the chart reads", () => {
 		"HEPHAESTUS_SECURITY_ENCRYPTION_KEY",
 		"HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY",
 		"HEPHAESTUS_AUTH_STATE_COOKIE_KEY",
-		"WEBHOOK_SECRET",
-		"WEBHOOK_ROUTING_SECRET",
-		"HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET",
+		"GITHUB_WEBHOOK_SECRET",
+		"HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY",
+		"HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY",
 	]) {
 		assert.ok((first[key] ?? "").length > 0, key);
 	}
@@ -137,12 +141,12 @@ await test("a second run keeps every value of the Secret and adds only the keys 
 	const second = mergeSecret(first.data, applicationSecret());
 	assert.deepEqual(second, { data: first.data, added: [] });
 	// A cluster from before a key existed, with a value that the generator does not make.
-	const { WEBHOOK_ROUTING_SECRET: _missing, ...older } = first.data;
+	const { HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY: _missing, ...older } = first.data;
 	const third = mergeSecret({ ...older, GITHUB_OAUTH_CLIENT_SECRET: "kept" }, applicationSecret());
-	assert.deepEqual(third.added, ["WEBHOOK_ROUTING_SECRET"]);
+	assert.deepEqual(third.added, ["HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY"]);
 	assert.equal(third.data.DATABASE_APP_PASSWORD, first.data.DATABASE_APP_PASSWORD);
 	assert.equal(third.data.GITHUB_OAUTH_CLIENT_SECRET, "kept");
-	assert.ok((third.data.WEBHOOK_ROUTING_SECRET ?? "").length > 0);
+	assert.ok((third.data.HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY ?? "").length > 0);
 });
 
 /** `helm template` of the dev profile with the values that `prepare` writes. */
@@ -709,7 +713,7 @@ await test("the sign-in Pod's extra variables replace the template's own", () =>
 			containers: [
 				{
 					env: [
-						{ name: "HEPHAESTUS_INTEGRATION_SLACK_API_BASE", value: "https://slack.com" },
+						{ name: "SLACK_API_BASE_URL", value: "https://slack.com" },
 						{ name: "KEEP", value: "1" },
 					],
 				},
@@ -717,7 +721,7 @@ await test("the sign-in Pod's extra variables replace the template's own", () =>
 		},
 	};
 	const pod = signInPod({ metadata: { namespace: "hephaestus" }, spec: { template } }, "p", {
-		HEPHAESTUS_INTEGRATION_SLACK_API_BASE: "http://slack.fake:8080",
+		SLACK_API_BASE_URL: "http://slack.fake:8080",
 	});
 	const container = asRecord(
 		asArray(asRecord(pod.spec, "Pod spec").containers, "containers")[0],
@@ -725,8 +729,8 @@ await test("the sign-in Pod's extra variables replace the template's own", () =>
 	);
 	const env = asArray(container.env, "env").map((variable) => asRecord(variable, "variable"));
 	assert.deepEqual(
-		env.filter((variable) => variable.name === "HEPHAESTUS_INTEGRATION_SLACK_API_BASE"),
-		[{ name: "HEPHAESTUS_INTEGRATION_SLACK_API_BASE", value: "http://slack.fake:8080" }],
+		env.filter((variable) => variable.name === "SLACK_API_BASE_URL"),
+		[{ name: "SLACK_API_BASE_URL", value: "http://slack.fake:8080" }],
 	);
 	assert.ok(env.some((variable) => variable.name === "KEEP"));
 });
@@ -1331,6 +1335,117 @@ await test("a removal fenced its reply only when the turn stopped at once and st
 		"it stored 1",
 		"it stored 1 more entries",
 	]);
+});
+
+await test('"No AI" passes only when it stopped the answer and the other person got theirs', () => {
+	const stopped = {
+		turn: { status: "FAILED", entries: 1, answers: 0 },
+		atChange: { requests: 4, containing: 1 },
+		later: { requests: 9, containing: 1 },
+	};
+	const kept = {
+		turn: { status: "DONE", entries: 2, answers: 1 },
+		atChange: { requests: 4, containing: 1 },
+		later: { requests: 9, containing: 2 },
+	};
+	const failures = (changed: Partial<typeof stopped>, control: Partial<typeof kept> = {}) =>
+		choiceChecks({ ...stopped, ...changed }, { ...kept, ...control }).flatMap((check) =>
+			check.failure === undefined ? [] : [check.failure],
+		);
+	assert.deepEqual(failures({}), []);
+	// An answer that a failed turn stored, a turn that ended DONE, and a turn that can still answer.
+	for (const [status, answers] of [
+		["FAILED", 1],
+		["DONE", 0],
+		["RUNNING", 0],
+		["QUEUED", 0],
+	] as const) {
+		assert.deepEqual(failures({ turn: { status, entries: 1 + answers, answers } }), [
+			`it is ${status} with ${answers} answers`,
+		]);
+	}
+	assert.deepEqual(failures({ later: { requests: 9, containing: 2 } }), [
+		"1 requests held it before the choice, 2 after it",
+	]);
+	// A question that never reached the model proves nothing.
+	const never = { requests: 4, containing: 0 };
+	assert.deepEqual(failures({ atChange: never, later: never }), [
+		"0 requests held it before the choice, 0 after it",
+	]);
+	assert.deepEqual(failures({}, { turn: { status: "FAILED", entries: 1, answers: 0 } }), [
+		"it is FAILED after 1 more requests",
+	]);
+	assert.deepEqual(failures({}, { later: kept.atChange }), ["it is DONE after 0 more requests"]);
+	assert.equal(failures({}, { turn: { status: "DONE", entries: 1, answers: 0 } }).length, 1);
+});
+
+await test("a leave passes only when it ended the leaver's answer and no other", () => {
+	const left = {
+		turn: { status: "FAILED", entries: 1, answers: 0 },
+		atChange: { requests: 4, containing: 1 },
+		later: { requests: 9, containing: 1 },
+	};
+	const before = {
+		status: "RUNNING",
+		attempt: 1,
+		runId: "3f0c2d5e-8a41-4b8e-9c55-0d1b6a7e2f10",
+		epoch: 1,
+		sandboxId: "7b1e4c92-5d3a-4f6b-8e07-c2a9d4f1b635",
+		claim: "sandbox-a",
+	};
+	const failures = (
+		ended: Partial<typeof left>,
+		after: Partial<typeof before> = {},
+		requests = 1,
+	) =>
+		leaveChecks(
+			{ ...left, ...ended },
+			{ before, after: { ...before, ...after }, requests },
+		).flatMap((check) => (check.failure === undefined ? [] : [check.failure]));
+	assert.deepEqual(failures({}), []);
+	assert.deepEqual(failures({ turn: { status: "DONE", entries: 2, answers: 1 } }), [
+		"it is DONE with 1 answers",
+	]);
+	assert.deepEqual(failures({ later: { requests: 9, containing: 2 } }), [
+		"1 requests held it before the leave, 2 after it",
+	]);
+	// A turn that started again, one in another sandbox, one that ended, and one that asked the model nothing more.
+	assert.equal(failures({}, { attempt: 2 }).length, 1);
+	assert.equal(failures({}, { claim: "sandbox-b" }).length, 1);
+	assert.equal(failures({}, { status: "FAILED" }).length, 1);
+	assert.equal(failures({}, {}, 0).length, 1);
+});
+
+await test("a deleted account passes only when each place held its texts and none does now", () => {
+	const before = {
+		tables: ["public.conversation_entry"],
+		sandbox: "sandbox-a",
+		seen: { requests: 4, containing: 1 },
+	};
+	const later = { tables: [], sandbox: null, seen: { requests: 5, containing: 1 } };
+	const failures = (first: Partial<typeof before>, last: Partial<Copies> = {}) =>
+		deletionChecks({ ...before, ...first }, { ...later, ...last }).flatMap((check) =>
+			check.failure === undefined ? [] : [check.failure],
+		);
+	assert.deepEqual(failures({}), []);
+	assert.deepEqual(failures({}, { tables: ["public.agent_run"] }), [
+		"these tables hold it: public.agent_run",
+	]);
+	assert.deepEqual(failures({}, { sandbox: "sandbox-a" }), [
+		"the sandbox sandbox-a is still there",
+	]);
+	assert.deepEqual(failures({}, { seen: { requests: 5, containing: 2 } }), [
+		"1 of 4 requests held them before the deletion, 2 of 5 after it",
+	]);
+	// A place that never held a text, and a model that got no request after the deletion, prove nothing.
+	assert.deepEqual(failures({ tables: [] }), ["no table held it before the deletion"]);
+	assert.equal(
+		deletionChecks({ ...before, sandbox: null }, later).filter(
+			(check) => check.failure !== undefined,
+		).length,
+		1,
+	);
+	assert.equal(failures({}, { seen: before.seen }).length, 1);
 });
 
 await test("a removed question passes only when each thread reply sent its text and no later request did", () => {

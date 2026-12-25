@@ -33,6 +33,7 @@ export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 export const GO_TO_LETTERS: ReadonlyMap<string, string> = new Map([
 	["practice-profile", "p"],
 	["activity", "a"],
+	["your-mentoring-plans", "m"],
 	["ask-hephaestus", "h"],
 	["workspace-activity", "w"],
 	["teams", "t"],
@@ -162,6 +163,13 @@ export function commandList({
 			);
 		}
 		page("activity", "Activity", "You", linkOptions({ to: "/w/$workspaceSlug/activity", params }));
+		page(
+			"your-mentoring-plans",
+			"Your Mentoring Plans",
+			"You",
+			linkOptions({ to: "/w/$workspaceSlug/mentoring-plans", params }),
+			["milestones"],
+		);
 		if (showConversation) {
 			page(
 				"ask-hephaestus",
@@ -224,12 +232,6 @@ export function commandList({
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
 			);
 			page(
-				"scans",
-				"Scans",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/practices/scans", params }),
-			);
-			page(
 				"members",
 				"Members",
 				"Administration",
@@ -247,6 +249,13 @@ export function commandList({
 				"Team projects",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params }),
+			);
+			page(
+				"mentoring-plans",
+				"Mentoring Plans",
+				"Administration",
+				linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
+				["plan", "milestones"],
 			);
 			if (isOwner) {
 				page(
@@ -300,22 +309,16 @@ export function commandList({
 			linkOptions({ to: "/admin", search }),
 		);
 		page(
-			"provider-removals",
-			"Provider removals",
+			"provider-resource-cleanup",
+			"Provider resource cleanup",
 			group,
-			linkOptions({ to: "/admin/provider-removals", search }),
+			linkOptions({ to: "/admin/provider-resource-cleanup", search }),
 		);
 		page("users", "Users", group, linkOptions({ to: "/admin/users", search }), ["accounts"]);
 		page("person-data", "Person data", group, linkOptions({ to: "/admin/person-data", search }), [
 			"erasure",
 			"access requests",
 		]);
-		page(
-			"support-shares",
-			"Support shares",
-			group,
-			linkOptions({ to: "/admin/support-shares", search }),
-		);
 		page(
 			"research-datasets",
 			"Research datasets",
@@ -358,6 +361,13 @@ export function commandList({
 			"Audit log",
 			group,
 			linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
+		);
+		page(
+			"instance-failed-events",
+			"Failed events",
+			group,
+			linkOptions({ to: "/admin/failed-events", search }),
+			["replay", "webhook", "event"],
 		);
 		page(
 			"instance-settings",

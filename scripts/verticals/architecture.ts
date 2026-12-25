@@ -207,6 +207,10 @@ function exactPattern(move: Names, text: string, pkg: string, before: string) {
 		return { from: text, to: `"[${[key, ...arms].join("|")}]"` };
 	}
 	const names = arms.map((arm) => arm.slice(move.root.length + 1));
+	const [only = ""] = names;
+	if (names.length === 1) {
+		return { from: text, to: text.replace(`${short}..`, only) };
+	}
 	return { from: text, to: text.replace(`${short}..`, `[${names.join("|")}]`) };
 }
 
@@ -547,7 +551,7 @@ function vendorPattern(source: string, move: Names) {
 
 type Reference = (surface: string, file: string, name: string, from?: string, to?: string) => void;
 
-// Spring context assignments and repair methods omit the base package.
+// Repair methods omit the base package.
 // Resolve only the outer type and preserve the nested class or method suffix.
 export function relativeArchitectureType(key: string) {
 	return /^(?<owner>(?:[a-z]\w*\.)+[A-Z]\w*)(?:\$\w+)*(?:\.\w+)?$/u.exec(key)?.groups?.owner;
@@ -576,11 +580,7 @@ function relativeReference(
 		);
 		return true;
 	}
-	if (
-		(file.endsWith("/AfterCommitRepairArchTest.java") ||
-			file.endsWith("/SpringTestContextArchitectureTest.java")) &&
-		!move.unchanged.has(type)
-	) {
+	if (file.endsWith("/AfterCommitRepairArchTest.java") && !move.unchanged.has(type)) {
 		reference("unresolved ArchUnit type", file, key);
 		return true;
 	}

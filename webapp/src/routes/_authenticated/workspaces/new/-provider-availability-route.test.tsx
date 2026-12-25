@@ -18,21 +18,7 @@ function serveProviders(providers: WorkspaceProviders) {
 
 describe("workspace provider availability", () => {
 	it("shows the empty state without a GitHub setup link when no provider is configured", async () => {
-		serveProviders({ creationPolicy: "SELF_SERVICE" });
-		renderRouteAt("/workspaces/new");
-
-		await screen.findByText(
-			"No providers are available. Contact an instance admin.",
-			{},
-			ROUTE_RENDER_WAIT,
-		);
-		expect(
-			screen.queryByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
-		).toBeNull();
-	});
-
-	it("hides GitHub setup when the installation URL arrives blank", async () => {
-		serveProviders({ creationPolicy: "SELF_SERVICE", github: { appInstallationUrl: "" } });
+		serveProviders({ creationPolicy: "SELF_SERVICE", available: [] });
 		renderRouteAt("/workspaces/new");
 
 		await screen.findByText(
@@ -48,7 +34,7 @@ describe("workspace provider availability", () => {
 	it("keeps GitLab available when GitHub is not configured", async () => {
 		serveProviders({
 			creationPolicy: "SELF_SERVICE",
-			gitlab: { defaultServerUrl: "https://gitlab.com" },
+			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.com" }],
 		});
 		renderRouteAt("/workspaces/new");
 
@@ -64,7 +50,7 @@ describe("workspace provider availability", () => {
 	});
 
 	it("explains unavailable GitHub setup when visiting its route directly", async () => {
-		serveProviders({ creationPolicy: "SELF_SERVICE" });
+		serveProviders({ creationPolicy: "SELF_SERVICE", available: [] });
 		renderRouteAt("/workspaces/new/github");
 
 		await screen.findByText("GitHub App not configured", {}, ROUTE_RENDER_WAIT);
@@ -81,7 +67,7 @@ describe("workspace provider availability", () => {
 		const installationUrl = "https://github.com/apps/hephaestus/installations/new";
 		serveProviders({
 			creationPolicy: "SELF_SERVICE",
-			github: { appInstallationUrl: installationUrl },
+			available: [{ kind: "GITHUB", setupUrl: installationUrl }],
 		});
 		renderRouteAt("/workspaces/new");
 

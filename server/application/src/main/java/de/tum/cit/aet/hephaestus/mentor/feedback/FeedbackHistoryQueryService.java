@@ -78,11 +78,33 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     public List<FeedbackHistoryEntry> forDeveloper(
             long workspaceId, long developerAccountId, Instant since, int limit) {
         if (!memberships.isActiveVisibleMember(workspaceId, developerAccountId)) return List.of();
-        Specification<Feedback> selected = (row, query, cb) -> cb.and(
-                cb.equal(row.get("workspaceId"), workspaceId),
-                cb.equal(row.get("developerId"), developerAccountId),
-                cb.greaterThanOrEqualTo(row.get("createdAt"), since));
-        return readOwn(workspaceId, selected, developerAccountId, limit);
+        return readOwn(workspaceId, ownSince(workspaceId, developerAccountId, since), developerAccountId, limit);
+    }
+
+    @Override
+    public List<FeedbackHistoryEntry> privateForDeveloper(
+            long workspaceId, long developerAccountId, Instant since, int limit) {
+        if (!memberships.isActiveVisibleMember(workspaceId, developerAccountId)) return List.of();
+        return readOwn(
+                workspaceId,
+                own(workspaceId, developerAccountId)
+                        .and((row, query, cb) -> cb.and(
+                                cb.notEqual(row.get("destination"), FeedbackDestination.ON_WORK),
+                                cb.or(
+                                        cb.greaterThanOrEqualTo(row.get("createdAt"), since),
+                                        cb.greaterThanOrEqualTo(row.get("deliveredAt"), since)))),
+                developerAccountId,
+                limit);
+    }
+
+    private static Specification<Feedback> ownSince(long workspaceId, long developerAccountId, Instant since) {
+        return own(workspaceId, developerAccountId)
+                .and((row, query, cb) -> cb.greaterThanOrEqualTo(row.get("createdAt"), since));
+    }
+
+    private static Specification<Feedback> own(long workspaceId, long developerAccountId) {
+        return (row, query, cb) -> cb.and(
+                cb.equal(row.get("workspaceId"), workspaceId), cb.equal(row.get("developerId"), developerAccountId));
     }
 
     @Override
@@ -220,6 +242,11 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         return publication.refusal(workspaceId, itemId, reviewId, developerId, publicationContext);
     }
 
+    @Override
+    public boolean repeatsLastSummary(long workspaceId, long itemId, long developerId, String summary) {
+        return publication.repeatsLastSummary(workspaceId, itemId, developerId, summary);
+    }
+
     private List<FeedbackHistoryEntry> read(
             long workspaceId,
             Specification<Feedback> selected,
@@ -280,6 +307,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private final long viewerAccountId;
         private final Map<UUID, List<FeedbackBasisRepository.ReadRow>> edges = new HashMap<>();
         private final Map<UUID, ResultFacts> supportById = new HashMap<>();
+        private final Map<UUID, List<UUID>> problemsOfWholeResults = new HashMap<>();
         private final Map<UUID, FeedbackPublicHistory.AuthorizedSupport> publicSupport = new HashMap<>();
         private final Map<UUID, ResultHistoryEntry> privateSupport = new HashMap<>();
         private final Map<UUID, List<FeedbackCopy>> copiesOf = new HashMap<>();
@@ -290,6 +318,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private final Map<UUID, FeedbackResponse> responsesOf = new HashMap<>();
         private final Map<UUID, UUID> threads = new HashMap<>();
         private final Map<UUID, String> shownWords = new HashMap<>();
+        private final Map<UUID, Instant> shownByTurnAt = new HashMap<>();
         private final Map<UUID, String> identities = new HashMap<>();
         private final Map<String, NoteThreadState> threadStates = new HashMap<>();
         private final boolean answers;
@@ -315,6 +344,14 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     .toList();
             for (var chunk : chunks(supportIds))
                 results.facts(workspaceId, chunk).forEach(result -> supportById.put(result.id(), result));
+            var wholeResults = rows.stream()
+                    .flatMap(row -> this.edges.getOrDefault(row.getId(), List.of()).stream())
+                    .filter(edge -> edge.problemId() == null)
+                    .map(FeedbackBasisRepository.ReadRow::resultId)
+                    .distinct()
+                    .toList();
+            for (var chunk : chunks(wholeResults))
+                problemsOfWholeResults.putAll(results.problemIds(workspaceId, chunk));
             // The basis of a piece on the work is the support of its copies, so it names every problem a note cites.
             identities.putAll(publicHistoryReader.identities(
                     workspaceId,
@@ -384,6 +421,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                 conversationHistory.threads(workspaceId, ownConversation).forEach(thread -> {
                     threads.put(thread.getFeedbackId(), thread.getConversationId());
                     if (thread.getWords() != null) shownWords.put(thread.getFeedbackId(), thread.getWords());
+                    if (thread.getTurnAt() != null) shownByTurnAt.put(thread.getFeedbackId(), thread.getTurnAt());
                 });
                 // The 1.0 upgrade brought a 0.x receipt over with its words and without its answer or write fence:
                 // its copy is the only home of those words. A receipt of this release always has a write fence.
@@ -494,8 +532,9 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     row.getDeliveredAt(),
                     ids,
                     edges.stream()
-                            .map(FeedbackBasisRepository.ReadRow::problemId)
-                            .filter(Objects::nonNull)
+                            .flatMap(edge -> edge.problemId() == null
+                                    ? problemsOfWholeResults.getOrDefault(edge.resultId(), List.of()).stream()
+                                    : Stream.of(edge.problemId()))
                             .distinct()
                             .toList(),
                     complete
@@ -533,7 +572,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     complete,
                     publicHistory,
                     textAllowed,
-                    row.isCopiedIdentitiesRecorded());
+                    row.isCopiedIdentitiesRecorded(),
+                    shownByTurnAt.get(row.getId()));
             return new Facts(visible, support, authorized, withdrawn);
         }
     }

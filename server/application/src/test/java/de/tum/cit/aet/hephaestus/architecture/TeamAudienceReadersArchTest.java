@@ -105,7 +105,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
     // A keyword that ends a FROM list when it stands outside parentheses.
     private static final Pattern CLAUSE = Pattern.compile("(?i)(?:where|join|left|right|inner|full|cross|natural|on"
             + "|group|order|limit|offset|having|union|intersect|except|window|for|returning|fetch)\\b");
-    private static final Pattern SET_OPERATOR = Pattern.compile("(?i)\\b(?:union|intersect|except)\\b");
+    static final Pattern SET_OPERATOR = Pattern.compile("(?i)\\b(?:union|intersect|except)\\b");
     // A query, or the FROM or JOIN part of one that the code assembles at run time around a variable.
     private static final Pattern QUERY =
             Pattern.compile("(?i)^\\(?\\s*(?:select|with|from|join|left\\s+join|inner\\s+join)\\b");
@@ -124,10 +124,11 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
             "deleteAllByIdInBatch",
             "flush");
     // Normalized as the annotation SQL is: its string literals are blanked, so 'TEAM' reads as ''. That is why
-    // TeamAudience.REVIEW is not here: blanked, it would accept a filter on any audience. The others carry the alias
-    // team_audience_review, which nothing else uses, and name the alias of the row they guard: r or f.
-    private static final List<String> RESULT_FRAGMENTS =
-            normalized(TeamAudience.RESULT, TeamAudience.RESULT_READABLE, TeamAudience.JPQL_RESULT);
+    // TeamAudience.REVIEW_Q and its siblings are not here: blanked, they would accept a filter on any audience. The
+    // others carry the alias team_audience_review, which nothing else uses, and name the alias of the row they guard:
+    // r or f.
+    private static final List<String> RESULT_FRAGMENTS = normalized(
+            TeamAudience.RESULT, TeamAudience.RESULT_READABLE, TeamAudience.STAFF_RESULT, TeamAudience.JPQL_RESULT);
     private static final List<String> FEEDBACK_FRAGMENTS =
             normalized(TeamAudience.FEEDBACK, TeamAudience.FEEDBACK_READABLE, TeamAudience.JPQL_FEEDBACK);
 
@@ -280,7 +281,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
     }
 
     /** The entity of a Spring Data repository, from the first repository type argument along its interfaces. */
-    private static Optional<String> entity(JavaClass repository) {
+    static Optional<String> entity(JavaClass repository) {
         for (var type : repository.getInterfaces()) {
             if (type instanceof JavaParameterizedType parameterized
                     && parameterized.toErasure().isAssignableTo(Repository.class)
@@ -301,7 +302,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
      * every string concatenation, that starts as a query. A text block and folded constants arrive whole. A lambda's
      * queries count as the method that holds it.
      */
-    private static Map<String, List<String>> loadedQueries(JavaClass type) {
+    static Map<String, List<String>> loadedQueries(JavaClass type) {
         Map<String, List<String>> queries = new HashMap<>();
         String resource = type.getName().replace('.', '/') + ".class";
         try (InputStream in = TeamAudienceReadersArchTest.class.getClassLoader().getResourceAsStream(resource)) {
@@ -378,7 +379,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
     }
 
     /** The tables and entities that the query names: each item of a FROM list, and each JOIN target. */
-    private static Set<String> named(String sql) {
+    static Set<String> named(String sql) {
         var names = new LinkedHashSet<String>();
         var joined = JOINED.matcher(sql);
         while (joined.find()) names.add(joined.group(1));

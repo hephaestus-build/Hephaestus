@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -61,13 +60,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final MentorAttemptRepository attempts;
     private final PersonDataCopyFence copies;
     private final WorkspaceLocks workspaces;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final OwnerScope owners;
     private final MentorAuthorization authorization;
     private final MentorSourceEvidence evidence;
     private final List<MentorRequestKindRules> kinds;
     private final MentorReviewSignals signals;
     private final ExhaustedClaims exhausted;
+    private final ReviewEndings endings;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -91,7 +91,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
             long account, MentorRequest.@Nullable Kind kind, WorkClass workClass, int limit, Duration lease) {
         // A lease that is already over would spend one of the attempt's claims on nothing.
         if (!lease.isPositive()) throw new IllegalArgumentException("A lease must last: " + lease);
-        if (limit <= 0 || !fence.holdForAccountWrite(account)) return List.of();
+        if (limit <= 0 || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return List.of();
         owners.ofJob(account);
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return List.of();
         long room = limit;
@@ -146,7 +146,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     workClass,
                     leased.get().getEpoch(),
                     token,
-                    leased.get().getLeasedUntil()));
+                    leased.get().getLeasedUntil(),
+                    leased.get().getClaims() >= MentorAttempt.MAX_CLAIMS));
         }
         // After the request locks above, so the claim keeps the request before the attempt.
         var _ = attempts.endStaleOrSkip(account);
@@ -179,13 +180,26 @@ public class MentorAttempts implements PersonalAttemptLeases {
     public boolean renew(AttemptLease lease, Duration duration) {
         long account = lease.accountId();
         owners.ofJob(account);
-        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return false;
+        if (holdWorkspace(lease) == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+            return false;
         if (attempts.shareLiveRequest(account, lease.requestId(), lease.requestVersion())
                         .isEmpty()
                 || attempts.lockHeldLease(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken())
                         .isEmpty()) return false;
         return attempts.renew(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), seconds(duration))
                 == 1;
+    }
+
+    /**
+     * Gives back the claim of a lease whose call the provider or the gateway did not answer, so an outage ends the
+     * request only at its deadline. The lease stays: the next claim waits until it lapses.
+     */
+    @Transactional
+    public void returnClaim(AttemptLease lease) {
+        long account = lease.accountId();
+        owners.ofJob(account);
+        if (holdWorkspace(lease) == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return;
+        var _ = attempts.returnClaim(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
     }
 
     /**
@@ -203,7 +217,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     @Transactional
     public int control(long account, MentorRequest.Kind kind, int limit) {
         if (limit <= 0) return 0;
-        boolean writable = fence.holdForAccountWrite(account);
+        boolean writable = removals.holdForAccount(account, Removals.AccountWrite.CONTENT);
         owners.ofJob(account);
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
         @Nullable MentorRequestKindRules rules = rules(kind);
@@ -227,19 +241,19 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 default -> throw new IllegalStateException("The control pass never ends a request as " + reason);
             };
+            var row = attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow();
+            if (!endings.tryHold(row)) continue;
             int live = attempts.liveAttempts(account, request);
             if (attempts.endLiveOrSkip(account, request, end.name()) < live) continue;
             if (!writable && kind == MentorRequest.Kind.MESSAGE) reason = MentorRequest.EndReason.OWNER_UNAVAILABLE;
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            var row = attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow();
             var settlement = Settlement.of(row, state, reason, null);
             if (!settle(account, row, settlement)) continue;
             settled++;
-            // A review whose work was stored ends answered: the outage ended only its page.
-            exhausted.ended(new ReviewScope.Personal(account), Objects.requireNonNull(settlement.reason()));
-            if (writable && rules != null) rules.settled(row, state);
+            // A review writes nothing for the person here: it only reports that the work gets nothing more.
+            if (rules != null && (writable || kind == MentorRequest.Kind.REVIEW)) rules.settled(row, state);
         }
         return settled;
     }
@@ -259,7 +273,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         long account = lease.accountId();
         copies.holdForCapture();
         owners.ofJob(account);
-        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return new PrepareResult.Lost();
+        if (holdWorkspace(lease) == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+            return new PrepareResult.Lost();
         if (attempts.lockRequest(account, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new PrepareResult.Lost();
         var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
@@ -327,7 +342,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
         copies.holdForCapture();
         owners.ofJob(account);
         var answers = holdWorkspace(lease);
-        if (answers == null || !fence.holdForAccountWrite(account)) return new CommitResult.Lost();
+        if (answers == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+            return new CommitResult.Lost();
         var kind = MentorRequest.Kind.valueOf(answers.getKind());
         boolean review = kind == MentorRequest.Kind.REVIEW;
         if ((outcome instanceof Outcome.Reviewed) != review && !(outcome instanceof Outcome.Failed))
@@ -392,19 +408,22 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         reason == null ? null : reason.name(),
                         to.decision())
                 != 1) return false;
-        if (request.getKind() == MentorRequest.Kind.REVIEW)
+        if (request.getKind() == MentorRequest.Kind.REVIEW) {
+            endings.requestEnded(request, to.cause(), to.decision());
             signals.requestEnded(account, request.getId(), to.state(), reason, to.decision());
+        }
         return true;
     }
 
     /**
      * How a request settles. A review whose work's part is stored has its answer, so whatever ended the attempt later
      * ended only the person's page: the request is answered, the stored work outcome stands, and an undecided page is
-     * {@code NOT_RUN}. The attempt keeps its own end reason, which says why.
+     * {@code NOT_RUN}. The attempt keeps its own end reason, {@code cause}, which says why.
      */
     private record Settlement(
             MentorRequest.State state,
             MentorRequest.@Nullable EndReason reason,
+            MentorRequest.@Nullable EndReason cause,
             @Nullable ReviewDecision decision) {
         static Settlement of(
                 MentorRequest request,
@@ -412,10 +431,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 MentorRequest.@Nullable EndReason reason,
                 @Nullable ReviewDecision decision) {
             @Nullable ReviewOutcome work = request.getWorkOutcome();
-            if (work == null) return new Settlement(state, reason, decision);
+            if (work == null) return new Settlement(state, reason, reason, decision);
             return new Settlement(
                     MentorRequest.State.ANSWERED,
                     MentorRequest.EndReason.REVIEWED,
+                    reason,
                     new ReviewDecision(
                             work,
                             decision == null ? null : decision.advice(),
@@ -463,6 +483,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
     private PrepareResult refuse(
             AttemptLease lease, End end, MentorRequest request, @Nullable MentorRequestKindRules rules) {
+        // The next claim refuses it again.
+        if (!endings.tryHold(request)) return new PrepareResult.Lost();
         var state = Objects.requireNonNull(end.request());
         var reason = Objects.requireNonNull(end.reason());
         var settlement = Settlement.of(request, state, reason, null);
@@ -636,7 +658,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
         var found = attempts.dispatchTarget(account, credential.attemptId());
         if (found.isEmpty()) return false;
         var target = found.get();
-        var audience = audience(target);
+        var audience = new Audience(
+                Transport.valueOf(target.getAudienceTransport()),
+                target.getAudienceConnectionId(),
+                target.getAudienceContainerId(),
+                target.getAudienceThreadRoot());
         boolean checked = switch (audience.transport()) {
             case SLACK -> true;
             // No intake opens an app question yet. It refuses until the app intake (A1) brings its own checks.
@@ -719,7 +745,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private boolean reviewCurrent(AttemptCredential credential, MentorAttemptRepository.Answers answers) {
         long account = credential.accountId();
         @Nullable MentorRequestKindRules rules = rules(MentorRequest.Kind.REVIEW);
-        if (rules == null || !fence.holdForAccountWrite(account)) return false;
+        if (rules == null || !removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return false;
         if (attempts.shareLiveReview(account, answers.getRequest(), answers.getVersion())
                         .isEmpty()
                 || attempts.shareHeldLease(
@@ -739,14 +765,6 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private boolean storeShowsDeleted(DispatchTarget target) {
         return evidence.deleted(
                 target.getSourceWorkspaceId(), target.getSourceContainerId(), target.getSourceMessageId());
-    }
-
-    static Audience audience(DispatchTarget request) {
-        return new Audience(
-                Transport.valueOf(request.getAudienceTransport()),
-                request.getAudienceConnectionId(),
-                request.getAudienceContainerId(),
-                request.getAudienceThreadRoot());
     }
 
     /** The stamp that intake stored with the request, rebuilt for its live recheck. */

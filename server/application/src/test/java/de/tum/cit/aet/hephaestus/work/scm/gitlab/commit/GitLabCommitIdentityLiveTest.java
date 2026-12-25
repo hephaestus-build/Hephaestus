@@ -8,13 +8,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -37,17 +37,12 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import javax.sql.DataSource;
-import liquibase.database.core.PostgresDatabase;
-import liquibase.database.jvm.JdbcConnection;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -64,7 +59,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private GitLabProperties gitlab;
+    private GitLabInstance gitlab;
 
     @Autowired
     private CommitIdentityResolutionProperties properties;
@@ -85,7 +80,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -110,9 +105,6 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private DataSource database;
 
     @Autowired
     private GitLabUserService gitlabUsers;
@@ -217,26 +209,19 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         workspace.setAccountLogin(fixture.groupPath());
         workspace = workspaces.saveAndFlush(workspace);
         workspaceIds.add(workspace.getId());
-        var config = new ConnectionConfig.GitLabConfig(fixture.server(), fixture.groupId(), null, Set.of(), null);
-        var connection = new Connection(workspace, IntegrationKind.GITLAB, fixture.server(), config);
+        var config = new GitLabConfig(fixture.server(), fixture.groupId(), null);
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
+
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
-        connectionService.transition(
-                connection,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "CONNECT",
-                        "SYSTEM",
-                        "live-proof",
-                        UUID.randomUUID().toString(),
-                        "Identity proof"));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
         Repository repository =
                 projects.syncProject(workspace.getId(), fixture.projectPath()).orElseThrow();
         repositoryIds.add(repository.getId());
         var monitor = monitors.saveAndFlush(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, repository.getNameWithOwner(), fixture.projectId()));
         var wrong = new User();
-        wrong.setProvider(provider);
+        wrong.setProviderId(Objects.requireNonNull(provider.getId()));
         wrong.setNativeId(1_000_000_000L + fixture.userId());
         wrong.setLogin("wrong-" + fixture.groupPath());
         wrong.setType(User.Type.USER);
@@ -303,13 +288,12 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     }
 
     private void seedAndRun(Scope scope) throws Exception {
-        var seed = new GitLabCommitIdentityResolutionSeedChange();
-        try (var connection = database.getConnection()) {
-            var postgres = new PostgresDatabase();
-            postgres.setConnection(new JdbcConnection(connection));
-            seed.execute(postgres);
-            connection.commit();
-        }
+        jdbc.update("""
+                INSERT INTO commit_identity_resolution (repository_id, commit_id, source, state, attempts)
+                SELECT DISTINCT ON (author_email) repository_id, id, 'AUTHOR', 'PENDING', 0
+                FROM git_commit WHERE repository_id = ? AND author_email <> ''
+                ORDER BY author_email, id DESC
+                """, scope.repositoryId());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM commit_identity_resolution WHERE repository_id=? AND state='PENDING'",
                         Long.class,

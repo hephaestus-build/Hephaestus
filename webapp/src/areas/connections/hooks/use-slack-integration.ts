@@ -3,14 +3,14 @@ import { combineReadFailures, panelState, readRetry } from "@/components/common/
 import { toast } from "@/lib/toast";
 
 import {
+	createConnectionMutation,
+	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
 	getSlackScopesOptions,
-	initiateMutation,
 	listSlackChannelCandidatesOptions,
 	listSlackChannelConsentEventsQueryKey,
 	listSlackChannelsOptions,
 	registerSlackChannelMutation,
-	updateConnectionStatusMutation,
 	updateSlackChannelConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
 
@@ -23,17 +23,32 @@ import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import { useSlackConsentHistory } from "@/areas/connections/hooks/use-slack-consent-history";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
+import {
+	type DisconnectTarget,
+	disconnectTargetOf,
+} from "@/areas/connections/lib/disconnect-target";
+import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
+import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-export function useSlackIntegration(workspaceSlug: string) {
+/** @param confirmsConnect the page opened with the answer to a connect, so it reads the connection again. */
+export function useSlackIntegration(
+	workspaceSlug: string,
+	{ confirmsConnect = false }: { confirmsConnect?: boolean } = {},
+) {
 	const queryClient = useQueryClient();
 	const livePushUnavailable = useLivePushUnavailable();
 
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
-	const catalogQuery = useQuery(catalogQueryOptions);
+	const catalogQuery = useQuery({
+		...catalogQueryOptions,
+		refetchInterval: erasingPollInterval,
+		// The menu reads this list too, and an answer that is still fresh would otherwise stop the read below.
+		refetchOnMount: confirmsConnect ? "always" : true,
+	});
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// A failed refresh that can be retried keeps the connection this key last read, and what is open on
 	// it, beside the failure. A refusal withdraws it at once, before its entry is evicted, so nothing
@@ -42,9 +57,13 @@ export function useSlackIntegration(workspaceSlug: string) {
 		catalogQuery.isRefetchError && queryErrorIsRetryable(catalogQuery.error);
 	const catalog = !catalogQuery.isError || connectionRetained ? catalogQuery.data : undefined;
 	const entry = catalog?.find((e) => e.kind === "SLACK");
-	const hasConnection = entry?.connected === true;
-	const isConnectionActive = entry?.connectionState === "ACTIVE" && entry.credentialsStored;
-	const connectionId = hasConnection ? entry.connectionId : undefined;
+	const connectionId = liveConnectionId(entry);
+	const hasConnection = connectionId !== undefined;
+	// The server refuses each action on Slack while the instance has it turned off.
+	const isConnectionActive =
+		entry?.connectionState === "ACTIVE" &&
+		entry.credentialsStored &&
+		entry.noActionReason !== "NOT_ENABLED";
 
 	const { isLoading, error: loadError } = catalogQuery;
 	const loadFailure = combineReadFailures([catalogQuery]);
@@ -53,7 +72,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 		workspaceSlug,
 		connectionId,
 		isConnectionActive,
-		credentialsUnreadableSince: entry?.credentialsUnreadableSince,
+		nextAction: entry?.nextAction,
 		isConnectionLoading: isLoading,
 		connectionError: loadError,
 		connectionReads: [catalogQuery],
@@ -151,14 +170,14 @@ export function useSlackIntegration(workspaceSlug: string) {
 	});
 
 	const connect = useMutation({
-		...initiateMutation(),
-		onSuccess: (initiation) => {
-			if (initiation.type === "REDIRECT" && hasText(initiation.vendorUrl)) {
-				window.location.assign(initiation.vendorUrl);
+		...createConnectionMutation(),
+		onSuccess: (result) => {
+			if (result.nextAction?.type === "REDIRECT") {
+				window.location.assign(result.nextAction.url);
 				// The page is unloading.
 				return;
 			}
-			throw new Error(`Unexpected non-redirect Slack initiation: ${initiation.type}`);
+			throw new Error("The answer to connecting Slack has no page to open.");
 		},
 		onError: (e) => {
 			toast.error("We could not connect Slack", { description: problemDetailOf(e) });
@@ -166,21 +185,39 @@ export function useSlackIntegration(workspaceSlug: string) {
 	});
 
 	const disconnect = useMutation({
-		...updateConnectionStatusMutation(),
+		...disconnectConnectionMutation(),
 		onSuccess: () => {
 			toast.success("Slack disconnected");
-			void queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
-			invalidateSlackChannels();
 		},
 		onError: (e) => {
 			toast.error("We could not disconnect Slack", { description: problemDetailOf(e) });
 		},
+		// After an error too: the connection can have changed or ended, and a second try needs its current version.
+		// The button waits for the read, so the next confirm uses its answer.
+		onSettled: async () => {
+			invalidateSlackChannels();
+			await queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
+		},
+	});
+
+	// The disconnect of a connection that Slack already removed makes the erasure of its data due now.
+	const eraseRemoved = useMutation({
+		...disconnectConnectionMutation(),
+		onSuccess: () => {
+			toast.success("Erasing the Slack data");
+		},
+		onError: (e) => {
+			toast.error("We could not erase the Slack data", { description: problemDetailOf(e) });
+		},
+		// As after a disconnect: the button waits for the read, so a second try sends the current version.
+		onSettled: async () =>
+			queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey }),
 	});
 
 	// Connecting and reconnecting are one OAuth start: the server refreshes this workspace's active
 	// connection when Slack returns the team it already holds.
 	const startSlackOAuth = () => {
-		connect.mutate({ path: { workspaceSlug }, body: { kind: "SLACK", userInput: {} } });
+		connect.mutate({ path: { workspaceSlug }, body: { kind: "SLACK" } });
 	};
 
 	const handleRegisterChannel = async ({
@@ -228,42 +265,74 @@ export function useSlackIntegration(workspaceSlug: string) {
 		});
 	};
 
-	const disconnectSlack =
-		connectionId == null
-			? undefined
-			: async () => {
-					await disconnect.mutateAsync({
-						path: { workspaceSlug, id: connectionId },
-						body: { state: "UNINSTALLED" },
-					});
-				};
+	const disconnectSlack = ({ connectionId: id, etag }: DisconnectTarget) => {
+		disconnect.mutate({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
+	};
+
+	function removedErasure(): Extract<
+		WorkspaceSlackConnectionSettingsProps,
+		{ state: "disconnected" }
+	>["erasure"] {
+		if (entry?.eraseAfter === undefined) {
+			return undefined;
+		}
+		return {
+			eraseAfter: entry.eraseAfter,
+			target: disconnectTargetOf(entry),
+			effects: entry.disconnectEffects,
+			onEraseNow: ({ connectionId: id, etag }) => {
+				eraseRemoved.mutate({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
+			},
+			pending: eraseRemoved.isPending,
+		};
+	}
+
 	function connectionSettings(): WorkspaceSlackConnectionSettingsProps {
 		if (isConnectionActive) {
 			return {
 				state: "connected",
-				credentialsUnreadableSince: entry.credentialsUnreadableSince,
+				problem: entry.problem,
 				scopeCheck: panelState(slackScopesQuery, ({ missingScopes }) => ({
 					status: "ready" as const,
 					missingScopes,
 				})),
 				onReconnect: startSlackOAuth,
 				reconnectPending: connect.isPending,
+				disconnectTarget: disconnectTargetOf(entry),
+				disconnectEffects: entry.disconnectEffects,
 				onDisconnect: disconnectSlack,
 				disconnectPending: disconnect.isPending,
 			};
 		}
-		if (entry?.connectable === false) {
-			return { state: "not-enabled" };
+		if (entry?.noActionReason === "ERASING") {
+			return { state: "erasing" };
 		}
-		return { state: "disconnected", onConnect: startSlackOAuth, pending: connect.isPending };
+		if (entry?.noActionReason === "NOT_ENABLED") {
+			return { state: "not-enabled", eraseAfter: entry.eraseAfter };
+		}
+		// An exception to the server's next action: it names none that gives an active connection with no
+		// stored token a new one. Only connecting again does.
+		if (entry?.nextAction === "CONNECT" || entry?.connectionState === "ACTIVE") {
+			return {
+				state: "disconnected",
+				onConnect: startSlackOAuth,
+				pending: connect.isPending,
+				erasure: removedErasure(),
+			};
+		}
+		return { state: "no-action" };
 	}
 
 	return {
-		repairConnectionId: entry?.connectionId,
+		cleanupConnectionId: entry?.connectionId,
 		connectionId,
 		hasConnection,
-		connectionState: entry?.connectionState,
-		credentialsUnreadableSince: entry?.credentialsUnreadableSince,
+		// Only a read that this page made counts: an earlier one can predate the connect.
+		connectionStored:
+			catalogQuery.isSuccess && catalogQuery.isFetchedAfterMount
+				? entry?.connectionState === "ACTIVE"
+				: undefined,
+		problem: entry?.problem,
 		isLoading,
 		loadError,
 		connectionRetained,

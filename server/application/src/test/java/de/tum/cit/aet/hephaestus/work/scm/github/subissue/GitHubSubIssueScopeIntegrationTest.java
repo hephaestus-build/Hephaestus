@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.subissue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -12,12 +14,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -38,7 +44,8 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -49,7 +56,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -130,8 +136,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    @Qualifier("gitHubGraphQlClient")
-    private HttpGraphQlClient baseClient;
+    private GitHubCalls gitHub;
 
     @Test
     void shouldKeepScopeSummariesOnGitHubWhenAnotherProviderHasTheMonitoredPath() {
@@ -158,7 +163,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 "target", page(targetPath, nativeId + 1, nativeId + 5, 42),
                 "sibling", page(siblingPath, nativeId + 3, nativeId + 4, 99)));
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client);
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client);
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
@@ -169,7 +174,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                transactionManager,
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 coordinator,
                 mock(ApplicationEventPublisher.class));
 
@@ -180,7 +185,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
         var correct = repository(github, nativeId + 1, targetPath);
         var organization = new Organization();
-        organization.setProvider(github);
+        organization.setProviderId(Objects.requireNonNull(github.getId()));
         organization.setNativeId(nativeId + 6);
         organization.setLogin(owner);
         organization.setName(owner);
@@ -199,13 +204,13 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var detachedCorrect = Objects.requireNonNull(transactions.execute(status -> repositories
                 .findByNameWithOwnerAndProviderId(targetPath, Objects.requireNonNull(github.getId()))
                 .orElseThrow()));
-        assertThat(detachedCorrect.getProvider().getServerUrl()).isEqualTo("https://github.com");
+        assertThat(detachedCorrect.getProviderId()).isEqualTo(github.getId());
         assertThat(Objects.requireNonNull(detachedCorrect.getOrganization()).getLogin())
                 .isEqualTo(owner);
         var detachedSibling = Objects.requireNonNull(transactions.execute(status -> repositories
                 .findByNameWithOwnerAndProviderId(siblingPath, Objects.requireNonNull(github.getId()))
                 .orElseThrow()));
-        assertThat(detachedSibling.getProvider().getServerUrl()).isEqualTo("https://github.com");
+        assertThat(detachedSibling.getProviderId()).isEqualTo(github.getId());
         assertThat(detachedSibling.getOrganization()).isNull();
 
         assertSoftly(softly -> {
@@ -221,7 +226,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
             softly.assertThat(recovered)
                     .as("GitHub stub created from the scope page")
                     .hasValueSatisfying(stored -> {
-                        assertThat(stored.getProvider().getId()).isEqualTo(github.getId());
+                        assertThat(stored.getProviderId()).isEqualTo(github.getId());
                         assertThat(stored.getNativeId()).isEqualTo(nativeId + 5);
                         assertThat(stored.getSubIssuesTotal()).isEqualTo(42);
                     });
@@ -255,7 +260,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         Map<String, String> pages = new HashMap<>();
         pages.put("target", page(path, nativeId + 1, nativeId + 2, 2));
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client(pages));
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client(pages));
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
@@ -266,7 +271,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                transactionManager,
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 coordinator,
                 publisher);
 
@@ -334,17 +339,17 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 return chain.next(request);
             }
         };
-        return baseClient
+        return ScriptedGitHub.answering(
+                        GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)), request -> {
+                            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                                    .isFalse();
+                            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                    .body(response.get())
+                                    .build());
+                        })
                 .mutate()
                 .interceptor(route)
-                .webClient(builder -> builder.exchangeFunction(request -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body(response.get())
-                            .build());
-                }))
                 .build();
     }
 
@@ -355,7 +360,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
         repository.setNameWithOwner(path);
@@ -365,7 +370,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     private Issue issue(Repository repository, long nativeId, int number) {
         var issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setNativeId(nativeId);
         issue.setRepository(repository);
         issue.setNumber(number);

@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.UserContentSource;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.WorkspaceContentSource;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -156,12 +156,9 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         student = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "learner", instance));
         tutor = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "coach", instance));
         workspace = createWorkspace("work-context", "Work context", "work-context", AccountType.ORG, student);
-        Connection connection = new Connection(
-                workspace,
-                IntegrationKind.GITLAB,
-                "GITLAB",
-                new ConnectionConfig.GitLabConfig(INSTANCE, 42L, null, Set.of(), null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(INSTANCE, 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         course = monitored("context/course");
         hidden = monitored("context/hidden");
@@ -217,6 +214,44 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEqualTo("PARTIAL");
         assertThat(uncaptured.path("files")).isEmpty();
         assertThat(uncaptured.path("filesCoverage").asString()).isEqualTo("NOT_CAPTURED");
+    }
+
+    @Test
+    void shouldGiveNoCountAndNoWholeFileListWhileTheCountsOfAPullRequestAreUnknown() {
+        PullRequest pr = pullRequest(course, 5, student);
+        Commit commit = commit(course, student, "Add the parser", yesterday, pr);
+        commit.setGitDetailsCapturedAt(yesterday);
+        commit.getFileChanges().add(fileChange(commit, "src/Parser.java", 40, 2));
+        commitRepository.save(commit);
+
+        JsonNode unknown = inspect(pr);
+        pr.setReadWholeAt(yesterday);
+        pr.setCommits(1);
+        pr.setChangedFiles(1);
+        pullRequestRepository.save(pr);
+        JsonNode known = inspect(pr);
+
+        assertThat(unknown.path("files")).hasSize(1);
+        assertThat(unknown.has("commitsOnProvider")).isFalse();
+        assertThat(unknown.has("changedFilesOnProvider")).isFalse();
+        assertThat(unknown.path("filesCoverage").asString()).isEqualTo("PARTIAL");
+        assertThat(known.path("commitsOnProvider").asInt()).isEqualTo(1);
+        assertThat(known.path("changedFilesOnProvider").asInt()).isEqualTo(1);
+        assertThat(known.path("filesCoverage").asString()).isEqualTo("COMPLETE");
+    }
+
+    @Test
+    void shouldSayWhetherClosedWorkIsMergedOnlyWhenThatIsStored() {
+        PullRequest commentedOnly = pullRequest(course, 6, student);
+        commentedOnly.setState(PullRequest.State.CLOSED);
+        commentedOnly = pullRequestRepository.save(commentedOnly);
+        PullRequest merged = pullRequest(course, 7, student);
+        merged.setState(PullRequest.State.CLOSED);
+        merged.setMergedAt(yesterday);
+        merged = pullRequestRepository.save(merged);
+
+        assertThat(inspect(commentedOnly).has("isMerged")).isFalse();
+        assertThat(inspect(merged).path("isMerged").asBoolean()).isTrue();
     }
 
     @Test
@@ -512,10 +547,11 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         authored = issueRepository.save(authored);
         Issue unreadable = issue(course, 63, tutor, "Someone else's task.");
         Set<Long> heard = new TreeSet<>();
+        Set<Long> items = new TreeSet<>();
         var sources = new ConversationContextRequest.Sources() {
             @Override
-            public void outlineDocument(long documentId, String file) {
-                throw new AssertionError("An issue holds no Outline document");
+            public void scmItem(long itemId, String file) {
+                items.add(itemId);
             }
 
             @Override
@@ -531,11 +567,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(found.path("issue").path("parentIssue").path("number").asInt())
                 .isEqualTo(61);
         assertThat(heard).containsExactlyInAnyOrder(course.getId(), planning.getId());
+        assertThat(items).containsExactlyInAnyOrder(authored.getId(), parent.getId());
 
         heard.clear();
+        items.clear();
         issueDetail.read(
                 workspace.getId(), accountId(student), IssueDetailSource.resourceOf(unreadable.getId()), sources);
         assertThat(heard).isEmpty();
+        assertThat(items).isEmpty();
     }
 
     /** #5277: a pull request's merge readiness document reports the pull request's repository. */
@@ -543,10 +582,11 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldReportThePullRequestsRepositoryForItsMergeReadiness() {
         PullRequest authored = pullRequest(course, 64, student);
         Set<Long> heard = new TreeSet<>();
+        Set<Long> items = new TreeSet<>();
         var sources = new ConversationContextRequest.Sources() {
             @Override
-            public void outlineDocument(long documentId, String file) {
-                throw new AssertionError("A merge readiness holds no Outline document");
+            public void scmItem(long itemId, String file) {
+                items.add(itemId);
             }
 
             @Override
@@ -563,6 +603,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .isPresent();
 
         assertThat(heard).containsExactly(course.getId());
+        assertThat(items).containsExactly(authored.getId());
     }
 
     @Test
@@ -706,7 +747,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private Repository repository(IdentityProvider provider, String path) {
         Repository repository = new Repository();
         repository.setNativeId(nativeIds.incrementAndGet());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
@@ -722,10 +763,10 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private void hide(Repository repository) {
         Team team = new Team();
         team.setNativeId(nativeIds.incrementAndGet());
-        team.setProvider(instance);
+        team.setProviderId(Objects.requireNonNull(instance.getId()));
+        team.setOrganizationMissingSince(Instant.now());
         team.setName("Hidden work");
         team.setSlug("hidden-work-" + team.getNativeId());
-        team.setOrganization("context");
         team.setHtmlUrl(INSTANCE + "/groups/context/hidden-work");
         team.setPrivacy(Team.Privacy.VISIBLE);
         WorkspaceTeamRepositorySettings settings =
@@ -737,7 +778,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private PullRequest pullRequest(Repository repository, int number, User author) {
         PullRequest pr = new PullRequest();
         pr.setNativeId(nativeIds.incrementAndGet());
-        pr.setProvider(repository.getProvider());
+        pr.setProviderId(repository.getProviderId());
         pr.setRepository(repository);
         pr.setNumber(number);
         pr.setTitle("MR !" + number);
@@ -754,7 +795,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private Issue issue(Repository repository, int number, User author, String body) {
         Issue issue = new Issue();
         issue.setNativeId(nativeIds.incrementAndGet());
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Issue " + number);
@@ -770,7 +811,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private void comment(Issue issue, User author, String body) {
         IssueComment comment = new IssueComment();
         comment.setNativeId(nativeIds.incrementAndGet());
-        comment.setProvider(issue.getProvider());
+        comment.setProviderId(issue.getProviderId());
         comment.setIssue(issue);
         comment.setAuthor(author);
         comment.setBody(body);
@@ -783,7 +824,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private void review(PullRequest pr, User reviewer, String body) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(nativeIds.incrementAndGet());
-        review.setProvider(pr.getProvider());
+        review.setProviderId(pr.getProviderId());
         review.setPullRequest(pr);
         review.setAuthor(reviewer);
         review.setState(PullRequestReview.State.COMMENTED);

@@ -49,6 +49,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -101,11 +102,20 @@ public class CompositionAdmissions {
         this.composition = composition;
     }
 
-    /** Internal composition inputs and closing decisions, outside the seal's response contract. */
+    /**
+     * Internal composition inputs and closing decisions, outside the seal's response contract.
+     *
+     * @param privateFailure why the private read failed, or null when it did not; the response then has no private part
+     */
     public record CompositionAdmission(
             AdmissionResponseDTO response,
             Set<UUID> answeredProblems,
-            Map<FeedbackDestination, List<UUID>> nothingNew) {}
+            Map<FeedbackDestination, List<UUID>> nothingNew,
+            @Nullable RuntimeException privateFailure) {}
+
+    /** The private read of an answer, or why it failed. */
+    private record PrivateRead(
+            FeedbackCompositionService.Read read, @Nullable RuntimeException failure) {}
 
     public CompositionAdmission compositionAdmission(ReviewJob job) {
         var run = runs.facts(job.run()).orElseThrow(StaleAttemptException::new);
@@ -165,21 +175,20 @@ public class CompositionAdmissions {
                         entry.path("reason").asString()));
             }
         FeedbackCompositionService.Read privateRead = null;
+        RuntimeException privateFailure = null;
         var progress = PrivateFeedbackProgress.NONE;
         // Only a LEGACY composition reads the developer's private history: another producer composes nothing here.
         if (job.isLegacyProducer() && assignments.review(job).kind() == ReviewKind.ITEM && !admitted.isEmpty()) {
             progress = composition.privateProgress(job, admitted);
             var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
-            privateRead = receipts.indexLateRead(
+            var late = privateRead(
                     identity,
-                    () -> Objects.requireNonNull(transactions.execute(status -> {
-                        admission.ownedJob(identity);
-                        beforeRead.run();
-                        return firstAdmission == null
-                                ? composition.read(job, admitted)
-                                : composition.read(job, admitted, answeredResultIds, firstAdmission);
-                    })),
-                    read -> new AttemptCopyReceipts.LateCopies(read.copies()));
+                    beforeRead,
+                    () -> firstAdmission == null
+                            ? composition.read(job, admitted)
+                            : composition.read(job, admitted, answeredResultIds, firstAdmission));
+            privateRead = late.read();
+            privateFailure = late.failure();
         }
         var response = new AdmissionResponseDTO(
                 AdmissionResponseDTO.CONTRACT_VERSION,
@@ -192,7 +201,7 @@ public class CompositionAdmissions {
                 privateRead == null ? null : FeedbackCompositionService.page(privateRead),
                 privateRead == null ? null : FeedbackCompositionService.conversation(privateRead),
                 privateRead == null ? null : FeedbackCompositionService.privateHistory(privateRead),
-                assignments.publicReviewed(job),
+                composition.publicReviewed(job),
                 new PrivateProgressDTO(
                         progress.decidedResultIds().stream()
                                 .sorted(Comparator.comparing(UUID::toString))
@@ -202,7 +211,40 @@ public class CompositionAdmissions {
         return new CompositionAdmission(
                 response,
                 answered,
-                privateRead == null ? Map.of() : privateRead.context().nothingNew());
+                privateRead == null ? Map.of() : privateRead.context().nothingNew(),
+                privateFailure);
+    }
+
+    /**
+     * The private read of an answer. A read that fails leaves the private destinations unavailable and never stops the
+     * review on the work: only a session that needs the read fails with it. The second pass repeats the attempt's own
+     * checks without a private word, so an attempt that lost its lease, its authority or its own copy is still refused.
+     */
+    private PrivateRead privateRead(
+            AdmissionIdentity identity, Runnable beforeRead, Supplier<FeedbackCompositionService.Read> read) {
+        try {
+            return new PrivateRead(lateRead(identity, beforeRead, read), null);
+        } catch (RuntimeException failed) {
+            var none = lateRead(identity, beforeRead, () -> FeedbackCompositionService.Read.none(null));
+            log.warn(
+                    "The private read of a composition failed, so only the review on the work continues: jobId={},"
+                            + " errorType={}",
+                    identity.jobId(),
+                    failed.getClass().getName());
+            return new PrivateRead(none, failed);
+        }
+    }
+
+    private FeedbackCompositionService.Read lateRead(
+            AdmissionIdentity identity, Runnable beforeRead, Supplier<FeedbackCompositionService.Read> read) {
+        return receipts.indexLateRead(
+                identity,
+                () -> Objects.requireNonNull(transactions.execute(status -> {
+                    admission.ownedJob(identity);
+                    beforeRead.run();
+                    return read.get();
+                })),
+                result -> new AttemptCopyReceipts.LateCopies(result.copies()));
     }
 
     public void checkPackage(AdmissionIdentity identity, FeedbackPackage request) {
@@ -251,6 +293,10 @@ public class CompositionAdmissions {
                                     && !entry.withdrawn()
                                     && !entry.bodyUnavailable())) throw new AdmissionConflictException();
         }
+        boolean onWork =
+                request.composition().stream().anyMatch(piece -> piece.destination() == FeedbackDestination.ON_WORK);
+        boolean inPrivate =
+                request.composition().stream().anyMatch(piece -> piece.destination() != FeedbackDestination.ON_WORK);
         var read = receipts.indexLateRead(
                 identity,
                 () -> Objects.requireNonNull(transactions.execute(status -> {
@@ -261,6 +307,8 @@ public class CompositionAdmissions {
                             .filter(run -> run.kind() == AgentRunKind.REVIEW_COMPOSE)
                             .map(CompositionAdmissions::firstAdmission)
                             .orElse(null);
+                    // A review on the work rests on nothing private, so no private read can stop it.
+                    if (!inPrivate) return FeedbackCompositionService.Read.none(cutoff);
                     return composition.readForPreparation(
                             owned,
                             proof.forAttempt(
@@ -280,31 +328,21 @@ public class CompositionAdmissions {
             var allowed = new HashSet<>(resultIds);
             context.support().stream().map(row -> row.resultId()).forEach(allowed::add);
             if (!allowed.containsAll(request.basisResultIds())) throw new AdmissionConflictException();
-            var anchors = projection.anchors(job, rows);
+            var admitted = projection.admitted(job, rows, onWork);
             if (request.editOf() != null) {
-                var repaired = composition.repair(job, request, rows, context, anchors, publish);
-                jobs.saveAndFlush(job);
-                return repaired;
+                return composition.repair(job, request, admitted, context, publish);
             }
             if (!publish) {
                 composition.check(
                         job,
                         request,
-                        rows,
+                        admitted,
                         context,
-                        anchors,
-                        request.publicComposition() && assignments.publicReviewed(job));
+                        request.publicComposition() && composition.publicReviewed(job));
                 return null;
             }
-            var response = composition.prepare(
-                    job,
-                    request,
-                    rows,
-                    context,
-                    anchors,
-                    request.publicComposition() && assignments.publicReviewed(job));
-            jobs.saveAndFlush(job);
-            return response;
+            return composition.prepare(
+                    job, request, admitted, context, request.publicComposition() && composition.publicReviewed(job));
         });
     }
 
@@ -332,7 +370,8 @@ public class CompositionAdmissions {
             var rows = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
             var anchorsAt = new HashMap<FeedbackAnchor, List<ComposedFeedback.Anchor>>();
             projection
-                    .anchors(job, rows)
+                    .admitted(job, rows, false)
+                    .anchors()
                     .forEach((anchor, location) -> anchorsAt
                             .computeIfAbsent(location, ignored -> new ArrayList<>())
                             .add(anchor));

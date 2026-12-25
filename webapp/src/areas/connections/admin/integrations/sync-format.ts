@@ -9,7 +9,13 @@ import {
 } from "lucide-react";
 import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 
-import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	SyncFreshness,
+	SyncJob,
+	TriggerSyncJobRequest,
+} from "@/api/types.gen";
 import type { FreshnessTone } from "@/components/common/RelativeTime";
 import { asDate } from "@/lib/dates";
 
@@ -53,11 +59,10 @@ export function relativeTime(
 export type ConnectionHealth = ConnectionSyncStatus["health"];
 
 export const HEALTH_LABEL: Record<ConnectionHealth, string> = {
-	PENDING: "Pending",
 	HEALTHY: "Healthy",
 	DEGRADED: "Degraded",
 	FAILED: "Failed",
-	SUSPENDED: "Suspended",
+	DISCONNECTED: "Disconnected",
 };
 
 /**
@@ -76,19 +81,6 @@ export function neverSyncedLabel(health: ConnectionHealth): string {
 }
 
 export type ConnectionState = NonNullable<IntegrationCatalogEntry["connectionState"]>;
-
-/**
- * The connection lifecycle as a word rather than a wire token — the {@link HEALTH_LABEL} treatment for
- * `connectionState`: a short label for inline use. Copy that must also explain the *consequence* and
- * the *next action* lives in `WorkspaceConnectionStateNotice`, which is the only thing that should be explaining
- * a blocked state at length.
- */
-export const CONNECTION_STATE_LABEL: Record<ConnectionState, string> = {
-	PENDING: "finishing setup",
-	ACTIVE: "connected",
-	SUSPENDED: "suspended",
-	UNINSTALLED: "removed",
-};
 
 export const JOB_STATUS_DEFS = {
 	PENDING: {
@@ -148,7 +140,7 @@ export function stateLabel(state: string): string {
  * The job types an admin can trigger by hand. `INITIAL` is deliberately excluded: the server runs it
  * once when a connection is first established, and no UI offers it as a button.
  */
-export type SyncTriggerType = Extract<keyof typeof JOB_TYPE_LABEL, "RECONCILIATION" | "BACKFILL">;
+export type SyncTriggerType = Extract<TriggerSyncJobRequest["type"], "RECONCILIATION" | "BACKFILL">;
 
 export const JOB_TYPE_LABEL = {
 	INITIAL: "Initial sync",
@@ -201,45 +193,6 @@ export const jobTriggerLabel = (trigger: SyncJob["trigger"]) =>
 	definitionFor(JOB_TRIGGER_LABEL, trigger, stateLabel(trigger));
 
 /**
- * The `progress` JSONB narrowed to the shape the server's `SyncProgress` record writes.
- *
- * On the wire this is `{ [key: string]: unknown }` — OpenAPI models the column as a free-form object,
- * so TypeScript gives us no guarantee that any key is present or has the type we expect. Every read
- * goes through this one narrowing rather than casting at each call site: a runner that writes a
- * malformed value degrades to "field absent" instead of rendering `[object Object]` into the admin's
- * status line.
- */
-export interface SyncJobProgress {
-	phase?: string;
-	currentStep?: string;
-	currentRepository?: string;
-	unitsCompleted?: number;
-	unitsTotal?: number;
-}
-
-function asNonEmptyString(value: unknown): string | undefined {
-	return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function asFiniteNumber(value: unknown): number | undefined {
-	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-export function jobProgress(job: Pick<SyncJob, "progress">): SyncJobProgress {
-	const { progress } = job;
-	if (progress == null) {
-		return {};
-	}
-	return {
-		phase: asNonEmptyString(progress.phase),
-		currentStep: asNonEmptyString(progress.currentStep),
-		currentRepository: asNonEmptyString(progress.currentRepository),
-		unitsCompleted: asFiniteNumber(progress.unitsCompleted),
-		unitsTotal: asFiniteNumber(progress.unitsTotal),
-	};
-}
-
-/**
  * Display names for the phase tokens `SyncPhase` emits. Unknown tokens are sentence-cased by
  * {@link phaseLabel} rather than dropped — an integration can add a phase without the UI shipping
  * first, and a readable guess beats hiding the chip.
@@ -260,36 +213,16 @@ export function phaseLabel(token: string): string {
 	return PHASE_LABEL[token] ?? stateLabel(token);
 }
 
-/**
- * A resource is legitimately "one cadence old" for the whole gap between two runs, so 1x would flag
- * the entire fleet right before every scheduled sync. 2x means a run was actually missed — the same
- * multiple `SyncStatusService.rollUp` uses, so a row tinted here is exactly a row counted in
- * `resourceCounts.stale`. 6x is a second band for "long past explaining away".
- */
-const STALE_CADENCE_MULTIPLE = 2;
-const VERY_STALE_CADENCE_MULTIPLE = 6;
+const FRESHNESS_TONE = {
+	NEVER: "never",
+	UNKNOWN: "unknown",
+	FRESH: "fresh",
+	STALE: "stale",
+	VERY_STALE: "veryStale",
+} as const satisfies Record<SyncFreshness, FreshnessTone>;
 
-export function freshnessTone(
-	lastSyncedAt: Date | string | undefined | null,
-	syncIntervalSeconds: number | undefined | null,
-	now: number,
-): FreshnessTone {
-	const date = asDate(lastSyncedAt);
-	if (!date) {
-		return "never";
-	}
-	if (syncIntervalSeconds == null || syncIntervalSeconds <= 0) {
-		return "unknown";
-	}
-	const ageSeconds = (now - date.getTime()) / 1000;
-	if (ageSeconds > syncIntervalSeconds * VERY_STALE_CADENCE_MULTIPLE) {
-		return "veryStale";
-	}
-	if (ageSeconds > syncIntervalSeconds * STALE_CADENCE_MULTIPLE) {
-		return "stale";
-	}
-	return "fresh";
-}
+export const freshnessTone = (freshness: SyncFreshness) =>
+	definitionFor<FreshnessTone, "unknown">(FRESHNESS_TONE, freshness, "unknown");
 
 /**
  * "next run in about 4 hours" for the connection's `nextScheduledSyncAt`. A freshness reading is

@@ -4,13 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -29,10 +31,9 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
     }
 
     Connection activeConnection(long id, ConnectionConfig configuration) {
-        var connection =
-                new Connection(TestEntities.workspace(WORKSPACE), manifest().kind(), "T1", configuration);
+        var connection = new Connection(WORKSPACE, manifest().kind(), configuration);
         ReflectionTestUtils.setField(connection, "id", id);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connection;
     }
 
@@ -40,12 +41,16 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
     void shouldRecognizeOnlyTheConfiguredOriginOfTheActiveSource() {
         var kind = manifest().kind();
         var rows = mock(ConnectionRepository.class);
-        var query = new ConnectionQuery(rows, mock());
-        var row = new ConnectionRepository.WorkspaceConfigRow(WORKSPACE, kind, config());
-        when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE))).thenReturn(List.of(row));
+        var query = new ConnectionQuery(rows, mock(WorkspaceSummaryQuery.class));
+        var row = new StoredConnection(WORKSPACE, activeConnection(11L).fencingToken(), true, config(), true, null);
+        when(rows.findStored(WORKSPACE, kind, ConnectionState.ACTIVE)).thenReturn(List.of(row));
 
-        assertThat(query.hasActiveSourceInstance(WORKSPACE, kind, origin())).isTrue();
-        assertThat(query.hasActiveSourceInstance(WORKSPACE, kind, "https://other.example"))
+        // The two enums name each integration alike.
+        var type = IdentityProviderType.valueOf(kind.name());
+        assertThat(query.hasActiveSourceInstance(WORKSPACE, type, origin())).isTrue();
+        assertThat(query.hasActiveSourceInstance(WORKSPACE, type, "https://other.example"))
+                .isFalse();
+        assertThat(query.hasActiveSourceInstance(WORKSPACE, IdentityProviderType.OIDC, origin()))
                 .isFalse();
     }
 }

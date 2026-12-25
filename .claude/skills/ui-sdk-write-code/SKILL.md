@@ -61,13 +61,13 @@ The ones that make code look generated when missed:
 
 ## 4. Check it (Hephaestus)
 
-Run each and check the exit code, not the output:
+From the repository root, run each and check the exit code, not the output:
 
 ```sh
-cd webapp && vp lint .                                 # oxlint, with the type check and this repository's rules
-vp run format                                          # from the repository root
-cd webapp && vp test --run --project app <files>       # the unit tests your change reaches
-cd webapp && npx storybook tools test run <files>      # the stories your change reaches
+(cd webapp && vp lint .)                               # oxlint, with the type check and this repository's rules
+vp run format
+vp -C webapp test --run --project app <files>          # the unit tests your change reaches
+(cd webapp && npx storybook tools test run <files>)    # the stories your change reaches
 ```
 
 `vp lint .` also type-checks: the root config turns on `typeAware` and `typeCheck`, so this repository has no separate `tsc` run.
@@ -86,7 +86,7 @@ Fix what each one reports and run it again until all pass.
 
 ## 6. Unslop
 
-Run `ui-sdk-unslop` on your diff. The change isn't done until it has. **(Hephaestus)** Before merging a change to a file in `webapp/src/` that imports `@ui-sdk`, run `ui-sdk-expert-review`.
+Run `ui-sdk-unslop` on your diff. The change isn't done until it has. **(Hephaestus)** Before you open the pull request for a change to a file in `webapp/src/` that imports `@ui-sdk`, run `ui-sdk-expert-review`. After a later edit to such a file, run it again before merge.
 
 ## Rulings for this repository (Hephaestus)
 
@@ -95,7 +95,7 @@ These two rulings are settled. Do not ask again.
 - **Pattern checks.** Follow `references/testing.md` of the `ui-sdk` skill.
   An interface built only from shipped parts gets no `checkPattern` and no server check, because UI SDK already tests its own parts.
   A new primitive gets `checkPattern`, `checkServer`, `checkDirection` and mutants, because no other test proves its pattern.
-  Strict mode and the agent test go in every PR, because they catch a development warning and a control that an agent cannot use.
+  Each interface gets one agent test in strict mode, which catches a development warning and a control that an agent cannot use.
 - **File style.** Two rules of § 3 do not apply here: "exports listed once at the end", and the comment rule for prop JSDoc.
   Keep the export style of the file.
   Keep the JSDoc on props, because Storybook autodocs publishes it as the docs page of the component.

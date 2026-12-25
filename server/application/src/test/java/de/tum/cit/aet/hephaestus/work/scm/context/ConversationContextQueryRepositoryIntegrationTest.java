@@ -9,10 +9,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -43,7 +45,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -60,7 +61,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private ConversationWorkQuery work;
@@ -125,21 +126,13 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProvider(gitProvider);
+        user.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         user = userRepository.save(user);
     }
 
     private void connectSource(Workspace scope, IntegrationKind kind, ConnectionConfig config) {
-        Connection connection = connections.saveAndFlush(new Connection(scope, kind, kind.name(), config));
-        connectionService.transition(
-                connection,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "conversation-context-test",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+        Connection connection = connections.saveAndFlush(new Connection(scope.getId(), kind, config));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
     /** Hephaestus counts a review request pending until its reviewer gives a verdict; a comment is not one. */
@@ -155,7 +148,8 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
 
         @BeforeEach
         void seedRepositories() {
-            gitLab = side(user.getProvider(), "https://gitlab.com", user);
+            gitLab = side(
+                    gitProviderRepository.findById(user.getProviderId()).orElseThrow(), "https://gitlab.com", user);
             IdentityProvider gitHubProvider = gitProviderRepository
                     .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                     .orElseGet(() -> gitProviderRepository.save(
@@ -164,12 +158,18 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             connectSource(
                     gitLab.scope(),
                     IntegrationKind.GITLAB,
-                    new ConnectionConfig.GitLabConfig(user.getProvider().getServerUrl(), 42L, null, Set.of(), null));
+                    new GitLabConfig(
+                            gitProviderRepository
+                                    .findById(user.getProviderId())
+                                    .orElseThrow()
+                                    .getServerUrl(),
+                            42L,
+                            null));
+
             connectSource(
                     gitHub.scope(),
                     IntegrationKind.GITHUB,
-                    new ConnectionConfig.GitHubAppConfig(
-                            880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl(), Set.of()));
+                    new GitHubAppConfig(880_000L, gitHubProvider.getServerUrl()));
             listReader(gitLab);
             listReader(gitHub);
         }
@@ -211,6 +211,31 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         }
 
         @Test
+        void shouldCountAMergeByItsTimeAlsoWithoutTheFlag() {
+            PullRequest merged = asking(gitLab, null);
+            merged.setAuthor(gitLab.reader());
+            merged.setState(Issue.State.CLOSED);
+            merged.setMergedAt(Instant.now().minus(Duration.ofDays(1)));
+            pullRequestRepository.save(merged);
+            PullRequest closed = asking(gitLab, null);
+            closed.setAuthor(gitLab.reader());
+            closed.setState(Issue.State.CLOSED);
+            closed.setClosedAt(Instant.now().minus(Duration.ofDays(1)));
+            pullRequestRepository.save(closed);
+
+            Instant now = Instant.now();
+            assertThat(work.fetchUserCounts(
+                                    gitLab.scope().getId(),
+                                    memberships.accountIdForUser(gitLab.reader().getId()),
+                                    now.minus(Duration.ofDays(14)),
+                                    now.minus(Duration.ofDays(7)),
+                                    now)
+                            .orElseThrow()
+                            .mergedThisWeek())
+                    .isEqualTo(1);
+        }
+
+        @Test
         void shouldResolveAccountIdentitiesInsteadOfTreatingAccountIdsAsProviderActors() {
             var unlinked = accounts.saveAndFlush(new Account("No provider identity"));
             long unlinkedId = Objects.requireNonNull(unlinked.getId());
@@ -243,7 +268,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             var issue = new Issue();
             long nativeId = nativeIds.incrementAndGet();
             issue.setNativeId(nativeId);
-            issue.setProvider(gitLab.repository().getProvider());
+            issue.setProviderId(gitLab.repository().getProviderId());
             issue.setNumber((int) (nativeId % 100_000));
             issue.setTitle("Resolve the assigned issue");
             issue.setState(Issue.State.OPEN);
@@ -307,7 +332,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         private Side side(IdentityProvider provider, String serverUrl, User reader) {
             Repository repository = new Repository();
             repository.setNativeId(nativeIds.incrementAndGet());
-            repository.setProvider(provider);
+            repository.setProviderId(Objects.requireNonNull(provider.getId()));
             repository.setName("widgets");
             repository.setNameWithOwner("conversation-context-org/widgets-"
                     + provider.getType().name().toLowerCase(Locale.ROOT));
@@ -344,7 +369,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             person.setAvatarUrl("https://example.com/" + login + ".png");
             person.setHtmlUrl(serverUrl + "/" + login);
             person.setType(User.Type.USER);
-            person.setProvider(provider);
+            person.setProviderId(Objects.requireNonNull(provider.getId()));
             return userRepository.save(person);
         }
 
@@ -354,12 +379,17 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             long nativeId = nativeIds.incrementAndGet();
             PullRequest work = new PullRequest();
             work.setNativeId(nativeId);
-            work.setProvider(repository.getProvider());
+            work.setProviderId(repository.getProviderId());
             work.setNumber((int) (nativeId % 100_000));
             work.setTitle("Pull request " + nativeId);
             work.setState(Issue.State.OPEN);
-            String path =
-                    repository.getProvider().getType() == IdentityProviderType.GITLAB ? "/-/merge_requests/" : "/pull/";
+            String path = gitProviderRepository
+                                    .findById(repository.getProviderId())
+                                    .orElseThrow()
+                                    .getType()
+                            == IdentityProviderType.GITLAB
+                    ? "/-/merge_requests/"
+                    : "/pull/";
             work.setHtmlUrl(repository.getHtmlUrl() + path + nativeId);
             work.setRepository(repository);
             work.setAuthor(side.author());
@@ -374,7 +404,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         private void review(Side side, PullRequest pullRequest, PullRequestReview.State state, boolean dismissed) {
             PullRequestReview review = new PullRequestReview();
             review.setNativeId(nativeIds.incrementAndGet());
-            review.setProvider(pullRequest.getProvider());
+            review.setProviderId(pullRequest.getProviderId());
             review.setState(state);
             review.setDismissed(dismissed);
             review.setPullRequest(pullRequest);

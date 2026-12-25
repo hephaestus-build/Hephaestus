@@ -86,8 +86,10 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
             nativeQuery = true)
     int moveToCanonicalPullRequest(@Param("repositoryId") long repositoryId, @Param("ids") Collection<Long> ids);
 
-    @Query("SELECT c.id AS id, c.nativeId AS nativeId FROM IssueComment c WHERE c.issue.id = :parentId")
-    List<NoteIdProjection> findNoteIdsByParentId(@Param("parentId") long parentId);
+    @Query("SELECT c.id AS id, c.nativeId AS nativeId FROM IssueComment c WHERE c.issue.id = :parentId"
+            + " AND COALESCE(c.createdAt, :createdBefore) <= :createdBefore")
+    List<NoteIdProjection> findNoteIdsByParentId(
+            @Param("parentId") long parentId, @Param("createdBefore") Instant createdBefore);
 
     @WorkspaceAgnostic(
             "GitLab note reconciliation deletes the notes that the provider no longer lists under one shared parent it syncs")
@@ -114,7 +116,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
 
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM IssueComment c WHERE c.nativeId = :nativeId AND c.provider.id = :providerId")
+    @Query("SELECT c FROM IssueComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
     Optional<IssueComment> findForUpdateByNativeIdAndProviderId(
             @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
 
@@ -152,8 +154,8 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
      * set, while the column holds them as PostgreSQL rounded them, so a digest of entities would differ from the
      * same digest taken after commit.
      */
-    @Query("SELECT ic.id AS id, ic.nativeId AS nativeId, a.login AS authorLogin, a.nativeId AS authorNativeId, "
-            + "a.type AS authorType, ic.createdAt AS createdAt, ic.updatedAt AS updatedAt, ic.body AS body "
+    @Query("SELECT ic.id AS id, ic.nativeId AS nativeId, a.id AS authorUserId, a.login AS authorLogin, "
+            + "a.nativeId AS authorNativeId, a.type AS authorType, ic.createdAt AS createdAt, ic.updatedAt AS updatedAt, ic.body AS body "
             + "FROM IssueComment ic LEFT JOIN ic.author a "
             + "WHERE ic.issue.id = :issueId AND ic.body IS NOT NULL AND TRIM(ic.body) <> '' "
             + "ORDER BY ic.createdAt ASC NULLS LAST, ic.id ASC")
@@ -166,6 +168,10 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
         Long getId();
 
         Long getNativeId();
+
+        /** The mirror id of the author; the issue revision digest does not include it. */
+        @Nullable
+        Long getAuthorUserId();
 
         @Nullable
         String getAuthorLogin();

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyRequestBody.PreparedBody;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils.StreamOutcome;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils.UpstreamResult;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -88,13 +89,21 @@ class LlmProxyService {
     /** How long a conversation call can wait out a provider's refusal, as its person is watching. */
     static final Duration TURN_ABSORB_WINDOW = Duration.ofSeconds(30);
 
-    /** How long any other call can. The caller's own retries come on top, and its failure must end the attempt in time. */
+    /** Time for other calls. The caller needs time for retries and must end a failed attempt on time. */
     static final Duration REVIEW_ABSORB_WINDOW = Duration.ofMinutes(2);
 
     private static final String AI_CHOICE_REFUSED = "Your AI choice no longer permits this model in this workspace.";
 
-    /** Names which of the proxy's own rules refused a call, so an in-process caller need not read the refusal's words. */
+    private static final String INPUTS_GONE = "The inputs of this review can no longer be used.";
+
+    /** Names the rule that refused the call so an in-process caller can ignore the response text. */
     static final String REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
+
+    /**
+     * Marks the failure of a call that left for the provider and got no answer: the provider may bill it, and its row
+     * keeps its cost bound. A failure without the mark cost nothing.
+     */
+    static final String UNANSWERED_HEADER = "Hephaestus-Proxy-Unanswered";
 
     /**
      * The words of a stall. They say "timed out", which the review runner's model client retries
@@ -163,8 +172,9 @@ class LlmProxyService {
     }
 
     /**
-     * Serves a sandbox's model call. Only a streamed call is served: a call that does not stream sends nothing until
-     * its whole answer exists, so the proxy's silence bound would cut a long but working generation. The capability probe is bounded below that silence limit and calls {@link #serve} directly.
+     * Serves a sandbox's streamed model call. A call without streaming stays silent until the whole answer is ready.
+     * The silence limit could cut off a long generation. The capability probe runs within that limit and calls
+     * {@link #serve} directly.
      *
      * @param capture receives a copy of each chunk of a streamed answer, before the client does
      */
@@ -348,8 +358,9 @@ class LlmProxyService {
         }
 
         /**
-         * The send was refused before any byte of the last request left, so its provider billed nothing. A busy call
-         * asks again, and each refused try must not keep a cost bound against the workspace's spend.
+         * The send was refused, or no connection was made, before any byte of the last request left, so its provider
+         * billed nothing. A caller asks again, and each such try must not keep a cost bound against the workspace's
+         * spend.
          */
         void notSent() {
             unmeasured = LlmUsageRecorder.CallUsage.NONE;
@@ -372,7 +383,7 @@ class LlmProxyService {
         }
     }
 
-    /** Sent by {@link #forwardWithinScanBudget} instead of an answer, when the call must take its place in line again. */
+    /** Sent by {@link #forwardWithinScanBudget} when the call must wait in line again. */
     private static final class AskAgain extends ResponseEntity<Void> {
         AskAgain() {
             super(HttpStatus.TOO_MANY_REQUESTS);
@@ -380,8 +391,8 @@ class LlmProxyService {
     }
 
     /**
-     * Whether a provider's refusal can wait: nothing went to the caller, and the provider's own pause ends in time. A 503 without {@code Retry-After} may be an outage, which the caller and the
-     * connection's breaker must hear at once.
+     * A refusal can wait if the caller received nothing and the provider's pause ends in time.
+     * A 503 without {@code Retry-After} can indicate an outage. Tell the caller and the connection's breaker at once.
      */
     private static boolean absorbs(UpstreamResult upstream, Duration asked, Instant absorbUntil) {
         byte[] body = upstream.body();
@@ -529,13 +540,10 @@ class LlmProxyService {
             return ResponseEntity.status(502).body("Invalid upstream configuration");
         }
 
+        var model = new LlmModelResolver.ConnectionRef(
+                routing.connectionScope(), routing.connectionId(), routing.modelId(), routing.workspaceId());
         var caller = new LlmCallPermits.Caller(
-                routing.workspaceId(),
-                routing.sourceId(),
-                attempt.number(),
-                new LlmModelResolver.ConnectionRef(
-                        routing.connectionScope(), routing.connectionId(), routing.modelId(), routing.workspaceId()),
-                row.sessionRank());
+                routing.workspaceId(), routing.sourceId(), attempt.number(), model, row.sessionRank());
         BooleanSupplier attemptEnded = () -> !routingService.ownsAttempt(routing);
         LlmCallPermits.Permit poolPermit = callPermits.acquire(
                 credential.callPoolId(), routingService.band(routing), caller, attemptEnded, routing.workDeadline());
@@ -612,12 +620,28 @@ class LlmProxyService {
                 return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
-                if (attempt.sourceType() != UsageSourceType.PRODUCT_FEEDBACK_DRAFT) accounting.budgetHeld(held.purse);
-                // The purse that refused, not always the route's: a turn at unknown rates is instance-funded.
-                String reason = attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
-                        ? "The report draft allowance is unavailable."
-                        : ProxyAccounting.budgetReachedMessage(held.purse);
-                return refusal(spendingRefusal, held.refusal, reason);
+                if (held.purse == null)
+                    return refusal(spendingRefusal, held.refusal, "The report draft allowance is unavailable.");
+                accounting.budgetHeld(held.purse, routing.workspaceId());
+                // A turn at unknown rates is instance-funded even on an own-provider route.
+                if (routing.workspaceId() != null)
+                    return refusal(
+                            spendingRefusal,
+                            held.refusal,
+                            held.reason == LlmBudgetHold.NOT_CHOSEN
+                                    ? held.purse.budgetNotChosenMessage()
+                                    : ProxyAccounting.budgetReachedMessage(held.purse));
+                if (attempt.sourceType() == UsageSourceType.PROBE)
+                    return refusal(
+                            spendingRefusal,
+                            held.refusal,
+                            "The installation budget blocked this test. Check AI usage.");
+                accounting.refused(held.refusal);
+                return errors.providerError(
+                        spendingRefusal,
+                        "draft_budget",
+                        "The installation budget blocked this draft.",
+                        held.refusal.name());
             } catch (RuntimeException failure) {
                 // The call never reached its provider, so the provider's health takes no failure from it.
                 permit.released();
@@ -702,6 +726,8 @@ class LlmProxyService {
                     permit.released();
                     throw e;
                 }
+                boolean unsent = ProxyStreamingUtils.neverConnected(e);
+                if (unsent) row.notSent();
                 // Only a failure before a stream's head reaches here, so nothing has been written to the client.
                 if (attempt.sourceType() == UsageSourceType.PROBE) permit.released();
                 else permit.failed(e);
@@ -716,7 +742,8 @@ class LlmProxyService {
                     if (!routing.conversationTurn())
                         log.warn("LLM upstream stalled for principal {}: {}", routing.principalDescription(), stall);
                     call.failed(new ModelCallFailure(UPSTREAM_STALLED, null));
-                    return errors.providerError(HttpStatus.GATEWAY_TIMEOUT, UPSTREAM_STALLED, stall);
+                    return ProxyStallErrors.unanswered(
+                            errors.providerError(HttpStatus.GATEWAY_TIMEOUT, UPSTREAM_STALLED, stall));
                 }
                 // An anonymous class has no simple name.
                 String failure = e.getClass().getSimpleName();
@@ -735,7 +762,9 @@ class LlmProxyService {
                                 routing.principalDescription(),
                                 e.getClass().getSimpleName());
                     accounting.recordError(routing.apiProtocol());
-                    return ResponseEntity.status(502).body("Upstream provider unreachable");
+                    ResponseEntity<String> unreachable =
+                            ResponseEntity.status(502).body("Upstream provider unreachable");
+                    return unsent ? unreachable : ProxyStallErrors.unanswered(unreachable);
                 }
                 if (!routing.conversationTurn())
                     log.warn(
@@ -745,7 +774,8 @@ class LlmProxyService {
                 accounting.recordError(routing.apiProtocol());
                 // The work deadline is answered as such; any other failure as before.
                 if (workTimeOver(routing)) return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
-                return ResponseEntity.status(502).body("Upstream request failed");
+                ResponseEntity<String> failed = ResponseEntity.status(502).body("Upstream request failed");
+                return unsent ? failed : ProxyStallErrors.unanswered(failed);
             }
 
             if (upstream == null) {
@@ -753,9 +783,10 @@ class LlmProxyService {
                 poolPermit.outcome("cancelled");
                 permit.released();
                 accounting.recordError(routing.apiProtocol());
-                return ResponseEntity.status(502).body("Upstream provider unavailable");
+                return ProxyStallErrors.unanswered(ResponseEntity.status(502).body("Upstream provider unavailable"));
             }
             poolPermit.outcome(outcome(upstream, tap, protocol));
+            resolver.answered(model, credential, upstream.status());
             if (upstream.status() >= 200 && upstream.status() < 300) poolPermit.served(instanceCredential);
             else row.answeredWithError();
             StreamOutcome ended = upstream.streamOutcome();
@@ -936,9 +967,10 @@ class LlmProxyService {
     /**
      * One upstream call.
      *
-     * @param bounds the silence the call is cut after; {@code null} for the client's own read bound, whose timeout is a
-     *     plain upstream failure
-     * @param reviewProtocol the protocol of a review stream that must start supplying model content within the idle interval
+     * @param bounds the silence the call is cut after; {@code null} for the client's own read bound,
+     *     whose timeout is a plain upstream failure
+     * @param reviewProtocol the protocol of a review stream that must start supplying
+     *     model content within the idle interval
      * @param cancelled completes when the attempt's end cancels the call
      * @param served takes the head of a served response, on the transport's event loop
      */
@@ -950,7 +982,13 @@ class LlmProxyService {
             Mono<Void> cancelled,
             ProxyTransportClosure transports,
             @Nullable Consumer<Runnable> admitSend,
-            Consumer<HttpHeaders> served) {}
+            Consumer<HttpHeaders> served) {
+        @Override
+        public String toString() {
+            return "Exchange[uri=" + uri + ", headers=***, bounds=" + bounds + ", reviewProtocol=" + reviewProtocol
+                    + "]";
+        }
+    }
 
     /**
      * One upstream exchange, run on this request thread, which alone writes the servlet response. With a work deadline,
@@ -1030,8 +1068,10 @@ class LlmProxyService {
                     // The refusal reason that a caller reads comes from this gateway's own checks.
                     var responseParts = ProxyStreamingUtils.parts(upstream, null, body)
                             .doOnNext(part -> {
-                                if (part instanceof ProxyStreamingUtils.Head head)
+                                if (part instanceof ProxyStreamingUtils.Head head) {
                                     head.headers().remove(REFUSAL_HEADER);
+                                    head.headers().remove(UNANSWERED_HEADER);
+                                }
                             });
                     LlmApiProtocol reviewProtocol = exchange.reviewProtocol();
                     if (reviewProtocol != null
@@ -1146,9 +1186,10 @@ class LlmProxyService {
     }
 
     /**
-     * The policy's refusal of a call, or null when it may be sent. Team work that no team AI rule permits is answered as
-     * an ended attempt, so every runner stops and stages nothing more ({@code pi-model-failure.ts} reads the text): no
-     * member chose it, so it must not read as an AI choice.
+     * The policy's refusal, or null if the call may proceed. If no team AI rule permits the work, report an ended
+     * attempt. Each runner then stops and stages nothing more. {@code pi-model-failure.ts} reads this text.
+     * No member made this choice, so the text must not attribute it to a member.
+     * If the inputs of a review have to be captured again, the answer is the same, and only the refusal's name differs.
      */
     private @Nullable ResponseEntity<String> policyRefusal(ProxyRouting routing) {
         ProxyRefusal refused = requestPolicy.refusal(routing);
@@ -1160,6 +1201,11 @@ class LlmProxyService {
             requestPolicy.teamWorkRefused(routing);
             return refusal(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
         }
+        if (refused == ProxyRefusal.INPUTS_OUTDATED) {
+            requestPolicy.inputsOutdated(routing);
+            return refusal(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
+        }
+        if (refused == ProxyRefusal.INPUTS_GONE) return refusal(HttpStatus.GONE, refused, INPUTS_GONE);
         return refusal(HttpStatus.FORBIDDEN, refused, AI_CHOICE_REFUSED);
     }
 

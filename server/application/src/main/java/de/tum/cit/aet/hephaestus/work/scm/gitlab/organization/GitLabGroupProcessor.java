@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import java.time.Instant;
@@ -16,8 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Processor for GitLab groups, mapping them to {@link Organization} entities.
  * <p>
- * Uses the JPA find-or-create pattern (consistent with {@code GitHubOrganizationProcessor})
- * to handle both create and update scenarios.
+ * {@link OrganizationService#upsertIdentity} creates the row or stores the group's present path.
  * <p>
  * <b>Key mapping decisions:</b>
  * <ul>
@@ -34,12 +33,11 @@ public class GitLabGroupProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabGroupProcessor.class);
 
     private final OrganizationRepository organizationRepository;
-    private final SourceProviderNamespaces providerNamespaces;
+    private final OrganizationService organizations;
 
-    public GitLabGroupProcessor(
-            OrganizationRepository organizationRepository, SourceProviderNamespaces providerNamespaces) {
+    public GitLabGroupProcessor(OrganizationRepository organizationRepository, OrganizationService organizations) {
+        this.organizations = organizations;
         this.organizationRepository = organizationRepository;
-        this.providerNamespaces = providerNamespaces;
     }
 
     /**
@@ -75,28 +73,19 @@ public class GitLabGroupProcessor {
             return null;
         }
 
-        var existing = organizationRepository.findByNativeIdAndProviderId(nativeId, providerId);
-        Organization organization = existing.orElseGet(() -> {
-            Organization org = new Organization();
-            org.setNativeId(nativeId);
-            org.setProvider(providerNamespaces.referenceForMirror(providerId));
-            org.setCreatedAt(Instant.now());
-            return org;
-        });
+        Organization organization = organizations.upsertIdentity(nativeId, group.fullPath(), providerId);
+        if (organization.getCreatedAt() == null) {
+            organization.setCreatedAt(Instant.now());
+        }
 
         // Update mutable fields
-        organization.setLogin(group.fullPath());
         organization.setName(group.name() != null ? group.name() : group.fullPath());
         organization.setAvatarUrl(group.avatarUrl());
         organization.setHtmlUrl(group.webUrl());
         organization.setLastSyncAt(Instant.now());
 
         Organization saved = organizationRepository.save(organization);
-        if (existing.isEmpty()) {
-            log.debug("Created organization from GitLab group: nativeId={}, login={}", nativeId, group.fullPath());
-        } else {
-            log.debug("Updated organization from GitLab group: nativeId={}, login={}", nativeId, group.fullPath());
-        }
+        log.debug("Stored organization from GitLab group: nativeId={}, login={}", nativeId, group.fullPath());
         return saved;
     }
 }

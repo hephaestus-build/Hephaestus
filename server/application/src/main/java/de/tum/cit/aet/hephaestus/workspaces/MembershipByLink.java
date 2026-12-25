@@ -35,7 +35,7 @@ public class MembershipByLink {
     /**
      * The account, which has no current membership, joins the workspace by its own act through a team project join
      * link: a new membership, or an ended one that comes back, as {@code MEMBER} with a role that a person decided. It
-     * is recorded as an admin's add is. The membership is share-locked until the caller's transaction ends.
+     * is recorded as a created role. The membership is share-locked until the caller's transaction ends.
      *
      * <p>The caller holds the workspace share-locked, which every other membership change locks for update, so no
      * removal, leave or sync runs beside it. Two joins of the same account make one membership. A former admin who

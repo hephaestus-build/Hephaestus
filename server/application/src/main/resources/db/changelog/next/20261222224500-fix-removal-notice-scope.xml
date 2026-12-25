@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797973500000-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="provider_event" columnName="workspace_id"/>
+            <columnExists tableName="provider_event" columnName="provider"/>
+            <columnExists tableName="provider_event" columnName="subject"/>
+            <columnExists tableName="provider_event" columnName="state"/>
+            <columnExists tableName="provider_event" columnName="scope_key"/>
+        </preConditions>
+        <comment>A Slack removal notice of an earlier version gets the scope that the server gives such a notice now. The claim knows a notice by that scope alone, so without it an open or replayed notice of a paused workspace would wait for the resume. Each row gets the same value again on a second run. One scope has at most one leased event. If a notice and another event of its new scope are both leased, the update or its rollback fails and changes nothing. Let a server run until it has taken back the leases, stop it, and try again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE provider_event
+SET scope_key = workspace_id || ':' || regexp_replace(subject, '[^.]*$', 'removal')
+WHERE provider = 'slack' AND workspace_id IS NOT NULL AND state IN ('QUEUED', 'LEASED', 'DEAD')
+    AND subject ~ '^slack[.][^.]+[.]workspace[.](app_uninstalled|tokens_revoked)$'
+    AND scope_key NOT LIKE '%.removal';
+]]></sql>
+        <!-- The earlier version gives each notice the subject without its event as the scope, so the same value also fits a notice that this version stored. -->
+        <rollback><sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE provider_event
+SET scope_key = workspace_id || ':' || regexp_replace(subject, '[.][^.]*$', '')
+WHERE provider = 'slack' AND workspace_id IS NOT NULL AND state IN ('QUEUED', 'LEASED', 'DEAD')
+    AND subject ~ '^slack[.][^.]+[.]workspace[.](app_uninstalled|tokens_revoked)$'
+    AND scope_key LIKE '%.removal';
+]]></sql></rollback>
+    </changeSet>
+</databaseChangeLog>

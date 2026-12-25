@@ -365,6 +365,29 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                     Collection<ConversationEntry.Kind> kinds,
                     Collection<ConversationEntry.Surface> surfaces);
 
+    /**
+     * The newest message of these kinds on these surfaces before a sequence number, also a redacted one: an older message
+     * must not stand in for one that was erased. A message without a text of its own counts only in a turn that is done:
+     * its answer can be the words of a link. In a turn that failed or was stopped, it counts as no answer.
+     */
+    @Query("""
+            SELECT e FROM ConversationEntry e
+            WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq < :seq
+              AND e.kind IN :kinds AND e.surface IN :surfaces
+              AND (e.text <> '' OR e.redactedAt IS NOT NULL OR EXISTS (
+                SELECT t.id FROM ConversationTurn t
+                WHERE t.id = e.turnId AND t.workspaceId = :workspaceId
+                  AND t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.DONE))
+            ORDER BY e.seq DESC
+            LIMIT 1
+            """)
+    Optional<ConversationEntry> findLastAnsweredOrRedacted(
+            @Param("workspaceId") Long workspaceId,
+            @Param("conversationId") UUID conversationId,
+            @Param("seq") long seq,
+            @Param("kinds") Collection<ConversationEntry.Kind> kinds,
+            @Param("surfaces") Collection<ConversationEntry.Surface> surfaces);
+
     @Query("""
             SELECT COUNT(e) AS count, MAX(e.createdAt) AS newest FROM ConversationEntry e
             WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq > :afterSeq
@@ -380,26 +403,6 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("surfaces") Collection<ConversationEntry.Surface> surfaces);
 
     Optional<ConversationEntry> findByWorkspaceIdAndRequestId(Long workspaceId, String requestId);
-
-    /** One message of a turn, as a support share renders it. */
-    record TurnMessage(UUID id, ConversationEntry.Kind kind, String text, Instant createdAt) {}
-
-    /**
-     * The person's question and Hephaestus's answers of one of their turns, in order, as the app shows them: never an
-     * erased or empty message, a tool result or a system entry.
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$TurnMessage(
-                e.id, e.kind, e.text, e.createdAt)
-            FROM ConversationEntry e
-            WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId AND e.turnId = :turnId
-              AND e.kind IN (de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER,
-                             de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)
-              AND e.redactedAt IS NULL AND e.text <> ''
-            ORDER BY e.seq
-            """)
-    List<TurnMessage> findTurnMessages(
-            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("turnId") UUID turnId);
 
     Optional<ConversationEntry> findByWorkspaceIdAndTurnIdAndKind(
             Long workspaceId, UUID turnId, ConversationEntry.Kind kind);
@@ -498,10 +501,18 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * A turn can copy any message it could read. Until those dependencies are known, a removal withholds all earlier
      * model output from replay. Developer messages and digest stimuli are source entries. Old admissions start at zero.
+     *
+     * <p>While the data of a removed tool waits for its erasure date, {@code :removedAt} withholds every entry from
+     * outside Hephaestus and the output of each turn from before the removal, which can copy one. A turn that ran during
+     * the removal had read them too, so the time of the turn counts. A reconnect makes them readable again.
      */
     String MODEL_HISTORY = """
-            (e.kind IN ('USER', 'DIGEST')
-             OR COALESCE(CAST(t.admission ->> 'historyEpoch' AS bigint), 0) = scope.scope_epoch)
+            ((e.kind IN ('USER', 'DIGEST')
+              OR COALESCE(CAST(t.admission ->> 'historyEpoch' AS bigint), 0) = scope.scope_epoch)
+             AND (CAST(:removedAt AS timestamptz) IS NULL
+                  OR (e.surface IN ('APP', 'SYSTEM')
+                      AND (e.kind IN ('USER', 'DIGEST')
+                           OR COALESCE(t.created_at, e.created_at) > CAST(:removedAt AS timestamptz)))))
             """;
 
     String MODEL_HISTORY_JOINS = """
@@ -527,7 +538,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             ORDER BY e.seq
             """, nativeQuery = true)
     List<Head> findHeadsByWorkspaceIdAndConversationId(
-            @Param("workspaceId") Long workspaceId, @Param("conversationId") UUID conversationId);
+            @Param("workspaceId") Long workspaceId,
+            @Param("conversationId") UUID conversationId,
+            @Param("removedAt") @Nullable Instant removedAt);
 
     interface ModelAnchor {
         UUID getId();
@@ -551,9 +564,16 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """ + MODEL_HISTORY_JOINS + """
             WHERE e.workspace_id = :workspaceId AND e.id IN (:ids)
             """, nativeQuery = true)
-    List<ModelAnchor> findModelAnchors(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+    List<ModelAnchor> findModelAnchors(
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") Collection<UUID> ids,
+            @Param("removedAt") @Nullable Instant removedAt);
 
-    /** A search hit: the message and an excerpt of its text around the query's words. */
+    /**
+     * A search hit: the message with its text. Of a text over 300 characters it holds an excerpt around the query's words,
+     * or the start when the search has no query. {@code ts_headline} drops short words at both ends, so a short
+     * message that starts with "No" would lose it.
+     */
     interface SearchHit {
         UUID getId();
 
@@ -578,8 +598,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             value = """
             SELECT e.id AS "id", e.conversation_id AS "conversationId", e.created_at AS "createdAt",
                    e.surface AS "surface", e.kind AS "kind",
-                   CASE WHEN CAST(:query AS text) IS NULL THEN left(e.search_text, 300)
-                        ELSE ts_headline('simple', e.search_text, websearch_to_tsquery('simple', CAST(:query AS text)),
+                   CASE WHEN CAST(:#{#search.query()} AS text) IS NULL OR length(e.search_text) <= 300
+                        THEN left(e.search_text, 300)
+                        ELSE ts_headline('simple', e.search_text, websearch_to_tsquery('simple', CAST(:#{#search.query()} AS text)),
                                          'StartSel="",StopSel="",MaxFragments=1,MaxWords=50,MinWords=20')
                    END AS "excerpt"
             FROM conversation_entry e
@@ -592,25 +613,74 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """ + UNPROVEN + """
               AND
             """ + MODEL_HISTORY + """
-              AND (CAST(:query AS text) IS NULL
-                   OR to_tsvector('simple', e.search_text) @@ websearch_to_tsquery('simple', CAST(:query AS text)))
-              AND (CAST(:before AS timestamptz) IS NULL OR e.created_at < CAST(:before AS timestamptz))
-              AND (CAST(:after AS timestamptz) IS NULL OR e.created_at > CAST(:after AS timestamptz))
-            ORDER BY CASE WHEN CAST(:query AS text) IS NULL THEN 0
+              AND (CAST(:#{#search.query()} AS text) IS NULL
+                   OR to_tsvector('simple', e.search_text) @@ websearch_to_tsquery('simple', CAST(:#{#search.query()} AS text)))
+              AND (CAST(:#{#search.before()} AS timestamptz) IS NULL OR e.created_at < CAST(:#{#search.before()} AS timestamptz))
+              AND (CAST(:#{#search.after()} AS timestamptz) IS NULL OR e.created_at > CAST(:#{#search.after()} AS timestamptz))
+            ORDER BY CASE WHEN CAST(:#{#search.query()} AS text) IS NULL THEN 0
                           ELSE ts_rank(to_tsvector('simple', e.search_text),
-                                       websearch_to_tsquery('simple', CAST(:query AS text))) END DESC,
+                                       websearch_to_tsquery('simple', CAST(:#{#search.query()} AS text))) END DESC,
                      e.created_at DESC, e.id
             LIMIT
             """
-                    + ConversationEntryService.MAX_SEARCH_HITS,
+                    + ConversationSearch.MAX_SEARCH_HITS,
             nativeQuery = true)
     List<SearchHit> searchByWorkspaceId(
             @Param("workspaceId") Long workspaceId,
             @Param("conversationIds") Collection<UUID> conversationIds,
             @Param("surfaces") Collection<String> surfaces,
-            @Param("query") @Nullable String query,
-            @Param("before") @Nullable Instant before,
-            @Param("after") @Nullable Instant after);
+            @Param("search") ConversationSearch.SearchQuery search,
+            @Param("removedAt") @Nullable Instant removedAt);
+
+    /**
+     * Each hit with the messages just before and after it: at most {@code around} on each side, written within an hour
+     * of it, in the order of the conversation. The predicates on {@code e} are those of {@link
+     * #searchByWorkspaceId}, so a message that a search may not return never comes as a neighbour either. A weekly digest
+     * comes only as a hit.
+     */
+    @Query(
+            value = """
+            SELECT near.hit_id AS "hitId", e.id AS "id", e.conversation_id AS "conversationId",
+                   e.created_at AS "createdAt", e.surface AS "surface", e.kind AS "kind",
+                   left(e.search_text, 300) AS "excerpt"
+            FROM (
+                SELECT hit.id AS hit_id, hit.created_at AS hit_at, side.id
+                FROM conversation_entry hit
+                CROSS JOIN LATERAL (
+                    (SELECT n.id FROM conversation_entry n
+                     WHERE n.workspace_id = hit.workspace_id AND n.conversation_id = hit.conversation_id
+                       AND n.seq < hit.seq AND n.kind IN ('USER', 'ANSWER') AND n.search_text <> ''
+                       AND n.surface IN (:surfaces)
+                     ORDER BY n.seq DESC LIMIT :around)
+                    UNION ALL
+                    (SELECT n.id FROM conversation_entry n
+                     WHERE n.workspace_id = hit.workspace_id AND n.conversation_id = hit.conversation_id
+                       AND n.seq >= hit.seq AND (n.id = hit.id OR n.kind IN ('USER', 'ANSWER')) AND n.search_text <> ''
+                       AND n.surface IN (:surfaces)
+                     ORDER BY n.seq LIMIT :around + 1)) side
+                WHERE hit.workspace_id = :workspaceId AND hit.id IN (:hitIds)) near
+            JOIN conversation_entry e ON e.id = near.id
+            """ + MODEL_HISTORY_JOINS + """
+            WHERE e.workspace_id = :workspaceId AND e.surface IN (:surfaces)
+              AND e.created_at BETWEEN near.hit_at - interval '1 hour' AND near.hit_at + interval '1 hour'
+              AND (
+            """ + SHOWN + """
+              ) AND e.redacted_at IS NULL AND NOT
+            """ + UNPROVEN + """
+              AND
+            """ + MODEL_HISTORY + """
+              AND (CAST(:#{#search.before()} AS timestamptz) IS NULL OR e.created_at < CAST(:#{#search.before()} AS timestamptz))
+              AND (CAST(:#{#search.after()} AS timestamptz) IS NULL OR e.created_at > CAST(:#{#search.after()} AS timestamptz))
+            ORDER BY e.conversation_id, e.seq
+            """,
+            nativeQuery = true)
+    List<MessageNearHit> findNearHits(
+            @Param("workspaceId") long workspaceId,
+            @Param("hitIds") Collection<UUID> hitIds,
+            @Param("surfaces") Collection<String> surfaces,
+            @Param("search") ConversationSearch.SearchQuery search,
+            @Param("around") int around,
+            @Param("removedAt") @Nullable Instant removedAt);
 
     /** The entries of a conversation tree that still hold words, of every kind and surface. */
     @Query(value = """
@@ -689,15 +759,22 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
         Instant getCreatedAt();
     }
 
-    /** The tool results of a workspace not erased yet that can copy anyone's data. */
+    /**
+     * The tool results of a workspace that can copy anyone's data: those not erased yet, and those written since
+     * {@code erasedSince} that an earlier redaction erased, such as the Slack retention, which keeps the answers after
+     * them. Without {@code erasedSince}, none of the erased ones.
+     */
     @Query(value = """
             SELECT e.id AS "id", e.created_at AS "createdAt" FROM conversation_entry e
-            WHERE e.workspace_id = :workspaceId AND e.redacted_at IS NULL
+            WHERE e.workspace_id = :workspaceId
+              AND (e.redacted_at IS NULL OR e.created_at >= CAST(:erasedSince AS timestamptz))
               AND (CAST(:cutoff AS timestamptz) IS NULL OR e.created_at <= :cutoff)
               AND
             """ + COPIES_PERSON_DATA, nativeQuery = true)
-    List<CopyingToolResult> findUnredactedCopyingToolResults(
-            @Param("workspaceId") long workspaceId, @Param("cutoff") @Nullable Instant cutoff);
+    List<CopyingToolResult> findCopyingToolResults(
+            @Param("workspaceId") long workspaceId,
+            @Param("cutoff") @Nullable Instant cutoff,
+            @Param("erasedSince") @Nullable Instant erasedSince);
 
     /**
      * The posted messages of Hephaestus among the rows {@code t}: each has a Slack timestamp. {@code q} is the question
@@ -918,30 +995,6 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<UUID> unredactedAmong(@Param("ids") UUID[] ids);
 
     /**
-     * Locks the main conversation row of each tree of the workspace where an attempt read one of these advice revisions
-     * ({@link BasisAdviceEdge}), in id order, as {@link #lockTreesOf} does: the tree of a turn whose current attempt read
-     * one, and of an entry that an earlier attempt stored.
-     */
-    @Query(value = """
-            SELECT c.id FROM conversation c
-            WHERE c.workspace_id = :workspaceId AND c.id IN (
-                SELECT COALESCE(t.parent_conversation_id, t.id)
-                FROM basis_advice_edge b
-                JOIN conversation_turn u ON u.basis_id = b.basis_id AND u.workspace_id = b.workspace_id
-                JOIN conversation t ON t.id = u.conversation_id AND t.workspace_id = b.workspace_id
-                WHERE b.workspace_id = :workspaceId AND b.revision_id = ANY(CAST(:ids AS uuid[]))
-                UNION
-                SELECT COALESCE(t.parent_conversation_id, t.id)
-                FROM basis_advice_edge b
-                JOIN conversation_entry e ON e.basis_id = b.basis_id AND e.workspace_id = b.workspace_id
-                JOIN conversation t ON t.id = e.conversation_id AND t.workspace_id = b.workspace_id
-                WHERE b.workspace_id = :workspaceId AND b.revision_id = ANY(CAST(:ids AS uuid[])))
-            ORDER BY c.id
-            FOR NO KEY UPDATE
-            """, nativeQuery = true)
-    List<UUID> lockTreesOfAdviceReaders(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
-
-    /**
      * Locks the main conversation row of each tree of the workspace where an attempt read one of these sources ({@link
      * BasisSourceEdge}), in id order, as {@link #lockTreesOf} does: the tree of a turn whose current attempt holds a
      * row of one, and of an entry that an attempt with such a row stored.
@@ -974,22 +1027,22 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      * update writes. The tool results that can copy data, and the search results that can quote a message, are selected
      * in materialized CTEs before the joins that compare them with other entries. Under missing statistics, or
      * statistics that say almost no entry holds words (#5784), the planner would otherwise scan every target once per
-     * answer, or every entry of the conversation once per message; an inlined CTE plans as that join again.
+     * answer, or every entry of the conversation once per message; an inlined CTE plans as that join again. The walk to
+     * derived entries starts from one set of IDs: with {@code OR} between two sets, no index can find its first entries.
      */
     String REDACTION_TARGETS = """
             WITH RECURSIVE target AS (
                 SELECT id, conversation_id, seq, kind, turn_id, payload, created_at FROM conversation_entry
                 WHERE id = ANY(CAST(:targets AS uuid[]))
             ), copying AS MATERIALIZED (
-                SELECT e.conversation_id, e.seq, e.turn_id, e.created_at FROM target e
-                WHERE :withCopiedAnswers AND
+                SELECT e.conversation_id, e.seq, e.turn_id, e.created_at FROM conversation_entry e
+                WHERE e.id = ANY(CAST(:ids AS uuid[])) AND :withCopiedAnswers AND
             """ + COPIES_PERSON_DATA + """
             ), derived AS (
                 SELECT a.id, a.conversation_id, a.seq, a.kind
                 FROM copying e
-                JOIN conversation_entry a ON a.conversation_id = e.conversation_id
-                    OR a.conversation_id IN (
-                        SELECT c.id FROM conversation c WHERE c.parent_conversation_id = e.conversation_id)
+                JOIN conversation c ON c.id = e.conversation_id OR c.parent_conversation_id = e.conversation_id
+                JOIN conversation_entry a ON a.conversation_id = c.id
                 WHERE a.kind IN ('ANSWER', 'DIGEST') AND a.redacted_at IS NULL
                   AND ((a.conversation_id = e.conversation_id AND a.seq > e.seq)
                        OR (a.conversation_id <> e.conversation_id AND a.created_at > e.created_at)
@@ -1036,8 +1089,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             ), dependent (id, workspace_id) AS (
                 SELECT e.id, e.workspace_id FROM conversation_entry e
                 WHERE :withDerivedAnswers
-                  AND (e.id IN (SELECT id FROM changed UNION SELECT id FROM covering)
-                       OR e.id = ANY(CAST(:ids AS uuid[])))
+                  AND e.id IN (SELECT id FROM changed UNION SELECT id FROM covering
+                               UNION SELECT unnest(CAST(:ids AS uuid[])))
                 UNION
                 SELECT d.id, d.workspace_id
                 FROM dependent x
@@ -1053,10 +1106,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * Redacts these entries and their copies as {@link ConversationRedaction} describes; without {@code withTargets}, only
-     * the copies. With {@code withCopiedAnswers}, it also redacts the answers after a target tool result that can copy
-     * anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation and of its
-     * threads, and its own turn's. With {@code withDerivedAnswers}, it also redacts every entry derived from one it
-     * redacts: the entries whose basis read one ({@link ConversationBasis}), then the entries derived from those, as far
+     * the copies. With {@code withCopiedAnswers}, it also redacts the answers after a tool result among {@code ids} that
+     * can copy anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation
+     * and of its threads, and its own turn's. A tool result that an earlier redaction erased still leads to them, because
+     * it keeps its row, its tool and its place. With {@code withDerivedAnswers}, it also redacts every entry derived from
+     * one it redacts: the entries whose basis read one ({@link ConversationBasis}), then the entries derived from those, as far
      * as they reach. The walk passes through entries that an earlier redaction erased, also when one of {@code ids} is
      * one, because what derived from them before that redaction still holds their words. Only entries that still hold
      * words change.
@@ -1215,13 +1269,64 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> findQuestionsWithEveryAnswerRedacted(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** Whether a confirmed Slack answer preceded this question in the conversation. */
+    /**
+     * An erased question whose Slack reply goes too.
+     *
+     * @param deletedAt when the question was erased
+     * @param questionTs the Slack timestamp of the question
+     * @param parentEntryId the entry whose Slack thread holds the reply; null at the top level of the DM
+     * @param threadTs the Slack timestamp of that entry
+     * @param answerTs the Slack timestamp of its answer, which outlives the outbox row; null when only that row knows it
+     */
+    record DeletedQuestion(
+            UUID id,
+            long accountId,
+            String teamId,
+            String channelId,
+            Instant deletedAt,
+            @Nullable String questionTs,
+            @Nullable UUID parentEntryId,
+            @Nullable String threadTs,
+            @Nullable String answerTs) {}
+
+    /**
+     * The erased questions among these whose Slack reply goes too: no answer of the turn is left, and the conversation
+     * still knows its Slack DM, which a disconnect clears. The DM is the one that the send of the reply recorded.
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DeletedQuestion(
+                q.id, q.accountId, q.slackPostTeamId, q.slackPostChannelId, q.redactedAt, q.slackTs, c.parentEntryId,
+                (SELECT t.slackTs FROM ConversationEntry t
+                 WHERE t.workspaceId = c.workspaceId AND t.id = c.parentEntryId),
+                (SELECT MAX(p.slackTs) FROM ConversationEntry p
+                 WHERE p.workspaceId = q.workspaceId AND p.turnId = q.turnId
+                   AND p.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER))
+            FROM ConversationEntry q, Conversation c, Conversation m
+            WHERE q.workspaceId = :workspaceId AND q.id IN :ids
+              AND q.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER
+              AND q.redactedAt IS NOT NULL
+              AND q.slackPostTeamId IS NOT NULL AND q.slackPostChannelId IS NOT NULL
+              AND c.id = q.conversationId AND c.workspaceId = q.workspaceId
+              AND m.id = COALESCE(c.parentConversationId, c.id) AND m.workspaceId = c.workspaceId
+              AND m.slackChannelId IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM ConversationEntry a
+                  WHERE a.workspaceId = q.workspaceId AND a.turnId = q.turnId AND a.redactedAt IS NULL
+                    AND a.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)
+            """)
+    List<DeletedQuestion> findDeletedSlackQuestions(
+            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    /**
+     * Whether a confirmed Slack answer preceded this question in the conversation. A turn whose question or answer was
+     * erased does not count: its timestamp can be of a note without the AI line, or of a message that left Slack.
+     */
     @Query("""
         SELECT COUNT(e) > 0 FROM ConversationEntry e
         WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId
           AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER AND e.slackTs IS NOT NULL
+          AND e.redactedAt IS NULL
           AND EXISTS (SELECT q.id FROM ConversationEntry q WHERE q.workspaceId = e.workspaceId
-              AND q.turnId = e.turnId AND q.seq < :seq
+              AND q.turnId = e.turnId AND q.seq < :seq AND q.redactedAt IS NULL
               AND q.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER
               AND q.surface = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Surface.SLACK)
         """)

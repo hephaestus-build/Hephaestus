@@ -2,21 +2,21 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.label;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.label.dto.GitLabLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +48,7 @@ public class GitLabLabelSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabLabelProcessor labelProcessor;
     private final LabelRepository labelRepository;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
 
     public GitLabLabelSyncService(
@@ -56,7 +56,7 @@ public class GitLabLabelSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabLabelProcessor labelProcessor,
             LabelRepository labelRepository,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             GitLabProjectAdmission admission) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -96,13 +96,12 @@ public class GitLabLabelSyncService {
         boolean errorAborted = false;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Reached max pagination pages: scopeId={}, projectPath={}", scopeId, safeProjectPath);
                     break;
                 }
-
-                graphQlClientProvider.acquirePermission();
 
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -116,26 +115,27 @@ public class GitLabLabelSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.LARGE_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+                var pageRead = admission.renewed(read);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_PROJECT_LABELS_DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_LABELS_DOCUMENT)
+                        .variable("fullPath", projectPath)
+                        .variable("first", pageSize)
+                        .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "labels for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     errorAborted = true;
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
+                if (!responseHandler.isWholePageOf(
+                        Objects.requireNonNull(response), read.nativeId(), "project.labels")) {
+                    log.warn(
+                            "Stopped label sync: reason=pageNotWhole, scopeId={}, projectPath={}",
+                            scopeId,
+                            safeProjectPath);
+                    errorAborted = true;
+                    break;
+                }
 
                 @SuppressWarnings({"unchecked", "rawtypes"})
                 List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)
@@ -146,14 +146,14 @@ public class GitLabLabelSyncService {
                     break;
                 }
 
-                ProcessingContext context = ProcessingContext.forSync(scopeId, repository);
+                ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB);
                 for (Map<String, Object> node : nodes) {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> typedNode = node;
                     GitLabLabelDTO dto = GitLabLabelDTO.fromGraphQlNode(typedNode);
                     if (dto != null) {
                         syncedNames.add(dto.title());
-                        Label label = labelProcessor.process(dto, repository, context, read);
+                        Label label = labelProcessor.process(dto, repository, context, pageRead);
                         if (label != null) {
                             totalSynced++;
                         }
@@ -187,7 +187,10 @@ public class GitLabLabelSyncService {
         // Remove stale labels only if sync completed fully
         if (syncComplete) {
             int removedCount = removeStaleLabels(
-                    repository.getId(), syncedNames, ProcessingContext.forSync(scopeId, repository), read);
+                    repository.getId(),
+                    syncedNames,
+                    ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB),
+                    read);
             if (removedCount > 0) {
                 log.info("Removed stale labels: removedCount={}, projectPath={}", removedCount, safeProjectPath);
             }

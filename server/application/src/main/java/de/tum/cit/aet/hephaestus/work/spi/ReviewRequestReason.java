@@ -41,6 +41,14 @@ public enum ReviewRequestReason {
     EVIDENCE_TOO_LARGE,
     /** Consent to read the work is inactive. The occasion can be offered again before its deadline. */
     CONSENT_WITHHELD,
+    /**
+     * A commit of the work names an author, a committer or a co-author who is no known user of the provider, so nobody
+     * can say whether that person allows a review. It says nothing about any person's choice. The occasion is offered
+     * again before its deadline.
+     */
+    COMMIT_AUTHOR_UNKNOWN,
+    /** Hephaestus could not read the commits of the work. The occasion is offered again before its deadline. */
+    COMMITS_UNREADABLE,
     /** The occasion waits in its item's quiet window, which a newer occasion of the item extends up to the cap. */
     QUIET_WINDOW,
     /**

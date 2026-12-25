@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
 import { parse as parseJsonc } from "jsonc-parser";
 import { minimatch } from "minimatch";
@@ -27,7 +24,6 @@ import {
 	runScript,
 	usesHelm,
 } from "./ci-contract-support.ts";
-import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { commandsOf, loadTasks } from "./lib/task-graph.ts";
 
@@ -37,8 +33,8 @@ void describe("ci-contract: kubernetes", () => {
 		const workflow = parseDocument(source);
 		assert.equal(workflow.getIn(["jobs", "Supported-host-smoke"]), undefined);
 		const cluster = job(source, "Kubernetes");
-		assert.match(cluster, /needs\.Docker\.result == 'success'/u);
-		assert.match(cluster, /needs\.Docker\.outputs\.server-digest != ''/u);
+		assert.match(cluster, /needs\.Image-build\.result == 'success'/u);
+		assert.match(cluster, /built-images: \$\{\{ needs\.Image-build\.outputs\.amd64-digests \}\}/u);
 		assert.doesNotMatch(cluster, /needs\.server-package/u);
 		assert.match(cluster, /outputs\.kubernetes == 'true'/u);
 		assert.match(
@@ -46,22 +42,26 @@ void describe("ci-contract: kubernetes", () => {
 			/commit: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u,
 		);
 		assertNeeds(source, "all-ci-passed", "Kubernetes");
-		assert.deepEqual(needsOf(workflow, "Kubernetes"), ["detect-changes", "Docker"]);
+		assert.deepEqual(needsOf(workflow, "Kubernetes"), ["detect-changes", "Image-build"]);
 		assert.ok(
 			needsClosure(workflow, "Kubernetes").has("server-package"),
 			"Images already waits for the packaged JAR",
 		);
 		assert.doesNotMatch(cluster, /application-artifact:/u);
-		for (const digest of ["", `sha256:${"a".repeat(64)}`]) {
+		for (const digests of [
+			"",
+			JSON.stringify({ agent: `sha256:${"a".repeat(64)}` }),
+			JSON.stringify({ server: `sha256:${"a".repeat(64)}` }),
+		]) {
 			assert.equal(
 				jobRuns(workflow, "Kubernetes", "pull_request", {
 					"detect-changes": {
 						result: "success",
 						outputs: { should_skip: "false", publishable: "true", kubernetes: "true" },
 					},
-					Docker: { result: "success", outputs: { "server-digest": digest } },
+					"Image-build": { result: "success", outputs: { "amd64-digests": digests } },
 				}),
-				digest !== "",
+				digests.includes("server"),
 				"a partial image result without the application image cannot start a cluster",
 			);
 		}
@@ -376,52 +376,6 @@ void test("the prepull drill stays on the latest amd64 consumer after flattening
 	}
 });
 
-void test("a nightly eviction failure opens or updates the existing Kubernetes tracking issue", async (context) => {
-	const nightly = parseDocument(await readFile(".github/workflows/kubernetes-nightly.yml", "utf8"));
-	assert.ok(needsOf(nightly, "report").includes("Kubernetes"));
-	assert.equal(nightly.getIn(["jobs", "report", "if"]), "failure()");
-	const script = asString(
-		nightly.getIn(["jobs", "report", "steps", 0, "run"]),
-		"nightly report script",
-	);
-	const directory = await mkdtemp(path.join(tmpdir(), "nightly-eviction-report-"));
-	context.after(async () => rm(directory, { recursive: true, force: true }));
-	const log = path.join(directory, "calls.log");
-	const answer = path.join(directory, "issues.json");
-	await writeFile(
-		path.join(directory, "gh"),
-		`#!/bin/sh\necho "$*" >> "${log}"\n[ "$1 $2" = "issue list" ] && cat "${answer}"\nexit 0\n`,
-	);
-	await chmod(path.join(directory, "gh"), 0o755);
-	for (const existing of [false, true]) {
-		await writeFile(log, "");
-		await writeFile(
-			answer,
-			JSON.stringify(existing ? [{ number: 7, title: "The nightly Kubernetes run failed" }] : []),
-		);
-		const result = spawnSync("bash", ["--noprofile", "--norc", "-c", script], {
-			encoding: "utf8",
-			env: environmentForGitFixture({
-				PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
-				REPOSITORY: "owner/repository",
-				COMMIT: "tested-commit",
-				RUN_URL: "https://example.invalid/run",
-				BUILD: "success",
-				KUBERNETES: "failure",
-				FOOTPRINT: "success",
-				CHART_UPGRADE: "success",
-				SANDBOX_QUALIFICATION: "success",
-			}),
-		});
-		assert.equal(result.status, 0, result.stderr);
-		const calls = await readFile(log, "utf8");
-		assert.match(calls, existing ? /issue comment 7/u : /issue create/u);
-		assert.match(calls, /The nightly Kubernetes run failed/u);
-		assert.match(calls, /tested-commit/u);
-		assert.match(calls, /https:\/\/example.invalid\/run/u);
-	}
-});
-
 void test("an explicit eviction dispatch selects Kubernetes without a Kubernetes path change", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const completions: Record<string, Completion> = Object.fromEntries(
@@ -436,9 +390,9 @@ void test("an explicit eviction dispatch selects Kubernetes without a Kubernetes
 			"queue-run": "",
 		},
 	};
-	completions.Docker = {
+	completions["Image-build"] = {
 		result: "success",
-		outputs: { "server-digest": "sha256:published" },
+		outputs: { "amd64-digests": '{"server":"sha256:built"}' },
 	};
 	for (const eviction of [false, true]) {
 		assert.equal(
@@ -448,7 +402,7 @@ void test("an explicit eviction dispatch selects Kubernetes without a Kubernetes
 			eviction,
 		);
 	}
-	completions.Docker = { result: "failure" };
+	completions["Image-build"] = { result: "failure" };
 	assert.equal(
 		jobRuns(workflow, "Kubernetes", "workflow_dispatch", completions, false, {
 			"eviction-drill": true,

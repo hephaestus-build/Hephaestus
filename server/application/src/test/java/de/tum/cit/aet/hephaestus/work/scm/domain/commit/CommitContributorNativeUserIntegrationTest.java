@@ -134,7 +134,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         return users.save(user);
     }
 
@@ -146,7 +146,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
         created.setNameWithOwner("native/" + name);
         created.setHtmlUrl("https://example.com/native/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositories.save(created);
     }
 

@@ -445,9 +445,9 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(accountId).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("U" + UUID.randomUUID().toString().substring(0, 8));
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.save(identity);
-        return PersonIdentity.of(identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+        return PersonIdentity.of(identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 
     private void join(Workspace workspace, long account, WorkspaceRole role) {

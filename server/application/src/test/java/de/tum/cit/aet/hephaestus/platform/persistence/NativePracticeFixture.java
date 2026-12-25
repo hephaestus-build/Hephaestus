@@ -44,12 +44,12 @@ final class NativePracticeFixture {
         return database;
     }
 
-    /** Seeds the result parent rows into a database that a migration test upgraded only part of the way. */
+    /** Seeds the result parent rows into an existing database. */
     static void seedResultParent(TestDatabase database) {
         seed(database, "result-parent.sql");
     }
 
-    /** Seeds the feedback parent rows into a database that a migration test upgraded only part of the way. */
+    /** Seeds the feedback parent rows into an existing database. */
     static void seedFeedbackParent(TestDatabase database) {
         seed(database, "result-parent.sql");
         seed(database, "feedback-parent.sql");

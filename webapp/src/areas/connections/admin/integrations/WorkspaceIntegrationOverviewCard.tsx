@@ -1,17 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
-import type { ConnectionSyncStatus, IntegrationCatalogEntry } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	IntegrationNoActionReason,
+} from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import type { LoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { definitionFor, isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
-import { useNow } from "@/components/common/use-now";
 import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { repairLinkLabel } from "./connection-problem-copy";
 import { freshnessTone, neverSyncedLabel } from "./sync-format";
 import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
@@ -80,6 +84,11 @@ export function WorkspaceIntegrationOverviewCard({
 }: WorkspaceIntegrationOverviewCardProps) {
 	const detailTo = isKnownValue(DETAIL_ROUTE, entry.kind) ? DETAIL_ROUTE[entry.kind] : undefined;
 	const isConnectionActive = entry.connectionState === "ACTIVE";
+	const offersSync = entry.nextAction === "SYNC";
+	const notEnabled = entry.noActionReason === "NOT_ENABLED";
+	// The page has no control for a repair while the integration is off.
+	const repairable = notEnabled ? undefined : entry.problem;
+	const repairLabel = repairLinkLabel(repairable, entry.kind, entry.displayName);
 
 	return (
 		// `h-full` so a grid of these stretches to one row height and the footer controls line up
@@ -90,8 +99,7 @@ export function WorkspaceIntegrationOverviewCard({
 					{definitionFor(KIND_ICON, entry.kind, <UnknownKindIcon className="size-5" />)}
 					{entry.displayName}
 				</WorkspaceIntegrationCardHeading>
-				{/* Health is what sync reports; beside a token the server cannot read it would only mislead. */}
-				{entry.connected && status && !entry.credentialsUnreadableSince && (
+				{status && !notEnabled && (
 					<CardAction>
 						<WorkspaceConnectionHealthBadge
 							health={status.health}
@@ -103,11 +111,10 @@ export function WorkspaceIntegrationOverviewCard({
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
 				<WorkspaceConnectionStateNotice
-					connectionState={entry.connected ? entry.connectionState : undefined}
-					credentialsUnreadableSince={
-						entry.connected ? entry.credentialsUnreadableSince : undefined
-					}
+					problem={entry.problem}
+					kind={entry.kind}
 					displayName={entry.displayName}
+					notEnabled={notEnabled}
 				/>
 				<OverviewBody
 					workspaceSlug={workspaceSlug}
@@ -117,26 +124,24 @@ export function WorkspaceIntegrationOverviewCard({
 					status={status}
 					statusState={statusState}
 				/>
+				{isConnectionActive && notEnabled && (
+					<p className="text-sm text-muted-foreground">{NO_ACTION_COPY.NOT_ENABLED}</p>
+				)}
 			</CardContent>
 			{isConnectionActive && (
 				<CardFooter
-					className={
-						entry.credentialsUnreadableSince
-							? "mt-auto justify-end gap-2"
-							: "mt-auto justify-between gap-2"
-					}
+					className={offersSync ? "mt-auto justify-between gap-2" : "mt-auto justify-end gap-2"}
 				>
-					{/* This card's trigger only ever enqueues a reconciliation, so that is what it announces.
-					    A sync cannot use a token the server cannot read, so the trigger is not offered then. */}
-					{!entry.credentialsUnreadableSince && (
+					{/* This card's trigger only ever enqueues a reconciliation, so that is what it announces. */}
+					{offersSync && status && statusState.status === "ready" && (
 						<WorkspaceSyncNowButton
 							onClick={onSync}
 							triggeringType={pending ? "RECONCILIATION" : null}
-							activeJob={status?.activeJob}
+							activeJob={status.activeJob}
 							// Only a stopping reconciliation is this trigger's to retry; a backfill or initial
 							// sync stays with its detail page.
 							onRecover={
-								status?.activeJob?.cancelRequested === true &&
+								status.activeJob?.cancelRequested === true &&
 								status.activeJob.type === "RECONCILIATION"
 									? onSync
 									: undefined
@@ -147,9 +152,15 @@ export function WorkspaceIntegrationOverviewCard({
 						<Link
 							to={detailTo}
 							params={{ workspaceSlug }}
-							className={buttonVariants({ size: "sm", variant: "ghost" })}
+							className={buttonVariants({
+								size: "sm",
+								variant: repairLabel === undefined ? "ghost" : "default",
+							})}
 						>
-							View details<span className="sr-only"> for {entry.displayName}</span>
+							{repairLabel ?? "View details"}
+							{repairable?.action !== "RECONNECT" && (
+								<span className="sr-only"> for {entry.displayName}</span>
+							)}
 							<ArrowRightIcon className="size-3.5" />
 						</Link>
 					)}
@@ -168,32 +179,37 @@ interface OverviewBodyProps {
 	statusState: LoadState;
 }
 
-/** What a card offers for a kind with no connection: SCM is chosen at creation, and a kind the instance has not enabled has no connect page. */
-function DisconnectedAction({
+/** A problem needs no words here: the notice above explains it. */
+const NO_ACTION_COPY = {
+	ERASING: "Hephaestus is still erasing the data. It tries again every few minutes.",
+	NOT_ENABLED: "Not enabled on this instance. Ask your instance operator to enable it.",
+	CHOSEN_WITH_WORKSPACE: "Source control is selected when the workspace is created.",
+	PROBLEM: undefined,
+} satisfies Record<IntegrationNoActionReason, string | undefined>;
+
+function NextStep({
 	entry,
-	isScm,
 	detailTo,
 	workspaceSlug,
-}: {
-	entry: IntegrationCatalogEntry;
-	isScm: boolean;
-	detailTo: DetailRoute | undefined;
-	workspaceSlug: string;
-}) {
-	if (isScm) {
-		return (
-			<p className="text-sm text-muted-foreground">
-				Source control is selected when the workspace is created.
-			</p>
-		);
+}: Pick<OverviewBodyProps, "entry" | "detailTo" | "workspaceSlug">) {
+	if (entry.noActionReason !== undefined) {
+		const copy = definitionFor(NO_ACTION_COPY, entry.noActionReason, undefined);
+		return copy !== undefined && <p className="text-sm text-muted-foreground">{copy}</p>;
 	}
-	// A kind that this build does not know has no connect page.
-	if (!entry.connectable || detailTo === undefined) {
-		return <p className="text-sm text-muted-foreground">Not enabled on this instance.</p>;
+	const reconnects = entry.nextAction === "RECONNECT";
+	// A kind that this build does not know has no page to connect it on.
+	if (detailTo === undefined || (entry.nextAction !== "CONNECT" && !reconnects)) {
+		return null;
 	}
 	return (
 		<Link to={detailTo} params={{ workspaceSlug }} className={buttonVariants({ size: "sm" })}>
-			Connect <span className="sr-only">{entry.displayName}</span>
+			{reconnects ? (
+				`Reconnect ${entry.displayName}`
+			) : (
+				<>
+					Connect <span className="sr-only">{entry.displayName}</span>
+				</>
+			)}
 			<ArrowRightIcon className="size-3.5" />
 		</Link>
 	);
@@ -207,27 +223,16 @@ function OverviewBody({
 	status,
 	statusState,
 }: OverviewBodyProps) {
-	const now = useNow();
-	const isScm = entry.kind === "GITHUB" || entry.kind === "GITLAB";
-
-	if (!entry.connected) {
+	if (!isConnectionActive) {
 		return (
 			<div className="space-y-3">
 				<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
 					<PlugZapIcon className="size-4" />
 					Not connected
 				</p>
-				<DisconnectedAction
-					entry={entry}
-					isScm={isScm}
-					detailTo={detailTo}
-					workspaceSlug={workspaceSlug}
-				/>
+				<NextStep entry={entry} detailTo={detailTo} workspaceSlug={workspaceSlug} />
 			</div>
 		);
-	}
-	if (!isConnectionActive || entry.credentialsUnreadableSince) {
-		return null;
 	}
 	if (statusState.status === "loading") {
 		// Two text lines, matching the status strip this resolves into, so the card holds its
@@ -263,7 +268,7 @@ function OverviewBody({
 							Last synced{" "}
 							<RelativeTime
 								value={status.lastSuccessfulSyncAt}
-								tone={freshnessTone(status.lastSuccessfulSyncAt, status.syncIntervalSeconds, now)}
+								tone={freshnessTone(status.freshness)}
 							/>
 						</>
 					) : (

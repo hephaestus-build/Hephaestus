@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -41,7 +41,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -89,7 +88,7 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final String suffix =
@@ -189,7 +188,7 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
         ScopeStamp admitted = storedStamp(opened);
         assertThat(currentIn(admitted, connection)).isTrue();
 
-        owner.update("UPDATE identity SET team_key = ? WHERE id = ?", external, linked);
+        owner.update("UPDATE identity SET provider_team_id = ? WHERE id = ?", external, linked);
 
         assertThat(currentIn(admitted, connection))
                 .as("the link now proves only another team")
@@ -206,15 +205,8 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
         RequestRef opened = Objects.requireNonNull(ask(connection, team, "U3" + suffix, account));
         ScopeStamp admitted = storedStamp(opened);
 
-        connectionService.transition(
-                connections.findById(connection).orElseThrow(),
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "SLACK_APP_UNINSTALLED",
-                        "SYSTEM",
-                        null,
-                        UUID.randomUUID().toString(),
-                        "Audience proof"));
+        ConnectionFixtures.end(
+                connectionLifecycle, connections.findById(connection).orElseThrow());
 
         assertThat(currentIn(admitted, connection)).isFalse();
         assertThat(ask(connection, team, "U3" + suffix, account)).isNull();
@@ -310,20 +302,9 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
     }
 
     private long slackConnection(String team) {
-        var created = connections.saveAndFlush(new Connection(
-                home,
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "Engineering", null, Set.of())));
-        connectionService.transition(
-                created,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        null,
-                        UUID.randomUUID().toString(),
-                        "Audience proof"));
+        var created = connections.saveAndFlush(
+                new Connection(home.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null)));
+        ConnectionFixtures.connect(connectionLifecycle, created);
         return Objects.requireNonNull(created.getId());
     }
 
@@ -335,7 +316,7 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(to).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(slack.getId()));
         identity.setProviderUserKey(slackUser);
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         return Objects.requireNonNull(identities.saveAndFlush(identity).getId());
     }

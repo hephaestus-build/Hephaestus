@@ -1,118 +1,103 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
-import java.util.Objects;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceKinds;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Stream;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
-class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
-    /** A connection that syncs now, or syncs again once its setup ends or it is resumed. */
-    private static final Set<IntegrationState> SYNCING_STATES =
-            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE, IntegrationState.SUSPENDED);
-
-    private final ConnectionService connections;
+class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection, WorkspaceSourceKinds {
+    private final SourceConnections sources;
     private final IdentityProviderLookup identityProviders;
     private final ConnectionQueries connectionQueries;
+    private final ConnectionRepository connections;
 
     WorkspaceSourceConnectionAdapter(
-            ConnectionService connections,
+            SourceConnections sources,
             IdentityProviderLookup identityProviders,
-            ConnectionQueries connectionQueries) {
-        this.connections = connections;
+            ConnectionQueries connectionQueries,
+            ConnectionRepository connections) {
+        this.sources = sources;
         this.identityProviders = identityProviders;
         this.connectionQueries = connectionQueries;
+        this.connections = connections;
     }
 
     @Override
     public Optional<IntegrationKind> activeKind(long workspaceId) {
-        return connections.findActiveProviderKind(workspaceId);
+        return sources.findActive(workspaceId).map(SourceConnection::kind);
+    }
+
+    @Override
+    public Map<Long, IntegrationKind> activeKinds(Collection<Long> workspaceIds) {
+        var active = connections.findActiveWorkspaceConfigs(workspaceIds, SourceConnectionReader.SOURCE_KINDS).stream()
+                .collect(Collectors.groupingBy(WorkspaceConfigRow::workspaceId));
+        var kinds = new HashMap<Long, IntegrationKind>();
+        active.forEach((workspaceId, rows) -> SourceConnectionReader.onlyActive(rows)
+                .filter(row ->
+                        SourceConnectionReader.access(row.kind(), row.config()).isPresent())
+                .ifPresent(row -> kinds.put(workspaceId, row.kind())));
+        return kinds;
     }
 
     @Override
     public boolean credentialRefused(long workspaceId) {
-        return Stream.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB)
-                .flatMap(kind -> connections.findActive(workspaceId, kind).stream())
-                .anyMatch(connection -> connection.getAttentionProblem() == Problem.CREDENTIAL_REVOKED);
+        return sources.findActive(workspaceId)
+                .filter(source -> source.health().credentialRefused())
+                .isPresent();
     }
 
     @Override
     public Optional<Long> appInstallationId(long workspaceId) {
-        return connections.findActiveGitHubAppConfig(workspaceId).map(ConnectionConfig.GitHubAppConfig::installationId);
+        return sources.findActive(workspaceId).map(SourceConnection::installationId);
     }
 
     @Override
     public Optional<SourceInstance> activeInstance(long workspaceId) {
-        var kind = connections.findActiveProviderKind(workspaceId).orElse(null);
-        if (kind == IntegrationKind.GITHUB) {
-            return connections
-                    .findActiveGitHubAppConfig(workspaceId)
-                    .map(config -> Objects.requireNonNullElse(config.serverUrl(), "https://github.com"))
-                    .or(() -> connections
-                            .findActiveGitHubPatConfig(workspaceId)
-                            .map(config -> Objects.requireNonNullElse(config.serverUrl(), "https://github.com")))
-                    .map(url -> new SourceInstance(IntegrationKind.GITHUB, url));
-        }
-        if (kind == IntegrationKind.GITLAB) {
-            return connections
-                    .findActiveGitLabConfig(workspaceId)
-                    .map(config -> new SourceInstance(
-                            IntegrationKind.GITLAB,
-                            Objects.requireNonNullElse(config.serverUrl(), "https://gitlab.com")));
-        }
-        return Optional.empty();
+        return sources.findActive(workspaceId).map(source -> new SourceInstance(source.kind(), source.serverUrl()));
     }
 
     @Override
     public Optional<Long> activeIdentityProviderId(long workspaceId) {
         return activeInstance(workspaceId)
-                .flatMap(instance ->
-                        identityProviders.findId(IdentityProviderType.from(instance.kind()), instance.serverUrl()));
+                .flatMap(instance -> identityProviders.findId(instance.kind().scmProviderType(), instance.serverUrl()));
     }
 
     @Override
     public boolean syncsMembers(long workspaceId) {
         return connectionQueries.findByWorkspaceId(workspaceId).stream()
                 .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
-                        && SYNCING_STATES.contains(connection.state()));
+                        && connection.state() == ConnectionState.ACTIVE);
+    }
+
+    @Override
+    public Optional<Instant> activeCreatedAt(long workspaceId) {
+        return sources.findActive(workspaceId)
+                .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
     }
 
     @Override
     public SyncCredential syncCredential(long workspaceId) {
-        var kind = connections.findActiveProviderKind(workspaceId);
-        if (kind.isEmpty()) {
+        var source = sources.findActive(workspaceId).orElse(null);
+        if (source == null || source.authMode() != AuthMode.ACCESS_TOKEN) {
             return new SyncCredential.NotNeeded();
         }
         try {
-            return switch (kind.get()) {
-                case GITHUB ->
-                    connections.findActiveGitHubPatConfig(workspaceId).isEmpty()
-                            ? new SyncCredential.NotNeeded()
-                            : bearer(workspaceId, IntegrationKind.GITHUB);
-                case GITLAB -> bearer(workspaceId, IntegrationKind.GITLAB);
-                case SLACK, OUTLINE, FIGMA -> new SyncCredential.NotNeeded();
-            };
+            return sources.hasToken(workspaceId, source.kind())
+                    ? new SyncCredential.Present()
+                    : new SyncCredential.Missing(source.kind());
         } catch (CredentialUnreadableException e) {
             return new SyncCredential.Unreadable(e.connectionId(), e.kind());
         }
-    }
-
-    private SyncCredential bearer(long workspaceId, IntegrationKind kind) {
-        boolean present = connections
-                .findActiveBearerToken(workspaceId, kind)
-                .map(BearerToken::token)
-                .map(token -> !token.isBlank())
-                .orElse(false);
-        return present ? new SyncCredential.Present() : new SyncCredential.Missing(kind);
     }
 }

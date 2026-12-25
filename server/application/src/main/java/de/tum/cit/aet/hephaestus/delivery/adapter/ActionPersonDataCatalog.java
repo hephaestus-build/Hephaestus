@@ -68,7 +68,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
                         "agent_action",
                         "agent_action",
                         "(" + OWNED + ") OR (" + ROLE_REFERENCE + ")",
-                        "id,subject_account_id,workspace_id,kind,state,payload,native_recipient,readback_ref,stop_reason,created_at,ended_at",
+                        "id,subject_account_id,workspace_id,kind,state,wanted,seen,payload,native_recipient,readback_ref,stop_reason,created_at,ended_at",
                         "id",
                         "",
                         // Before the stores whose rows an action's end locks, such as a product-feedback filing.
@@ -118,7 +118,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
     public void eraseAccount(long accountId) {
         String identities = jdbc.queryForObject("""
                 SELECT COALESCE(jsonb_agg(jsonb_build_object('providerId', provider_id,
-                    'subject', provider_user_key, 'teamId', NULLIF(team_key, ''))), '[]'::jsonb)::text
+                    'subject', provider_user_key, 'teamId', NULLIF(provider_team_id, ''))), '[]'::jsonb)::text
                 FROM identity WHERE account_id = :account
                 """, Map.of("account", accountId), String.class);
         eraseMatching(Map.of("account", accountId, "identities", Objects.requireNonNull(identities)));

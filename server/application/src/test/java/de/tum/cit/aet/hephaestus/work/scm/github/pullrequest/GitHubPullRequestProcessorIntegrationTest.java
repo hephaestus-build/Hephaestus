@@ -58,6 +58,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -150,7 +151,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         testOrganization.setName("Hephaestus Test");
         testOrganization.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
         testOrganization.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        testOrganization.setProvider(githubProvider);
+        testOrganization.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testOrganization = organizationRepository.save(testOrganization);
 
         // Create repository matching fixture data
@@ -165,7 +166,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(testOrganization);
-        testRepository.setProvider(githubProvider);
+        testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         testWorkspace = new Workspace();
@@ -180,7 +181,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext createContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository);
+        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITHUB);
     }
 
     private GitHubUserDTO createAuthorDto() {
@@ -566,15 +567,15 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(Objects.requireNonNull(retainedComment.getIssue()).getId())
                     .isEqualTo(stubbed.getId());
             assertThat(stored(30).getNativeId()).isEqualTo(PULL_REQUEST_ID);
-            // An older or equally old payload repairs the id and leaves the content it would have
-            // overwritten.
-            assertThat(hydrated.getBody()).isEqualTo(seconds > 0 ? "full body" : "stub body");
-            assertThat(hydrated.getTitle()).isEqualTo(seconds > 0 ? "Test PR #30" : "Comment-first title");
-            assertThat(hydrated.getState()).isEqualTo(seconds > 0 ? Issue.State.OPEN : Issue.State.CLOSED);
+            // An older read repairs the id and leaves the content that it would have overwritten. A sync read at the
+            // stored version began after the stored write, so it replaces the content.
+            assertThat(hydrated.getBody()).isEqualTo(seconds >= 0 ? "full body" : "stub body");
+            assertThat(hydrated.getTitle()).isEqualTo(seconds >= 0 ? "Test PR #30" : "Comment-first title");
+            assertThat(hydrated.getState()).isEqualTo(seconds >= 0 ? Issue.State.OPEN : Issue.State.CLOSED);
             assertThat(hydrated.getHeadRefOid()).isEqualTo("a".repeat(40));
             assertThat(hydrated.getUpdatedAt())
-                    .isEqualTo(seconds > 0 ? stubUpdatedAt.plusSeconds(seconds) : stubUpdatedAt);
-            if (seconds <= 0) {
+                    .isEqualTo(seconds >= 0 ? stubUpdatedAt.plusSeconds(seconds) : stubUpdatedAt);
+            if (seconds < 0) {
                 assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestUpdated.class, testRepository.getId()))
                         .isEmpty();
             }
@@ -630,7 +631,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             IdentityProvider otherProvider = gitProviderRepository.save(
                     new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com"));
             Repository otherRepository = new Repository();
-            otherRepository.setProvider(otherProvider);
+            otherRepository.setProviderId(Objects.requireNonNull(otherProvider.getId()));
             otherRepository.setNativeId(730_001L);
             otherRepository.setName("OtherRepository");
             otherRepository.setNameWithOwner("other/OtherRepository");
@@ -638,7 +639,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             otherRepository.setVisibility(Repository.Visibility.PUBLIC);
             otherRepository = repositoryRepository.save(otherRepository);
             Issue otherIssue = new Issue();
-            otherIssue.setProvider(otherProvider);
+            otherIssue.setProviderId(Objects.requireNonNull(otherProvider.getId()));
             otherIssue.setNativeId(PULL_REQUEST_ID);
             otherIssue.setRepository(otherRepository);
             otherIssue.setNumber(30);
@@ -657,7 +658,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                             .orElseThrow()
                             .getNativeId())
                     .isEqualTo(PULL_REQUEST_ID);
-            assertThat(stored(30).getProvider().getId()).isEqualTo(providerId());
+            assertThat(stored(30).getProviderId()).isEqualTo(providerId());
         }
 
         @Test
@@ -697,7 +698,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             renamed.setUpdatedAt(Instant.now());
             renamed.setPushedAt(Instant.now());
             renamed.setOrganization(testOrganization);
-            renamed.setProvider(githubProvider);
+            renamed.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             return repositoryRepository.save(renamed);
         }
 
@@ -707,7 +708,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             double moved = misfiledCount("moved", "none");
             PullRequest misfiled = Objects.requireNonNull(processor.process(
                     createBasicPullRequestDto(PULL_REQUEST_ID, 40),
-                    ProcessingContext.forSync(testWorkspace.getId(), stale)));
+                    ProcessingContext.forSync(testWorkspace.getId(), stale, IdentityProviderType.GITHUB)));
 
             PullRequest synced = processor.process(
                     createBasicPullRequestDto(PULL_REQUEST_ID, 40, "synced body", stubUpdatedAt), createContext());
@@ -727,7 +728,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             double skipped = misfiledCount("skipped", "idHeldByAnotherRepository");
             PullRequest misfiled = Objects.requireNonNull(processor.process(
                     createBasicPullRequestDto(PULL_REQUEST_ID, 41),
-                    ProcessingContext.forSync(testWorkspace.getId(), stale)));
+                    ProcessingContext.forSync(testWorkspace.getId(), stale, IdentityProviderType.GITHUB)));
             PullRequest stubbed = stub(41);
 
             assertThat(processor.process(
@@ -756,8 +757,9 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(longs = {0, 60})
-    void shouldKeepStoredPullRequestWhenReplayHasAnEqualOrOlderVersion(long secondsNewer) {
+    @CsvSource({"0, true", "60, true", "60, false"})
+    void shouldKeepStoredPullRequestWhenAWebhookReplaysItsVersionOrAnyPayloadIsOlder(
+            long secondsNewer, boolean webhook) {
         Instant replayVersion = Instant.parse("2025-11-01T21:42:45Z");
         GitHubPullRequestDTO replay = createBasicPullRequestDto(9_801L, 62, "Old body", replayVersion);
         PullRequest stored = processor.process(replay, createContext());
@@ -768,7 +770,12 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         pullRequestRepository.saveAndFlush(stored);
         eventListener.clear();
 
-        processor.process(replay, createContext());
+        processor.process(
+                replay,
+                webhook
+                        ? ProcessingContext.forWebhook(
+                                testWorkspace.getId(), testRepository, "edited", IdentityProviderType.GITHUB)
+                        : createContext());
 
         PullRequest actual = pullRequestRepository
                 .findByRepositoryIdAndNumber(testRepository.getId(), 62)
@@ -789,7 +796,9 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             // The webhook wrote GitHub's updated_at first ...
             GitHubPullRequestDTO fromWebhook = createBasicPullRequestDto(FIXTURE_PR_ID, 26);
             PullRequest baseline = processor.process(
-                    fromWebhook, ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "edited"));
+                    fromWebhook,
+                    ProcessingContext.forWebhook(
+                            testWorkspace.getId(), testRepository, "edited", IdentityProviderType.GITHUB));
             assertNotNull(baseline);
             baseline.setUpdatedAt(
                     Objects.requireNonNull(fromWebhook.updatedAt()).plusSeconds(secondsNewer));
@@ -802,7 +811,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             closed.setTitle("Issue #3");
             closed.setState(Issue.State.OPEN);
             closed.setRepository(testRepository);
-            closed.setProvider(githubProvider);
+            closed.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             closed = issueRepository.save(closed);
 
             // ... and the sync row carries the same moment, with what only it reads.
@@ -849,7 +858,10 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     null // requestedTeams
                     );
 
-            processor.process(fromSync, ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "edited"));
+            processor.process(
+                    fromSync,
+                    ProcessingContext.forWebhook(
+                            testWorkspace.getId(), testRepository, "edited", IdentityProviderType.GITHUB));
             PullRequest webhookStored = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 26)
                     .orElseThrow();
@@ -860,8 +872,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             PullRequest result = processor.process(fromSync, createContext());
 
             assertNotNull(result);
-            PullRequest stored =
-                    pullRequestRepository.findByIdWithAllForGate(result.getId()).orElseThrow();
+            PullRequest stored = pullRequestRepository.findById(result.getId()).orElseThrow();
             if (secondsNewer > 0) {
                 assertThat(stored.getReviewDecision()).isEqualTo(initialDecision);
                 assertThat(stored.getMergeStateStatus()).isEqualTo(initialStatus);
@@ -952,7 +963,11 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             Long syncedId = saveSyncedTeam();
             processor.process(
                     Objects.requireNonNull(GitHubPullRequestDTO.fromPullRequest(readBySync(29, 0))),
-                    ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "review_requested")
+                    ProcessingContext.forWebhook(
+                                    testWorkspace.getId(),
+                                    testRepository,
+                                    "review_requested",
+                                    IdentityProviderType.GITHUB)
                             .withObservedAt(storedAt));
             GHPullRequest fewer = readBySync(29, 0);
             GHReviewRequestConnection requests = fewer.getReviewRequests();
@@ -988,10 +1003,10 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             synced.setNativeId(13459148L);
             synced.setName("Hephaetus");
             synced.setSlug("hephaetus");
-            synced.setOrganization(FIXTURE_ORG_LOGIN);
+            synced.setOrganization(testOrganization);
             synced.setHtmlUrl("https://github.com/orgs/" + FIXTURE_ORG_LOGIN + "/teams/hephaetus");
             synced.setPrivacy(Team.Privacy.VISIBLE);
-            synced.setProvider(githubProvider);
+            synced.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             return teamRepository.save(synced).getId();
         }
 
@@ -1312,7 +1327,8 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             // The webhook for the same change sends no description as null.
             processor.processReadyForReview(
                     createBasicPullRequestDto(FIXTURE_PR_ID, 28, null, updatedAt),
-                    ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "ready_for_review"));
+                    ProcessingContext.forWebhook(
+                            testWorkspace.getId(), testRepository, "ready_for_review", IdentityProviderType.GITHUB));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestReady.class, testRepository.getId()))
                     .hasSize(1);

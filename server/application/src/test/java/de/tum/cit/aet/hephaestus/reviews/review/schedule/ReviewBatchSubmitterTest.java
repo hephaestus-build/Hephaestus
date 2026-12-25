@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopesFixtures;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -118,20 +118,14 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         "OUT_OF_REVIEW_SCOPE,OUT_OF_REVIEW_SCOPE",
         "BOT_AUTHOR,BOT_AUTHOR",
         "MEMBER_AI_DECLINED,NO_ACTIVE_PRACTICE",
-        "CONSENT_WITHHELD,ITEM_INELIGIBLE"
+        "CONSENT_WITHHELD,ITEM_INELIGIBLE",
+        "COMMIT_AUTHOR_UNKNOWN,ITEM_INELIGIBLE",
+        "COMMITS_UNREADABLE,SOURCE_UNAVAILABLE"
     })
     void shouldRecordTheEventReasonOfAnIneligibleItem(ReviewRequestReason eventReason, ReviewBatchSkipReason expected) {
         var refusal = new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE, eventReason);
         assertThat(offerRefusedWith(refusal)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(expected));
-    }
-
-    @Test
-    void shouldSkipOnePersonsWorkWhoseAiChoiceKeepsEveryModelWithoutPausingTheBatch() {
-        // The AI choice is private: the batch counts the work as work that no practice could review.
-        assertThat(refusal(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED))
-                .isEqualTo(
-                        new ReviewBatchSubmitter.SubmissionOutcome.Skipped(ReviewBatchSkipReason.NO_ACTIVE_PRACTICE));
     }
 
     @Test
@@ -145,7 +139,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         return offerRefusedWith(
                 switch (reason) {
                     // A refusal of the request (422) names its ReviewRefusal.
-                    case ITEM_INELIGIBLE, REF_UNSUPPORTED, MEMBER_AI_DECLINED ->
+                    case ITEM_INELIGIBLE, REF_UNSUPPORTED ->
                         new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
                     default -> new ReviewRequestRejected(reason, "Unavailable");
                 });

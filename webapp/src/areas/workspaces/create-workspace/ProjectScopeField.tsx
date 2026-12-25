@@ -1,10 +1,6 @@
-import { cn } from "cn";
-import { SearchIcon } from "lucide-react";
-import { type SubmitEvent, useId, useState } from "react";
+import { useId } from "react";
 
 import type { GitLabProject } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Field,
@@ -15,26 +11,10 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "@/components/ui/field";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Skeleton } from "@/components/ui/skeleton";
-import { hasText } from "@/lib/text";
 
+import { PagedChoiceList, type PagedChoices } from "./PagedChoiceList";
 import type { ProjectScope } from "./wizard-context";
-
-/** One page of the group's projects, as the server reads it with the token. */
-export type ProjectChoices =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
-	| {
-			status: "ready";
-			projects: GitLabProject[];
-			/** The page shown, from 1. */
-			page: number;
-			hasNextPage: boolean;
-			/** The search this page answers; empty for the whole group. */
-			search: string;
-	  };
 
 export interface ProjectScopeFieldProps {
 	scope: ProjectScope;
@@ -43,7 +23,7 @@ export interface ProjectScopeFieldProps {
 	selectedIds: readonly number[];
 	onSelectedChange: (projectId: number, selected: boolean) => void;
 	/** The projects to choose from. Shown only while the scope is selected projects. */
-	choices: ProjectChoices;
+	choices: PagedChoices<GitLabProject>;
 	onSearch: (search: string) => void;
 	onPreviousPage: () => void;
 	onNextPage: () => void;
@@ -113,83 +93,24 @@ export function ProjectScopeField({
 function ProjectChoiceList({
 	selectedIds,
 	onSelectedChange,
-	choices,
-	onSearch,
-	onPreviousPage,
-	onNextPage,
+	...list
 }: Omit<ProjectScopeFieldProps, "scope" | "onScopeChange">) {
-	// The search being typed; the list shows the last one sent. It starts from the search the shown
-	// page answers, so returning to selected projects does not show a filtered list under an empty box.
-	const [draft, setDraft] = useState(() => (choices.status === "ready" ? choices.search : ""));
-	const submit = (event: SubmitEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		onSearch(draft.trim());
-	};
 	const count = selectedIds.length;
 
 	return (
-		<div className="flex flex-col gap-3">
-			<form role="search" onSubmit={submit} className="flex gap-2">
-				<InputGroup>
-					<InputGroupAddon>
-						<SearchIcon aria-hidden />
-					</InputGroupAddon>
-					<InputGroupInput
-						type="search"
-						aria-label="Search projects"
-						placeholder="Search projects"
-						value={draft}
-						onChange={(event) => setDraft(event.target.value)}
-					/>
-				</InputGroup>
-				<Button type="submit" variant="outline">
-					Search
-				</Button>
-			</form>
-
-			{/* Exists before its words change, so a screen reader hears each new count. */}
-			<p role="status" className="text-sm text-muted-foreground">
-				{count === 0
+		<PagedChoiceList
+			noun="project"
+			selection={
+				count === 0
 					? "Choose at least one project, or monitor all projects."
-					: `${count} ${count === 1 ? "project" : "projects"} selected`}
-			</p>
-
-			{choices.status === "loading" && (
-				<div className="flex flex-col gap-3" aria-busy="true">
-					<span className="sr-only">Loading projects…</span>
-					{["w-40", "w-56", "w-32"].map((width) => (
-						<div key={width} className="flex items-start gap-3" aria-hidden>
-							<Skeleton className="size-4 shrink-0" />
-							<div className="flex flex-col gap-1.5">
-								<Skeleton className={cn("h-4", width)} />
-								<Skeleton className="h-3 w-48" />
-							</div>
-						</div>
-					))}
-				</div>
-			)}
-
-			{choices.status === "error" && (
-				<QueryErrorAlert
-					error={choices.error}
-					title="We could not load the group’s projects"
-					pending={choices.pending}
-					onRetry={choices.onRetry}
-				/>
-			)}
-
-			{/* About this page only: a page can come back empty while later pages still hold projects. */}
-			{choices.status === "ready" && choices.projects.length === 0 && (
-				<p className="text-sm text-muted-foreground">
-					{hasText(choices.search)
-						? "No matching projects on this page."
-						: "No projects to show on this page."}
-				</p>
-			)}
-
-			{choices.status === "ready" && choices.projects.length > 0 && (
+					: `${count} ${count === 1 ? "project" : "projects"} selected`
+			}
+			errorTitle="We could not load the group’s projects"
+			{...list}
+		>
+			{(projects) => (
 				<FieldGroup aria-label="Projects" role="group" className="gap-3">
-					{choices.projects.map((project) => (
+					{projects.map((project) => (
 						<Field key={project.id} orientation="horizontal">
 							<Checkbox
 								checked={selectedIds.includes(project.id)}
@@ -205,18 +126,6 @@ function ProjectChoiceList({
 					))}
 				</FieldGroup>
 			)}
-
-			{choices.status === "ready" && (choices.page > 1 || choices.hasNextPage) && (
-				<nav aria-label="Project pages" className="flex items-center justify-between gap-2">
-					<Button variant="outline" size="sm" disabled={choices.page <= 1} onClick={onPreviousPage}>
-						Previous page
-					</Button>
-					<span className="text-sm text-muted-foreground">Page {choices.page}</span>
-					<Button variant="outline" size="sm" disabled={!choices.hasNextPage} onClick={onNextPage}>
-						Next page
-					</Button>
-				</nav>
-			)}
-		</div>
+		</PagedChoiceList>
 	);
 }

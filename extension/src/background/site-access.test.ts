@@ -319,6 +319,7 @@ function listed(
 		practicesEnabled: true,
 		providerType,
 		publishesPublicActivity: false,
+		onlyOwner: false,
 		linkHosts: [],
 		status,
 		workspaceSlug: slug,

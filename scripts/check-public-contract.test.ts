@@ -26,6 +26,7 @@ import {
 	API_OPERATION_REGISTRY,
 	apiOperationClassifications,
 	apiOperations,
+	importedOperationIds,
 } from "./lib/api-operation-classification.ts";
 import { parseJson } from "./lib/json.ts";
 
@@ -89,7 +90,7 @@ export const SEVERITIES = ["MAJOR"] as const;
 		"export const definePracticeScript = () => {};\nexport type { Outcome } from './core/practice-script.ts';\n",
 	],
 	[PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED,\n    SYNC_NOT_SUPPORTED;\n}\n"],
-	[TEMPLATE, secretEnv("WEBHOOK_SECRET") + secretEnv("GH_AUTH_TOKEN", true)],
+	[TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true)],
 	[SCM, "export function scm() {}\n"],
 	[CHAT, "export function chat() {}\n"],
 	[DOCS, "export function docs() {}\n"],
@@ -188,8 +189,8 @@ for (const [name, head, expected] of [
 	],
 	[
 		"an optional Secret key made required",
-		after(TEMPLATE, secretEnv("WEBHOOK_SECRET") + secretEnv("GH_AUTH_TOKEN")),
-		/requires the Secret key GH_AUTH_TOKEN/u,
+		after(TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN")),
+		/requires the Secret key GITHUB_CONTRIBUTORS_TOKEN/u,
 	],
 	[
 		"a lost problem type",
@@ -281,8 +282,8 @@ void test("a new required Secret key fails unless a major changeset declares the
 	// The database roles change: one login became an owner and an application login.
 	const head = after(
 		TEMPLATE,
-		secretEnv("WEBHOOK_SECRET") +
-			secretEnv("GH_AUTH_TOKEN", true) +
+		secretEnv("GITHUB_WEBHOOK_SECRET") +
+			secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true) +
 			secretEnv("DATABASE_OWNER_PASSWORD") +
 			secretEnv("DATABASE_APP_PASSWORD"),
 	);
@@ -330,7 +331,7 @@ void test("Secret keys come from secretEnv calls and secretKeyRef blocks", () =>
 	assert.deepEqual(
 		[
 			...secretKeys(`{{ include "hephaestus.secretEnv" (dict "root" . "env" "PGPASSWORD" "key" "DATABASE_ADMIN_PASSWORD") }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "GH_AUTH_TOKEN" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_CONTRIBUTORS_TOKEN" "optional" true) }}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "EXAMPLE_PASSWORD" "optional" true) }}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "EXAMPLE_PASSWORD") }}
 - name: PGBACKREST_PG1_USER
@@ -343,7 +344,7 @@ void test("Secret keys come from secretEnv calls and secretKeyRef blocks", () =>
 		],
 		[
 			["DATABASE_ADMIN_PASSWORD", true],
-			["GH_AUTH_TOKEN", false],
+			["GITHUB_CONTRIBUTORS_TOKEN", false],
 			["EXAMPLE_PASSWORD", true],
 			["DATABASE_ADMIN_USERNAME", false],
 		],
@@ -729,15 +730,15 @@ void test("documented calls accept absolute and relative paths with placeholders
 		[
 			...documentedApiRequests(
 				"GET https://<instance host>/.well-known/oauth-authorization-server\n" +
-					"PUT or DELETE /api/workspaces/<workspace slug>/practice-repository\n" +
+					"PUT or DELETE /api/workspaces/<workspace slug>/admin/team-work/retention\n" +
 					"GET https://hephaestus.example/.well-known/oauth-protected-resource/{resourcePath}\n" +
-					"The /api/workspaces/<slug>/practice-repository path supports changes.",
+					"The /api/workspaces/<slug>/admin/team-work/retention path supports changes.",
 			),
 		],
 		[
 			{ method: "GET", resource: "/.well-known/oauth-authorization-server" },
-			{ method: "PUT", resource: "/api/workspaces/<workspace slug>/practice-repository" },
-			{ method: "DELETE", resource: "/api/workspaces/<workspace slug>/practice-repository" },
+			{ method: "PUT", resource: "/api/workspaces/<workspace slug>/admin/team-work/retention" },
+			{ method: "DELETE", resource: "/api/workspaces/<workspace slug>/admin/team-work/retention" },
 			{ method: "GET", resource: "/.well-known/oauth-protected-resource/{resourcePath}" },
 		],
 	);
@@ -769,30 +770,18 @@ void test("the public operation list covers existing documented methods and exte
 		exclude: ["api/**", "**/*.test.*", "testing/**"],
 	})) {
 		const source = readFileSync(path.join(extension, file), "utf8");
-		for (const match of source.matchAll(
-			/import\s*\{(?<names>[^}]+)\}\s*from\s*["']~\/api\/sdk\.gen["']/gu,
-		)) {
-			const { groups } = match;
-			assert.ok(groups !== undefined);
-			const { names } = groups;
-			assert.ok(names !== undefined && names !== "");
-			for (const binding of names.split(",")) {
-				const name = binding.trim().split(/\s+as\s+/u)[0];
-				if (name === undefined || name === "" || name.startsWith("type ")) {
-					continue;
-				}
-				const operation = operations.get(name);
-				assert.ok(
-					operation !== undefined && operation !== "",
-					`${file} imports unknown SDK operation ${name}`,
-				);
-				imported.add(operation);
-				const classification = classes.get(operation);
-				assert.ok(
-					classification?.access === "public" && classification.callers.includes("extension"),
-					`${file} uses ${operation} without a public classification for the extension`,
-				);
-			}
+		for (const name of importedOperationIds(file, source)) {
+			const operation = operations.get(name);
+			assert.ok(
+				operation !== undefined && operation !== "",
+				`${file} imports unknown SDK operation ${name}`,
+			);
+			imported.add(operation);
+			const classification = classes.get(operation);
+			assert.ok(
+				classification?.access === "public" && classification.callers.includes("extension"),
+				`${file} uses ${operation} without a public classification for the extension`,
+			);
 		}
 	}
 	assert.notEqual(imported.size, 0, "extension operations were not inspected");

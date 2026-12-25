@@ -23,8 +23,15 @@ import org.springframework.transaction.annotation.Transactional;
  *       administrator's account rows, so a row held while waiting for a fence can close a cycle with it (#6190,
  *       #6803). A writer of one account, such as a team join, takes that account's write fence after the workspace
  *       row. That fence holds the account's native keys shared and no ownership key. The only holder of an
- *       exclusive native key is an erasure admission, which locks no workspace row. A claim holds ownership keys
- *       exclusive and then locks workspace rows, but a writer of one account never takes an ownership key.
+ *       exclusive native key is an erasure admission, which locks no workspace row. A sign-in
+ *       or connect holds the ownership key of its identity exclusive before any account or workspace row, and a claim
+ *       in it then locks workspace rows. No writer takes an ownership key after a workspace row that others see: the
+ *       bootstrap of a default workspace takes the keys of its owner and its admin after the row that it has just
+ *       created. A GitHub commit write ({@code ErasedCommitActors.holdNoneErased}) is the second exception: it knows
+ *       the commit's people only once the commit is stored, so it holds their native keys shared after the workspace
+ *       and connection rows, and no ownership key. The erasure admission locks no connection row either. The naming of
+ *       people in a Mentoring Plan is the third: it holds the native keys of all people whom it adds shared after the
+ *       workspace row and before the first account row, and no ownership key.
  *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
  *       withdrawal, a team mentor run, a personal mentor attempt's prepare, dispatch, renewal and commit,
  *       the claim of an unclaimed account and each erasure step
@@ -34,9 +41,10 @@ import org.springframework.transaction.annotation.Transactional;
  *       suspended that workspace first, so a writer that shares it then finds it inactive and locks no account row
  *       after it.
  *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them. A
- *       connection activation registers a namespace, which waits for the copy fence. So an admin connect, reconnect or
- *       resume, an OAuth completion and a GitHub installation wait for that fence before their first row
- *       ({@code SourceProviderNamespaces.holdBeforeConnection}).
+ *       connection activation registers a namespace, which waits for the copy fence. So an admin connect or
+ *       reconnect, an OAuth completion and a GitHub installation wait for that fence before their first row
+ *       ({@code SourceProviderNamespaces.holdBeforeConnection}). The creation of a workspace with a token and the
+ *       bootstrap of a default workspace also do.
  * </ol>
  *
  * <p>Call it before anything else in the transaction locks an account or a workspace row; a member event handler calls
@@ -66,8 +74,7 @@ public class ProviderSyncLocks {
     public Optional<ProviderSync> lockUsers(long workspaceId, Collection<Long> scmUserIds) {
         return hold(
                 workspaceId,
-                scmUserIds.stream()
-                        .flatMap(scmUserId -> providers.actor(scmUserId).stream())
+                providers.actors(scmUserIds).values().stream()
                         .filter(GitProviderRegistry.ActorProfile::human)
                         .map(actor -> new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
                         .toList());

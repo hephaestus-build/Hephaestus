@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
@@ -38,7 +38,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
@@ -126,11 +125,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         otherAccount = accountId(other);
         team = "TPREFS" + TEAMS.incrementAndGet();
         var slack = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.saveAndFlush(slack);
         link(SLACK_USER, account, Instant.now());
     }
@@ -156,7 +152,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(false)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -176,6 +172,26 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
             assertThat(entry.slackAccountConnected()).isFalse();
             assertThat(entry.channelMessagesAllowed()).isFalse();
         });
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldEraseThePersonsMessagesWhileTheDataOfTheRemovedAppWaits() {
+        insertMessage("own.1", account, SLACK_USER);
+        insertMessage("other.1", otherAccount, "UOTHER");
+        var removed = connections.findByWorkspaceId(workspace.getId()).getFirst();
+        ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
+        connections.saveAndFlush(removed);
+        assertThat(preferencesOfTeam())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.removed()).isTrue());
+
+        patch(false).expectStatus().isOk();
+
+        assertThat(messageTimestamps()).containsExactly("other.1");
+        patch(true).expectStatus().isNotFound();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isTrue();
     }
 
     @Test
@@ -221,7 +237,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(false)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -232,6 +248,26 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(preferencesOfTeam())
                 .singleElement()
                 .satisfies(entry -> assertThat(entry.channelMessagesAllowed()).isFalse());
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldKeepWithdrawalWhenAnOldPageTriesToAllowMessagesAfterReauthorization() {
+        link("UNEW", account, null);
+        patch(false).expectStatus().isOk();
+        String previous = Objects.requireNonNull(preferencesOfTeam().getFirst().bindingRevision());
+        assertThat(jdbc.update("""
+                UPDATE connection SET credentials_generation=credentials_generation+1
+                WHERE workspace_id=? AND kind='SLACK' AND provider_team_id=?
+                """, workspace.getId(), team)).isOne();
+        patch(true, null).expectStatus().isEqualTo(409);
+        patch(true, previous).expectStatus().isEqualTo(409);
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+                .isTrue();
+        patch(true).expectStatus().isOk();
+        patch(false, previous).expectStatus().isOk();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+                .isTrue();
     }
 
     @Test
@@ -249,7 +285,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(true)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -270,7 +306,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(false)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -345,7 +381,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(false)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -406,7 +442,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var identity = new Identity();
         identity.setAccount(accountRepository.findById(owner).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setProviderUserKey(slackUserId);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         identity.setDisabledAt(disabledAt);
@@ -414,14 +450,27 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private WebTestClient.ResponseSpec patch(boolean allowed) {
+        String revision = allowed
+                ? preferencesOfTeam().stream()
+                        .findFirst()
+                        .map(WorkspaceSlackPreferencesDTO::bindingRevision)
+                        .orElse(null)
+                : null;
+        return patch(allowed, revision);
+    }
+
+    private WebTestClient.ResponseSpec patch(boolean allowed, @Nullable String revision) {
         return http.patch()
                 .uri("/workspaces/{slug}/slack/me/preferences", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(Map.of("channelMessagesAllowed", allowed))
+                .bodyValue(
+                        revision == null
+                                ? Map.of("channelMessagesAllowed", allowed)
+                                : Map.of("channelMessagesAllowed", allowed, "bindingRevision", revision))
                 .exchange();
     }
 
-    private List<SlackUserWorkspacePreferencesDTO> preferencesOfTeam() {
+    private List<WorkspaceSlackPreferencesDTO> preferencesOfTeam() {
         var all = Objects.requireNonNull(http.get()
                 .uri("/user/slack/preferences")
                 .headers(TestAuthUtils.withCurrentUser())

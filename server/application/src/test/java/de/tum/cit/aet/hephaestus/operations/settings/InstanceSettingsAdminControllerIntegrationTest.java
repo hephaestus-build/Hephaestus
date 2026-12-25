@@ -7,14 +7,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsAdminController.InstanceSettingsDTO;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -140,6 +143,49 @@ class InstanceSettingsAdminControllerIntegrationTest extends AbstractWorkspaceIn
         assertThat(released.silentModeReason())
                 .as("reason is cleared on release")
                 .isNull();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldAskForARecentSignInOnlyToTurnSilentModeOff() {
+        Consumer<HttpHeaders> staleSession =
+                headers -> headers.setBearerAuth("mock-jwt-stale-admin-" + administratorId);
+
+        InstanceSettingsDTO engaged = webTestClient
+                .patch()
+                .uri("/admin/settings/silent-mode")
+                .headers(staleSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("engaged", true))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(InstanceSettingsDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(engaged).isNotNull();
+
+        webTestClient
+                .patch()
+                .uri("/admin/settings/silent-mode")
+                .headers(staleSession)
+                .header(HttpHeaders.IF_MATCH, engaged.etag())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("engaged", false))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+
+        assertThat(silentModeQuery.isSilentModeEngaged()).isTrue();
+        assertThat(authEventRepository.findByAccountSince(
+                        administratorId, Instant.now().minus(Duration.ofMinutes(5))))
+                .filteredOn(event -> event.getResult() == AuthEvent.Result.FAILURE)
+                .singleElement()
+                .extracting(AuthEvent::getEventType)
+                .isEqualTo(AuthEvent.EventType.SILENT_MODE_CHANGED);
     }
 
     @Test

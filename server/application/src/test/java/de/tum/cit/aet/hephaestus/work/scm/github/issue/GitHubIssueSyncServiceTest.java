@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
@@ -20,7 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -51,7 +53,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
         var clients = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(RequestSpec.class);
-        when(clients.forScope(42L)).thenReturn(client);
+        when(clients.forScope(eq(42L), any())).thenReturn(client);
         when(client.documentName("GetRepositoryIssues")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         var connection = new GHIssueConnection();
@@ -73,7 +75,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
                 mock(GitHubIssueProcessor.class),
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
-                transactions,
+                SourceWritesFixture.over(transactions),
                 properties,
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
                 mock(GitHubExceptionClassifier.class),

@@ -6,23 +6,44 @@ import {
 	listPracticeProposalsOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { activatePracticeDraft, dismissPracticeProposal, updatePractice } from "@/api/sdk.gen";
+import {
+	activatePracticeDraft,
+	deletePracticeDraft,
+	dismissPracticeProposal,
+	updatePractice,
+} from "@/api/sdk.gen";
 import type { PracticeProposal } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { WorkspacePracticeProposals } from "@/areas/practices/admin/practices/WorkspacePracticeProposals";
 import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
-import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
-import {
-	usePracticeRepositoryRefresh,
-	useRecentSignIn,
-} from "@/areas/practices/hooks/use-practice-repository";
 import { panelState } from "@/components/common/panel-state";
-import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
+import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import {
+	cancelWorkspaceReads,
+	invalidateWorkspaceReads,
+} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: string }) {
-	const queryClient = useQueryClient();
+/** What putting a draft in use can change: it adds a practice, or a version of one. */
+const PRACTICE_READS = new Set([
+	"listPractices",
+	"getPractice",
+	"getPracticeGuidance",
+	"listPracticeVersions",
+	"listPracticeProposals",
+	"listAdoptablePractices",
+	"listPracticeReleases",
+	"getPracticeRelease",
+	"getFeedbackModeRollup",
+]);
+
+export default function PracticeProposals({
+	workspaceSlug,
+	deletedFocusId,
+}: {
+	workspaceSlug: string;
+	deletedFocusId: string;
+}) {
 	const options = listPracticeProposalsOptions({ path: { workspaceSlug } });
 	const proposals = useQuery({ ...options, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, proposals.isError, proposals.error);
@@ -36,7 +57,7 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 	const versions = Object.fromEntries(
 		(practices.data ?? []).map(({ currentVersion }) => [currentVersion.id, currentVersion]),
 	);
-	const trialId = selected?.ownTrialId;
+	const trialId = selected?.trialState === "ANSWERED" ? selected.ownTrialId : undefined;
 	const [result] = useQueries({
 		queries: (trialId === undefined ? [] : [trialId]).map((id) => ({
 			...getPracticeTrialOptions({ path: { workspaceSlug, trialId: id } }),
@@ -44,8 +65,12 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 			staleTime: 0,
 		})),
 	});
-	const recent = useRecentSignIn();
-	const { refreshPractice } = usePracticeRepositoryRefresh(workspaceSlug);
+	const queryClient = useQueryClient();
+	const refreshPractices = async () => {
+		// A read started before the write must not refill its cache afterward.
+		await cancelWorkspaceReads(queryClient, workspaceSlug, PRACTICE_READS);
+		await invalidateWorkspaceReads(queryClient, workspaceSlug, PRACTICE_READS);
+	};
 	const publish = useMutation({
 		scope: practiceCatalogStructureScope(workspaceSlug),
 		mutationFn: async (proposal: PracticeProposal) => {
@@ -63,23 +88,14 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 		},
 		onSuccess: async (_, proposal) => {
 			select(undefined);
-			await Promise.all([
-				refreshPractice(proposal.slug),
-				refreshPracticeGuidance(queryClient, workspaceSlug, proposal.slug),
-				proposals.refetch(),
-			]);
+			await refreshPractices();
 			toast.success(
 				proposal.state === "DRAFT" ? "Practice put in use with feedback off" : "Practice updated",
 			);
 		},
-		onError: async (problem, proposal) => {
-			const challenge = stepUpChallengeOf(problem);
-			if (challenge) {
-				recent.ask(challenge);
-				return;
-			}
+		onError: async (problem) => {
 			toast.error("We could not save the practice", { description: problemDetailOf(problem) });
-			await Promise.all([refreshPractice(proposal.slug), proposals.refetch()]);
+			await refreshPractices();
 		},
 	});
 	const dismiss = useMutation({
@@ -97,20 +113,33 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 			await proposals.refetch();
 		},
 	});
+	const remove = useMutation({
+		mutationFn: async ({ slug }: PracticeProposal) =>
+			deletePracticeDraft({ path: { workspaceSlug, practiceSlug: slug }, throwOnError: true }),
+		onSuccess: async () => {
+			select(undefined);
+			await proposals.refetch();
+			toast.success("Draft deleted");
+		},
+		onError: async (problem) => {
+			toast.error("We could not delete the draft", { description: problemDetailOf(problem) });
+			await proposals.refetch();
+		},
+	});
 	return (
-		<>
-			<WorkspacePracticeProposals
-				state={panelState(proposals, (rows) => ({ status: "ready" as const, proposals: rows }))}
-				selected={selected}
-				versions={versions}
-				result={result && panelState(result, (trial) => ({ status: "ready" as const, trial }))}
-				pending={publish.isPending}
-				onSelect={select}
-				onPublish={publish.mutate}
-				dismissing={dismiss.isPending}
-				onDismiss={dismiss.mutate}
-			/>
-			<ConfirmAccessDialog {...recent.confirmation} />
-		</>
+		<WorkspacePracticeProposals
+			state={panelState(proposals, (rows) => ({ status: "ready" as const, proposals: rows }))}
+			selected={selected}
+			versions={versions}
+			result={result && panelState(result, (trial) => ({ status: "ready" as const, trial }))}
+			pending={publish.isPending}
+			onSelect={select}
+			onPublish={publish.mutate}
+			dismissing={dismiss.isPending}
+			onDismiss={dismiss.mutate}
+			deleting={remove.isPending}
+			onDelete={remove.mutate}
+			deletedFocusId={deletedFocusId}
+		/>
 	);
 }

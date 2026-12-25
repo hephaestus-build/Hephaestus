@@ -6,8 +6,7 @@ import {
 	getRepositoriesToMonitorOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { practiceSetupLevelFor } from "@/areas/practices/admin/practices/practice-search";
-import { practiceLevel } from "@/areas/reviews/practice-profile/practice-profile-search";
+import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-search";
 import { CommandPalette } from "@/components/command-palette/CommandPalette";
 import {
 	type DataPage,
@@ -16,6 +15,7 @@ import {
 	memberSearchPage,
 	type PalettePage,
 } from "@/components/command-palette/palette-pages";
+import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
@@ -93,9 +93,9 @@ export default function CommandPaletteContainer({
 						name,
 						level: practiceLevel(slug),
 					})),
-					practiceSettings: practiceSettings.data?.map(({ slug, currentVersion, editedIn }) => ({
+					practiceSettings: practiceSettings.data?.map(({ slug, currentVersion }) => ({
 						name: currentVersion.name ?? slug,
-						level: practiceSetupLevelFor(slug, editedIn),
+						level: practiceFormLevel(slug),
 					})),
 					repositories: repositories.data,
 				});

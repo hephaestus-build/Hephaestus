@@ -18,12 +18,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -55,14 +54,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.lrz.de",
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(60),
-                Duration.ofMillis(200),
-                Duration.ofMinutes(5));
-
-        processor = new TestProcessor(gitLabUserService, userRepository, labelRepository, properties);
+        processor = new TestProcessor(gitLabUserService, userRepository, labelRepository);
 
         IdentityProvider gitLabProvider = new IdentityProvider();
         gitLabProvider.setId(2L);
@@ -72,7 +64,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
         testRepo = new Repository();
         testRepo.setId(-246765L);
         testRepo.setNameWithOwner("hephaestustest/demo-repository");
-        testRepo.setProvider(gitLabProvider);
+        testRepo.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
     }
 
     @Nested
@@ -327,11 +319,8 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
     private static class TestProcessor extends BaseGitLabProcessor {
 
         TestProcessor(
-                GitLabUserService gitLabUserService,
-                UserRepository userRepository,
-                LabelRepository labelRepository,
-                GitLabProperties gitLabProperties) {
-            super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+                GitLabUserService gitLabUserService, UserRepository userRepository, LabelRepository labelRepository) {
+            super(gitLabUserService, userRepository, labelRepository);
         }
 
         @Nullable

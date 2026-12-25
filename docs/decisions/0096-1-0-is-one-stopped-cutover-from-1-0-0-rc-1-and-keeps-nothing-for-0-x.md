@@ -8,6 +8,8 @@
 
 **Builds on:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md)
 
+**Amended by:** [ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md)
+
 **Relates to:** [ADR 0092](0092-ci-builds-each-image-once-a-release-signs-one-lock-and-hosts-pull-it.md)
 
 ## Context
@@ -82,6 +84,11 @@ The rows below are what 1.0.0 adds. "Main" is a note in `.migration/` on `main`.
 | [`permit-bands`](../../.migration/permit-bands.md) | Change queries on the `class` and `queue` labels to `band`. | On main ([#4095](https://github.com/hephaestus-build/Hephaestus/pull/4095)) |
 | [Problem responses](../../.migration/problem-response-wire.md) | Read problem fields from the top level of the body. | Main ([#4089](https://github.com/hephaestus-build/Hephaestus/pull/4089)) |
 | [Absent values](../../.migration/public-api-leaves-out-missing-values.md) | Update custom API clients to treat an absent field as missing. | Main ([#4324](https://github.com/hephaestus-build/Hephaestus/pull/4324)) |
+| [Connect an integration](../../.migration/create-connection-contract.md) | Update API callers that connect an integration to the named fields and the new answer. | In review |
+| [Replace a connection token](../../.migration/replace-connection-token.md) | Update API callers that replace a GitHub, GitLab or Outline token to the one request on the connection. | In review |
+| [Disconnect an integration](../../.migration/disconnect-connection.md) | Update API callers that change the state of a connection to the `DELETE` request with `If-Match`. | In review |
+| [Connection problem](../../.migration/connection-problem.md) | Read `problem` instead of the three removed fields of a connection. | In review |
+| [Read what to do next with an integration](../../.migration/integration-next-action.md) | Update API callers that read `connected`, `connectable` or `syncIntervalSeconds`. | In review |
 | [Root HTTPS issuer](../../.migration/root-https-issuer.md), [webhook receiver base](../../.migration/canonical-webhook-origin.md), [Slack callback](../../.migration/slack-canonical-callback.md) | Set a root HTTPS issuer. Remove the webhook URL override. Register the canonical Slack callback. | Main ([#4160](https://github.com/hephaestus-build/Hephaestus/pull/4160)) |
 | [Feedback retention](../../.migration/feedback-retention.md) | Choose the retention. Rename `config.conversationRetention` to `config.feedbackRetention`. | Main ([#4166](https://github.com/hephaestus-build/Hephaestus/pull/4166)) |
 | [Public activity names](../../.migration/public-activity-and-feedback-nav.md) | Turn on **Show contributors without an account** to keep their names on the public page. | Main ([#4155](https://github.com/hephaestus-build/Hephaestus/pull/4155)) |
@@ -199,3 +206,32 @@ This replaces the minimum source of rule 2 and the synchronization of rule 3.
 - **No baseline synchronization.** A database on 1.0.0-rc.1 is below the floor, so `BaselineSynchronization`, its schema pins and their tests are gone.
   The release upgrade test starts from the floor, so its migration-order check from 1.0.0-rc.1 is gone too.
   The guard in `master.xml` stays, because released history never changes (rule 5). A server that migrates at start still meets it.
+
+## Update — 2026-12-23: each upgrade before 1.0.0 may stop the server
+
+Rule 8 starts the rolling rules at 1.0.0, but the checks already applied them between release candidates.
+Each candidate thus needed code or a second release for an old server beside a new one, or a *Stop every role* entry.
+
+- **Each upgrade from a release before 1.0.0 is a stopped upgrade.** The server stops, the release migrates, and the new server starts. To go back, the operator restores the backup.
+- **One condition in `stopEveryRoleEntries` switches the checks off.** The compatibility guard does not fail for a change set.
+  The upgrade test starts no previous release on the new schema. The chart drill checks no claim of it.
+  Deletion was the other option. A person must then restore the checks from Git at 1.0.0.
+  The condition ends by itself.
+- **At 1.0.0, the rolling rules and all three checks come back.** They apply to each upgrade from 1.0.0 or later.
+
+[Before 1.0.0](../contributor/database-migration.mdx#before-100) owns the rule.
+
+## Update — 2026-12-23: the upgrade floor is 1.0.0-rc.31
+
+Production runs 1.0.0-rc.31, so no installation that we know of starts below it.
+
+- **Until 1.0.0, the upgrade floor is 1.0.0-rc.31.** The migrate run refuses an older database, as before. The operator upgrades it to 1.0.0-rc.31 first.
+- **No supported upgrade runs a change set of 1.0.0-rc.31 on stored rows.** The tests that proved only such a conversion are gone. Their checks of current triggers, checks and foreign keys now run on the migrated schema.
+
+## Update — 2026-12-23: one starting schema replaces the released changelogs up to 1.0.0-rc.31
+
+[ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) replaced the baseline of rule 2 and made one exception to rule 5.
+
+- **The precondition of `master.xml` admits two histories.** They are an empty database, and one that has the newest change set of 1.0.0-rc.31.
+  Enforced by: `LiquibaseBaselineIntegrationTest#shouldRefuseWithoutChangesWhenADatabaseIsOlderThanTheStartingSchema` and `#shouldRefuseAFalseIdentityOfTheStartingSchema`, which replace the two tests that rule 2 names.
+- **The second baseline came before 1.0.0, not in a major release.** From 1.0.0 on, rule 5 applies again without an exception.

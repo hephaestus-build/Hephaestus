@@ -51,7 +51,7 @@ Their names contain the namespace and the name of the release, so two releases n
 Without permission to create them, set `priorityClasses.create: false` and name classes that exist ([Priorities](./sandboxes#priorities)).
 
 The migration Job is the only migration owner.
-Each new server Pod waits for the schema before it starts, for up to 10 minutes, while the previous release serves.
+Each new server Pod waits for the schema before it starts, for up to 10 minutes. In a rolling upgrade, the previous release serves in that time.
 The Job is a plain part of the release and not a Helm hook, because a hook would run before the bundled PostgreSQL exists.
 [Database migrations](./runtime-roles#database-migrations) describes the run mode and the wait.
 
@@ -243,13 +243,13 @@ Each integration takes its settings from your values file and its secrets from t
 | --- | --- | --- |
 | GitHub login | `config.github.oauthClientId` | `GITHUB_OAUTH_CLIENT_SECRET` |
 | OpenID Connect login ([Sign in with OpenID Connect](./sign-in-with-openid-connect)) | `config.auth.oidcProviders.<id>` | `OIDC_<ID>_CLIENT_SECRET` |
-| GitHub App | `config.github.appId`, `config.github.appClientId`, `config.github.appInstallationUrl` | `GH_APP_PRIVATE_KEY`, `GH_APP_CLIENT_SECRET` |
+| GitHub App | `config.github.appId`, `config.github.appClientId`, `config.github.appInstallationUrl` | `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_SECRET` |
 | [Figma sign-in and account linking](./configuration-readiness#link-a-figma-account) | `config.figma.oauthClientId` | `FIGMA_OAUTH_CLIENT_SECRET` |
 | GitLab | `config.gitlab.*` | `GITLAB_OAUTH_CLIENT_SECRET` |
-| Slack | `config.slack.*` | `HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET`, `HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET` |
+| Slack | `config.slack.*` | `SLACK_SIGNING_SECRET`, `SLACK_SIGNING_SECRET_PREVIOUS` and `SLACK_SIGNING_SECRET_PREVIOUS_UNTIL` during a rotation, `SLACK_CLIENT_SECRET` |
 | Outline | `config.outline.*` | `OUTLINE_OAUTH_CLIENT_SECRET` |
 | Email | `config.email.*` | `SPRING_MAIL_PASSWORD` |
-| Provider webhooks and connections | None | `WEBHOOK_SECRET`, `WEBHOOK_ROUTING_SECRET`, `HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET` |
+| Provider webhooks and connections | None | `GITHUB_WEBHOOK_SECRET`, `GITHUB_WEBHOOK_SECRET_PREVIOUS` and `GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL` during a rotation, `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY`, `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY` |
 
 ## Gateway routes
 
@@ -331,7 +331,7 @@ When that network is not private to the cluster, use a network plugin that encry
 | Data | Bound | Setting |
 | --- | --- | --- |
 | PostgreSQL | Volume size, 20 GiB by default | `postgresql.persistence.size` |
-| Provider event inbox, in PostgreSQL | 3 days for handled events, 30 days for dead letters | Fixed in the chart. [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) |
+| Provider event inbox, in PostgreSQL | 3 days for handled events, 30 days for failed events | Fixed in the chart. [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) |
 | Server Git mirrors and review clones | `emptyDir` size limit on the node, for each server | `server.gitCache.sizeLimit` |
 | AI spend ledger | Retention | `config.llmUsageRetention` |
 | Conversations, feedback and practice results | Retention | `config.feedbackRetention` |
@@ -426,7 +426,6 @@ After a logical restore, run the database role setup again before you start the 
 The setup reapplies these database grants using the restored migration history.
 
 If a key is missing from the Secret, `helm upgrade` stops and names it.
-It also stops if the Secret holds `DATABASE_USERNAME` or `DATABASE_PASSWORD`. No Hephaestus Pod uses these keys.
 
 The chart script `files/database-roles.sh` sets up the owner and the application role in one `psql` session:
 

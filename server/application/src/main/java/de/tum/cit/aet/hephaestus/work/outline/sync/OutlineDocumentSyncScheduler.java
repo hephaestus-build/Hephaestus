@@ -1,23 +1,26 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,17 +45,20 @@ public class OutlineDocumentSyncScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineDocumentSyncScheduler.class);
 
-    private final ConnectionService connectionService;
+    private final ConnectionQueries queries;
+    private final OutlineAccess access;
     private final OutlineDocumentSyncService syncService;
     private final OutlineCollectionRepository collectionRepository;
     private final SyncJobService syncJobService;
 
     public OutlineDocumentSyncScheduler(
-            ConnectionService connectionService,
+            ConnectionQueries queries,
+            OutlineAccess access,
             OutlineDocumentSyncService syncService,
             OutlineCollectionRepository collectionRepository,
             SyncJobService syncJobService) {
-        this.connectionService = connectionService;
+        this.queries = queries;
+        this.access = access;
         this.syncService = syncService;
         this.collectionRepository = collectionRepository;
         this.syncJobService = syncJobService;
@@ -77,8 +83,8 @@ public class OutlineDocumentSyncScheduler {
     public void catchUp() {
         for (Long workspaceId : collectionRepository.findDistinctWorkspaceIdsWithPendingSync()) {
             try {
-                runReconcileJob(workspaceId, SyncJobTrigger.SYSTEM, handle -> {
-                    syncService.syncPendingCollections(workspaceId, handle);
+                runReconcileJob(workspaceId, SyncJobTrigger.SYSTEM, (grant, handle) -> {
+                    syncService.syncPendingCollections(grant, handle);
                     if (handle != null && handle.isCancellationRequested()) {
                         handle.reportCancelled();
                     }
@@ -99,11 +105,11 @@ public class OutlineDocumentSyncScheduler {
     @WorkspaceAgnostic("Fleet fan-out: enumerates every workspace with an ACTIVE Outline connection")
     public int syncAllNow() {
         List<Long> workspaceIds =
-                connectionService.findWorkspaceIdsWithConnection(IntegrationKind.OUTLINE, IntegrationState.ACTIVE);
+                queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE);
         for (Long workspaceId : workspaceIds) {
             try {
-                runReconcileJob(workspaceId, SyncJobTrigger.SCHEDULED, handle -> {
-                    syncService.syncWorkspace(workspaceId, handle, SyncJobType.RECONCILIATION);
+                runReconcileJob(workspaceId, SyncJobTrigger.SCHEDULED, (grant, handle) -> {
+                    syncService.syncWorkspace(grant, handle, SyncJobType.RECONCILIATION, EventAttempt.none());
                     if (handle != null && handle.isCancellationRequested()) {
                         handle.reportCancelled();
                     }
@@ -126,24 +132,20 @@ public class OutlineDocumentSyncScheduler {
      * silently skipped: nothing to record a job against. A connection that already has an active job is also
      * skipped — the running job IS the record of this pass.
      */
-    private void runReconcileJob(long workspaceId, SyncJobTrigger trigger, Consumer<SyncExecutionHandle> body) {
-        connectionService
-                .findActive(workspaceId, IntegrationKind.OUTLINE)
-                .ifPresent(connection -> runJob(workspaceId, connection, trigger, body));
-    }
-
-    private void runJob(
-            long workspaceId, Connection connection, SyncJobTrigger trigger, Consumer<SyncExecutionHandle> body) {
+    private void runReconcileJob(
+            long workspaceId, SyncJobTrigger trigger, BiConsumer<Grant, SyncExecutionHandle> body) {
+        var grant = access.findActive(workspaceId).orElse(null);
+        if (grant == null) return;
         try {
             syncJobService.run(
                     new SyncJobRequest(
                             workspaceId,
-                            connection.getId(),
+                            grant.connectionId(),
                             IntegrationKind.OUTLINE,
                             SyncJobType.RECONCILIATION,
                             trigger,
                             null),
-                    body);
+                    handle -> body.accept(grant, handle));
         } catch (SyncJobConflictException e) {
             log.debug(
                     "outline.sync: reconcile skipped for workspaceId={} — job {} already active",
@@ -153,51 +155,47 @@ public class OutlineDocumentSyncScheduler {
     }
 
     /**
-     * Full reconcile of a single workspace immediately — the entry point for webhook consumers and async
-     * listeners, which reach the sync service through this bean. Explicitly workspace-SCOPED: it carries no
+     * Full reconcile of a single workspace for a webhook delivery that names no document. A limit of Outline
+     * leaves this method, so that the inbox waits for it. Explicitly workspace-SCOPED: it carries no
      * tenancy bypass, so {@code WorkspaceStatementInspector} stays armed for the whole call (see the class
      * javadoc — these are the paths fed by vendor-supplied ids).
      */
-    public void syncWorkspaceNow(long workspaceId) {
-        syncService.syncWorkspace(workspaceId);
+    public void syncWorkspaceNow(Grant grant, EventAttempt attempt) {
+        syncService.syncWorkspace(grant, attempt);
     }
 
     /**
-     * Same pass as {@link #syncWorkspaceNow(long)}, threading the job's {@link SyncExecutionHandle} so it
-     * sees per-collection progress and can cancel cooperatively — the shape the manual-trigger
-     * {@code OutlineIntegrationSyncRunner} uses. Workspace-scoped, no bypass — see
-     * {@link #syncWorkspaceNow(long)}.
+     * The same pass for a job, which waits for a short limit itself. It threads the job's
+     * {@link SyncExecutionHandle}, so the job sees per-collection progress and can cancel cooperatively — the
+     * shape the manual-trigger {@code OutlineIntegrationSyncRunner} uses. Workspace-scoped, no bypass — see
+     * {@link #syncWorkspaceNow(Grant, EventAttempt)}.
      *
      * <p>{@code type} is forwarded rather than dropped, exactly as the SCM schedulers do: it decides whether
      * a clean enumeration ends by tombstoning that collection's vanished documents. An {@code INITIAL} pass
      * (connect-time) still populates the mirror in full but infers no deletions.
      */
-    public void syncWorkspaceNow(long workspaceId, @Nullable SyncExecutionHandle handle, SyncJobType type) {
-        syncService.syncWorkspace(workspaceId, handle, type);
+    public void syncWorkspaceNow(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
+        // A job names the row it was requested for. Admit it against that exact row when it reaches Outline.
+        access.find(ref)
+                .ifPresentOrElse(
+                        grant -> syncService.syncWorkspace(grant, handle, type, EventAttempt.none()),
+                        () -> handle.reportWarnings(SyncProgress.ofResource(
+                                SyncPhase.CONNECTION, "Connection context is unavailable.", null, null, null)));
     }
 
     /** Targeted single-collection sync; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void syncCollectionNow(long workspaceId, String collectionId) {
-        syncService.syncCollection(workspaceId, collectionId);
+    public void syncCollectionNow(Grant grant, String collectionId) {
+        syncService.syncCollection(grant, collectionId);
     }
 
     /** Webhook targeted document refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void refreshDocumentNow(long workspaceId, String eventName, String documentId) {
-        syncService.refreshDocument(workspaceId, eventName, documentId);
-    }
-
-    /**
-     * Webhook targeted document refresh carrying the delivery's pre-parsed {@code payload.model} (already
-     * authenticated by the envelope's HMAC), letting the sync service skip its own {@code documents.info}
-     * round-trip when the model is usable. Workspace-scoped, no bypass — see {@link #syncWorkspaceNow}.
-     */
     public void refreshDocumentNow(
-            long workspaceId, String eventName, String documentId, @Nullable OutlineDocumentModel prefetchedMeta) {
-        syncService.refreshDocument(workspaceId, eventName, documentId, prefetchedMeta);
+            Grant grant, String eventName, String documentId, OutlineDocumentNotice notice, EventAttempt attempt) {
+        syncService.refreshDocument(grant, eventName, documentId, notice, attempt);
     }
 
     /** Webhook collection-event catalog refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void refreshCollectionCatalogNow(long workspaceId, String eventName, @Nullable String collectionId) {
-        syncService.refreshCollectionCatalog(workspaceId, eventName, collectionId);
+    public void refreshCollectionCatalogNow(Grant grant, EventAttempt attempt) {
+        syncService.refreshCollectionCatalog(grant, attempt);
     }
 }

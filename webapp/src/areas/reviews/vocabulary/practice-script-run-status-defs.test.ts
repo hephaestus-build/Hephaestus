@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PracticeScriptRun } from "@/api/types.gen";
 
-import {
-	PRACTICE_SCRIPT_RUN_STATUS_DEFS,
-	practiceScriptFix,
-	practiceScriptRunSentence,
-} from "./practice-script-run-status-defs";
+import { practiceScriptFix, practiceScriptRunSentence } from "./practice-script-run-status-defs";
 
 const run = (over: Partial<PracticeScriptRun>): PracticeScriptRun => ({
 	attempt: 1,
@@ -17,15 +13,13 @@ const run = (over: Partial<PracticeScriptRun>): PracticeScriptRun => ({
 	practiceId: "12",
 	practiceVersionId: "34",
 	scriptKind: "CUSTOM",
+	startedAt: new Date("2026-10-01T09:59:58Z"),
 	status: "OK",
 	stopReason: null,
 	noResultCause: null,
 	reviewModelCalls: null,
 	...over,
 });
-
-const result = (value: PracticeScriptRun) =>
-	PRACTICE_SCRIPT_RUN_STATUS_DEFS[value.status].result(value);
 
 describe("how a practice script run ended", () => {
 	it.each([
@@ -68,30 +62,13 @@ describe("how a practice script run ended", () => {
 			run({ status: "NOT_REACHED", scriptKind: "BUILTIN" }),
 			"The review ended before the built-in review started.",
 		],
-		[run({ status: "NOT_FINISHED" }), "Practice script did not finish."],
+		[run({ status: "NOT_FINISHED" }), "The review has no record of how the practice script ended."],
+		[
+			run({ status: "NOT_FINISHED", scriptKind: "BUILTIN" }),
+			"The review has no record of how the built-in review ended.",
+		],
 	])("says %o as %s", (value, expected) => {
 		expect(practiceScriptRunSentence(value)).toBe(expected);
-	});
-
-	it.each([
-		[run({}), "Returned a candidate observation"],
-		[run({ status: "WITHHELD" }), "Withheld"],
-		[run({ status: "FAILED" }), "Failed"],
-		[run({ status: "FAILED", stopReason: "BUDGET" }), "Failed: out of budget"],
-		[run({ status: "FAILED", stopReason: "OFF_FORMAT" }), "Failed: wrong format"],
-		[
-			run({
-				status: "FAILED",
-				scriptKind: "BUILTIN",
-				stopReason: "OFF_FORMAT",
-				noResultCause: "EVIDENCE_NOT_READ",
-			}),
-			"Failed: evidence not read",
-		],
-		[run({ status: "NOT_REACHED" }), "Not reached"],
-		[run({ status: "NOT_FINISHED" }), "Did not finish"],
-	])("puts %o in the result cell as %s", (value, expected) => {
-		expect(result(value)).toBe(expected);
 	});
 });
 

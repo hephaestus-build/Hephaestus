@@ -132,3 +132,26 @@ An event whose provider failed on every attempt retried forever, so no alert sho
 An operational failure still spends no budget, but it retries only for `hephaestus.integration.consumer.poison.transient-window` (default 6 hours) from its first such failure.
 The next operational failure after that window makes the row `DEAD`. The row keeps its payload for replay, and `integration.dead_reason` records `transient-window`.
 A counted failure, an expired lease or a replay clears the start of the window. Contention leaves it unchanged.
+
+## Update — 2026-12-22: a provider can delay a retry
+
+A retry after the usual backoff can reach a provider before its rate limit ends.
+The inbox stores the earliest retry time in `available_at`, so another server and a replay honor the wait.
+The inbox limits this wait to 24 hours because a replayed event holds its scope.
+If the wait reaches the end of the transient window, the row becomes `DEAD` without another attempt.
+The log records `provider-limit` in `integration.dead_reason` when the window still has time left.
+
+## Update — 2026-12-23: the inbox settings have new names
+
+The settings are now under `hephaestus.connections.inbox`.
+The limits of a retry are under `retry` instead of `poison`.
+`replay-window` is now `handled-retention`, and `dead-retention` is now `failed-event-retention`.
+The log field `integration.dead_reason` is now `integration.failed_reason`.
+
+## Update — 2026-12-24: a handled event keeps no payload
+
+A `DONE` row kept its payload until the end of its retention, and only the erasure of a person read it.
+The statement that ends an event now also empties its payload.
+The row stays for the same time, so that a provider's redelivery finds it.
+A `QUEUED`, `LEASED` or `DEAD` row keeps its payload for a retry or a replay.
+A row that an admission stores as handled does not pass this statement. The admission decides if it keeps the content.

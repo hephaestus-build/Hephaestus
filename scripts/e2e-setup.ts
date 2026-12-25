@@ -26,7 +26,6 @@ interface Config {
 	pricing: E2ePricing;
 	workspaceSlug: string;
 	accountLogin?: string;
-	accountType: string;
 	username: string;
 	repository?: string;
 	pullRequestId?: number;
@@ -68,7 +67,6 @@ function parseArgs(args: string[]): Map<string, string> {
 		"--llm-output-usd",
 		"--workspace-slug",
 		"--account-login",
-		"--account-type",
 		"--username",
 		"--repo",
 		"--pr-id",
@@ -170,7 +168,6 @@ export function loadConfig(env: Record<string, string | undefined>, args: string
 		pricing,
 		workspaceSlug: get("--workspace-slug", "E2E_WS_SLUG", "e2e"),
 		accountLogin: get("--account-login", "E2E_ACCOUNT_LOGIN") || undefined,
-		accountType: get("--account-type", "E2E_ACCOUNT_TYPE", "ORG"),
 		username: get("--username", "E2E_USERNAME", "e2e"),
 		repository,
 		pullRequestId: pullRequest ? Number(pullRequest) : undefined,
@@ -306,14 +303,14 @@ export async function seedIdentity(
 		);
 		const userId = idField(object(user.rows[0], "SCM user"), "SCM user");
 		const restrictions = await database.query(
-			"SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=$1 AND provider_user_key=$2 AND team_key='' AND kind='ERASED') AS erased",
+			"SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND kind='ERASED') AS erased",
 			[providerId, String(scmId)],
 		);
 		if (restrictions.rows[0]?.erased !== false) {
 			throw new Error("SCM identity processing is suppressed");
 		}
 		const existing = await database.query(
-			"SELECT account_id::text,disabled_at FROM identity WHERE provider_id=$1 AND provider_user_key=$2 AND team_key='' FOR UPDATE",
+			"SELECT account_id::text,disabled_at FROM identity WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' FOR UPDATE",
 			[providerId, String(scmId)],
 		);
 		const active = existing.rows.find((row) => row.disabled_at === null);
@@ -322,12 +319,12 @@ export async function seedIdentity(
 		}
 		if (existing.rows.length === 0) {
 			await database.query(
-				"INSERT INTO identity (account_id, provider_id, provider_user_key, team_key, linked_at, linked_via) VALUES ($1,$2,$3,'',now(),'SIGN_IN') ON CONFLICT (provider_id, provider_user_key, team_key) WHERE disabled_at IS NULL DO NOTHING",
+				"INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_at, linked_via) VALUES ($1,$2,$3,'',now(),'SIGN_IN') ON CONFLICT (provider_id, provider_user_key, provider_team_id) WHERE disabled_at IS NULL DO NOTHING",
 				[accountId, providerId, String(scmId)],
 			);
 		}
 		const linked = await database.query(
-			"SELECT account_id::text FROM identity WHERE provider_id=$1 AND provider_user_key=$2 AND team_key='' AND disabled_at IS NULL",
+			"SELECT account_id::text FROM identity WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND disabled_at IS NULL",
 			[providerId, String(scmId)],
 		);
 		if (linked.rows[0]?.account_id !== String(accountId)) {
@@ -372,9 +369,8 @@ async function ensureWorkspace(
 			workspaceSlug: config.workspaceSlug,
 			displayName: "E2E Practice Detection",
 			accountLogin,
-			accountType: config.accountType,
 			kind: config.provider.toUpperCase(),
-			personalAccessToken: config.pat,
+			accessToken: config.pat,
 			serverUrl: scmOrigin,
 		});
 		workspace = array(await api("GET", "/workspaces"), "workspaces").find(
@@ -403,6 +399,14 @@ async function configureLlm(api: Api, config: Config): Promise<number> {
 		config.llm,
 	);
 	return modelId;
+}
+
+export async function ensureProviderBudget(api: Api, workspaceSlug: string): Promise<void> {
+	const path = `/workspaces/${workspaceSlug}/llm`;
+	const usage = object(await api("GET", `${path}/usage`), "LLM usage");
+	if (textField(usage, "ownProviderBudgetChoice", "LLM usage") === "NOT_CHOSEN") {
+		await api("PUT", `${path}/budget`, { unlimited: true });
+	}
 }
 
 async function assignModels(api: Api, config: Config, modelId: number): Promise<void> {
@@ -476,7 +480,7 @@ export async function definePractices(
 			reviewOn: { events: entry.events, state: {} },
 			appliesWhen: null,
 			about: "AUTHOR",
-			reads: { contract: "3.1.0", sources: needs },
+			reads: { contract: "3.2.0", sources: needs },
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: entry.criteria,
 			script: null,
@@ -513,6 +517,20 @@ export async function definePractices(
 			{ feedbackMode: "AUTOMATIC" },
 		);
 	}
+}
+
+export async function replaceScmToken(
+	api: Api,
+	config: Pick<Config, "pat" | "provider" | "workspaceSlug">,
+): Promise<void> {
+	const path = `/workspaces/${config.workspaceSlug}/connections`;
+	const connection = array(await api("GET", path), "connections").find(
+		(entry) => entry.kind === config.provider.toUpperCase() && entry.state === "ACTIVE",
+	);
+	if (!connection) {
+		throw new Error(`the workspace has no active ${config.provider} connection`);
+	}
+	await api("PUT", `${path}/${idField(connection, "connection")}/token`, { token: config.pat });
 }
 
 async function selectPullRequest(
@@ -583,9 +601,7 @@ async function main(): Promise<void> {
 			scm.scmOrigin,
 		);
 		const workspaceId = idField(workspace, "workspace");
-		await api("PATCH", `/workspaces/${config.workspaceSlug}/token`, {
-			personalAccessToken: config.pat,
-		});
+		await replaceScmToken(api, config);
 		await database.query(
 			"INSERT INTO membership (workspace_id, account_id, role, hidden, joined_at) VALUES ($1,$2,'ADMIN',false,now()) ON CONFLICT (workspace_id,account_id) DO UPDATE SET left_at=NULL,role=CASE WHEN membership.role='OWNER' THEN 'OWNER' ELSE 'ADMIN' END",
 			[workspaceId, accountId],
@@ -606,6 +622,7 @@ async function main(): Promise<void> {
 			},
 		);
 		const modelId = await configureLlm(api, config);
+		await ensureProviderBudget(api, config.workspaceSlug);
 		await assignModels(api, config, modelId);
 		await definePractices(api, config);
 		if (config.repository !== undefined) {

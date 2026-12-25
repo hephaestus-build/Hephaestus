@@ -16,12 +16,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessage;
@@ -56,6 +60,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -82,10 +87,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -103,6 +110,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ThreadItemSource source;
+
+    @Autowired
+    private PersonDataCopyRecorder recorder;
+
+    @Autowired
+    private PersonAiChoices choices;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -210,44 +223,189 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRespectAnAccountWideNoAiChoiceForTheOtherAuthorsCapturedContext() {
+    void shouldLeaveOutOnlyTheTurnOfAnAuthorWhoChoseNoAi() {
         var fixture = fixture();
+        var before = source.pin(fixture.item(), null);
+        chooseNoAi(fixture.secondAccountId());
+
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
+        // The version that a review pinned before the choice holds the words, so no capture reads it any more.
+        assertThatThrownBy(() -> source.capture(before, request()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         var pinned = source.pin(fixture.item(), null);
-        var contextualAuthor = accounts.findById(fixture.secondAccountId()).orElseThrow();
-        contextualAuthor.setAiChoice(AiChoice.NO_AI);
-        contextualAuthor.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(contextualAuthor);
-        assertThat(source.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .isFalse();
+        assertThat(pinned.roles())
+                .as("the author who refuses is not reviewed")
+                .singleElement()
+                .satisfies(role -> assertThat(role.identity().subject()).isEqualTo("U1"));
         var capture = source.capture(pinned, request());
-        assertThat(capture.files()).isEmpty();
-        assertThat(capture.stateOverrides())
-                .containsEntry(
-                        ThreadCaptureSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE));
+        for (var file : capture.files().values())
+            assertThat(new String(file, StandardCharsets.UTF_8)).doesNotContain("Second turn", "U2", "1700000001");
+        assertThat(new String(
+                        Objects.requireNonNull(capture.files().get(ThreadCaptureSource.OUTPUT_KEY)),
+                        StandardCharsets.UTF_8))
+                .contains("First turn", LeftOutWords.MARKER);
+        assertThat(capture.captureLimitations())
+                .containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
+    }
+
+    private enum WriterCase {
+        NO_ACCOUNT(2),
+        NO_CHOICE(2),
+        ANOTHER_CHOICE(2),
+        NO_AI(1),
+        NO_AI_BEHIND_A_DISABLED_LINK(1),
+        NO_AI_IN_ANOTHER_TEAM(2),
+        JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI(1),
+        BLOCKED(2),
+        BLOCKED_WITH_NO_AI(1),
+        ERASED(0),
+        ACCOUNT_BEING_DELETED(0);
+
+        /** Of the two writers, how many a new capture keeps. The second one is the first to go. */
+        private final int writersKept;
+
+        WriterCase(int writersKept) {
+            this.writersKept = writersKept;
+        }
+    }
+
+    /**
+     * The check before a call refuses the second writer exactly when a new capture does not hold their words.
+     */
+    @ParameterizedTest
+    @EnumSource(WriterCase.class)
+    void shouldCaptureAThreadAgainWithOnlyTheWritersThatTheCheckBeforeACallPermits(WriterCase given) {
+        var fixture = fixture();
+        var before = writersOfACapture(fixture.item());
+        assertThat(before).extracting(PersonCopyIdentity::subject).containsExactlyInAnyOrder("U1", "U2");
+        assertThat(choices.anyRefusesAi(before)).isFalse();
+
+        arrange(given, fixture);
+
+        var again = writersOfACapture(fixture.item());
+        assertThat(again)
+                .extracting(PersonCopyIdentity::subject)
+                .containsExactlyInAnyOrderElementsOf(List.of("U1", "U2").subList(0, given.writersKept));
+        assertThat(choices.anyRefusesAi(before)).isEqualTo(given.writersKept < 2);
+        assertThat(choices.anyRefusesAi(again)).isFalse();
+    }
+
+    private void arrange(WriterCase given, Fixture fixture) {
+        long writer = fixture.secondAccountId();
+        Objects.requireNonNull(entities).flush();
+        switch (given) {
+            case NO_CHOICE -> {}
+            case NO_ACCOUNT -> jdbc.update("DELETE FROM identity WHERE account_id=?", writer);
+            case ANOTHER_CHOICE -> choose(writer, AiChoice.CLOUD);
+            case NO_AI -> choose(writer, AiChoice.NO_AI);
+            case NO_AI_BEHIND_A_DISABLED_LINK -> {
+                choose(writer, AiChoice.NO_AI);
+                jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", writer);
+            }
+            case NO_AI_IN_ANOTHER_TEAM -> {
+                var workspace =
+                        workspaces.findById(fixture.item().workspaceId()).orElseThrow();
+                choose(human(workspace, fixture.providerId(), "other-" + fixture.teamId(), "U2"), AiChoice.NO_AI);
+            }
+            case JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI -> {
+                var older = accounts.saveAndFlush(new Account("Older"));
+                choose(Objects.requireNonNull(older.getId()), AiChoice.NO_AI);
+                jdbc.update("UPDATE identity SET account_id=? WHERE account_id=?", older.getId(), writer);
+            }
+            case BLOCKED -> status(writer, Account.Status.BLOCKED);
+            case BLOCKED_WITH_NO_AI -> {
+                choose(writer, AiChoice.NO_AI);
+                status(writer, Account.Status.BLOCKED);
+            }
+            case ERASED -> restrict(fixture);
+            // A deletion restricts each identity of the account in the transaction that ends the account.
+            case ACCOUNT_BEING_DELETED -> {
+                restrict(fixture);
+                status(writer, Account.Status.DELETING);
+            }
+        }
+        Objects.requireNonNull(entities).clear();
+    }
+
+    private void choose(long accountId, AiChoice choice) {
+        jdbc.update("UPDATE account SET ai_choice=?,ai_choice_at=now() WHERE id=?", choice.name(), accountId);
+    }
+
+    private void status(long accountId, Account.Status status) {
+        jdbc.update("UPDATE account SET status=? WHERE id=?", status.name(), accountId);
+    }
+
+    private void restrict(Fixture fixture) {
+        var erased = new IdentityRestriction();
+        erased.setProviderId(fixture.providerId());
+        erased.setProviderUserKey("U2");
+        erased.setProviderTeamId(fixture.teamId());
+        erased.setKind(IdentityRestriction.Kind.ERASED);
+        var entityManager = Objects.requireNonNull(entities);
+        entityManager.persist(erased);
+        entityManager.flush();
+    }
+
+    /** An expected difference: an opt-out is about the ingest of Slack messages, and it is no choice about AI. */
+    @Test
+    void shouldCloseTheThreadForAnOptOutThatTheCheckBeforeACallDoesNotCount() {
+        var fixture = fixture();
+        var before = writersOfACapture(fixture.item());
+
+        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+
+        assertThat(writersOfACapture(fixture.item())).isEmpty();
+        assertThat(choices.anyRefusesAi(before)).isFalse();
+    }
+
+    /** Whose words a new capture copies: nobody's when the thread is withheld. */
+    private List<PersonCopyIdentity> writersOfACapture(ItemRef item) {
+        try (var copied = recorder.begin()) {
+            try {
+                source.capture(source.pin(item, null), request());
+            } catch (ItemCaptureException withheld) {
+                assertThat(withheld.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
+            }
+            return copied.writers();
+        }
+    }
+
+    @Test
+    void shouldWithholdAThreadWhoseAuthorsAllChoseNoAi() {
+        var fixture = fixture();
+        jdbc.update(
+                "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id IN (SELECT author_account_id FROM"
+                        + " slack_message WHERE workspace_id=?)",
+                fixture.item().workspaceId());
+
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
+    }
+
+    private void chooseNoAi(long accountId) {
+        var account = accounts.findById(accountId).orElseThrow();
+        account.setAiChoice(AiChoice.NO_AI);
+        account.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(account);
     }
 
     @Test
     void shouldCountAHumanStandingOverANoAiAuthorUntilAVisibilityControlHidesTheThread() {
         var fixture = fixture();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        var contextualAuthor = accounts.findById(fixture.secondAccountId()).orElseThrow();
-        contextualAuthor.setAiChoice(AiChoice.NO_AI);
-        contextualAuthor.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(contextualAuthor);
+        chooseNoAi(fixture.secondAccountId());
 
-        for (var purpose : SourceUsePurpose.values()) {
-            assertThat(source.permits(fixture.item(), purpose)).isFalse();
-            assertThat(source.permits(fixture.item(), purpose, SourceReadAudience.PROCESSING))
-                    .isFalse();
-        }
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
-        assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
 
         consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
     }
@@ -266,7 +424,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var erased = new IdentityRestriction();
         erased.setProviderId(fixture.providerId());
         erased.setProviderUserKey("U2");
-        erased.setTeamKey(fixture.teamId());
+        erased.setProviderTeamId(fixture.teamId());
         erased.setKind(IdentityRestriction.Kind.ERASED);
         var entityManager = Objects.requireNonNull(entities);
         entityManager.persist(erased);
@@ -295,18 +453,13 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var pinned = source.pin(fixture.item(), null);
         var workspace = workspaces.findById(fixture.item().workspaceId()).orElseThrow();
         var original = connections
-                .findById(Objects.requireNonNull(
-                        Objects.requireNonNull(pinned.integration()).connectionId()))
+                .findById(Objects.requireNonNull(pinned.integration()).connectionId())
                 .orElseThrow();
-        ConnectionFixtures.reachState(original, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(original, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(original);
         String otherTeam = "other-" + UUID.randomUUID();
-        var other = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                otherTeam,
-                new ConnectionConfig.SlackConfig(otherTeam, null, null, Set.of()));
-        ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
+        var other = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(otherTeam, null, null));
+        ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         connections.saveAndFlush(other);
 
         assertThat(source.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -556,6 +709,42 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
+        void shouldReviewTheSameOccasionOnceSlackAcceptsTheRefusedTokenAgain() {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread();
+                var recorded = record(item, clock.instant());
+                changeConnection(
+                        item,
+                        connection -> ConnectionFixtures.report(
+                                connection, ConnectionProblemType.CREDENTIAL_REFUSED, clock.instant()));
+                return recorded;
+            }));
+
+            var waiting = occasion(recording.item(), recording.eventId());
+            assertThat(waiting.getState()).isEqualTo(ItemEventState.RECORDED);
+            assertThat(waiting.getReason()).isNull();
+            assertNoReviewOrResult(recording);
+
+            changeConnection(
+                    recording.item(),
+                    connection -> ConnectionFixtures.endProblem(connection, ConnectionProblemType.CREDENTIAL_REFUSED));
+            offer(recording);
+
+            assertThat(occasion(recording.item(), recording.eventId()).getState())
+                    .isEqualTo(ItemEventState.STARTED);
+            assertThat(reviews.findByWorkspaceIdAndEventId(recording.item().workspaceId(), recording.eventId()))
+                    .isPresent();
+        }
+
+        private void changeConnection(ItemRef item, Consumer<Connection> change) {
+            var connection = connections
+                    .findActive(item.workspaceId(), IntegrationKind.SLACK)
+                    .orElseThrow();
+            change.accept(connection);
+            connections.saveAndFlush(connection);
+        }
+
+        @Test
         void shouldWithholdASettledOccasionWhenSlackReportsTheThreadRemoved() {
             var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 var item = reviewableThread();
@@ -686,12 +875,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                teamId,
-                new ConnectionConfig.SlackConfig(teamId, null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
@@ -728,7 +913,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(account);
         identity.setProviderId(providerId);
         identity.setProviderUserKey(subject);
-        identity.setTeamKey(teamId);
+        identity.setProviderTeamId(teamId);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);
         identities.saveAndFlush(identity);
         long accountId = Objects.requireNonNull(account.getId());
@@ -751,7 +936,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.2.0", 3);
     }
 
     private record Fixture(ItemRef item, long secondAccountId, long providerId, String teamId) {}

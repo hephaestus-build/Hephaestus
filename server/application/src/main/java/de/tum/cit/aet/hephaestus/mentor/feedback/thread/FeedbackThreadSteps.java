@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -17,13 +17,14 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -43,12 +44,12 @@ class FeedbackThreadSteps {
     private final FeedbackThreadResolutionRepository resolutions;
     private final FeedbackCopyRepository copies;
     private final FeedbackRepository feedback;
-    private final ResultRepository results;
+    private final ThreadEvidence results;
     private final FeedbackVisibilityService visibility;
     private final FeedbackBasisRepository basis;
     private final EvidenceAuthorization authorization;
     private final FeedbackThreadEvidence evidence;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final FeedbackThreadStateRepository threadStates;
     private final FeedbackThreadMeters meters;
     private final Clock clock;
@@ -149,7 +150,7 @@ class FeedbackThreadSteps {
                 refusal = FeedbackThreadStopReason.WITHDRAWN;
             else if (!permitted(workspaceId, owner, standing)) refusal = FeedbackThreadStopReason.NOT_PERMITTED;
         }
-        if (refusal == null && !privacy.holdForAccountWrite(developer))
+        if (refusal == null && !removals.holdForAccount(developer, Removals.AccountWrite.CONTENT))
             refusal = FeedbackThreadStopReason.PERSON_SUPPRESSED;
         if (refusal != null) {
             stopped(row, ask, refusal);
@@ -176,6 +177,10 @@ class FeedbackThreadSteps {
                 if (row != null) stopped(row, ask, FeedbackThreadStopReason.UNSUPPORTED);
                 yield new ActionResult.Failed(ActionStopReason.REJECTED);
             }
+            case WRITTEN_BY_ANOTHER_ACCOUNT -> {
+                if (row != null) stopped(row, ask, FeedbackThreadStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+                yield new ActionResult.Failed(ActionStopReason.REJECTED);
+            }
             case REPLIED -> {
                 if (row != null) stopped(row, ask, FeedbackThreadStopReason.REPLIED);
                 yield new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
@@ -191,7 +196,7 @@ class FeedbackThreadSteps {
                 }
                 yield new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
             }
-            case DEFERRED -> new ActionResult.Defer(HELD);
+            case DEFERRED -> new ActionResult.NotWritten(HELD);
             case TRANSIENT -> new ActionResult.Reread(REREAD);
         };
     }
@@ -208,12 +213,13 @@ class FeedbackThreadSteps {
         }
     }
 
-    /** Why the thread must not change now: a person took it over, or its feedback was withdrawn or marked incorrect. */
+    /** Why the thread must not change now: a person took it over, or its feedback was withdrawn, removed or marked incorrect. */
     private @Nullable FeedbackThreadStopReason refusal(FeedbackThreadResolution row, FeedbackCopy copy) {
         if (resolutions.humanControlled(row.getWorkspaceId(), row.getItemId(), row.getThreadRef()))
             return FeedbackThreadStopReason.HUMAN_CONTROLLED;
         // A note whose own evidence a person marked incorrect is being retracted: its thread is no longer the claim.
-        if (visibility.withdrawn(row.getWorkspaceId(), copy.getFeedbackId())
+        if (copy.getRemovalAskedAt() != null
+                || visibility.withdrawn(row.getWorkspaceId(), copy.getFeedbackId())
                 || basis.isIncorrect(row.getWorkspaceId(), copy.getFeedbackId()))
             return FeedbackThreadStopReason.WITHDRAWN;
         return null;
@@ -229,17 +235,15 @@ class FeedbackThreadSteps {
     }
 
     private boolean permitted(long workspaceId, Feedback owner, FeedbackThreadEvidence.Standing standing) {
-        var support = new HashMap<UUID, Result>();
-        results.findBasisOfFeedback(workspaceId, owner.getId()).forEach(result -> support.put(result.getId(), result));
-        results.findByWorkspaceIdAndIdIn(workspaceId, standing.deciding())
-                .forEach(result -> support.put(result.getId(), result));
+        var support = new HashMap<UUID, ResultFacts>();
+        results.basis(workspaceId, owner.getId()).forEach(result -> support.put(result.id(), result));
+        // A deciding result replaces the same result of the basis.
+        results.deciding(workspaceId, standing.deciding()).forEach(result -> support.put(result.id(), result));
         return !support.isEmpty()
                 && authorization
                                 .permitsAll(
                                         workspaceId,
-                                        support.values().stream()
-                                                .map(Result::facts)
-                                                .toList(),
+                                        List.copyOf(support.values()),
                                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)
                                 .size()
                         == support.size();

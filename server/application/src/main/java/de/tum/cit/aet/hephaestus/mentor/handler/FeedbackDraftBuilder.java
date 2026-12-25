@@ -37,10 +37,15 @@ public final class FeedbackDraftBuilder {
 
     private FeedbackDraftBuilder() {}
 
+    /**
+     * @param publicResults the admitted results that may speak on the work: only their quotes supply a link, and only
+     *     their quotes and words a number, to a text there, so that no text on the work shows what a private result found
+     */
     public static List<FeedbackDraft> build(
             ReviewJob job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> admitted,
+            Set<UUID> publicResults,
             List<ResultHistoryEntry> historical,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
         return build(
@@ -52,6 +57,7 @@ public final class FeedbackDraftBuilder {
                         SealedAdmissions.composerModel(job)),
                 request,
                 admitted,
+                publicResults,
                 historical,
                 anchors);
     }
@@ -60,6 +66,7 @@ public final class FeedbackDraftBuilder {
             Source job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> admitted,
+            Set<UUID> publicResults,
             List<ResultHistoryEntry> historical,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
         var allowedResults = Set.copyOf(request.basisResultIds());
@@ -67,10 +74,14 @@ public final class FeedbackDraftBuilder {
         var byId = admitted.stream().collect(Collectors.toMap(AdmittedResultSnapshot::id, Function.identity()));
         var historyById =
                 historical.stream().collect(Collectors.toMap(ResultHistoryEntry::resultId, Function.identity()));
-        var texts = new FeedbackTextPolicy(admitted);
+        var privateTexts = new FeedbackTextPolicy(admitted);
+        var publicTexts = new FeedbackTextPolicy(admitted.stream()
+                .filter(row -> publicResults.contains(row.id()))
+                .toList());
         var drafts = new ArrayList<FeedbackDraft>();
         for (var piece : request.composition()) {
             if (!allowedResults.containsAll(piece.resultIds())) throw new AdmissionConflictException();
+            var texts = piece.destination() == FeedbackDestination.ON_WORK ? publicTexts : privateTexts;
             var refusal = texts.refusal(piece, verifiedCounts(piece, byId, historical));
             if (refusal != null) {
                 log.info(
@@ -79,8 +90,27 @@ public final class FeedbackDraftBuilder {
                         job.jobId(),
                         refusal.rule(),
                         refusal.field());
+                // The model has only a few tries for the package, so it learns of every refused piece at once.
+                var corrections = new ArrayList<String>();
+                for (var other : request.composition()) {
+                    var policy = other.destination() == FeedbackDestination.ON_WORK ? publicTexts : privateTexts;
+                    var refused = policy.refusal(other, verifiedCounts(other, byId, historical));
+                    if (refused == null) continue;
+                    // A title that repeats a credential names no card, because the correction would repeat it too.
+                    var card = request.composition().size() == 1
+                                    || (refused.kind() != null
+                                            && refused.field().equals("page.title"))
+                            ? null
+                            : other.page();
+                    corrections.add(
+                            card == null
+                                    ? refused.correction()
+                                    : "Card \"" + card.title() + "\": " + refused.correction());
+                }
                 throw new FeedbackTextRefusedException(
-                        piece.destination(), refusal.rule().name(), refusal.field());
+                        piece.destination(),
+                        new FeedbackTextPolicy.Refusal(
+                                refusal.rule(), refusal.field(), refusal.kind(), String.join(" ", corrections)));
             }
             var support = piece.resultIds().stream()
                     .filter(byId::containsKey)
@@ -202,7 +232,8 @@ public final class FeedbackDraftBuilder {
                             : new FeedbackDraft.Page(
                                     piece.page().title(),
                                     piece.page().body(),
-                                    piece.page().nextStep()),
+                                    piece.page().nextStep(),
+                                    historyById.keySet()),
                     job.composerModel(),
                     null,
                     null));

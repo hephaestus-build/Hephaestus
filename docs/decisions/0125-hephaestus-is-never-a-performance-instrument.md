@@ -9,7 +9,7 @@
 
 **Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rules 1, 19 and 21. [ADR 0047](0047-the-practice-profile-has-one-reader.md), its View as user exception. [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), its smallest count.
 
-**Amended by:** [ADR 0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow)
+**Amended by:** [ADR 0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) (it supersedes ADR 0164, and support reads no content), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow)
 
 **Builds on:** ADR 0124 (proposed in #4866)
 
@@ -196,3 +196,5 @@ The [December 7 amendment to ADR 0167](0167-a-project-has-one-reviews-workflow.m
 The [review list](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/dto/ReviewContentState.java) gives the status and UTC days of each hidden review, so the reader can already count runs by status and day.
 The [review access rule for figures](0167-a-project-has-one-reviews-workflow.md#update--2026-12-12-practice-review-figures) defines which reviews can contribute.
 We declined whole bucket periods with totals withheld when any bucket is withheld, and adopting them needs a new decision.
+
+The outcomes of personal reviews no longer count in these figures ([ADR 0167](0167-a-project-has-one-reviews-workflow.md#update--2026-12-22-personal-observations-leave-the-practice-review-figures), update of 2026-12-22).

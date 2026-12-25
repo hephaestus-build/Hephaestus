@@ -721,6 +721,11 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     void shouldStoreAndShowTheAnswerWhileTeamEvidenceStaysAvailable() {
         choose(member, AiChoice.IN_HOUSE_ONLY);
         var read = read(member, ask(member, evidence()));
+        assertThat(turnRows.findByIdAndWorkspaceId(read.running().getId(), id(course))
+                        .orElseThrow()
+                        .getRecordedBasisId())
+                .as("the evidence names no person, so the record cannot tell whose work it is")
+                .isNull();
         var reply = quoting(read.situation());
         assertThat(reply).contains(SUMMARY);
         finish(read.running(), reply);
@@ -960,6 +965,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(running.getRunId())),
                 ZoneOffset.UTC,
                 model,
+                Optional.empty(),
                 sources);
         return new Read(running, text, List.copyOf(sources));
     }

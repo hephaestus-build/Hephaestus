@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
@@ -100,9 +99,6 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     FeedbackQueryRepository feedbackQueries;
-
-    @Autowired
-    FeedbackBasisRepository bases;
 
     @Autowired
     JdbcClient jdbc;
@@ -317,7 +313,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackQueries.findPageSupport(ws, developer, practice(), Instant.EPOCH, ResultMarkKind.INCORRECT))
                 .extracting(Result::getId)
                 .containsExactly(withoutSetup.getId());
-        assertThat(bases.findLaterOpportunities(
+        assertThat(results.findLaterOpportunities(
                         ws, new Long[] {developer}, new Long[] {practice()}, Instant.EPOCH, now.plusSeconds(60)))
                 .extracting(Result::getId)
                 .containsExactly(withoutSetup.getId());

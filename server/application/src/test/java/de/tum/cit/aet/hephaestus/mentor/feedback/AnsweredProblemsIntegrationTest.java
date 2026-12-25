@@ -2,15 +2,19 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +31,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
     AnsweredProblems answers;
+
+    @Autowired
+    ProblemAnswers problemAnswers;
 
     private Problem problem;
 
@@ -85,6 +92,108 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
         assertThat(answered(AT.plusSeconds(1))).isEmpty();
     }
 
+    @Test
+    void shouldGiveAConversationTheStandingAnswerToFeedbackOfAnyReview() {
+        var earlier = copyEarlier(jdbc, reviewId, supportingResult.getId(), problem.getId());
+        answer(
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackResolution.NOT_APPLICABLE,
+                earlier.review(),
+                earlier.result(),
+                earlier.problem());
+        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.NOT_APPLICABLE));
+        assertThat(problemAnswers.answeredNow(workspace.getId(), developerId + 1, List.of(problem.getId())))
+                .isEmpty();
+
+        // The feedback of this review counts too, and its later answer is the newest. Without a key, only the problem
+        // itself matches.
+        var own = answer(
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackResolution.DISAGREE,
+                reviewId,
+                supportingResult.getId(),
+                problem.getId(),
+                AT.plusSeconds(1));
+        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.DISAGREE));
+        jdbc.update("UPDATE problem SET key=NULL WHERE id=?", problem.getId());
+        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.DISAGREE));
+
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(own)
+                .createdAt(AT.plusSeconds(2))
+                .build());
+        assertThat(answeredNow()).as("the developer took the answer back").isEmpty();
+    }
+
+    /** The review would post the removed comment again. A conversation follows the answer that the developer took back. */
+    @Test
+    void shouldStillCountATakenBackDisagreementForAReviewWhenItRemovedTheComment() {
+        UUID prior = answer(
+                FeedbackDestination.ON_WORK,
+                FeedbackResolution.DISAGREE,
+                reviewId,
+                supportingResult.getId(),
+                problem.getId(),
+                AT);
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(prior)
+                .createdAt(AT.plusSeconds(1))
+                .build());
+        var copy = summary(feedback.findById(prior).orElseThrow(), FeedbackCopyState.RETRACTED);
+        assertThat(answeredByAnotherReview()).isEmpty();
+
+        jdbc.update("UPDATE feedback_copy SET removal_asked_at=? WHERE id=?", Timestamp.from(AT), copy.getId());
+
+        assertThat(answeredByAnotherReview()).containsExactly(problem.getId());
+        assertThat(answeredNow()).isEmpty();
+    }
+
+    /** The comment that went was about another problem of the same result, so nothing would post this one again. */
+    @Test
+    void shouldNotCountATakenBackDisagreementWhenAnotherProblemsCommentWasRemoved() {
+        UUID other = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
+                  || jsonb_build_object('id', gen_random_uuid()::text, 'position', 1, 'key', NULL))).*
+                FROM problem p WHERE p.id = ? RETURNING id
+                """, UUID.class, problem.getId()));
+        UUID prior = answer(
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackResolution.DISAGREE,
+                reviewId,
+                supportingResult.getId(),
+                problem.getId(),
+                AT);
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(prior)
+                .createdAt(AT.plusSeconds(1))
+                .build());
+        var comment = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        bind(comment, supportingResult);
+        jdbc.update("UPDATE feedback_basis SET problem_id=? WHERE feedback_id=?", other, comment.getId());
+        var copy = summary(comment, FeedbackCopyState.RETRACTED);
+        jdbc.update("UPDATE feedback_copy SET removal_asked_at=? WHERE id=?", Timestamp.from(AT), copy.getId());
+
+        assertThat(answeredByAnotherReview()).isEmpty();
+
+        jdbc.update("UPDATE feedback_basis SET problem_id=? WHERE feedback_id=?", problem.getId(), comment.getId());
+        assertThat(answeredByAnotherReview()).containsExactly(problem.getId());
+    }
+
+    private Set<UUID> answeredByAnotherReview() {
+        return answers.answered(
+                workspace.getId(), developerId, List.of(problem.getId()), AT.plusSeconds(5), UUID.randomUUID());
+    }
+
+    private Map<UUID, FeedbackResolution> answeredNow() {
+        return problemAnswers.answeredNow(workspace.getId(), developerId, List.of(problem.getId()));
+    }
+
     private Set<UUID> answered(Instant asOf) {
         return answers.answered(workspace.getId(), developerId, List.of(problem.getId()), asOf, reviewId);
     }
@@ -129,6 +238,16 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
             UUID review,
             UUID resultId,
             UUID problemId) {
+        answer(destination, resolution, review, resultId, problemId, AT);
+    }
+
+    private UUID answer(
+            FeedbackDestination destination,
+            FeedbackResolution resolution,
+            UUID review,
+            UUID resultId,
+            UUID problemId,
+            Instant answeredAt) {
         var prior = feedback.saveAndFlush(Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
@@ -159,7 +278,8 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                         resolution == FeedbackResolution.DISAGREE
                                 ? "The failure case is covered by the contract test."
                                 : null)
-                .createdAt(AT)
+                .createdAt(answeredAt)
                 .build());
+        return prior.getId();
     }
 }

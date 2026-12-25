@@ -34,13 +34,14 @@ export const Default = meta.story({
 		const addButton = canvas.getByRole("button", { name: /^add repository$/iu });
 
 		await expect(addButton).toBeDisabled();
-		await userEvent.type(input, "not-a-repo");
+		await userEvent.type(input, "not-a-repo{Enter}");
 		await expect(addButton).toBeDisabled();
+		await expect(args.onAddRepository).not.toHaveBeenCalled();
 
 		await userEvent.clear(input);
 		await userEvent.type(input, "owner/name");
 		await expect(addButton).toBeEnabled();
-		await userEvent.click(addButton);
+		await userEvent.keyboard("{Enter}");
 		await expect(args.onAddRepository).toHaveBeenCalledWith("owner/name");
 		await expect(input).toHaveValue("");
 	},
@@ -288,7 +289,8 @@ export const AddFailedKeepsPath = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const input = canvas.getByLabelText("Add a repository");
-		await userEvent.type(input, "acme/platform/api");
+		await userEvent.click(input);
+		await userEvent.paste("acme/platform/api");
 		await userEvent.click(canvas.getByRole("button", { name: /^add repository$/iu }));
 
 		await expect(input).toHaveValue("acme/platform/api");

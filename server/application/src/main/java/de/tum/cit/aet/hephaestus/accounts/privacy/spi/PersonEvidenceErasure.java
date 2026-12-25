@@ -17,5 +17,11 @@ public interface PersonEvidenceErasure extends PersonDataCatalog {
      */
     Set<UUID> jobsContaining(PersonScope person);
 
+    /**
+     * The results of other developers that go with the person because they are about a change that the person wrote and
+     * nothing tells who made the change that they read. A receipt or a copy record names nobody for them.
+     */
+    Set<UUID> resultsWithoutMakers(PersonScope person);
+
     void eraseJobEvidence(Set<UUID> jobIds);
 }

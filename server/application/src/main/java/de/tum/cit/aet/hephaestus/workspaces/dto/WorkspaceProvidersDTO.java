@@ -1,30 +1,26 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
-import org.jspecify.annotations.Nullable;
+import java.util.List;
+import org.jspecify.annotations.NonNull;
 
-@Schema(description = "Available workspace creation providers and their configuration")
+@Schema(description = "The providers that a new workspace can start with, and who may create one")
 public record WorkspaceProvidersDTO(
-        @Schema(description = "GitHub workspace provider config, null if not available") @Nullable
-        GitHubProviderDTO github,
-
-        @Schema(description = "GitLab workspace provider config, null if not available") @Nullable
-        GitLabProviderDTO gitlab,
+        @NonNull @Schema(description = "The providers that are available now")
+        List<AvailableWorkspaceProviderDTO> available,
 
         @Schema(description = "Who may create workspaces — ADMIN_ONLY restricts creation to instance admins")
         WorkspaceProperties.CreationPolicy creationPolicy) {
-    @Schema(description = "GitHub provider configuration")
-    public record GitHubProviderDTO(
-            @Schema(
-                    description = "GitHub App installation URL",
-                    example = "https://github.com/apps/hephaestus/installations/new")
-            String appInstallationUrl) {}
+    @Schema(description = "A provider that a new workspace can start with")
+    public record AvailableWorkspaceProviderDTO(
+            @NonNull IntegrationKind kind,
 
-    @Schema(description = "GitLab provider configuration")
-    public record GitLabProviderDTO(
+            @NonNull
             @Schema(
-                    description = "Origin of the one GitLab instance workspaces are created on",
+                    description = "Where the setup goes: the installation page of the instance's app, or the origin of"
+                            + " the server that the access token is for",
                     example = "https://gitlab.lrz.de")
-            String defaultServerUrl) {}
+            String setupUrl) {}
 }

@@ -161,7 +161,7 @@ export function keptUnused(draft: PracticeDefinitionDraft): string[] {
 	return [
 		draft.settings.reads.length > 0 && "the read sources",
 		hasText(draft.script.trim()) && "the practice script",
-		draft.scan !== null && "the scan settings",
+		draft.scan !== null && "the repository review settings",
 		draft.questions !== null && "the questions",
 		draft.reviewedBy.limits.length > 0 && "the review limits",
 	].filter((phrase): phrase is string => phrase !== false);
@@ -170,6 +170,11 @@ export function keptUnused(draft: PracticeDefinitionDraft): string[] {
 function textOrNull(text: string): string | null {
 	const trimmed = text.trim();
 	return hasText(trimmed) ? trimmed : null;
+}
+
+/** Text that the review reads keeps the space around it: a changed character makes earlier results old. */
+function reviewTextOrNull(text: string): string | null {
+	return hasText(text.trim()) ? text : null;
 }
 
 /**
@@ -182,20 +187,20 @@ export function definitionOfDraft(
 	sourceContract: string,
 ): PracticeDefinitionSubmission {
 	const definition: PracticeDefinitionInput = {
-		name: draft.name.trim(),
+		name: draft.name,
 		reviewOn: normalizeReviewOn(draft.settings.reviewOn),
 		appliesWhen: parseAppliesWhen(draft.appliesWhen, itemType).value,
 		about: draft.about,
 		reads: { contract: sourceContract, sources: draft.settings.reads },
 		reviewedBy: reviewedByOf(draft.reviewedBy),
-		criteria: draft.criteria.trim(),
-		script: textOrNull(draft.script),
+		criteria: draft.criteria,
+		script: reviewTextOrNull(draft.script),
 		scan: draft.scan,
 		lineNotes: draft.lineNotes,
 		// Null when absent: the server stores a definition without questions in its old form.
 		questions: draft.questions,
 		guidance: {
-			whyItMatters: textOrNull(draft.whyItMatters),
+			whyItMatters: reviewTextOrNull(draft.whyItMatters),
 			whatGoodLooksLike: textOrNull(draft.whatGoodLooksLike),
 			goingWell: textOrNull(draft.goingWell),
 			// Preserve loaded markup exactly; trimming would change it during an unrelated save.
@@ -296,7 +301,7 @@ export function draftErrors(
 			? "Describe what the visual shows."
 			: undefined;
 	const entries: (FormError | false | undefined)[] = [
-		(name.length < 3 || name.length > 128) && {
+		(name.length < 3 || draft.name.length > 128) && {
 			fieldId: FIELD_IDS.name,
 			message: "Enter a name of 3 to 128 characters.",
 		},

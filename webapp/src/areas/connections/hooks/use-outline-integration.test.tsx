@@ -1,71 +1,187 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { expect, it } from "vitest";
+import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { ConnectionSummary } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
+import { deferred, nextFrame } from "@/test/async";
 
 import { useOutlineIntegration } from "./use-outline-integration";
 
-const uninstalled = {
+const missing = () => HttpResponse.json({}, { status: 404 });
+
+const disconnected = {
 	kind: "OUTLINE",
 	family: "DOCUMENTATION",
-	state: "UNINSTALLED",
+	state: "DISCONNECTED",
 	displayName: "Outline",
 	updatedAt: "2026-11-02T00:00:00Z",
+	etag: '"3"',
+} satisfies Omit<Wire<ConnectionSummary>, "id" | "createdAt">;
+
+const active = {
+	...disconnected,
+	id: 7,
+	state: "ACTIVE",
+	createdAt: "2026-11-01T00:00:00Z",
 } satisfies Wire<ConnectionSummary>;
 
-it.each([
-	{
-		name: "the newer connection was created last",
-		connections: [
-			{ ...uninstalled, id: 1, createdAt: "2026-10-01T00:00:00Z" },
-			{ ...uninstalled, id: 2, createdAt: "2026-10-20T00:00:00Z" },
-		],
-		repairConnectionId: 2,
-	},
-	{
-		name: "the list names the newer connection first",
-		connections: [
-			{ ...uninstalled, id: 4, createdAt: "2026-10-20T00:00:00Z" },
-			{ ...uninstalled, id: 3, createdAt: "2026-10-01T00:00:00Z" },
-		],
-		repairConnectionId: 4,
-	},
-] satisfies { name: string; connections: Wire<ConnectionSummary>[]; repairConnectionId: number }[])(
-	"lists the provider removals of the newest disconnected connection when $name",
-	async ({ connections, repairConnectionId }) => {
-		server.use(
-			http.get("*/workspaces/acme/connections", () => HttpResponse.json(connections)),
-			http.get("*/workspaces/acme/connections/catalog", () =>
-				HttpResponse.json([
-					{
-						kind: "OUTLINE",
-						displayName: "Outline",
-						connected: false,
-						connectable: true,
-						appInstallation: false,
-						credentialsStored: false,
-					},
-				]),
-			),
-		);
-		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-		const { result, unmount } = renderHook(() => useOutlineIntegration("acme"), {
-			wrapper: ({ children }: { children: ReactNode }) => (
-				<QueryClientProvider client={client}>{children}</QueryClientProvider>
-			),
+it("lists the removals at a provider of the disconnected connection that the catalog names", async () => {
+	server.use(
+		http.get("*/workspaces/acme/connections", () =>
+			HttpResponse.json([
+				{ ...disconnected, id: 1, createdAt: "2026-10-01T00:00:00Z" },
+				{ ...disconnected, id: 2, createdAt: "2026-10-20T00:00:00Z" },
+			]),
+		),
+		http.get("*/workspaces/acme/connections/catalog", () =>
+			HttpResponse.json([
+				{
+					kind: "OUTLINE",
+					displayName: "Outline",
+					nextAction: "CONNECT",
+					managedAtProvider: false,
+					credentialsStored: false,
+					connectionId: 1,
+					connectionState: "DISCONNECTED",
+				},
+			]),
+		),
+	);
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const { result, unmount } = renderHook(() => useOutlineIntegration("acme"), {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
+	try {
+		await waitFor(() => expect(result.current.isLoading).toBe(false));
+		expect(result.current.hasConnection).toBe(false);
+		expect(result.current.cleanupConnectionId).toBe(1);
+	} finally {
+		unmount();
+		client.clear();
+	}
+});
+
+it("disconnects only the state of the connection that the page shows", async () => {
+	const sent: (string | null)[] = [];
+	server.use(
+		http.get("*/workspaces/acme/connections", () => HttpResponse.json([active])),
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/connections/7/sync", missing),
+		http.get("*/workspaces/acme/connections/7/sync/*", missing),
+		http.get("*/workspaces/acme/connections/outline/api-key", missing),
+		http.get("*/workspaces/acme/outline/collections", () => HttpResponse.json([])),
+		http.delete("*/workspaces/acme/connections/7", ({ request }) => {
+			sent.push(request.headers.get("If-Match"));
+			return new HttpResponse(null, { status: 204 });
+		}),
+	);
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const { result, unmount } = renderHook(() => useOutlineIntegration("acme"), {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
+	try {
+		await waitFor(() => expect(result.current.isConnectionActive).toBe(true));
+		const { disconnectTarget, onDisconnect } = result.current.connectCardProps;
+		assert(disconnectTarget !== undefined);
+		act(() => {
+			onDisconnect(disconnectTarget);
 		});
-		try {
-			await waitFor(() => expect(result.current.isLoading).toBe(false));
-			expect(result.current.hasConnection).toBe(false);
-			expect(result.current.repairConnectionId).toBe(repairConnectionId);
-		} finally {
-			unmount();
-			client.clear();
-		}
-	},
-);
+		await waitFor(() => expect(sent).toStrictEqual(['"3"']));
+	} finally {
+		unmount();
+		client.clear();
+	}
+});
+
+const shownOutline: () => Response | Promise<Response> = () =>
+	HttpResponse.json([{ ...active, etag: '"5"' }]);
+
+/** Confirms once against `"5"`, which answers 412. The page offers no confirm until it has read the connection again. */
+async function refuseOnce(readAfter: () => Response) {
+	const sent: (string | null)[] = [];
+	const readStarted = deferred();
+	const readAnswer = deferred();
+	const refused = vi.spyOn(toast, "error");
+	const succeeded = vi.spyOn(toast, "success");
+	let read = shownOutline;
+	server.use(
+		http.get("*/workspaces/acme/connections", async () => read()),
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/connections/7/sync", missing),
+		http.get("*/workspaces/acme/connections/7/sync/*", missing),
+		http.get("*/workspaces/acme/connections/outline/api-key", missing),
+		http.get("*/workspaces/acme/outline/collections", () => HttpResponse.json([])),
+		http.delete("*/workspaces/acme/connections/7", ({ request }) => {
+			sent.push(request.headers.get("If-Match"));
+			read = async () => {
+				readStarted.resolve();
+				await readAnswer.promise;
+				return readAfter();
+			};
+			return HttpResponse.json({ detail: "The connection changed." }, { status: 412 });
+		}),
+	);
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const { result, unmount } = renderHook(() => useOutlineIntegration("acme"), {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
+	onTestFinished(() => {
+		unmount();
+		client.clear();
+		vi.restoreAllMocks();
+	});
+	await waitFor(() => expect(result.current.isConnectionActive).toBe(true));
+	const confirm = async () => {
+		const { disconnectTarget, onDisconnect } = result.current.connectCardProps;
+		assert(disconnectTarget !== undefined);
+		await act(async () => onDisconnect(disconnectTarget));
+	};
+	await confirm();
+	await act(async () => {
+		await readStarted.promise;
+		await nextFrame();
+	});
+	expect(refused).toHaveBeenCalledOnce();
+	expect(result.current.connectCardProps.disconnectPending).toBe(true);
+	readAnswer.resolve();
+	await waitFor(() => expect(result.current.connectCardProps.disconnectPending).not.toBe(true));
+	expect(succeeded).not.toHaveBeenCalled();
+	return { confirm, refused, result, sent };
+}
+
+describe("after the server refuses a disconnect of a changed connection", () => {
+	it("sends the current version with the second confirm", async () => {
+		const { confirm, sent } = await refuseOnce(
+			() => HttpResponse.json([{ ...active, etag: '"6"' }]) as Response,
+		);
+		await confirm();
+		await waitFor(() => expect(sent).toStrictEqual(['"5"', '"6"']));
+	});
+
+	it("offers no second disconnect when the connection has already ended", async () => {
+		const { result } = await refuseOnce(() =>
+			HttpResponse.json([{ ...active, state: "DISCONNECTED" }]),
+		);
+		expect(result.current.hasConnection).toBe(false);
+		expect(result.current.connectCardProps.disconnectTarget).toBeUndefined();
+	});
+
+	it("adds no second error when the read fails too", async () => {
+		const { refused, sent } = await refuseOnce(() => HttpResponse.json({}, { status: 503 }));
+		expect(sent).toHaveLength(1);
+		expect(refused).toHaveBeenCalledExactlyOnceWith("We could not disconnect Outline", {
+			description: "The connection changed.",
+		});
+	});
+});

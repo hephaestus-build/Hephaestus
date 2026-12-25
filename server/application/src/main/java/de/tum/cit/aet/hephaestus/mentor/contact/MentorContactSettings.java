@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.contact;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
-import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Initiative;
-import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -29,14 +25,12 @@ public class MentorContactSettings {
     private long accountId;
 
     /** How often the mentor may start a notification; empty follows Sometimes. */
-    @Enumerated(EnumType.STRING)
     @Column(length = 16)
-    private @Nullable Initiative initiative;
+    private @Nullable String initiative;
 
     /** Where the mentor starts a contact; empty follows the app. */
-    @Enumerated(EnumType.STRING)
     @Column(length = 16)
-    private @Nullable Route preferredRoute;
+    private @Nullable String preferredRoute;
 
     /** Whether the person paused every contact that the mentor starts; empty follows not paused. */
     private @Nullable Boolean paused;

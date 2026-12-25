@@ -93,7 +93,8 @@ export function LineageSourceChips({
 	fromClassName?: string;
 }) {
 	if (feedback.basis.length === 0) {
-		return <span>From no recorded observation</span>;
+		// The server leaves out the links to a personal review's observations.
+		return <span>Observations not listed</span>;
 	}
 	const known = feedback.basis
 		.map((id) => byId.get(id))

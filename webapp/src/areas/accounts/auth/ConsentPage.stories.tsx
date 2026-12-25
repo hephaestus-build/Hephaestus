@@ -5,7 +5,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
-import { WORDING_VERSION } from "./consent-wording";
+import { WORDING_VERSION } from "./consent-wording-version";
 import { ConsentPage, type ConsentPageProps, type ConsentSubmission } from "./ConsentPage";
 
 const notice = {
@@ -192,6 +192,22 @@ export const Narrow = meta.story({
 	play: async () => {
 		await acceptTerms();
 		await answer(/Yes, allow research use/u);
+		await expectNoPageOverflow();
+	},
+});
+
+/** One long word in the organization's name wraps in the question, in both answers and in the details. */
+export const LongOrganizationOnAPhone = meta.story({
+	args: {
+		state: {
+			...ready,
+			notice: { ...notice, researchOrganization: "Forschungsgemeinschaft".repeat(3) },
+		},
+	},
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await userEvent.click(await screen.findByRole("button", { name: "What this means" }));
 		await expectNoPageOverflow();
 	},
 });

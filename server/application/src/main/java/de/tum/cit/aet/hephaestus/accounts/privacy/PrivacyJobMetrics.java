@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CaptureExpiryRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConnectionErasureRuns;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -17,10 +19,13 @@ import org.springframework.stereotype.Component;
  */
 @ConditionalOnServerRole
 @Component
-public class PrivacyJobMetrics {
+public class PrivacyJobMetrics implements ConnectionErasureRuns, CaptureExpiryRuns {
 
     public enum Job {
         ACCOUNT_ERASURE("account_erasure"),
+        AUTH_EVENT_RETENTION("auth_event_retention"),
+        CAPTURED_WORK_EXPIRY("captured_work_expiry"),
+        CONNECTION_ERASURE("connection_erasure"),
         CONVERSATION_RETENTION("conversation_retention"),
         CONVERSATION_COPY_RETENTION("conversation_copy_retention"),
         EXPORT_GENERATION("export_generation"),
@@ -60,6 +65,24 @@ public class PrivacyJobMetrics {
         this.registry = registry;
         // An alert sees a job that never ran only in a series that stays at zero.
         for (Job job : Job.values()) for (Outcome outcome : Outcome.values()) completed(job, outcome);
+    }
+
+    @Override
+    public void ended(long erased, boolean complete) {
+        record(Job.CONNECTION_ERASURE, complete ? Outcome.SUCCESS : Outcome.FAILURE);
+        recordAffected(Job.CONNECTION_ERASURE, erased);
+    }
+
+    @Override
+    public void captureExpiryEnded(long deleted, boolean complete) {
+        record(Job.CAPTURED_WORK_EXPIRY, complete ? Outcome.SUCCESS : Outcome.INCOMPLETE);
+        recordAffected(Job.CAPTURED_WORK_EXPIRY, deleted);
+    }
+
+    @Override
+    public void captureExpiryFailed(long deleted) {
+        recordAffected(Job.CAPTURED_WORK_EXPIRY, deleted);
+        record(Job.CAPTURED_WORK_EXPIRY, Outcome.FAILURE);
     }
 
     public void record(Job job, Outcome outcome) {

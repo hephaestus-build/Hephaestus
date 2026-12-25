@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -83,7 +85,7 @@ public class WorkspaceController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The workspace is not closed",
+            description = "The workspace is not closed, or its deletion is running",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @RequireWorkspaceOwner
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
@@ -102,6 +104,10 @@ public class WorkspaceController {
             responseCode = "200",
             description = "Erasure cancelled, or no erasure date was set",
             content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The deletion of the workspace is running",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @RequireWorkspaceOwner
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
     @RecentSignInExempt(reason = "keeps a closed workspace and erases nothing; an owner can set the date again")
@@ -110,8 +116,13 @@ public class WorkspaceController {
         return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @DeleteMapping
     @Operation(summary = "Permanently delete a workspace and purge its data")
+    @ApiResponse(
+            responseCode = "202",
+            description = "The deletion started and could not finish yet. The server finishes it by itself",
+            content = @Content)
     @ApiResponse(responseCode = "204", description = "Workspace purged")
     @ApiResponse(
             responseCode = "403",
@@ -121,8 +132,8 @@ public class WorkspaceController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
     @RequiresRecentSignIn(refusal = "WORKSPACE_DELETION")
     public ResponseEntity<Void> purgeWorkspace(WorkspaceContext workspaceContext) {
-        workspaceLifecycleService.purgeWorkspace(workspaceContext);
-        return ResponseEntity.noContent().build();
+        boolean purged = workspaceLifecycleService.purgeWorkspace(workspaceContext);
+        return (purged ? ResponseEntity.noContent() : ResponseEntity.accepted()).build();
     }
 
     public record PublicActivityWorkspaceSettingsDTO(

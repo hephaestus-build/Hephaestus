@@ -1,48 +1,71 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesScmMirrorErasureListener;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
-import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -55,14 +78,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    /** The work that {@code deliveryTargets} resolves this test's item to. */
+    /** The work that {@link #workEvidence} names for this test's item. */
     private static final String TARGET = "github:123#31";
 
     @Autowired
     private ConversationContextLocks contextLocks;
 
     @Autowired
-    private PracticesScmMirrorErasureListener mirrorErasure;
+    private ConnectionResultErasure resultErasure;
+
+    @Autowired
+    private FeedbackCopyCleanupCustody custody;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
@@ -207,9 +239,75 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(blockedLanes()).isEqualTo(1);
     }
 
+    /**
+     * Both notes are withheld from the first post. The first one is then queued in a post with a new key. An earlier
+     * release restored the second one while that post waited, with its earlier key, and that post writes both notes.
+     */
+    @Test
+    void shouldHoldTheLaneWhileANoteWithAnEarlierKeyIsUnknown() {
+        long workspaceId = workspace.getId();
+        prepareTwoNotes();
+        var first = children().get(1).getId();
+        var second = restoredNote();
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'WITHHELD', stop_reason = 'ITEM_NOT_VISIBLE'"
+                        + " WHERE workspace_id = ? AND id IN (?, ?)",
+                workspaceId,
+                first,
+                second);
+        sender.send(workspaceId, feedbackId);
+        String plan =
+                "UPDATE feedback_copy SET state = 'PLANNED', stop_reason = NULL WHERE workspace_id = ? AND id = ?";
+        jdbc.update(plan, workspaceId, first);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> sendQueue.queueForMarkRestoration(
+                        feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),
+                        FeedbackSendAction.POST,
+                        TARGET,
+                        null));
+        jdbc.update(plan, workspaceId, second);
+        var owner = claimSend(feedbackId);
+        assertThat(owner.fence()
+                        .beginWrite(() ->
+                                transactions.fence(workspaceId, feedbackId, owner, List.of(first, second), List.of())))
+                .isTrue();
+        storeReceipt(owner, first);
+
+        loseLastLease(owner);
+
+        assertThat(resolution(owner.id())).isNull();
+        queueLaterWrite();
+        assertThat(blockedLanes()).isEqualTo(1);
+
+        provider.physical.put(second, "Name the failure in the test.");
+        store.recheck(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(resolution(owner.id())).isEqualTo("FOUND");
+        assertThat(blockedLanes()).isZero();
+    }
+
     /** The second note, which a mark withheld from the first write and its removal restored. */
     private UUID restoredNote() {
         return FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
+    }
+
+    /** Prepares a feedback with a summary and two notes, and queues its first post. */
+    private void prepareTwoNotes() {
+        UUID second = restoredNote();
+        var base = draft(true);
+        var planned = new ArrayList<>(base.copies());
+        planned.add(new FeedbackCopyInput(
+                second,
+                FeedbackCopyKind.LINE_NOTE,
+                2,
+                "Name the failure in the test.",
+                "src/B.java",
+                3,
+                4,
+                CitationSide.NEW,
+                second.toString()));
+        store.prepareAll(workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
     }
 
     /** The send that a recheck queued to reconcile {@code uncertain}. */
@@ -230,28 +328,27 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         long workspaceId = workspace.getId();
         provider.kind = kind;
         target = new FeedbackTarget(
-                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test"), target.version());
+                target.item(),
+                new WorkspaceConnectionRef(kind, workspaceId, "https://example.test", 1L),
+                target.version());
         sender = newSender();
         UUID withheld = restoredNote();
-        var base = draft(true);
-        var planned = new ArrayList<>(base.copies());
-        planned.add(new FeedbackCopyInput(
-                withheld,
-                FeedbackCopyKind.LINE_NOTE,
-                2,
-                "Name the failure in the test.",
-                "src/B.java",
-                3,
-                4,
-                CitationSide.NEW,
-                withheld.toString()));
-        store.prepareAll(workspaceId, reviewId, List.of(copiesOf(base, planned)));
+        prepareTwoNotes();
         // A mark on the second note's result withholds it before the first write.
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'WITHHELD', stop_reason = 'RESULT_MARKED_INCORRECT'"
-                        + " WHERE workspace_id = ? AND id = ?",
-                workspaceId,
-                withheld);
+        UUID marked = negativeResult().getId();
+        trace(
+                current(),
+                Map.of(
+                        "SUMMARY:0",
+                        supportingResult.getId(),
+                        "LINE_NOTE:1",
+                        supportingResult.getId(),
+                        "LINE_NOTE:2",
+                        marked));
+        markIncorrect(marked);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> assertThat(copies.withholdIncorrect(workspaceId, feedbackId))
+                        .isOne());
         sender.send(workspaceId, feedbackId);
         var first = children();
         assertThat(first)
@@ -263,11 +360,18 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                             workspaceId, feedbackId, first.get(1).getId(), FeedbackCopyState.RETRACTED.name()))
                     .isOne();
             // The second note's mark is removed: its copy is restored and queued at a new generation.
+            jdbc.update(
+                    "UPDATE result_mark SET removed_at = now(), removed_by_id = ?,"
+                            + " removal_reason = 'The basis is confirmed.' WHERE workspace_id = ? AND result_id = ?",
+                    developerId,
+                    workspaceId,
+                    marked);
             assertThat(copies.restoreUnsent(workspaceId, feedbackId)).isOne();
             sendQueue.queueForMarkRestoration(
                     feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),
                     FeedbackSendAction.POST,
-                    TARGET);
+                    TARGET,
+                    null);
         });
         var owner = claimSend(feedbackId);
         assertThat(owner.fence()
@@ -352,7 +456,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             contextLocks.exclude(List.of(workspaceId));
-            mirrorErasure.onScmMirrorErased(new ScmMirrorErasedEvent(workspaceId));
+            resultErasure.erase(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, "instance", 1L));
         });
 
         assertThat(feedback.findById(feedbackId)).isEmpty();
@@ -381,9 +485,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
+                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (uuidv7(), ?, 'EDIT_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED',
-                  jsonb_build_object('feedbackId', ?::text), ?, 8, now() - interval '1 second', now(), now())
+                  jsonb_build_object('feedbackId', ?::text), ?, 8, now() - interval '1 second', now(), now(), 'PRESENT', 'NOTHING')
                 """,
                 workspaceId,
                 lane,
@@ -409,6 +513,152 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(resolution(uncertain)).isEqualTo("FOUND");
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         assertLaneReleased();
+    }
+
+    /** How a send can end uncertain after its write is known, without its own settlement. */
+    private enum UnsettledEnd {
+        LEASE_LOST_ON_THE_LAST_ATTEMPT(ActionStopReason.LEASE_LOST_AFTER_WRITE),
+        LAST_ATTEMPT_FAILED(ActionStopReason.WRITE_UNCONFIRMED),
+        RESTORE_CHECK_UNPROVABLE(ActionStopReason.RESTORE_UNPROVEN);
+
+        private final ActionStopReason reason;
+
+        UnsettledEnd(ActionStopReason reason) {
+            this.reason = reason;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(UnsettledEnd.class)
+    void shouldSettleTheWriteWhenItsSendEndsAfterItsReceiptWasStored(UnsettledEnd end) {
+        prepare(false);
+        var owner = startSummary();
+        storeReceipt(owner, children().getFirst().getId());
+
+        endUncertain(owner, end);
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(resolution(owner.id())).isEqualTo("FOUND");
+        assertLaneReleased();
+    }
+
+    @ParameterizedTest
+    @EnumSource(UnsettledEnd.class)
+    void shouldRecordTheWriteAbsentWhenItsSendEndsAfterItsAbsenceWasProved(UnsettledEnd end) {
+        prepare(false);
+        var owner = startSummary();
+        settledWrites();
+        assertThat(transactions.absent(
+                        workspace.getId(),
+                        feedbackId,
+                        owner,
+                        children().getFirst().getId(),
+                        Instant.now()))
+                .isTrue();
+
+        endUncertain(owner, end);
+
+        assertThat(resolution(owner.id())).isEqualTo("ABSENT");
+        assertLaneReleased();
+    }
+
+    @ParameterizedTest
+    @EnumSource(UnsettledEnd.class)
+    void shouldHoldTheLaneWhenItsSendEndsBeforeItsWriteIsKnown(UnsettledEnd end) {
+        prepare(false);
+        var owner = startSummary();
+
+        endUncertain(owner, end);
+
+        assertThat(resolution(owner.id())).isNull();
+        queueLaterWrite();
+        assertThat(blockedLanes()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRemoveACommentWithdrawnBeforeItsSendEndedWithoutASettlement() {
+        prepare(false);
+        var owner = startSummary();
+        storeReceipt(owner, children().getFirst().getId());
+        withdraw();
+
+        endUncertain(owner, UnsettledEnd.LEASE_LOST_ON_THE_LAST_ATTEMPT);
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldSettleTheEarlierWriteWhenItsRecheckEndsAfterItsReceiptWasStored() {
+        prepare(true);
+        var uncertain = leaveNoteUncertain();
+        store.recheck(workspace.getId(), feedbackId, developerId);
+        var reconciling = claimSend(feedbackId);
+        storeReceipt(reconciling, children().get(1).getId());
+
+        loseLastLease(reconciling);
+
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertLaneReleased();
+    }
+
+    /** Claims the feedback's send and starts the write of its summary, as a process that then stops would. */
+    private ActionAttempt startSummary() {
+        var owner = claimSend(feedbackId);
+        var summary = children().getFirst().getId();
+        assertThat(owner.fence()
+                        .beginWrite(() -> transactions.fencePackage(
+                                workspace.getId(), feedbackId, owner, List.of(summary), List.of())))
+                .isTrue();
+        return owner;
+    }
+
+    private void storeReceipt(ActionAttempt owner, UUID copyId) {
+        provider.physical.put(copyId, "Posted before the send stopped.");
+        transactions.receipt(
+                workspace.getId(),
+                feedbackId,
+                owner,
+                List.of(new CopyReceipt(
+                        copyId,
+                        CopyDisposition.POSTED,
+                        copyId.toString(),
+                        "https://example.test/comments/" + copyId,
+                        true,
+                        null)));
+    }
+
+    private void endUncertain(ActionAttempt owner, UnsettledEnd end) {
+        switch (end) {
+            case LEASE_LOST_ON_THE_LAST_ATTEMPT -> loseLastLease(owner);
+            case LAST_ATTEMPT_FAILED -> {
+                jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", owner.id());
+                ActionTestSupport.record(context, owner, new ActionResult.Reread(Duration.ofSeconds(30)));
+            }
+            case RESTORE_CHECK_UNPROVABLE -> {
+                expireClaim();
+                UUID token = UUID.randomUUID();
+                jdbc.update("""
+                    UPDATE agent_action
+                       SET restore_barrier_at = clock_timestamp(), restore_outcome = 'PENDING',
+                           check_token = ?, check_leased_until = clock_timestamp() + interval '1 minute'
+                     WHERE id = ?
+                    """, token, owner.id());
+                assertThat(ActionTestSupport.recordRestoreDecision(
+                                context, owner, token, new CheckResult.Unprovable("TARGET_UNREADABLE")))
+                        .isTrue();
+            }
+        }
+        assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", owner.id()))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", end.reason.name());
+    }
+
+    /** The send's process stops on its last attempt, and the reaper ends the send. */
+    private void loseLastLease(ActionAttempt owner) {
+        jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", owner.id());
+        expireClaim();
+        ActionTestSupport.endStale(context, owner.id());
     }
 
     /** Queues another feedback's copy write on this work's lane, which an unresolved write holds. */
@@ -481,15 +731,21 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     @Test
     void shouldKeepThePriorResolutionAbsentWhenARepostFinishesAtANewGeneration() {
         long workspaceId = workspace.getId();
-        var uncertain = leaveSummaryUncertain();
+        prepare(false);
+        var owner = startSummary();
+        var uncertain = owner.id();
         var original = DeliveryKeys.workMarkerOf(
                         Objects.requireNonNull(children().getFirst().getWriteMarker()))
                 .orElseThrow();
-
-        settledWrites();
-        store.recheck(workspaceId, feedbackId, developerId);
-        sender.send(workspaceId, feedbackId);
+        // The provider proved that it took nothing, and the send stopped before its end was recorded.
+        transactions.receipt(
+                workspaceId,
+                feedbackId,
+                owner,
+                List.of(CopyReceipt.notSent(children().getFirst().getId(), CopyNotSentReason.DRAFTS_DISCARDED)));
+        endUncertain(owner, UnsettledEnd.LEASE_LOST_ON_THE_LAST_ATTEMPT);
         assertThat(resolution(uncertain)).isEqualTo("ABSENT");
+        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
 
         store.retry(workspaceId, feedbackId, developerId);
         sender.send(workspaceId, feedbackId);
@@ -512,12 +768,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     private UUID leaveStartedSummaryUncertain() {
-        var owner = claimSend(feedbackId);
-        var copyId = children().getFirst().getId();
-        assertThat(owner.fence()
-                        .beginWrite(() -> transactions.fencePackage(
-                                workspace.getId(), feedbackId, owner, List.of(copyId), List.of())))
-                .isTrue();
+        var owner = startSummary();
         finishSend(feedbackId, owner, true);
         return owner.id();
     }
@@ -611,11 +862,8 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         long claimed = developerId;
         var identity = prepareForAnUnclaimedAuthor();
 
-        provider.summaryFailure = Failure.BEFORE_CREATE;
+        provider.summaryFailure = Failure.NOT_TAKEN;
         sender.send(workspaceId, feedbackId);
-        settledWrites();
-        due();
-        newSender().send(workspaceId, feedbackId);
         assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
         assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
         String oldKey = Objects.requireNonNull(
@@ -721,9 +969,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private void retainFailedSend(long workspaceId, String idempotencyKey, String deliveryKey) {
         jdbc.update("""
             INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key,
-                state, attempts, max_attempts, stop_reason, ended_at, created_at, updated_at, next_attempt_at)
+                state, attempts, max_attempts, stop_reason, ended_at, created_at, updated_at, next_attempt_at, wanted, seen)
             VALUES (gen_random_uuid(), ?, 'DELIVER_FEEDBACK', ?, ?, ?, 'FAILED', 1, 3,
-                'REJECTED', now(), now(), now(), now())
+                'REJECTED', now(), now(), now(), now(), 'PRESENT', 'NOTHING')
             """, workspaceId, "feedback:" + feedbackId, idempotencyKey, deliveryKey);
     }
 
@@ -740,6 +988,97 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @Test
+    void shouldAskTheProviderNothingAndWithholdTheFeedbackWhileTheWorkspaceIsSuspended() {
+        prepare(true);
+        workspaceStatus("SUSPENDED");
+        sender.send(workspace.getId(), feedbackId);
+
+        verify(gate, never()).syncSources(anyLong(), any());
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+
+        workspaceStatus("ACTIVE");
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).as("a resume does not send it").isZero();
+    }
+
+    @Test
+    void shouldWriteNothingWhenTheWorkspaceIsSuspendedAfterTheFirstRead() {
+        prepare(true);
+        doAnswer(call -> {
+                    workspaceStatus("SUSPENDED");
+                    return null;
+                })
+                .when(gate)
+                .syncSources(anyLong(), any());
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates + provider.noteCreates).isZero();
+        assertThat(children()).noneMatch(copy -> copy.getWriteStartedAt() != null);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+    }
+
+    @Test
+    void shouldRemoveAWithdrawnCopyOnlyAfterTheWorkspaceResumes() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        withdraw();
+        workspaceStatus("SUSPENDED");
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.updates).isZero();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+
+        workspaceStatus("ACTIVE");
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldStillReadBackAStartedWriteWhileTheWorkspaceIsSuspended() {
+        prepare(false);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        workspaceStatus("SUSPENDED");
+        doThrow(new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"))
+                .when(gate)
+                .syncSources(anyLong(), any());
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+    }
+
+    /** The readback can prove absence only an hour after the write. The workspace is suspended during that hour. */
+    @Test
+    void shouldProveAWriteAbsentWhenTheWorkspaceIsSuspendedWhileItCanStillArrive() {
+        prepare(false);
+        provider.summaryFailure = Failure.BEFORE_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState())
+                .as("the write can still arrive")
+                .isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        workspaceStatus("SUSPENDED");
+
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        assertThat(provider.summaryCreates)
+                .as("only the request of the active workspace")
+                .isEqualTo(1);
+    }
+
+    private void workspaceStatus(String status) {
+        jdbc.update("UPDATE workspace SET status = ? WHERE id = ?", status, workspace.getId());
+    }
+
+    @Test
     void shouldReadBackACrashAfterTheFenceBeforeAnyProviderCall() {
         prepare(false);
         var owner = claimSend(feedbackId);
@@ -752,12 +1091,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         expireClaim();
         settledWrites();
         newSender().send(workspace.getId(), feedbackId);
+        // Nobody recorded that the provider was never called, so the write counts as one that may have reached it.
         assertThat(provider.summaryCreates).isZero();
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
         assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
-        store.retry(workspace.getId(), feedbackId, developerId);
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(children().getFirst().getWriteStartedAt()).isEqualTo(firstFence);
     }
 
@@ -766,11 +1103,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         prepare(false);
         provider.summaryFailure = Failure.AFTER_CREATE;
         sender.send(workspace.getId(), feedbackId);
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        withdraw();
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
         due();
         newSender().send(workspace.getId(), feedbackId);
@@ -895,23 +1228,105 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @Test
-    void shouldRequireAnExplicitRetryAfterReadbackProvesTheCopyAbsent() {
+    void shouldRequireAnExplicitRetryWhenTheProviderNeverTookTheWrite() {
         prepare(false);
-        provider.summaryFailure = Failure.BEFORE_CREATE;
+        provider.summaryFailure = Failure.NOT_TAKEN;
         sender.send(workspace.getId(), feedbackId);
-        settledWrites();
-        due();
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        var fence = children().getFirst().getWriteStartedAt();
         provider.summaryFailure = Failure.NONE;
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).as("nothing sends it by itself").isZero();
+        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
+        assertThat(children()).singleElement().satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
+            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+            assertThat(copy.getWriteStartedAt()).isNull();
+            assertThat(copy.getWriteSentAt()).isNull();
+        });
+
         store.retry(workspace.getId(), feedbackId, developerId);
         newSender().send(workspace.getId(), feedbackId);
+
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-        assertThat(provider.summaryCreates).isEqualTo(2);
-        assertThat(children().getFirst().getWriteStartedAt()).isEqualTo(fence);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(children().getFirst().getWriteStartedAt()).isNotNull();
+    }
+
+    /** The comment can have been on the work, and a person can have deleted it, so a second post would repeat it. */
+    @Test
+    void shouldNeverPostACommentAgainThatAReadDidNotFind() {
+        prepare(false);
+        leaveSummaryThatNoReadFound();
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        assertThat(children()).singleElement().satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
+            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+            assertThat(copy.getWriteStartedAt()).isNotNull();
+        });
+        assertThatThrownBy(() -> store.retry(workspace.getId(), feedbackId, developerId))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> store.recheck(workspace.getId(), feedbackId, developerId))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+    }
+
+    /**
+     * The previous release let an admin retry such a comment. That retry can wait while the upgrade runs. Its new send
+     * may still give the copy a marker, and then the copy's write is refused.
+     */
+    @Test
+    void shouldEndARetryThatThePreviousReleaseQueuedForACommentThatNoReadFound() {
+        prepare(false);
+        leaveSummaryThatNoReadFound();
+        var before = children().getFirst();
+        retryAsThePreviousReleaseDid();
+        sendQueue.queue(current(), FeedbackSendAction.POST, FeedbackSendState.PENDING);
+        assertThat(children().getFirst().getWriteMarker()).isNotEqualTo(before.getWriteMarker());
+
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(children()).singleElement().satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
+            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+            assertThat(copy.getWriteStartedAt()).isEqualTo(before.getWriteStartedAt());
+        });
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+    }
+
+    /** PostgreSQL refuses it too, so no later statement can let a comment be posted twice. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "write_started_at = NULL",
+                "write_started_at = NULL, state = 'PLANNED'",
+                "write_started_at = now(), state = 'PLANNED'"
+            })
+    void shouldRefuseToTakeTheFenceOffACopyThatNoReadFound(String change) {
+        prepare(false);
+        leaveSummaryThatNoReadFound();
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE feedback_copy SET " + change + " WHERE workspace_id = ? AND feedback_id = ?",
+                        workspace.getId(),
+                        feedbackId))
+                .hasMessageContaining("physical write fence is immutable");
+    }
+
+    /** Without the proof, a started write may still arrive. */
+    @Test
+    void shouldRefuseToTakeTheFenceOffAStartedCopyWithoutTheProofThatNothingWasWritten() {
+        prepare(false);
+        startSummary();
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE feedback_copy SET write_started_at = NULL, state = 'FAILED'"
+                                + " WHERE workspace_id = ? AND feedback_id = ?",
+                        workspace.getId(),
+                        feedbackId))
+                .hasMessageContaining("physical write fence is immutable");
     }
 
     @Test
@@ -991,6 +1406,91 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         .getResolution())
                 .isEqualTo(FeedbackResolution.ADDRESSED);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    /** Neither copy is reported as removed while the account that wrote it is away, and a retry removes both after. */
+    @Test
+    void shouldKeepTheCopiesOfAnotherAccountPostedUntilARetryAfterThatAccountIsBack() {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+        var onWork = Map.copyOf(provider.physical);
+        provider.otherAccount = true;
+        withdraw();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThatTheOtherAccountStoppedTheWithdrawal();
+
+        store.retry(workspace.getId(), feedbackId, developerId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThatTheOtherAccountStoppedTheWithdrawal();
+        assertThat(provider.physical).isEqualTo(onWork);
+
+        long decided = decisionCount();
+        provider.otherAccount = false;
+        store.retry(workspace.getId(), feedbackId, developerId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+            assertThat(copy.getStopReason()).isNull();
+            assertThat(copy.getLastError()).isNull();
+        });
+        assertThat(decisionCount()).isEqualTo(decided);
+    }
+
+    /** A restore put the words back and lost its answer, so the copy reads as retracted while its words are live. */
+    @Test
+    void shouldRemoveTheWordsOfALostRestoreOnceTheAccountThatWroteThemIsBack() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        withdraw();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        restore();
+        provider.updateFailure = Failure.AFTER_CREATE;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        provider.updateFailure = Failure.NONE;
+        UUID copyId = children().getFirst().getId();
+        assertThat(provider.physical).containsEntry(copyId, "Add a focused regression test.");
+
+        provider.otherAccount = true;
+        withdraw();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).containsEntry(copyId, "Add a focused regression test.");
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(children()).singleElement().satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
+        });
+
+        provider.otherAccount = false;
+        store.retry(workspace.getId(), feedbackId, developerId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).containsEntry(copyId, "This feedback was withdrawn.");
+        assertThat(children()).singleElement().satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+            assertThat(copy.getStopReason()).isNull();
+            assertThat(copy.getReadback()).isNull();
+        });
+    }
+
+    private void assertThatTheOtherAccountStoppedTheWithdrawal() {
+        // The send ended: no attempt of its own can bring the earlier account back.
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+            assertThat(copy.getReadback()).isNull();
+        });
     }
 
     @Test
@@ -1089,6 +1589,101 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var readback = sends.findById(feedbackId).orElseThrow();
         assertThat(readback.getAction()).isEqualTo(FeedbackSendAction.POST);
         assertThat(readback.getState()).isEqualTo(FeedbackSendState.PENDING);
+    }
+
+    /**
+     * Nobody can ask for a readback in a suspended workspace, so the erasure that stops for a copy asks for it itself,
+     * and only once. When it ends without an answer, a person's erasure can go on; a purge and retention still wait.
+     */
+    @Test
+    void shouldReadBackACopyThatStopsAnErasureOnceAndThenLetOnlyAPersonsErasurePass() {
+        prepare(false);
+        long workspaceId = workspace.getId();
+        var only = List.of(feedbackId);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspaceId, feedbackId);
+        provider.readback = LookupPresence.UNKNOWN;
+        useUpAttempts();
+        assertThat(custody.unansweredWork(workspaceId, only))
+                .as("the first send of the copy is no check of the erasure")
+                .isEmpty();
+        long before = sendsOfFeedback();
+
+        assertThatThrownBy(() -> custody.requireAcknowledged(workspaceId, only))
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+
+        assertThat(sendsOfFeedback()).isEqualTo(before + 1);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThatThrownBy(() -> custody.requireAcknowledged(workspaceId, only))
+                .as("the erasure waits while the readback runs")
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThat(sendsOfFeedback())
+                .as("a waiting readback is not queued twice")
+                .isEqualTo(before + 1);
+
+        useUpAttempts();
+        assertThat(provider.summaryCreates).as("a readback writes nothing").isEqualTo(1);
+        assertThat(custody.unansweredWork(workspaceId, only)).containsOnlyKeys(feedbackId);
+        assertThatCode(() -> custody.requireAcknowledged(workspaceId, only)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> custody.release(workspaceId, only)))
+                .as("nobody decides about the copy in a purge")
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThat(sendsOfFeedback())
+                .as("a readback that got no answer is not repeated by itself")
+                .isEqualTo(before + 1);
+
+        assertThat(recheckAudits())
+                .as("the audit trail names nobody who did not ask for the check")
+                .isZero();
+        store.recheck(workspaceId, feedbackId, developerId);
+        assertThat(recheckAudits()).isOne();
+        assertThat(custody.unansweredWork(workspaceId, only))
+                .as("a new check decides again")
+                .isEmpty();
+    }
+
+    /** The check needs the connection, so a purge that stops for a copy has ended none. */
+    @Test
+    void shouldRefuseAPurgeForAnUnresolvedCopyBeforeItsConnectionEnds() {
+        prepare(false);
+        long workspaceId = workspace.getId();
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspaceId, feedbackId);
+        provider.readback = LookupPresence.UNKNOWN;
+        useUpAttempts();
+        var connection = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long connectionId =
+                Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        long before = sendsOfFeedback();
+
+        assertThatThrownBy(() -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+
+        assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(sendsOfFeedback()).as("the purge asked for the check").isEqualTo(before + 1);
+    }
+
+    private long recheckAudits() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM config_audit_event WHERE workspace_id=? AND entity_type='FEEDBACK_DELIVERY_RECHECK'",
+                Long.class,
+                workspace.getId()));
+    }
+
+    private void useUpAttempts() {
+        for (int attempt = 0; attempt < FeedbackSendQueue.MAX_ATTEMPTS; attempt++) {
+            due();
+            newSender().send(workspace.getId(), feedbackId);
+        }
+    }
+
+    private long sendsOfFeedback() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM agent_action WHERE starts_with(idempotency_key, ?)",
+                Long.class,
+                "feedback:" + feedbackId + ":"));
     }
 
     private long decisionCount() {

@@ -45,10 +45,10 @@ class AccountAuthorityGenerations implements AccountGenerations {
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Hold<Long> holdLinked(long accountId, long providerId, String subject, String teamKey) {
+    public Hold<Long> holdLinked(long accountId, long providerId, String subject, String providerTeamId) {
         Hold<Long> generation = lockActive(accountId);
         if (!(generation instanceof Hold.Held<Long>)) return generation;
-        return identities.isActiveLink(accountId, providerId, subject, teamKey) ? generation : Hold.missing();
+        return identities.isActiveLink(accountId, providerId, subject, providerTeamId) ? generation : Hold.missing();
     }
 
     private Hold<Long> lockActive(long accountId) {

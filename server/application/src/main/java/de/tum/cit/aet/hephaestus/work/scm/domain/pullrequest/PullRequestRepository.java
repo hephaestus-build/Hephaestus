@@ -85,7 +85,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                 AND EXISTS (
                     SELECT 1 FROM RepositoryToMonitor m
                     WHERE m.workspace.id = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
-                        AND monitor_covers_repository(m.workspace.id, m.nativeId, p.repository.nativeId, p.repository.provider.id) = true
+                        AND monitor_covers_repository(m.workspace.id, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
                 )
             """)
     boolean existsUnfinishedDiscussionReadSince(
@@ -138,6 +138,20 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query(value = "SELECT i.id FROM issue i WHERE i.id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockById(@Param("id") long id);
 
+    record ReviewRepository(
+            @Nullable Long id,
+            @Nullable Long providerId,
+            @Nullable String path) {}
+
+    /** A removed pull request and a live request without a repository have different capture outcomes. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository$ReviewRepository(
+            r.id, r.providerId, r.nameWithOwner)
+        FROM PullRequest p LEFT JOIN p.repository r
+        WHERE p.id = :id AND p.deletedAt IS NULL
+        """)
+    Optional<ReviewRepository> findReviewRepository(@Param("id") long id);
+
     /** Pull request by id with repository eagerly fetched, for passing across transaction boundaries (e.g. logging nameWithOwner). */
     @Query("""
         SELECT p FROM PullRequest p
@@ -150,55 +164,9 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         SELECT p FROM PullRequest p
         LEFT JOIN FETCH p.author
         LEFT JOIN FETCH p.repository r
-        LEFT JOIN FETCH r.provider
         WHERE p.id = :id
         """)
     Optional<PullRequest> findByIdWithAuthorAndRepository(@Param("id") Long id);
-
-    /**
-     * Finds a pull request by ID with all associations needed by the practice review gate.
-     *
-     * <p>Eagerly fetches labels, assignees, repository, author, and mergedBy in a single query. The
-     * gate requires labels, assignees (step 6: assignee gate), and repository (step 3: workspace
-     * resolution). Author and mergedBy are needed by {@link
-     * de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload.PullRequestData#from(PullRequest)}
-     * for the ReviewSubmitted path.
-     *
-     * <p>Uses {@code DISTINCT} because the Cartesian product of two {@code @ManyToMany} collections
-     * (labels × assignees) produces duplicate root rows that Hibernate de-duplicates.
-     *
-     * @param id the pull request ID
-     * @return the pull request with all gate associations loaded, or empty if not found
-     */
-    @Query("""
-        SELECT DISTINCT p FROM PullRequest p
-        LEFT JOIN FETCH p.labels
-        LEFT JOIN FETCH p.assignees
-        LEFT JOIN FETCH p.repository
-        LEFT JOIN FETCH p.author
-        LEFT JOIN FETCH p.mergedBy
-        WHERE p.id = :id
-        """)
-    Optional<PullRequest> findByIdWithAllForGate(@Param("id") Long id);
-
-    /**
-     * Everything a practice review's {@code metadata.json} projects, fetched in one query because the
-     * projection is written outside a transaction: the repository and its provider, the author, who merged
-     * it, the labels, the assignees and the milestone. {@code DISTINCT} for the same reason as
-     * {@link #findByIdWithAllForGate}.
-     */
-    @Query("""
-        SELECT DISTINCT p FROM PullRequest p
-        LEFT JOIN FETCH p.repository r
-        LEFT JOIN FETCH r.provider
-        LEFT JOIN FETCH p.labels
-        LEFT JOIN FETCH p.assignees
-        LEFT JOIN FETCH p.milestone
-        LEFT JOIN FETCH p.author
-        LEFT JOIN FETCH p.mergedBy
-        WHERE p.id = :id
-        """)
-    Optional<PullRequest> findByIdForReviewContext(@Param("id") Long id);
 
     List<PullRequest> findAllByRepository_Id(Long repositoryId);
 
@@ -234,6 +202,27 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("repositoryId") long repositoryId, @Param("headRefOid") String headRefOid);
 
     /**
+     * Live pull requests of a repository whose counts are unknown ({@link PullRequest#countsKnown}), chosen at random. A
+     * read that fails leaves no trace in the row, so in a fixed order the rows that always fail would hide the others.
+     */
+    @Query("SELECT p.number FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL"
+            + " AND p.readWholeAt IS NULL AND p.commits = 0 ORDER BY function('random')")
+    List<Integer> findNumbersWithUnknownCounts(@Param("repositoryId") long repositoryId, Limit limit);
+
+    /** SQL for {@link #upsertCore}: the write carries every count of the diff. */
+    String EVERY_COUNT = "(CAST(:commits AS integer) IS NOT NULL AND CAST(:additions AS integer) IS NOT NULL"
+            + " AND CAST(:deletions AS integer) IS NOT NULL AND CAST(:changedFiles AS integer) IS NOT NULL)";
+
+    /** SQL for {@link #upsertCore}: the write names another head or target. An omitted one is the stored one. */
+    String OTHER_DIFF = "((EXCLUDED.head_ref_oid IS NOT NULL"
+            + " AND EXCLUDED.head_ref_oid IS DISTINCT FROM issue.head_ref_oid)"
+            + " OR (EXCLUDED.base_ref_name IS NOT NULL"
+            + " AND EXCLUDED.base_ref_name IS DISTINCT FROM issue.base_ref_name))";
+
+    /** SQL for {@link #upsertCore}: the stored counts are known, and they are those of the diff that is written. */
+    String COUNTS_STAND = "((issue.read_whole_at IS NOT NULL OR issue.commits > 0) AND NOT " + OTHER_DIFF + ")";
+
+    /**
      * Atomically inserts or updates a pull request's core fields (race-condition safe).
      * <p>
      * Uses PostgreSQL's ON CONFLICT to handle concurrent inserts on the current rows' unique index
@@ -250,12 +239,13 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
-    @Query(value = """
+    @Query(
+            value = """
         INSERT INTO issue (
             native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked,
             closed_at, comments_count, last_sync_at, created_at, updated_at,
             author_id, repository_id, milestone_id,
-            merged_at, is_draft, is_merged, commits, additions, deletions, changed_files,
+            merged_at, is_draft, is_merged, commits, additions, deletions, changed_files, read_whole_at,
             review_decision, merge_state_status, mergeable,
             head_ref_name, base_ref_name, head_ref_oid, base_ref_oid, merged_by_id,
             merge_commit_sha,
@@ -267,7 +257,17 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             :closedAt, COALESCE(:commentsCount, 0), :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId,
             :mergedAt, :isDraft, :isMerged,
-            COALESCE(:commits, 0), COALESCE(:additions, 0), COALESCE(:deletions, 0), COALESCE(:changedFiles, 0),
+            CASE WHEN\s""" + EVERY_COUNT + """
+                THEN CAST(:commits AS integer) ELSE 0 END,
+            CASE WHEN\s""" + EVERY_COUNT + """
+                THEN CAST(:additions AS integer) ELSE 0 END,
+            CASE WHEN\s""" + EVERY_COUNT + """
+                THEN CAST(:deletions AS integer) ELSE 0 END,
+            CASE WHEN\s""" + EVERY_COUNT + """
+                THEN CAST(:changedFiles AS integer) ELSE 0 END,
+            CASE WHEN\s""" + EVERY_COUNT
+                    + """
+                THEN CAST(:lastSyncAt AS timestamp with time zone) END,
             :reviewDecision, :mergeStateStatus, :mergeable,
             :headRefName, :baseRefName, :headRefOid, :baseRefOid, :mergedById,
             :mergeCommitSha,
@@ -292,10 +292,19 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             merged_at = EXCLUDED.merged_at,
             is_draft = EXCLUDED.is_draft,
             is_merged = EXCLUDED.is_merged,
-            commits = COALESCE(:commits, issue.commits),
-            additions = COALESCE(:additions, issue.additions),
-            deletions = COALESCE(:deletions, issue.deletions),
-            changed_files = COALESCE(:changedFiles, issue.changed_files),
+            -- The proposed row holds the counts only of a write that carries every one, and zeros otherwise. A partial
+            -- write replaces what it carries of counts that stand. Counts that do not stand are unknown.
+            commits = CASE WHEN\s""" + COUNTS_STAND + """
+                THEN COALESCE(:commits, issue.commits) ELSE EXCLUDED.commits END,
+            additions = CASE WHEN\s""" + COUNTS_STAND + """
+                THEN COALESCE(:additions, issue.additions) ELSE EXCLUDED.additions END,
+            deletions = CASE WHEN\s""" + COUNTS_STAND + """
+                THEN COALESCE(:deletions, issue.deletions) ELSE EXCLUDED.deletions END,
+            changed_files = CASE WHEN\s""" + COUNTS_STAND + """
+                THEN COALESCE(:changedFiles, issue.changed_files) ELSE EXCLUDED.changed_files END,
+            read_whole_at = CASE WHEN\s"""
+                    + COUNTS_STAND + """
+                THEN COALESCE(EXCLUDED.read_whole_at, issue.read_whole_at) ELSE EXCLUDED.read_whole_at END,
             review_decision = COALESCE(EXCLUDED.review_decision, issue.review_decision),
             merge_state_status = COALESCE(EXCLUDED.merge_state_status, issue.merge_state_status),
             mergeable = COALESCE(EXCLUDED.mergeable, issue.mergeable),
@@ -306,10 +315,8 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             -- target without its own base makes the stored base unknown. An omitted head or target keeps it.
             base_ref_oid = CASE
                 WHEN EXCLUDED.base_ref_oid IS NOT NULL THEN EXCLUDED.base_ref_oid
-                WHEN EXCLUDED.head_ref_oid IS NOT NULL
-                    AND EXCLUDED.head_ref_oid IS DISTINCT FROM issue.head_ref_oid THEN NULL
-                WHEN EXCLUDED.base_ref_name IS NOT NULL
-                    AND EXCLUDED.base_ref_name IS DISTINCT FROM issue.base_ref_name THEN NULL
+                WHEN\s""" + OTHER_DIFF + """
+                THEN NULL
                 ELSE issue.base_ref_oid
             END,
             -- The bound merger, not the proposed row: the insert trigger clears an erased merger there, and the stored
@@ -317,8 +324,8 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             merged_by_id = COALESCE(CAST(:mergedById AS bigint), issue.merged_by_id),
             merge_commit_sha = COALESCE(EXCLUDED.merge_commit_sha, issue.merge_commit_sha),
             -- Resurrect: upstream just handed us this PR, so any tombstone on it is wrong. This is
-            -- what makes a deletion-sweep tombstone reversible — a sweep that tombstoned on bad
-            -- data self-heals on the next ordinary sync instead of needing an operator.
+            -- what makes a deletion-sweep tombstone reversible. An incremental sync reads only changed
+            -- items. A later deletion sweep shows the others again when its complete listing names them.
             -- Keep this comment free of the apostrophe character: Hibernate reads one as the start of
             -- a quoted range it never finds the end of, and the whole ApplicationContext fails to
             -- start. NativeQueryCommentArchTest enforces this.
@@ -326,7 +333,8 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         WHERE (issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at)
             -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
             AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
-        """, nativeQuery = true)
+        """,
+            nativeQuery = true)
     int upsertCore(
             @Param("nativeId") Long nativeId,
             @Param("providerId") Long providerId,

@@ -20,6 +20,7 @@ import {
 } from "@/components/layout/detail-drawer/DetailDrawerHeader";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	isActiveReview,
 	OWN_REVIEW_STATUS_DEFS,
@@ -32,7 +33,7 @@ import { formatDayTime } from "@/lib/dates";
 import { itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
-import { REVIEW_SELECTION_CLEARED, reviewLevel } from "./practice-profile-search";
+import { REVIEW_SELECTION_CLEARED } from "./practice-profile-search";
 
 export type ProfileReviewDetailState = PanelState<{ detail: ProfileReviewDetail }>;
 

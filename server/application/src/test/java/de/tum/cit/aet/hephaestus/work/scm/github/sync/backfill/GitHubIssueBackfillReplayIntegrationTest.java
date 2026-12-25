@@ -1,14 +1,20 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -28,17 +34,17 @@ import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -64,8 +70,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     private IssueRepository issues;
 
     @Autowired
-    @Qualifier("gitHubGraphQlClient")
-    private HttpGraphQlClient baseClient;
+    private GitHubCalls gitHub;
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final GitHubBackfillRepair repair = mock(GitHubBackfillRepair.class);
@@ -87,7 +92,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 mock(GitHubIssueCommentSyncService.class),
                 mock(PullRequestRepository.class),
                 repositories,
-                application.getBean(TransactionTemplate.class),
+                SourceWritesFixture.over(application.getBean(TransactionTemplate.class)),
                 Runnable::run,
                 mock(ActivityLedgerRepair.class),
                 repair);
@@ -100,7 +105,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         var provider = IdentityProviderFixtures.gitHub(providers);
         var repository = new Repository();
         repository.setNativeId(Integer.toUnsignedLong(UUID.randomUUID().hashCode()));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("project");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/project");
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -111,7 +116,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         var savedRepository = repositories.saveAndFlush(repository);
         var issue = new Issue();
         issue.setNativeId(repository.getNativeId());
-        issue.setProvider(provider);
+        issue.setProviderId(Objects.requireNonNull(provider.getId()));
         issue.setRepository(savedRepository);
         issue.setNumber(1);
         issue.setState(Issue.State.OPEN);
@@ -127,9 +132,9 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 .build();
         when(repair.findRepository(target)).thenReturn(Optional.of(savedRepository));
         var requests = new AtomicInteger();
-        var client = baseClient
-                .mutate()
-                .webClient(builder -> builder.exchangeFunction(request -> Mono.fromSupplier(() -> {
+        var client = ScriptedGitHub.answering(
+                GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)),
+                request -> Mono.fromSupplier(() -> {
                     boolean issuePage = requests.getAndIncrement() == 0;
                     if (issuePage && writeDuringRequest) {
                         stored.setTitle("Webhook title");
@@ -151,9 +156,8 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                             .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
                             .body(body)
                             .build();
-                })))
-                .build();
-        when(clients.forScope(workspace.getId())).thenReturn(client);
+                }));
+        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
 
         assertThat(service().backfillRepository(target, 1, BackfillPageObserver.NOOP))
                 .isTrue();

@@ -6,6 +6,7 @@ page_type: how-to
 
 Connect your GitLab instance so that people sign in with GitLab and workspace admins create GitLab workspaces.
 An install connects one GitLab instance, gitlab.com or a self-managed one.
+Each workspace connects to one source: GitHub or GitLab, not both.
 After this setup, a workspace admin creates the workspace in the web app, as [Set up your workspace](/user/workspace#create-a-workspace) describes.
 
 ## Before you start
@@ -93,20 +94,50 @@ The setting does not cover the other users, so check that the source of their ad
 
 ## Token rotation
 
-Hephaestus checks the token of each GitLab workspace daily and rotates it before it expires.
+Hephaestus checks the token of each GitLab workspace when it connects, 30 seconds after a server start, and then every 6 hours.
+It rotates the token before it expires.
+It asks about a refused token every 5 minutes, so it soon finds a token that GitLab accepts again.
 GitLab must identify the user of the token and report its expiry in the same response.
 If the response does not identify the user, Hephaestus stops that check before rotation.
 The workspace integration page shows the expiry date from the last successful check.
 
 Only one server at a time checks the token of a workspace, and it holds no database transaction during GitLab calls.
 A server that stops responding keeps that lock until its database connection closes, so no other server can rotate the token in the meantime.
-The server stores a rotated token only if nobody paused, resumed or replaced the token during the call.
-It discards a late answer after a token replacement, a pause or a resume.
+The server stores a rotated token only if nobody replaced the token or disconnected GitLab during the call.
+It discards a late answer after a token replacement or a disconnect, also if the workspace is connected again.
 The connection audit records each rotation as `PAT_ROTATED`, and an uncertain attempt as `GITLAB_TOKEN_ROTATION_UNCERTAIN`.
+
+### One token for each workspace
+
+A rotation ends the old token at once, for everyone who uses it.
+Thus one GitLab token belongs to one workspace.
+Hephaestus refuses a token that another active connection to the same GitLab uses.
+This applies when a person creates a workspace, reconnects GitLab, or replaces a token.
+The answer does not name the other workspace.
+
+If two workspaces already use one token when you upgrade, both continue to sync.
+Hephaestus rotates neither token. Both workspaces show the problem, and their owners and admins get an email.
+Create a separate token in GitLab for one of the two workspaces, then replace its token.
+The problem then ends in both workspaces, and Hephaestus rotates both tokens again.
+Do this before the shared token expires.
+
+The server compares the tokens before each check of all tokens, before each rotation, and when a person replaces a token or disconnects GitLab.
+Thus the problem shows a few minutes after the upgrade.
+The alert `HephaestusConnectionCredentialShared` tells the operator when the problem lasts for one hour.
+If a comparison fails, the server compares again at the next check of all tokens at the latest. That check runs every 6 hours.
+
+The server stores a SHA-256 digest of each GitLab token for the comparison.
+It does not rotate a token that it did not compare.
+
+### Rotation in silent mode
 
 While silent mode is on, the server does not rotate a token. The workspace shows the token as expiring instead.
 Thus, while silent mode is on, a restore clone cannot rotate a token that the live installation still uses.
-Before you turn off silent mode on a clone, replace its GitLab tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.
+Before you turn off silent mode on a clone, make sure that it holds changes to webhooks and tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.
+
+While silent mode is on, the server also does not revoke the token of a disconnected workspace.
+Hephaestus erases its copy of the token 24 hours after a disconnect, and at the end of a workspace removal.
+If silent mode is still on then, revoke the token in GitLab yourself. The block of the token then says so.
 
 If the check fails, the server log names the HTTP status of the GitLab response, for example `status=401` for a refused token.
 
@@ -131,7 +162,8 @@ Hephaestus withholds feedback from practices that require the whole discussion.
 1. Set `config.gitlab.enabled` to `false` in `site.yaml`.
 2. Apply `site.yaml`.
 3. Open **Instance administration → Login providers**.
-4. Select **Disable** for the GitLab provider.
+4. Turn off the GitLab provider. The confirmation shows [how many accounts sign in only with it](./instance-admin#login-providers).
+5. Select **Disable provider**.
 
 GitLab workspaces then stop their sync, their practice reviews, and their feedback delivery.
 Their synced work stays.
@@ -157,7 +189,7 @@ The list also includes the members of a group that was invited to the project.
 Hephaestus reads the list at each sync with the token of the workspace.
 
 - GitLab must be version 16.0 or later. On an older version, each listing stops, and Hephaestus cannot confirm the readers.
-- The token needs the `read_api` scope. The `api` scope includes it.
+- The token needs the `api` scope. Hephaestus does not accept a new token without it.
 - The user of the token must be a member of the project.
   If not, GitLab can leave out the members of an invited private group, and Hephaestus cannot confirm them.
   A group access token is a member of each project in its group.
@@ -173,50 +205,147 @@ If GitLab refuses the list, or no longer shows the project to the token, the las
 Then, the project does not show in shared activity, and answers do not use other people's work from it.
 The [readers metric](./metrics) shows which projects wait, and `HephaestusRepositoryReadersWaiting` reports a long wait ([alert response](./production-operations-runbook#alert-response)).
 
+## After an update
+
+Each webhook token names its own registration. The webhooks of an earlier version do not, so the server answers `401` to them.
+Hephaestus replaces them within about one minute after the server starts: the group webhook, or the webhook of each monitored project.
+
+GitLab does not send the refused deliveries again. When the new webhook exists, Hephaestus starts a sync by itself.
+That sync reads the current work in GitLab, but it does not bring back every change of that time.
+
+In a rolling update, a server of the earlier version can still receive events after that, and it refuses those of the new webhooks.
+The first check waits 30 seconds, but that server can run longer.
+The next scheduled sync reads what it refused. To read it sooner, select **Sync now** on the GitLab page of the workspace when the update is complete.
+
+The old webhook stays in GitLab until then. If GitLab does not answer or refuses the new one, the GitLab page of the workspace says so.
+
+Hephaestus then tries again after 5 minutes. The wait doubles with each try, up to one hour.
+If GitLab refused the access token, a new token starts the check at once.
+Until the webhook is replaced, new work shows only after a sync.
+
+The meter `webhook.rejected` counts these deliveries with the reason `earlier-version`. The alert `HephaestusWebhookSignatureRefused` leaves them out.
+To check a webhook, open its **Recent events** in GitLab after the update. The latest delivery of the new webhook must show `200` or `202`.
+
+## After the public address changes
+
+Hephaestus leaves a stored webhook alone if that webhook posts to another public address and no instance admin confirmed a move.
+Another scheme, host or port is another address.
+Thus, a restored copy at its own address does not replace or remove the webhook that the live installation uses.
+One such project webhook stops the changes to every project webhook of its workspace.
+The GitLab page of the workspace says when a webhook sends its events to another address.
+
+After a move, an instance admin [confirms the new address](./new-public-address) first.
+The next check then replaces each old webhook and removes it from GitLab, and you delete nothing by hand.
+While the page shows the other address, a check runs at least once an hour.
+Until the replacement, new work shows only after a sync.
+
+If the instance did not move, someone changed the URL of the webhook in GitLab, or this server runs on a copy of the data.
+Do not delete the webhook on a copy, because the live installation uses it.
+Otherwise:
+
+1. In GitLab, open the group, or each project that the workspace monitors, then **Settings → Webhooks**.
+2. Delete the webhook whose URL has the other address and contains `/webhooks/gitlab/connections/`.
+
+The next check registers a new webhook.
+
+If you disconnect GitLab before the replacement, the old webhook can stay in GitLab.
+It shows as a block under **Instance administration → Provider resource cleanup**. Delete it in GitLab, then release its block.
+
 ## GitLab without group webhooks
 
-Hephaestus registers a webhook on the GitLab group of each workspace, with a token that `WEBHOOK_ROUTING_SECRET` signs.
+Hephaestus registers a webhook on the GitLab group of each workspace, with a token that `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` signs.
 `hephaestus-keys.sh` generates that key, and you set nothing for it.
 A group webhook needs the Owner role on the group, and a GitLab tier with group webhooks.
 GitLab Community Edition and the Free tier have no group webhooks.
 
 If GitLab refuses the group webhook, Hephaestus registers one webhook on each monitored project instead.
 A project webhook needs the Maintainer role on the project, in every GitLab tier.
+
+If the workspace already has a group webhook, that webhook stays until GitLab accepts a webhook on every monitored project.
+Until then, the page of the workspace names no project, because the group webhook can still serve all of them.
+The server log says which projects GitLab refused.
+To complete the change, give the token the Maintainer role on each project, or stop monitoring the project.
+
 Hephaestus manages project webhooks as it manages the group webhook:
 
-- A project that Hephaestus starts to monitor gets its webhook at the next sync.
-- A project that Hephaestus no longer monitors loses its webhook at the next sync.
+- A project that Hephaestus starts to monitor gets its webhook within about 5 minutes.
+- A project that Hephaestus no longer monitors loses its webhook within about 5 minutes.
 - A deleted project loses its webhook with it.
-- A new routing key replaces every project webhook.
+- A new webhook signing key replaces every project webhook.
+  Each old webhook stays in use until the new webhook of its project exists.
+  A project keeps its old webhook if GitLab refuses the new one.
+- If GitLab refuses the webhook of a project, Hephaestus tries again at least once an hour.
+  The GitLab page of the workspace says how many projects have no webhook, and names up to three of them.
+  The server log says `GitLab refused a project webhook`, with the ID of the project.
 - Every 6 hours, Hephaestus replaces a project webhook that GitLab deleted or disabled.
 - A disconnect or a workspace removal removes the webhooks of the connection.
 
-A workspace removal sends the webhook removals for up to 30 seconds before it erases the access token.
+A workspace removal sends the webhook removals, and then revokes the token under the conditions below. It does this for up to 30 seconds before it erases the token from Hephaestus.
 GitLab can fail to confirm a removal in that time, for example when it is unreachable or the group has many projects.
-The webhook then shows as a block under **Instance administration → Provider removals**.
+If GitLab does not answer a webhook removal in that time, Hephaestus does not revoke the token.
+Each webhook or token that is left then shows as a block under **Instance administration → Provider resource cleanup**.
 To remove such a webhook:
 
 1. In GitLab, open the group, or each project that the workspace monitored, then **Settings → Webhooks**.
 2. Delete the webhook whose URL contains `/webhooks/gitlab/connections/`.
-3. Release its block, as [Provider removals](./instance-admin#provider-removals) describes.
+3. Release its block, as [Provider resource cleanup](./instance-admin#provider-resource-cleanup) describes.
 
 A workspace admin can [disconnect GitLab](/user/integrations#disconnect-an-integration) and keep the workspace.
-The disconnect erases the synced work of the connection, as a workspace removal does.
+The disconnect erases all work that Hephaestus synced from GitLab for this workspace, and the practice results and feedback from that work.
 It sends the webhook removals after it commits.
 A removal that GitLab does not confirm shows as a block, which you remove with the steps above.
-Afterwards, the GitLab page of the workspace offers **Reconnect GitLab**.
+
+Hephaestus revokes the access token in GitLab if both of these conditions are true:
+
+- The token is a group access token or a project access token. GitLab 17.7 and later says this when Hephaestus [checks the token](#token-rotation).
+- No other workspace needs the token. A disconnected workspace still needs it while the removal of its webhook is open.
+
+Everything else that uses the token then loses access, for example a script, a CI job, or a second Hephaestus installation.
+Before a person confirms the disconnect, the dialog says whether Hephaestus revokes the token.
+If that changes before the person confirms, Hephaestus refuses the disconnect, and the page shows the new answer.
+Hephaestus revokes the token when no webhook removal of the connection still needs it.
+If GitLab answers a webhook removal with `401` or `403`, the token cannot remove that webhook, and Hephaestus does not wait for it.
+
+Revoke each other token in GitLab yourself: a personal access token, the token of a service account, or a token that two workspaces share.
+Before you revoke a shared token, make sure that no workspace uses it.
+
+Hephaestus sends the request to revoke a token once. It sends the request again only if GitLab refused it for the rate limit.
+If GitLab refuses the request or does not answer, the disconnect still completes.
+The GitLab page of the workspace then shows the token under **Provider resource cleanup**, and the token can still work.
+To revoke it:
+
+1. Check whether a workspace uses the token. If one does, leave the token and its block as they are.
+2. In GitLab, open the group or the project of the token, then **Settings → Access tokens**.
+3. Revoke the token.
+4. Release its block, as [Provider resource cleanup](./instance-admin#provider-resource-cleanup) describes.
+
+After a disconnect, the GitLab page of the workspace offers **Reconnect GitLab**.
 
 Project webhooks do not send member, subgroup, and project events.
 Membership changes, new subgroups, and new projects show after the next sync.
-A new project gets its webhook at that sync too.
+A new project gets its webhook within about 5 minutes after that sync.
 
 To check the webhooks, open a monitored project in GitLab, then **Settings → Webhooks**.
 The list shows the webhook that Hephaestus registered.
 
 If GitLab refuses the group webhook and every project webhook, the GitLab page of the workspace shows **New work shows only after a sync**.
-Workspace admins also get an email.
-Hephaestus tries again every 6 hours, and clears the notice when a webhook works.
-Until then, Hephaestus sees changes only when a sync runs:
+If GitLab refuses only some project webhooks, the page shows **New work in some projects shows only after a sync**.
+For one project, it shows **New work in 1 project shows only after a sync**.
+The notice gives the number of these projects and up to three names.
+If the connection has another problem too, the page shows that one first.
+
+The page shows the same notice if GitLab does not say whether a webhook exists, for example because it does not answer.
+If the connection has every webhook that it needs, the notice waits for a second try without an answer, about 5 minutes later.
+
+Workspace admins also get an email as soon as GitLab refuses a webhook.
+If GitLab only gives no answer, the email goes out at the first try after one hour.
+If only the projects change, no second email follows.
+When the notice ends, an email says so only if the first one went out.
+
+Hephaestus tries again after 5 minutes. The wait doubles with each try, up to one hour.
+A new token starts the check at once.
+The notice ends when each monitored project has a webhook, and a sync then starts by itself.
+Until then, Hephaestus can miss changes in the affected projects until a sync runs:
 
 - The scheduled sync reads new and changed work. `config.sync.syncCron` sets it, hourly by default ([Values](./helm-chart#values)).
 - **Sync now** on the connection runs a sync at once.
@@ -224,6 +353,11 @@ Until then, Hephaestus sees changes only when a sync runs:
 - Feedback delivery does not need the webhook. Hephaestus posts its comments through the GitLab API.
 
 To fix it, give the token the Owner role on the group, or the Maintainer role on each project.
+If you do not need a project that GitLab refuses, stop monitoring it.
+The notice no longer counts it after about 5 minutes.
+
+If the token has the role, find `GitLab webhook registration failed` or `GitLab refused a project webhook` in the server log.
+With status 400 or 422, GitLab rejects the webhook itself, for example its address.
 Do not add a webhook yourself: Hephaestus accepts only the webhooks that it registers.
 
 GitLab 18.6 or later sends the review state of each reviewer in merge request events.

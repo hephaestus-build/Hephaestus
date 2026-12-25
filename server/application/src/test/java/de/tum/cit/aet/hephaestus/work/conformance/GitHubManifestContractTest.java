@@ -1,53 +1,25 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.scm.github.webhook.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.spi.TokenRefresher;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubSummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubTokenRefresher;
 import de.tum.cit.aet.hephaestus.work.scm.github.manifest.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
-import java.time.Instant;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
 
-class GitHubManifestContractTest extends ScmManifestContractTest implements TokenRefreshContract {
-
-    @Override
-    public Mint supportedCredential() {
-        var tokens = mock(GitHubAppTokenService.class);
-        var expiry = Instant.parse("2035-02-01T10:20:30Z");
-        when(tokens.getInstallationTokenDetails(42L))
-                .thenReturn(new GitHubAppTokenService.InstallationToken("minted", expiry));
-        return new Mint(
-                new GitHubTokenRefresher(tokens),
-                new InstallationCredential(42L, "app"),
-                new BearerToken("minted", expiry));
-    }
-
-    @Override
-    public TokenRefresher refresher() {
-        return new GitHubTokenRefresher(null);
-    }
-
-    @Override
-    public BearerToken unsupportedSource() {
-        return new BearerToken("synthetic", null);
-    }
+class GitHubManifestContractTest extends ScmManifestContractTest {
 
     @Test
     void shouldInterpretGitHubsNativeReviewCommitWithoutInventingAMissingOne() {
@@ -73,7 +45,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest implements Toke
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.GitHubPatConfig("owner", null, Set.of());
+        return new GitHubPatConfig(null);
     }
 
     @Override
@@ -83,11 +55,12 @@ class GitHubManifestContractTest extends ScmManifestContractTest implements Toke
 
     @Override
     Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
-        var provider = mock(GitHubGraphQlClientProvider.class);
-        when(provider.forScope(WORKSPACE)).thenReturn(client);
+        var gitHub = mock(GitHubCalls.class);
+        var access = mock(GitHubCalls.Access.class);
+        when(gitHub.ofWorkspace(WORKSPACE)).thenReturn(access);
+        when(access.graphQl(any(), any())).thenReturn(client);
         return new Summary(
-                new GitHubSummaryWriter(
-                        provider, mock(OutboundEgressGuard.class), targets, ScmFeedbackFixtures.formatter()),
+                GitHubCorrectionTestFixture.summaryWriter(gitHub, mock(OutboundEgressGuard.class), targets),
                 new SummaryHandle("PRR_prior", null));
     }
 }

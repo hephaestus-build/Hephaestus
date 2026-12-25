@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -236,7 +237,8 @@ class GitHubMisfiledWorkIntegrationTest extends BaseIntegrationTest {
     private Repository repository(String nameWithOwner, boolean monitored) {
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(IdentityProviderFixtures.gitHub(providers));
+        repository.setProviderId(Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId()));
         repository.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl("https://github.com/" + nameWithOwner);
@@ -253,7 +255,7 @@ class GitHubMisfiledWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext sync(Repository repository) {
-        return ProcessingContext.forSync(workspace.getId(), repository);
+        return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITHUB);
     }
 
     private long itemOf(Repository repository) {

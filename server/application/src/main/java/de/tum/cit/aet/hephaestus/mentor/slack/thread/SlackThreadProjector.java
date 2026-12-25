@@ -5,8 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
@@ -15,9 +16,11 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,7 +36,8 @@ import tools.jackson.databind.node.ObjectNode;
  * channel-ingest substrate into the per-audience, thread-grouped conversation view the conversation sees. The privacy
  * invariant lives here: a thread is only visible to a conversation audience that is itself a <em>participant</em> of it,
  * only while the channel's consent is {@code ACTIVE}, and only its non-tombstoned messages
- * ({@code deleted_at IS NULL}).
+ * ({@code deleted_at IS NULL}). A turn whose author chose No AI keeps its place as {@link LeftOutWords#MARKER}, without
+ * its author or its time.
  *
  * <p>Lives in {@code mentor.slack} because it reads Slack's own private tables; the agent consumes the
  * projected payload through the SPI, never the schema. Every query carries an explicit {@code workspace_id}
@@ -59,7 +63,8 @@ public class SlackThreadProjector implements ThreadProjection {
     private final SlackMessageRepository messageRepository;
     private final ObjectMapper objectMapper;
     private final PersonDataCopyRecorder personCopies;
-    private final ConnectionService connections;
+    private final SlackConnections connections;
+    private final ConnectionQueries activeConnections;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry providers;
     private final SlackParticipantConsentGate participantConsent;
@@ -69,7 +74,8 @@ public class SlackThreadProjector implements ThreadProjection {
             SlackMessageRepository messageRepository,
             ObjectMapper objectMapper,
             PersonDataCopyRecorder personCopies,
-            ConnectionService connections,
+            SlackConnections connections,
+            ConnectionQueries activeConnections,
             AccountIdentityQuery identities,
             GitProviderRegistry providers,
             SlackParticipantConsentGate participantConsent) {
@@ -78,6 +84,7 @@ public class SlackThreadProjector implements ThreadProjection {
         this.objectMapper = objectMapper;
         this.personCopies = personCopies;
         this.connections = connections;
+        this.activeConnections = activeConnections;
         this.identities = identities;
         this.providers = providers;
         this.participantConsent = participantConsent;
@@ -85,13 +92,18 @@ public class SlackThreadProjector implements ThreadProjection {
 
     @Override
     public boolean isMessageReadable(long workspaceId, String channelId, String messageTs) {
-        return messageRepository.isMessageReadable(workspaceId, channelId, messageTs);
+        return connections
+                .findActiveTeamId(workspaceId)
+                .filter(teamId -> messageRepository.isMessageReadable(workspaceId, teamId, channelId, messageTs))
+                .isPresent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public void forEachWorkspaceMessage(long workspaceId, Consumer<ObjectNode> consumer) {
-        try (var messages = messageRepository.streamWorkspaceMessages(workspaceId)) {
+        String teamId = connections.findActiveTeamId(workspaceId).orElse(null);
+        if (teamId == null) return;
+        try (var messages = messageRepository.streamWorkspaceMessages(workspaceId, teamId)) {
             messages.forEach(message -> {
                 recordNative(message.getAuthorSlackUserId(), message.getSlackTeamId());
                 ObjectNode record = objectMapper.createObjectNode();
@@ -141,20 +153,23 @@ public class SlackThreadProjector implements ThreadProjection {
 
         // Threads are found by the account that ingest linked to each Slack sender. An account without a Slack
         // identity in the workspace's team took part in nothing that can be found: unknown, not none.
-        List<String> teams = connections.findActiveConnections(workspaceId, IntegrationKind.SLACK).stream()
-                .map(Connection::getInstanceKey)
+        List<String> teams = activeConnections.findActiveRefs(workspaceId, IntegrationKind.SLACK).stream()
+                .map(WorkspaceConnectionRef::providerAccountId)
+                .filter(Objects::nonNull)
                 .toList();
-        if (teams.isEmpty()) return unavailable(root, "Slack is not connected or not active for this workspace.");
+        if (teams.size() != 1 || teams.getFirst().isBlank())
+            return unavailable(root, "Slack is not connected or not active for this workspace.");
         // A read never registers the Slack provider. Without its row, no account has a Slack identity yet.
         List<String> subjects = providers
                 .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                 .map(slack -> identities.activeLinksForAccount(audienceAccountId).stream()
-                        .filter(link -> slack.equals(link.providerId()) && teams.contains(link.teamKey()))
+                        .filter(link -> slack.equals(link.providerId()) && teams.contains(link.providerTeamId()))
                         .map(AccountIdentityQuery.IdentityView::providerUserKey)
                         .toList())
                 .orElse(List.of());
         // An opted-out author's messages are never stored, so their threads cannot be found either.
-        if (subjects.stream().anyMatch(subject -> !participantConsent.ingestionAllowed(workspaceId, subject)))
+        if (subjects.stream()
+                .anyMatch(subject -> !participantConsent.ingestionAllowed(workspaceId, teams.getFirst(), subject)))
             return unavailable(
                     root,
                     "This developer opted out of Slack message ingestion, so their Slack conversations are unknown, not"
@@ -165,7 +180,7 @@ public class SlackThreadProjector implements ThreadProjection {
                     "This developer's account has no linked identity in the workspace's Slack, so their Slack"
                             + " conversations are unknown, not none.");
 
-        List<ThreadKey> found = findParticipatingThreads(workspaceId, audienceAccountId);
+        List<ThreadKey> found = findParticipatingThreads(workspaceId, teams.getFirst(), audienceAccountId);
         List<ThreadKey> threads = found.subList(0, Math.min(found.size(), MAX_THREADS));
         ArrayNode conversations = root.putArray("conversations");
         for (ThreadKey key : threads) {
@@ -243,27 +258,26 @@ public class SlackThreadProjector implements ThreadProjection {
 
     /**
      * The newest {@link #MAX_MESSAGES_PER_THREAD} messages of one thread for the Hephaestus turn of
-     * {@code audienceAccountId}, each with when it was sent and whether that developer wrote it.
+     * {@code audienceAccountId}, each that may be read with when it was sent and whether that developer wrote it.
      *
      * @return how many messages the thread holds
      */
     private int appendAudienceMessages(long workspaceId, ThreadKey key, ArrayNode messages, long audienceAccountId) {
-        List<SlackThreadMessageRow> rows =
-                messageRepository.findThreadMessages(workspaceId, key.channelId(), key.threadTs(), Pageable.unpaged());
+        List<SlackThreadMessageRow> turns = turns(workspaceId, key);
         List<SlackThreadMessageRow> newest =
-                rows.subList(Math.max(0, rows.size() - MAX_MESSAGES_PER_THREAD), rows.size());
+                turns.subList(Math.max(0, turns.size() - MAX_MESSAGES_PER_THREAD), turns.size());
         append(newest, messages);
         for (int index = 0; index < newest.size(); index++) {
+            SlackThreadMessageRow row = newest.get(index);
+            if (row.text() == null) continue;
             ObjectNode node = (ObjectNode) messages.get(index);
-            Instant sent = sourceEffectiveAt(newest.get(index).slackTs());
+            Instant sent = sourceEffectiveAt(row.slackTs());
             if (sent != null) {
                 node.put("sentAt", sent.toString());
             }
-            node.put(
-                    "byYou",
-                    Long.valueOf(audienceAccountId).equals(newest.get(index).authorAccountId()));
+            node.put("byYou", Long.valueOf(audienceAccountId).equals(row.authorAccountId()));
         }
-        return rows.size();
+        return turns.size();
     }
 
     @Override
@@ -290,9 +304,10 @@ public class SlackThreadProjector implements ThreadProjection {
     }
 
     /**
-     * Tells an empty thread apart from one consent withholds. The gated read is the authority on what
-     * may be shown; the live-turn count ignores consent, so turns existing while the gated read comes
-     * back empty is exactly the case where the channel is not ACTIVE.
+     * Tells an empty thread apart from one consent withholds. The gated read is the authority on what may be shown; the
+     * live-turn count ignores consent. A turn that only its author's AI choice hides is left out, and the thread is
+     * readable while another turn is. A turn that anything else hides, such as an opt-out or an erasure whose deletion
+     * is not done yet, closes the whole thread.
      */
     @Override
     public ThreadReadability threadReadability(long workspaceId, String channelId, String threadTs) {
@@ -301,7 +316,13 @@ public class SlackThreadProjector implements ThreadProjection {
         // A turn with no words would read as an empty reply: a claim about its author.
         if (messageRepository.countWordlessTurns(workspaceId, channelId, threadTs) > 0)
             return ThreadReadability.WORDS_ERASED;
-        return messageRepository.countReadableTurns(workspaceId, channelId, threadTs) == live
+        String teamId = connections.findActiveTeamId(workspaceId).orElse(null);
+        if (teamId == null) return ThreadReadability.CONSENT_NOT_ACTIVE;
+        long readable = messageRepository.countReadableTurns(workspaceId, teamId, channelId, threadTs);
+        return readable == live
+                        || (readable > 0
+                                && messageRepository.countVisibleTurns(workspaceId, teamId, channelId, threadTs)
+                                        == live)
                 ? ThreadReadability.READABLE
                 : ThreadReadability.CONSENT_NOT_ACTIVE;
     }
@@ -319,9 +340,9 @@ public class SlackThreadProjector implements ThreadProjection {
      * Newest-active first. GIN-backed membership test ({@code = ANY}), via the native
      * {@link de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository#findParticipatingThreadRows}.
      */
-    private List<ThreadKey> findParticipatingThreads(long workspaceId, long audienceAccountId) {
+    private List<ThreadKey> findParticipatingThreads(long workspaceId, String teamId, long audienceAccountId) {
         List<Object[]> rows =
-                threadRepository.findParticipatingThreadRows(workspaceId, audienceAccountId, MAX_THREADS + 1);
+                threadRepository.findParticipatingThreadRows(workspaceId, teamId, audienceAccountId, MAX_THREADS + 1);
         List<ThreadKey> keys = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             keys.add(new ThreadKey((String) row[0], (String) row[1], (String) row[2], ((Number) row[3]).longValue()));
@@ -331,21 +352,33 @@ public class SlackThreadProjector implements ThreadProjection {
 
     private void recordNative(@Nullable String subject, String teamId) {
         if (subject != null && !subject.isBlank())
-            personCopies.recordIdentity(new PersonCopyIdentity("SLACK", "https://slack.com", subject, teamId));
+            personCopies.recordWriter(new PersonCopyIdentity("SLACK", "https://slack.com", subject, teamId));
     }
 
     private boolean appendThreadMessages(long workspaceId, ThreadKey key, ArrayNode messages) {
         if (threadReadability(workspaceId, key.channelId(), key.threadTs()) != ThreadReadability.READABLE) return true;
-        append(
-                messageRepository.findThreadMessages(workspaceId, key.channelId(), key.threadTs(), Pageable.unpaged()),
-                messages);
+        append(turns(workspaceId, key), messages);
         return false;
     }
 
-    private void append(List<SlackThreadMessageRow> rows, ArrayNode messages) {
-        for (SlackThreadMessageRow row : rows) {
-            recordNative(row.authorSlackUserId(), row.slackTeamId());
+    /** The turns of a thread, oldest first. A turn without text is one whose author chose No AI. */
+    private List<SlackThreadMessageRow> turns(long workspaceId, ThreadKey key) {
+        return connections
+                .findActiveTeamId(workspaceId)
+                .map(teamId -> messageRepository.findThreadMessages(
+                        workspaceId, teamId, key.channelId(), key.threadTs(), Pageable.unpaged()))
+                .orElse(List.of());
+    }
+
+    private void append(List<SlackThreadMessageRow> turns, ArrayNode messages) {
+        for (SlackThreadMessageRow row : turns) {
             ObjectNode node = messages.addObject();
+            if (row.text() == null) {
+                // A Slack time is the address of the message, so the marker does not hold it.
+                node.put("text", LeftOutWords.MARKER);
+                continue;
+            }
+            recordNative(row.authorSlackUserId(), row.slackTeamId());
             node.put("ts", row.slackTs());
             node.put("author", row.authorSlackUserId());
             node.put(

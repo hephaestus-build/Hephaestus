@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaim;
@@ -11,10 +12,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount.Refusal;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -40,6 +45,7 @@ public class PeopleRegistryService implements PeopleRegistry {
     private final IdentityKeyLock identityKeys;
     private final RowSweepAdmission sweepAdmission;
     private final EntityManager entityManager;
+    private final PrivacyJournal journal;
 
     /** A verified link can replace a disconnect. Roster imports and ordinary sign-ins cannot move ownership. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -48,7 +54,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         // Erasure includes disabled keys. Keeping the old row would give that key two owners.
         // Deleting it clears the audit foreign key without moving the old account's history.
         identities.deleteDisconnectedLinksOfOtherAccounts(
-                identity.providerId(), identity.subject(), identity.teamKey(), linkingAccountId);
+                identity.providerId(), identity.subject(), identity.providerTeamId(), linkingAccountId);
     }
 
     @Override
@@ -88,11 +94,27 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Transactional
     public HumanAccount ensureHuman(PersonIdentity identity, String displayName) {
         if (displayName.isBlank()) throw new IllegalArgumentException("A human display name is required");
+        return ensure(identity, displayName, null);
+    }
+
+    /**
+     * Like {@link #ensureHuman}, for a restore recovery, which knows an identity but no name. The next member sync or
+     * the first sign-in names the account.
+     *
+     * @param linkedAt when the person linked the identity, or null for now. The sign-in compares it with the date of
+     *     the provider account, so a later holder of the same user ID is refused
+     */
+    @Transactional
+    public HumanAccount ensureUnnamed(PersonIdentity identity, @Nullable Instant linkedAt) {
+        return ensure(identity, "", linkedAt);
+    }
+
+    private HumanAccount ensure(PersonIdentity identity, String displayName, @Nullable Instant linkedAt) {
         // Each refusal is a result, never an exception: thrown here, it would mark the caller's whole transaction
         // rollback-only, and a roster reconciliation would lose every other person's grant with it (#6185).
         if (!identityKeys.tryHoldAndLock(List.of(identity)))
             return new HumanAccount.Refused(Refusal.ERASED, owner(identity).orElse(null));
-        var existing = identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey());
+        var existing = identities.findByExactKey(identity.providerId(), identity.subject(), identity.providerTeamId());
         if (!existing.isEmpty()) {
             var row = existing.getFirst();
             Long ownerId = identities.findOwnerId(row.getId()).orElse(null);
@@ -103,6 +125,7 @@ public class PeopleRegistryService implements PeopleRegistry {
             row.setAccount(account);
             if (account.getStatus() == Account.Status.DELETING || account.getStatus() == Account.Status.DELETED)
                 return new HumanAccount.Refused(Refusal.OWNER_ERASED, ownerId);
+            if (account.getDisplayName().isBlank()) account.setDisplayName(displayName);
             return new HumanAccount.Ensured(Objects.requireNonNull(account.getId()));
         }
         var account = Account.unclaimed(displayName);
@@ -111,9 +134,10 @@ public class PeopleRegistryService implements PeopleRegistry {
         row.setAccount(account);
         row.setProviderId(identity.providerId());
         row.setProviderUserKey(identity.subject());
-        row.setTeamKey(identity.teamKey());
+        row.setProviderTeamId(identity.providerTeamId());
         row.setLinkedVia(Identity.LinkedVia.ROSTER);
         identities.saveAndFlush(row);
+        if (linkedAt != null) identities.restoreLinkedAt(row.getId(), linkedAt);
         return new HumanAccount.Ensured(Objects.requireNonNull(account.getId()));
     }
 
@@ -129,14 +153,14 @@ public class PeopleRegistryService implements PeopleRegistry {
         return owner(identity)
                 .map(accountId -> identities.findByAccount_Id(accountId).stream()
                         .filter(row -> row.getProviderId().equals(identity.providerId())
-                                && row.getTeamKey().isEmpty())
+                                && row.getProviderTeamId().isEmpty())
                         .map(Identity::getProviderUserKey)
                         .toList())
                 .orElse(List.of());
     }
 
     private Optional<Long> owner(PersonIdentity identity) {
-        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
+        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.providerTeamId()).stream()
                 .findFirst()
                 .flatMap(row -> identities.findOwnerId(row.getId()));
     }
@@ -145,9 +169,10 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Transactional
     public long claim(PersonIdentity identity) {
         lockIdentity(identity);
-        var row = identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
-                .findFirst()
-                .orElseThrow(() -> conflict("This identity has no account to claim."));
+        var row =
+                identities.findByExactKey(identity.providerId(), identity.subject(), identity.providerTeamId()).stream()
+                        .findFirst()
+                        .orElseThrow(() -> conflict("This identity has no account to claim."));
         var account = lockedOwner(row);
         if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
         if (account.getStatus() != Account.Status.ACTIVE) throw conflict("This account cannot sign in.");
@@ -167,7 +192,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         var sourceIdentities = identities.findByAccount_Id(unclaimedAccountId);
         if (sourceIdentities.isEmpty()) throw conflict("The unclaimed account has no identity.");
         var sourceKeys = sourceIdentities.stream()
-                .map(i -> PersonIdentity.of(i.getProviderId(), i.getProviderUserKey(), i.getTeamKey()))
+                .map(i -> PersonIdentity.of(i.getProviderId(), i.getProviderUserKey(), i.getProviderTeamId()))
                 .toList();
         if (!sourceKeys.contains(verifiedIdentity)) throw conflict("The verified identity does not own this account.");
         identityKeys.holdAndLock(sourceKeys);
@@ -186,7 +211,7 @@ public class PeopleRegistryService implements PeopleRegistry {
                 unclaimedAccountId,
                 verifiedIdentity.providerId(),
                 verifiedIdentity.subject(),
-                verifiedIdentity.teamKey())) throw conflict("The verified identity does not own this account.");
+                verifiedIdentity.providerTeamId())) throw conflict("The verified identity does not own this account.");
         sweepAdmission.admitAccountAbsorption(claim);
         for (var contributor : contributors) contributor.absorb(claimedAccountId, unclaimedAccountId);
         accounts.flush();
@@ -200,6 +225,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         if (sourceChoiceAt != null && (targetChoiceAt == null || sourceChoiceAt.isAfter(targetChoiceAt))) {
             target.setAiChoice(source.getAiChoice());
             target.setAiChoiceAt(sourceChoiceAt);
+            target.setAiChoiceWording(source.getAiChoiceWording());
             // The unclaimed account never confirmed that a choice covers personal conversations.
             target.setAiPersonalScopeAt(null);
         }
@@ -207,6 +233,24 @@ public class PeopleRegistryService implements PeopleRegistry {
         accounts.delete(source);
         // The claim that follows reads the target again, which drops a change that is not in the database yet.
         accounts.flush();
+        recordChoiceAgain(target);
+    }
+
+    /**
+     * The choice now also covers the identities that joined the account. An earlier fact does not name them, and a
+     * restored backup can hold them under an account of their own. The choice keeps the time it was made. A blocked
+     * account links nothing, and a membership that either account still has stands, so neither is recorded again.
+     */
+    private void recordChoiceAgain(Account account) {
+        var choice = account.getAiChoice();
+        if (choice == null || choice == AiChoice.CLOUD) return;
+        journal.record(
+                PrivacyJournalKind.AI_CHOICE_NARROWED,
+                AccountDirectoryService.narrowedAiChoice(
+                        Objects.requireNonNull(account.getId()),
+                        choice,
+                        Objects.requireNonNull(account.getAiChoiceAt()),
+                        account.getAiChoiceWording()));
     }
 
     private Account lockedOwner(Identity identity) {

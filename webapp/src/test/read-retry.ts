@@ -14,6 +14,8 @@ interface ReadRetryFixture {
 	heading: string;
 	loaded: { role: "heading" | "switch"; name: string };
 	refusalTitle: string;
+	/** The `retrySubject` of the alert, where the page names its Retry. */
+	retrySubject?: string;
 	prepare: () => void;
 	success: () => Response;
 }
@@ -63,7 +65,9 @@ export async function expectPendingRetry(
 }
 
 export function testReadRetry(fixture: ReadRetryFixture) {
-	const { path, endpoint, heading, loaded, refusalTitle, prepare, success } = fixture;
+	const { path, endpoint, heading, loaded, refusalTitle, retrySubject, prepare, success } = fixture;
+	const named = (label: string) =>
+		retrySubject === undefined ? label : `${label} (${retrySubject})`;
 	const attempts = 1 + QUERY_RETRIES;
 
 	async function startRetry(answer: () => Response, background = false) {
@@ -84,7 +88,7 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 		);
 		const client = renderRouteAt(path, testQueryClient({ retry: retryQuery }));
 
-		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		const retry = await screen.findByRole("button", { name: named("Retry") }, ROUTE_RENDER_WAIT);
 		screen.getByText(new RegExp(firstReason, "u"));
 		expect(reads).toBe(attempts);
 		try {
@@ -100,6 +104,7 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 							});
 						}
 					: undefined,
+				named("Retrying…"),
 			);
 			screen.getByText(new RegExp(firstReason, "u"));
 		} catch (error) {
@@ -141,7 +146,7 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 			// Retry starts a read that the client retries, as it retried the first: one render waits for
 			// every attempt.
 			await screen.findByText(new RegExp(nextReason, "u"), undefined, ROUTE_RENDER_WAIT);
-			expect(screen.getByRole("button", { name: "Retry" })).toBe(retry);
+			expect(screen.getByRole("button", { name: named("Retry") })).toBe(retry);
 			expect(retry.hasAttribute("aria-disabled")).toBe(false);
 			expect(document.activeElement).toBe(retry);
 			expect(readCount()).toBe(2 * attempts);
@@ -176,7 +181,7 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 			renderRouteAt(path, testQueryClient({ retry: retryQuery }));
 
 			await screen.findByText(refusalTitle, undefined, ROUTE_RENDER_WAIT);
-			expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+			expect(screen.queryByRole("button", { name: named("Retry") })).toBeNull();
 			expect(screen.queryByRole(loaded.role, { name: loaded.name })).toBeNull();
 			expect(reads).toBe(1);
 		});

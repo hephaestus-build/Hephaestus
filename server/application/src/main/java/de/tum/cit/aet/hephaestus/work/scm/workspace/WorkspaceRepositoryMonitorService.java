@@ -5,27 +5,25 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationRepositoryEnumerator;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationSuspensionTracker;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryAboutToBeDeletedEvent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
@@ -37,10 +35,11 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import io.micrometer.common.util.StringUtils;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,26 +72,19 @@ public class WorkspaceRepositoryMonitorService {
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryMonitorSources monitorSources;
     private final RepositoryMonitorCommands monitorCommands;
-    private final RepositoryRepository repositoryRepository;
+    private final UnusedRepositories unusedRepositories;
     private final IdentityProviderLookup identityProviders;
 
     private final WorkspaceScopeFilter workspaceScopeFilter;
 
-    /**
-     * Installation-bound operations dispatch by the workspace's bound kind. A missing
-     * impl for a given kind is treated as "this kind doesn't support installation-bound
-     * operations" (e.g. GitLab PAT) rather than an error.
-     */
-    private final Map<IntegrationKind, InstallationSuspensionTracker> suspensionTrackers;
-
-    private final Map<IntegrationKind, InstallationRepositoryEnumerator> installationEnumerators;
+    private final InstallationRepositoryListing installationRepositories;
     private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
 
-    private final ConnectionService connectionService;
-    private final ConnectionQueries connectionQueries;
-    private final ConnectionCommands connectionCommands;
-    private final ConnectionMaintenanceQueries maintenanceQueries;
+    private final SourceConnections sources;
+    private final ConnectionLocks locks;
+    private final ActiveGitLabStops stops;
+    private final InstallationConnections installations;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readTransactionTemplate;
     private final ManualRepositoryMonitorService manualAdds;
@@ -103,15 +95,14 @@ public class WorkspaceRepositoryMonitorService {
             WorkspaceRepositoryMonitors monitors,
             RepositoryMonitorSources monitorSources,
             RepositoryMonitorCommands monitorCommands,
-            RepositoryRepository repositoryRepository,
+            UnusedRepositories unusedRepositories,
             IdentityProviderLookup identityProviders,
             WorkspaceScopeFilter workspaceScopeFilter,
-            ConnectionService connectionService,
-            ConnectionQueries connectionQueries,
-            ConnectionCommands connectionCommands,
-            ConnectionMaintenanceQueries maintenanceQueries,
-            List<InstallationSuspensionTracker> suspensionTrackerList,
-            List<InstallationRepositoryEnumerator> installationEnumeratorList,
+            SourceConnections sources,
+            ConnectionLocks locks,
+            ActiveGitLabStops stops,
+            InstallationConnections installations,
+            InstallationRepositoryListing installationRepositories,
             List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate,
@@ -126,30 +117,19 @@ public class WorkspaceRepositoryMonitorService {
         this.monitors = monitors;
         this.monitorSources = monitorSources;
         this.monitorCommands = monitorCommands;
-        this.repositoryRepository = repositoryRepository;
+        this.unusedRepositories = unusedRepositories;
         this.identityProviders = identityProviders;
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.connectionService = connectionService;
-        this.connectionQueries = connectionQueries;
-        this.connectionCommands = connectionCommands;
-        this.maintenanceQueries = maintenanceQueries;
+        this.sources = sources;
+        this.locks = locks;
+        this.stops = stops;
+        this.installations = installations;
+        this.installationRepositories = installationRepositories;
         this.eventPublisher = eventPublisher;
         this.transactionTemplate = transactionTemplate;
         this.readTransactionTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionTemplate.getTransactionManager()), transactionTemplate);
         this.readTransactionTemplate.setReadOnly(true);
-
-        Map<IntegrationKind, InstallationSuspensionTracker> suspensionMap = new EnumMap<>(IntegrationKind.class);
-        for (InstallationSuspensionTracker t : suspensionTrackerList) {
-            suspensionMap.put(t.kind(), t);
-        }
-        this.suspensionTrackers = suspensionMap;
-
-        Map<IntegrationKind, InstallationRepositoryEnumerator> enumeratorMap = new EnumMap<>(IntegrationKind.class);
-        for (InstallationRepositoryEnumerator e : installationEnumeratorList) {
-            enumeratorMap.put(e.kind(), e);
-        }
-        this.installationEnumerators = enumeratorMap;
 
         Map<IntegrationKind, WorkspaceDataSyncTrigger> triggerMap = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
@@ -212,16 +192,11 @@ public class WorkspaceRepositoryMonitorService {
         transactionTemplate.executeWithoutResult(status -> {
             Workspace workspace = requireWorkspace(slug);
 
-            boolean gitLab = connectionService
-                    .findActiveProviderKind(workspace.getId())
-                    .map(kind -> kind == IntegrationKind.GITLAB)
-                    .orElseGet(() -> connectionQueries.hasConnectionInState(
-                            workspace.getId(), IntegrationKind.GITLAB, IntegrationState.SUSPENDED));
+            boolean gitLab = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
+                    .isPresent();
             if (gitLab) {
                 // Takes the GitLab lock, so a discovery that runs at the same time finishes first.
-                if (connectionService
-                        .updateGitLabProjectExclusions(workspace.getId(), exclusions -> exclusions)
-                        .isEmpty()) {
+                if (locks.holdActive(workspace.getId(), IntegrationKind.GITLAB).isEmpty()) {
                     throw new RepositoryProviderNotConnectedException(slug);
                 }
             }
@@ -248,19 +223,16 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(nameWithOwner),
                     workspace.getId());
 
-            List<Long> repositoryIds = monitorSources.sourceRepositoryIds(repositoryToMonitor.getId());
+            MonitorRemoval removal = removalOf(repositoryToMonitor, false);
+            unusedRepositories.lockForRemoval(removal.repositoryIds());
             if (gitLab) {
-                Long stoppedNativeId = repositoryToMonitor.getNativeId();
-                if (connectionService
-                        .updateGitLabProjectExclusions(
-                                workspace.getId(), exclusions -> exclusions.stop(stoppedNativeId, UUID.randomUUID()))
-                        .isEmpty()) {
+                if (!stops.stop(workspace.getId(), repositoryToMonitor.getNativeId(), UUID.randomUUID())) {
                     throw new RepositoryProviderNotConnectedException(slug);
                 }
             }
             // A GitLab Stop keeps the work the workspace indexed; Remove on the stopped project releases it.
-            deleteRepositoryMonitor(workspace, repositoryToMonitor, gitLab);
-            repositoryIds.forEach(this::deleteRepositoryIfOrphaned);
+            deleteRepositoryMonitor(workspace.getId(), removal.monitorId(), gitLab);
+            removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         });
     }
 
@@ -270,81 +242,127 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     /**
-     * Provider events preserve the native identity; a reused path is not the removed repository.
+     * Stops a repository that the tool deleted, also if the workspace is suspended, and erases the words of its work. A
+     * workspace that stopped it before has only the words left.
+     *
+     * @param providerId the server of the repository, or null if none is stored, and then no words of it are stored
      */
     @Transactional
-    public Optional<Workspace> removeRepositoryMonitorForInstallation(
-            long installationId, String nameWithOwner, @Nullable Long expectedNativeId) {
-        return removeRepositoryMonitorInTransaction(installationId, nameWithOwner, expectedNativeId);
+    public void removeDeletedRepository(
+            long workspaceId, IntegrationKind tool, @Nullable Long providerId, long nativeId) {
+        // Another tool can have a repository with the same ID.
+        if (workspaceLocks.lock(workspaceId).isEmpty()
+                || locks.holdActive(workspaceId, tool).isEmpty()) return;
+        removeMonitors(
+                workspaceId,
+                monitors.monitorOf(workspaceId, nativeId).stream()
+                        .map(monitor -> removalOf(monitor, false))
+                        .toList());
+        if (providerId != null) {
+            eventPublisher.publishEvent(new RepositoryDeletedInToolEvent(workspaceId, providerId, nativeId));
+        }
     }
 
-    private Optional<Workspace> removeRepositoryMonitorInTransaction(
-            long installationId, String nameWithOwner, @Nullable Long expectedNativeId) {
-        if (StringUtils.isBlank(nameWithOwner)) {
-            return Optional.empty();
-        }
+    /** A removal keeps the native repository id carried by the payload; null only for a payload that omitted it. */
+    public record RepositoryRemoval(@Nullable Long nativeId, String nameWithOwner) {}
 
-        var workspaceOpt = workspaceLocks.lockActiveByInstallation(installationId);
+    /**
+     * Provider events preserve the native identity; a reused path is not the removed repository. A removal for an
+     * installation that the workspace no longer uses changes nothing. The erasure of the ended connection takes the
+     * repository later, or the first sync of the next connection removes what its installation does not cover.
+     */
+    @Transactional
+    public void removeRepositoryMonitorsForInstallation(long installationId, List<RepositoryRemoval> repositories) {
+        // It can be suspended: the inbox does not keep an event of the installation for the resume. A purged one has no
+        // active installation, which the fence below needs.
+        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lock);
         if (workspaceOpt.isEmpty()) {
-            return Optional.empty();
+            return;
         }
         Workspace workspace = workspaceOpt.get();
         Long workspaceId = workspace.getId();
-        // A path can have been reused since the event. An omitted ID cannot authorize removal.
-        if (expectedNativeId == null) {
-            log.warn(
-                    "Skipped repository removal: reason=missingNativeId, installationId={}, workspaceId={}",
+        Set<Long> nativeIds = new LinkedHashSet<>();
+        for (var repository : repositories) {
+            Long nativeId = repository.nativeId();
+            // A path can have been reused since the event. An omitted ID cannot authorize removal.
+            if (nativeId == null) {
+                log.warn(
+                        "Skipped repository removal: reason=missingNativeId, installationId={}, workspaceId={},"
+                                + " repoName={}",
+                        installationId,
+                        workspaceId,
+                        LoggingUtils.sanitizeForLog(repository.nameWithOwner()));
+            } else {
+                nativeIds.add(nativeId);
+            }
+        }
+        if (nativeIds.isEmpty()) {
+            return;
+        }
+        // The workspace may only have used this installation before, and another one may own its monitors now.
+        if (installations.fenceActiveInstallation(workspaceId, installationId).isEmpty()) {
+            log.info(
+                    "Skipped repository removal: reason=installationNotConnected, installationId={}, workspaceId={}",
                     installationId,
                     workspaceId);
-            return Optional.empty();
+            return;
         }
-        connectionCommands.fenceActiveInstallation(workspaceId, installationId);
-        var monitorOpt = monitors.monitorOf(workspaceId, expectedNativeId);
-        if (monitorOpt.isEmpty()) {
-            log.debug("Skipped repository removal: reason=notMonitored, workspaceId={}", workspaceId);
-            return workspaceOpt;
+        List<MonitorRemoval> removals = nativeIds.stream()
+                .flatMap(nativeId -> monitors.monitorOf(workspaceId, nativeId).stream())
+                .map(monitor -> removalOf(monitor, false))
+                .toList();
+        if (removals.size() < nativeIds.size()) {
+            log.debug(
+                    "Skipped repository removals: reason=notMonitored, workspaceId={}, count={}",
+                    workspaceId,
+                    nativeIds.size() - removals.size());
         }
-        removeMonitorAndOrphanedRepositories(workspace, monitorOpt.get());
-        return workspaceOpt;
+        removeMonitors(workspaceId, removals);
     }
 
-    private void removeMonitorAndOrphanedRepositories(Workspace workspace, RepositoryToMonitor monitor) {
-        List<Long> repositoryIds = monitorSources.sourceRepositoryIds(monitor.getId());
-        deleteRepositoryMonitor(workspace, monitor, false);
-        repositoryIds.forEach(this::deleteRepositoryIfOrphaned);
+    /**
+     * A monitor to remove and the mirrored repositories that can lose their last use by it. A withdrawal, unlike a
+     * stopped monitor, also removes the history, so the workspace keeps nothing of the repository.
+     */
+    private record MonitorRemoval(long monitorId, List<Long> repositoryIds, boolean withdrawal) {}
+
+    private MonitorRemoval removalOf(RepositoryToMonitor monitor, boolean withdrawal) {
+        long monitorId = monitor.getId();
+        return new MonitorRemoval(monitorId, monitorSources.removalRepositoryIds(monitorId), withdrawal);
     }
 
-    void withdrawExcludedRepository(Long workspaceId, Long monitorId) {
-        // A live GitLab connection, suspended too: its project on the same path is another repository, and is kept.
-        // An uninstalled one is history, and its workspace may monitor GitHub now.
-        boolean gitLab = EnumSet.of(IntegrationState.ACTIVE, IntegrationState.SUSPENDED).stream()
-                .anyMatch(state -> connectionQueries.hasConnectionInState(workspaceId, IntegrationKind.GITLAB, state));
-        if (gitLab) return;
-        Workspace workspace = workspaceLocks
-                .lock(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-        // Re-read under the workspace lock, and ask the exclusion again: the destination may have been replaced, or the
-        // monitor renamed, since the caller looked.
-        monitorSources
-                .find(monitorId)
-                .filter(monitor -> Objects.equals(
-                        Objects.requireNonNull(monitor.getWorkspace()).getId(), workspaceId))
-                .filter(monitor -> workspaceScopeFilter.isExcluded(monitor.getNameWithOwner()))
-                .ifPresent(monitor -> {
-                    log.info(
-                            "Removed an excluded repository from a workspace: workspaceId={}, syncTargetId={}",
-                            workspaceId,
-                            monitorId);
-                    withdrawRepository(workspace, monitor);
-                });
+    /** A caller passes all removals of its transaction in one call: {@link UnusedRepositories#lockForRemoval}. */
+    private void removeMonitors(long workspaceId, List<MonitorRemoval> removals) {
+        unusedRepositories.lockForRemoval(removals.stream()
+                .flatMap(removal -> removal.repositoryIds().stream())
+                .toList());
+        for (MonitorRemoval removal : removals) {
+            if (removal.withdrawal()) {
+                eventPublisher.publishEvent(
+                        new RepositoryWithdrawnFromWorkspaceEvent(workspaceId, removal.repositoryIds()));
+            }
+            deleteRepositoryMonitor(workspaceId, removal.monitorId(), false);
+            removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
+        }
     }
 
-    /** Unlike a stopped monitor, this also removes the history, so the workspace keeps nothing of the repository. */
-    private void withdrawRepository(Workspace workspace, RepositoryToMonitor monitor) {
-        List<Long> repositoryIds = monitorSources.withdrawalRepositoryIds(monitor.getId());
-        eventPublisher.publishEvent(new RepositoryWithdrawnFromWorkspaceEvent(workspace.getId(), repositoryIds));
-        deleteRepositoryMonitor(workspace, monitor, false);
-        repositoryIds.forEach(this::deleteRepositoryIfOrphaned);
+    void withdrawExcludedRepository(long workspaceId, long nativeId) {
+        // A workspace deleted since the caller looked keeps nothing.
+        if (workspaceLocks.lock(workspaceId).isEmpty()) return;
+        // Asked again under the workspace lock: the destination may have been replaced since the caller looked.
+        if (!isExcludedAtSource(workspaceId, nativeId)) return;
+        monitors.monitorOf(workspaceId, nativeId).ifPresent(monitor -> {
+            log.info("Removed an excluded repository from a workspace: workspaceId={}", workspaceId);
+            removeMonitors(workspaceId, List.of(removalOf(monitor, true)));
+        });
+    }
+
+    /** The same ID at another provider or server is another repository, also after the workspace disconnected. */
+    private boolean isExcludedAtSource(long workspaceId, long nativeId) {
+        return workspaceScopeFilter.exclusionsOf(nativeId).stream()
+                .anyMatch(excluded -> sources.findLastActive(workspaceId)
+                        .filter(source -> source.kind() == excluded.kind() && source.isAt(excluded.serverUrl()))
+                        .isPresent());
     }
 
     @Transactional
@@ -353,27 +371,26 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private Optional<Workspace> removeAllRepositoriesInTransaction(long installationId, boolean deleteRepositories) {
-        var workspaceOpt = workspaceLocks.lockActiveByInstallation(installationId);
-        workspaceOpt.ifPresent(workspace -> {
-            List<RepositoryToMonitor> existing = monitors.monitors(workspace.getId());
-            for (RepositoryToMonitor monitor : existing) {
-                List<Long> repositoryIds =
-                        deleteRepositories ? monitorSources.sourceRepositoryIds(monitor.getId()) : List.of();
-                deleteRepositoryMonitor(workspace, monitor, false);
-                repositoryIds.forEach(this::deleteRepositoryIfOrphaned);
-            }
-        });
+        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
+        workspaceOpt.ifPresent(workspace -> removeMonitors(
+                workspace.getId(),
+                monitors.monitors(workspace.getId()).stream()
+                        .map(monitor -> deleteRepositories
+                                ? removalOf(monitor, false)
+                                : new MonitorRemoval(monitor.getId(), List.of(), false))
+                        .toList()));
         return workspaceOpt;
     }
 
+    /** Monitors a repository that GitHub added to the installation in use, also while the workspace is suspended. */
     @Transactional
     public void ensureRepositoryAndMonitorFromSnapshot(
-            long installationId, ProvisioningListener.RepositorySnapshot snapshot) {
-        if (snapshot == null || StringUtils.isBlank(snapshot.nameWithOwner())) {
+            long installationId, InstallationRepositoryListing.InstallationRepository snapshot, Instant observedAt) {
+        if (StringUtils.isBlank(snapshot.nameWithOwner())) {
             return;
         }
 
-        var workspaceOpt = workspaceLocks.lockActiveByInstallation(installationId);
+        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lock);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -381,7 +398,7 @@ public class WorkspaceRepositoryMonitorService {
         Workspace workspace = workspaceOpt.get();
         Long workspaceId = workspace.getId();
 
-        var credential = connectionCommands
+        var credential = installations
                 .fenceActiveInstallation(workspaceId, installationId)
                 .orElse(null);
         if (credential == null) return;
@@ -392,8 +409,7 @@ public class WorkspaceRepositoryMonitorService {
                         "GitHub is not set up on this instance. Ask your" + " instance operator to set it up."));
 
         // The inbox timestamp orders this payload. Only a pre-request generation can restore access.
-        var read =
-                new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, snapshot.observedAt(), credential);
+        var read = new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, observedAt, credential);
         if (ensureRepositoryFromSnapshot(
                 workspace, read, snapshot.nameWithOwner(), snapshot.name(), snapshot.isPrivate())) {
             ensureRepositoryMonitorInternal(workspace, snapshot.id(), snapshot.nameWithOwner(), true);
@@ -412,28 +428,16 @@ public class WorkspaceRepositoryMonitorService {
     @Transactional(propagation = Propagation.NEVER)
     public boolean ensureAllInstallationRepositoriesCovered(
             long installationId, @Nullable Collection<String> protectedRepositories, boolean deferSync) {
-        // Suspended workspaces must not restart syncs when provider inbox replays creation events.
-        if (isInstallationSuspended(installationId)) {
-            log.info("Skipped repository enumeration: reason=installationSuspended, installationId={}", installationId);
-            return false;
-        }
-        InstallationRepositoryEnumerator enumerator = installationEnumerators.get(IntegrationKind.GITHUB);
-        if (enumerator == null) {
-            log.debug(
-                    "Skipped repository enumeration: reason=noEnumeratorForKind, installationId={}, kind={}",
-                    installationId,
-                    IntegrationKind.GITHUB);
-            return false;
-        }
-        var captured = readTransactionTemplate.execute(
-                status -> maintenanceQueries.findActiveInstallationSnapshot(installationId));
+        // Empty for a paused workspace, and GitHub's suspension of the installation pauses it.
+        var captured =
+                readTransactionTemplate.execute(status -> installations.findActiveInstallationSnapshot(installationId));
         if (captured == null || captured.isEmpty()) return false;
         var authority = captured.orElseThrow();
         Long providerId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow();
         var reads = observations.capture(authority.workspaceId(), providerId, null);
-        var snapshots = enumerator.enumerate(installationId);
+        var snapshots = installationRepositories.enumerate(installationId);
         if (snapshots.isEmpty()) {
             log.warn(
                     "Skipped repository enumeration: reason=noDataReturned, installationId={}, workspaceId={}",
@@ -442,23 +446,19 @@ public class WorkspaceRepositoryMonitorService {
             return false;
         }
         return Boolean.TRUE.equals(transactionTemplate.execute(status -> {
-            var workspace = workspaceLocks.lock(authority.workspaceId()).orElse(null);
-            if (workspace == null || workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE) {
+            var workspace = workspaceLocks.lockActive(authority.workspaceId()).orElse(null);
+            if (workspace == null) {
                 discardedEnumeration(installationId, authority, "workspaceChanged");
                 return false;
             }
-            var heldConnection = connectionCommands.holdConnection(authority.workspaceId(), authority.connectionId());
-            if (heldConnection.isEmpty()) {
-                discardedEnumeration(installationId, authority, "connectionMissing");
-                return false;
-            }
-            var connection = heldConnection.orElseThrow();
-            if (connection.getState() != IntegrationState.ACTIVE
-                    || connection.getLifecycleGeneration() != authority.lifecycleGeneration()
-                    || !Objects.equals(connection.getVersion(), authority.version())
-                    || !(connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig config)
-                    || !Objects.equals(config.installationId(), installationId)
-                    || isInstallationSuspended(installationId)) {
+            boolean unchanged = locks.holdActive(authority.workspaceId(), IntegrationKind.GITHUB)
+                    .filter(held -> held.fencingToken().connectionId() == authority.connectionId())
+                    .filter(held -> held.fencingToken().lifecycleGeneration() == authority.lifecycleGeneration())
+                    .filter(held -> held.version() == authority.version())
+                    .flatMap(held -> sources.findActive(authority.workspaceId(), IntegrationKind.GITHUB))
+                    .filter(source -> Objects.equals(source.installationId(), installationId))
+                    .isPresent();
+            if (!unchanged) {
                 discardedEnumeration(installationId, authority, "connectionChanged");
                 return false;
             }
@@ -469,7 +469,7 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private void discardedEnumeration(
-            long installationId, ConnectionMaintenanceQueries.InstallationSnapshot authority, String reason) {
+            long installationId, InstallationConnections.InstallationSnapshot authority, String reason) {
         log.info(
                 "Skipped repository enumeration result: reason={}, installationId={}, workspaceId={}, connectionId={}",
                 reason,
@@ -482,57 +482,61 @@ public class WorkspaceRepositoryMonitorService {
             Workspace workspace,
             long installationId,
             RepositoryReads reads,
-            List<InstallationRepositoryEnumerator.InstallationRepository> snapshots,
+            List<InstallationRepositoryListing.InstallationRepository> snapshots,
             @Nullable Collection<String> protectedRepositories,
             boolean deferSync) {
-        // Filter before processing so excluded repositories do not acquire mirror rows.
-        List<InstallationRepositoryEnumerator.InstallationRepository> allowedSnapshots = snapshots.stream()
-                .filter(s -> workspaceScopeFilter.isGitHubRepositoryAllowed(s.nameWithOwner()))
-                .sorted(Comparator.comparingLong(InstallationRepositoryEnumerator.InstallationRepository::id))
-                .toList();
+        List<RepositoryToMonitor> stored = monitors.monitors(workspace.getId());
+        Set<Long> monitoredIds =
+                stored.stream().map(RepositoryToMonitor::getNativeId).collect(Collectors.toSet());
 
-        if (allowedSnapshots.size() < snapshots.size()) {
-            log.debug(
-                    "Filtered repositories during enumeration: allowed={}, total={}," + " installationId={}",
-                    allowedSnapshots.size(),
-                    snapshots.size(),
-                    installationId);
-        }
-
-        Set<Long> desiredIds = allowedSnapshots.stream()
-                .map(InstallationRepositoryEnumerator.InstallationRepository::id)
+        Set<Long> listedIds = snapshots.stream()
+                .map(InstallationRepositoryListing.InstallationRepository::id)
                 .collect(Collectors.toSet());
-        Set<Long> excludedIds = snapshots.stream()
-                .filter(snapshot -> workspaceScopeFilter.isExcluded(snapshot.nameWithOwner()))
-                .map(InstallationRepositoryEnumerator.InstallationRepository::id)
+        // Only its ID takes a monitored repository away. One that has nothing but the excluded name keeps its monitor.
+        Set<Long> excludedIds = monitoredIds.stream()
+                .filter(id -> !workspaceScopeFilter.exclusionsOf(id).isEmpty())
                 .collect(Collectors.toSet());
         Set<String> protectedNames = protectedRepositories == null
                 ? Set.of()
                 : protectedRepositories.stream()
                         .filter(name -> !StringUtils.isBlank(name))
-                        .filter(name -> workspaceScopeFilter.isGitHubRepositoryAllowed(name))
+                        .filter(name -> workspaceScopeFilter.isRepositoryAllowed(name))
                         .map(name -> name.toLowerCase(Locale.ENGLISH))
                         .collect(Collectors.toSet());
 
         // Removal runs first so a path the installation now uses for another repository is free before it is
         // monitored. A monitor with a native id is kept by that id, so a renamed repository keeps its monitor.
-        monitors.monitors(workspace.getId()).stream()
+        // The allow-lists decide what is synced, not what the installation covers, so they remove no monitor.
+        List<MonitorRemoval> removals = stored.stream()
                 .filter(monitor -> !StringUtils.isBlank(monitor.getNameWithOwner()))
                 .filter(monitor -> {
                     String name = monitor.getNameWithOwner().toLowerCase(Locale.ENGLISH);
-                    boolean listed = desiredIds.contains(monitor.getNativeId());
-                    return excludedIds.contains(monitor.getNativeId()) || (!listed && !protectedNames.contains(name));
+                    Long id = monitor.getNativeId();
+                    boolean listed = listedIds.contains(id);
+                    return excludedIds.contains(id) || (!listed && !protectedNames.contains(name));
                 })
-                .forEach(monitor -> {
-                    if (excludedIds.contains(monitor.getNativeId())
-                            || workspaceScopeFilter.isExcluded(monitor.getNameWithOwner())) {
-                        withdrawRepository(workspace, monitor);
-                    } else {
-                        removeMonitorAndOrphanedRepositories(workspace, monitor);
-                    }
-                });
+                .map(monitor -> removalOf(monitor, excludedIds.contains(monitor.getNativeId())))
+                .toList();
+        removeMonitors(workspace.getId(), removals);
 
-        allowedSnapshots.forEach(snapshot -> {
+        // A repository outside the allow-lists gets no monitor and no mirror row. If it has a monitor, it takes its
+        // current name, and that name keeps it out of the sync.
+        List<InstallationRepositoryListing.InstallationRepository> recorded = snapshots.stream()
+                .filter(snapshot -> monitoredIds.contains(snapshot.id())
+                        ? !excludedIds.contains(snapshot.id())
+                        : workspaceScopeFilter.isRepositoryAllowed(snapshot.nameWithOwner())
+                                && !workspaceScopeFilter.refusesNew(snapshot.nameWithOwner(), snapshot.id()))
+                .sorted(Comparator.comparingLong(InstallationRepositoryListing.InstallationRepository::id))
+                .toList();
+        if (recorded.size() < snapshots.size()) {
+            log.debug(
+                    "Filtered repositories during enumeration: recorded={}, total={}, installationId={}",
+                    recorded.size(),
+                    snapshots.size(),
+                    installationId);
+        }
+
+        recorded.forEach(snapshot -> {
             if (ensureRepositoryFromSnapshot(
                     workspace,
                     reads.forRepository(snapshot.id()),
@@ -544,36 +548,6 @@ public class WorkspaceRepositoryMonitorService {
         });
     }
 
-    /**
-     * Deletes an exact source repository only after its last matching monitor is removed and no
-     * workspace still keeps it indexed, as a stopped GitLab project is kept until its work is
-     * removed. Callers capture its internal id before removal and flush that removal before this
-     * check. A same-named row on another provider is neither a deletion target nor proof that this
-     * source remains monitored.
-     */
-    public void deleteRepositoryIfOrphaned(Long repositoryId) {
-        long monitorCount = monitorSources.countForRepository(repositoryId);
-        if (monitorCount > 0) {
-            log.debug(
-                    "Skipped repository deletion: reason=stillMonitored, repositoryId={}," + " monitorCount={}",
-                    repositoryId,
-                    monitorCount);
-            return;
-        }
-        if (repositoryRepository.acquireDeletionClaim(repositoryId).isEmpty()) return;
-        // A publisher can claim the source between the fast check and our deletion claim.
-        if (monitorSources.countForRepository(repositoryId) > 0) return;
-        if (repositoryRepository.isIndexedByAnyWorkspace(repositoryId)) {
-            log.debug("Skipped repository deletion: reason=stillIndexed, repositoryId={}", repositoryId);
-            return;
-        }
-        repositoryRepository.findById(repositoryId).ifPresent(repository -> {
-            eventPublisher.publishEvent(new RepositoryAboutToBeDeletedEvent(repositoryId));
-            repositoryRepository.delete(repository);
-            log.debug("Deleted orphaned repository: repositoryId={}", repositoryId);
-        });
-    }
-
     private void persistRepositoryMonitor(Workspace workspace, String nameWithOwner, long nativeId, boolean deferSync) {
         RepositoryToMonitor monitor = monitorCommands.add(workspace.getId(), nameWithOwner, nativeId);
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
@@ -582,24 +556,17 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private void announceRepositoryMonitor(Workspace workspace, RepositoryToMonitor monitor, boolean deferSync) {
-        // A GitLab project on the private repository's path is another repository, so only GitHub asks the exclusion.
-        boolean gitLab = connectionService
-                .findActiveProviderKind(workspace.getId())
-                .filter(kind -> kind == IntegrationKind.GITLAB)
-                .isPresent();
-        boolean repositoryAllowed = gitLab
-                ? workspaceScopeFilter.isRepositoryAllowed(workspace, monitor.getNameWithOwner())
-                : workspaceScopeFilter.isGitHubRepositoryAllowed(monitor);
         if (deferSync) {
             log.debug(
                     "Persisted repository with deferred sync: repoName={}",
                     LoggingUtils.sanitizeForLog(monitor.getNameWithOwner()));
             return;
         }
-        if (repositoryAllowed) {
+        Optional<IntegrationKind> source = sources.findActive(workspace.getId()).map(SourceConnection::kind);
+        if (workspaceScopeFilter.mayMonitor(workspace, source.orElse(null), monitor)) {
             // Sync the just-persisted target through the bound kind's trigger (async, looked up
             // by monitor id). No trigger for the active kind = no sync wiring, not an error.
-            connectionService.findActiveProviderKind(workspace.getId()).ifPresent(kind -> {
+            source.ifPresent(kind -> {
                 WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
                 if (trigger != null) {
                     trigger.syncSingleSyncTarget(monitor.getId());
@@ -617,10 +584,8 @@ public class WorkspaceRepositoryMonitorService {
         }
     }
 
-    private void deleteRepositoryMonitor(Workspace workspace, RepositoryToMonitor monitor, boolean retainIndex) {
-        long workspaceId = workspace.getId();
-        long monitorId = monitor.getId();
-        List<Long> repositoryIds = monitorSources.sourceRepositoryIds(monitorId);
+    private void deleteRepositoryMonitor(long workspaceId, long monitorId, boolean retainIndex) {
+        List<Long> repositoryIds = monitorSources.removalRepositoryIds(monitorId);
         monitorCommands.remove(workspaceId, monitorId);
         if (!retainIndex) {
             journal.record(
@@ -670,8 +635,8 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(nameWithOwner));
             monitorCommands.rename(workspaceId, monitor.getId(), nameWithOwner);
         }
-        eventPublisher.publishEvent(
-                new RepositoryMonitoringChangedEvent(workspaceId, monitorSources.sourceRepositoryIds(monitor.getId())));
+        eventPublisher.publishEvent(new MonitoredRepositoriesConfirmedEvent(
+                workspaceId, monitorSources.sourceRepositoryIds(monitor.getId())));
     }
 
     /** Whether the mirrored repository with this id now has the snapshot's path. */
@@ -712,22 +677,9 @@ public class WorkspaceRepositoryMonitorService {
         return slug;
     }
 
-    private boolean isInstallationSuspended(long installationId) {
-        for (InstallationSuspensionTracker t : suspensionTrackers.values()) {
-            if (t.isInstallationMarkedSuspended(installationId)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private boolean isGitHubAppWorkspace(Workspace workspace) {
-        return (connectionService
-                        .findActiveProviderKind(workspace.getId())
-                        .map(k -> k == IntegrationKind.GITHUB)
-                        .orElse(false)
-                && connectionService
-                        .findActiveGitHubAppConfig(workspace.getId())
-                        .isPresent());
+        return sources.findActive(workspace.getId())
+                .filter(source -> source.authMode() == AuthMode.INSTALLATION_APP)
+                .isPresent();
     }
 }

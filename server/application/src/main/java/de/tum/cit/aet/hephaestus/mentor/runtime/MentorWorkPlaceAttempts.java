@@ -59,6 +59,7 @@ public class MentorWorkPlaceAttempts {
     private final OnWorkFeedback onWork;
     private final Clock clock;
     private final ExhaustedClaims exhausted;
+    private final ReviewEndings endings;
 
     /** The work places after {@code after}, by workspace and then item, with intake or live work. IDs only. */
     public List<ReviewScope.WorkPlace> places(ReviewScope.@Nullable WorkPlace after, int limit) {
@@ -92,16 +93,20 @@ public class MentorWorkPlaceAttempts {
             @Nullable String digest = event.getAdmissionDigest();
             @Nullable
             Reason refused = event.getExpired() ? Reason.EXPIRED : digest == null ? Reason.EVENT_MISMATCH : null;
-            // Only a request's insert checks the review's key: take it only for an event that may open one.
-            if (refused == null && !reviews.tryHoldKey(workspace, event.getReviewId())) continue;
-            taken++;
+            // Both the request and the record of a refusal check the review's key.
+            if (!reviews.tryHoldKey(workspace, event.getReviewId())) continue;
             if (refused == null) {
                 var review = new SealedReviewRef(
                         workspace, event.getReviewId(), event.getJobId(), Objects.requireNonNull(digest));
                 refused = authority.refusal(place, review).orElse(null);
             }
             if (refused != null) {
-                var _ = rows.record(event.getId(), workspace, item, refused.name());
+                // While the review runs, its end would find no decision and leave a comment without its answer.
+                if (running(event)) continue;
+                if (rows.record(event.getId(), workspace, item, refused.name()) == 1)
+                    endings.eventRefused(place, workspace, event.getReviewId(), refused);
+                onWork.decided(workspace, event.getReviewId());
+                taken++;
                 continue;
             }
             UUID request = UUID.randomUUID();
@@ -110,8 +115,15 @@ public class MentorWorkPlaceAttempts {
                     || rows.markOpened(event.getId(), workspace, item, request) != 1) {
                 throw new IllegalStateException("Mentor event " + event.getId() + " opened no single request");
             }
+            taken++;
         }
         return taken;
+    }
+
+    private boolean running(MentorReviewRepository.Pending event) {
+        return onWork.status(event.getWorkspaceId(), event.getReviewId())
+                .filter(status -> !status.isTerminal())
+                .isPresent();
     }
 
     /**
@@ -149,9 +161,17 @@ public class MentorWorkPlaceAttempts {
                     due.getVersion(),
                     leased.get().getEpoch(),
                     token,
-                    leased.get().getLeasedUntil()));
+                    leased.get().getLeasedUntil(),
+                    leased.get().getClaims() >= MentorAttempt.MAX_CLAIMS));
         }
         return Optional.empty();
+    }
+
+    /** {@link MentorAttempts#returnClaim} for a work place's lease. */
+    @Transactional
+    public void returnClaim(WorkPlaceAttemptLease lease) {
+        if (!held(lease.place())) return;
+        var _ = rows.returnClaim(lease, clock.instant());
     }
 
     /**
@@ -183,6 +203,9 @@ public class MentorWorkPlaceAttempts {
                 case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 default -> throw new IllegalStateException("The control pass never ends a request as " + reason);
             };
+            var row = rows.requestOf(workspace, item, OwnerKind.WORK_PLACE, request)
+                    .orElseThrow();
+            if (!endings.tryHold(row)) continue;
             int live = rows.liveAttempts(workspace, item, request);
             if (rows.endLiveOrSkip(workspace, item, request, end.name(), now) < live) continue;
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
@@ -190,15 +213,17 @@ public class MentorWorkPlaceAttempts {
                     : MentorRequest.State.FAILED;
             int ended = rows.settle(workspace, item, request, state.name(), reason.name(), null, now);
             settled += ended;
-            if (ended == 1) exhausted.ended(place, reason);
+            if (ended != 1) continue;
+            endings.requestEnded(row, reason, null);
+            rules.settled(row, state);
         }
         return settled;
     }
 
     /**
      * Prepares the held attempt for its model call: the review must still be pinned to the work place by the event's
-     * own job, the workspace's team AI rule must permit it, and the route is the workspace's review model with no
-     * member. The route is frozen once. A refusal fails the request. Database only.
+     * own job, the workspace's team AI rule must permit it, and the route is the one of a review about
+     * the same people. The route is frozen once. A refusal fails the request. Database only.
      */
     @Transactional
     public PrepareResult prepare(WorkPlaceAttemptLease lease) {
@@ -209,12 +234,12 @@ public class MentorWorkPlaceAttempts {
         var attempt = found.attempt();
         if (!found.state().getLive() || !found.state().getCurrent()) return new PrepareResult.Lost();
         var refused = rules.authorityRefusal(request, attempt);
-        if (refused.isPresent()) return refuse(lease, End.failed(refused.get()));
+        if (refused.isPresent()) return refuse(lease, request, End.failed(refused.get()));
         @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);
         if (route == null) {
             switch (rules.admit(request, attempt)) {
                 case RouteAdmission.Refused ignored -> {
-                    return refuse(lease, End.failed(MentorRequest.EndReason.NOT_ADMITTED));
+                    return refuse(lease, request, End.failed(MentorRequest.EndReason.NOT_ADMITTED));
                 }
                 case RouteAdmission.Admitted(FrozenRoute admitted) -> {
                     if (rows.freeze(lease, admitted) != 1)
@@ -282,6 +307,7 @@ public class MentorWorkPlaceAttempts {
                             decision,
                             found.now())
                     != 1) throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
+            endings.requestEnded(request, reason, decision);
             state = settled;
         }
         rules.committed(request, attempt, outcome, state);
@@ -344,7 +370,9 @@ public class MentorWorkPlaceAttempts {
     }
 
     /** A prepare refusal fails the request, so {@code end} names its state and reason. */
-    private PrepareResult refuse(WorkPlaceAttemptLease lease, End end) {
+    private PrepareResult refuse(WorkPlaceAttemptLease lease, MentorRequest request, End end) {
+        // The next claim refuses it again.
+        if (!endings.tryHold(request)) return new PrepareResult.Lost();
         var place = lease.place();
         var state = Objects.requireNonNull(end.request());
         var reason = Objects.requireNonNull(end.reason());
@@ -360,6 +388,8 @@ public class MentorWorkPlaceAttempts {
                         != 1
                 || rows.endHeld(lease, end.attempt().name(), now) != 1)
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
+        endings.requestEnded(request, reason, null);
+        rules.settled(request, state);
         return new PrepareResult.Refused(end.attempt(), state);
     }
 

@@ -94,11 +94,73 @@ class PrivacyJournalManifestTest {
     }
 
     @Test
+    void shouldReadBackTheErasureDateOfARemovedConnectionAndAcceptItInTheFuture() {
+        var eraseAfter = Instant.parse("2026-12-29T13:00:00Z");
+        Map<String, Object> refs = Map.of(
+                "workspaceId", 37L, "connectionId", 9L, "eraseAfter", eraseAfter, "providerResourceCleanupOwed", true);
+
+        assertThat(readBack(PrivacyJournalKind.CONNECTION_REMOVED, refs)).isEqualTo(refs);
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        PrivacyJournalKind.CONNECTION_REMOVED, refs, eraseAfter.minusSeconds(60)))
+                .isFalse();
+    }
+
+    @Test
+    void shouldReadBackAnAiChoiceThatPermitsLessAndRefuseCloud() {
+        var decidedAt = Instant.parse("2026-12-19T13:00:00Z");
+        for (String choice : List.of("NO_AI", "IN_HOUSE_ONLY")) {
+            Map<String, Object> refs = Map.of("accountId", 37L, "choice", choice, "decidedAt", decidedAt);
+            assertThat(readBack(PrivacyJournalKind.AI_CHOICE_NARROWED, refs)).isEqualTo(refs);
+            var withWording = new HashMap<>(refs);
+            withWording.put("wording", "2026-12-23");
+            assertThat(readBack(PrivacyJournalKind.AI_CHOICE_NARROWED, withWording))
+                    .isEqualTo(withWording);
+        }
+
+        assertThatThrownBy(() -> readBack(
+                        PrivacyJournalKind.AI_CHOICE_NARROWED,
+                        Map.of("accountId", 37L, "choice", "CLOUD", "decidedAt", decidedAt)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> readBack(
+                        PrivacyJournalKind.AI_CHOICE_NARROWED,
+                        Map.of("accountId", 37L, "choice", "NO_AI", "decidedAt", decidedAt, "wording", "latest")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldPreserveExactNativeIdentityWhenThereIsNoAccount() {
         var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
         Map<String, Object> refs = Map.of("identities", List.of(identity), "externalCopiesRemoved", true);
 
         assertThat(readBack(PrivacyJournalKind.PERSON_ERASED, refs)).isEqualTo(refs);
+    }
+
+    /** A fact of an earlier release names no identity. */
+    @Test
+    void shouldReadBackTheIdentitiesOfAFactAboutAnAccountAndAcceptAFactWithoutThem() {
+        var identities = List.of(
+                new PersonDataRecovery.NativeIdentity(
+                        "GITHUB", "https://github.com", "42", null, Instant.parse("2026-02-01T09:30:00.123456Z")),
+                new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.com", "U123", "T123"));
+        Map<PrivacyJournalKind, Map<String, Object>> facts = Map.of(
+                PrivacyJournalKind.ACCOUNT_SUSPENDED,
+                Map.of("accountId", 37L),
+                PrivacyJournalKind.AI_CHOICE_NARROWED,
+                Map.of("accountId", 37L, "choice", "NO_AI", "decidedAt", Instant.parse("2026-12-19T13:00:00Z")),
+                PrivacyJournalKind.MEMBERSHIP_ENDED,
+                Map.of("accountId", 37L, "workspaceId", 5L));
+        facts.forEach((kind, refs) -> {
+            assertThat(readBack(kind, refs)).isEqualTo(refs);
+            var named = new HashMap<>(refs);
+            named.put("identities", identities);
+            assertThat(readBack(kind, named)).isEqualTo(named);
+        });
+
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                        PrivacyJournalKind.SESSION_REVOKED,
+                        Map.of("accountId", 37L, "target", "ACCOUNT", "identities", identities)))
+                .as("a session belongs to the account that signed in")
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
@@ -122,6 +184,27 @@ class PrivacyJournalManifestTest {
                 """);
 
         assertThatThrownBy(() -> PrivacyJournalReferences.parse(refs, strict())).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void shouldKeepAFactWithoutALinkTimeAsItWasAndNoticeALinkInTheFuture() {
+        var now = Instant.parse("2026-12-24T18:00:00Z");
+        var identity = new PersonDataRecovery.NativeIdentity("GITHUB", "https://github.com", "42", null);
+        assertThat(mapper.writeValueAsString(identity))
+                .as("a hand fact without an entry ID takes its name from this text")
+                .isEqualTo("""
+                        {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"42","teamId":null}""");
+
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        PrivacyJournalKind.ACCOUNT_SUSPENDED,
+                        Map.of("accountId", 37L, "identities", List.of(identity.linkedAt(now))),
+                        now))
+                .isFalse();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        PrivacyJournalKind.ACCOUNT_SUSPENDED,
+                        Map.of("accountId", 37L, "identities", List.of(identity.linkedAt(now.plusSeconds(1)))),
+                        now))
+                .isTrue();
     }
 
     /** The references as the journal stores them, read back as recovery reads a manifest fact. */

@@ -4,17 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,6 +23,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,8 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private static final long WS = 11L;
     private static final long CONNECTION_ID = 3L;
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.SLACK, WS, "T123");
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.SLACK, WS, "T123", CONNECTION_ID);
     private static final Clock NOON = Clock.fixed(Instant.parse("2026-07-01T12:00:00Z"), ZoneOffset.UTC);
 
     /** {@code localTime} in the zone the server schedules in. */
@@ -44,7 +46,8 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;
 
-    private final SlackRateLimitTracker rateLimitTracker = new SlackRateLimitTracker(new SimpleMeterRegistry());
+    @Mock
+    private SlackCalls calls;
 
     private SlackConnectionSyncStateProvider provider;
 
@@ -52,7 +55,7 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
         return new SlackConnectionSyncStateProvider(
                 monitoredChannelRepository,
                 new SlackSyncProperties(cron, 10, 15, Duration.ZERO, true, 5, true, 10),
-                rateLimitTracker,
+                calls,
                 clock);
     }
 
@@ -82,38 +85,13 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
         assertThat(details.vendorHealthDegraded()).isFalse();
     }
 
-    /**
-     * A Slack workspace that has never been throttled has no rate-limit fact to state, so the row stays
-     * off the page — a consequence of "nothing observed", not "nothing tracked".
-     */
     @Test
-    void describe_neverThrottled_reportsNoRateLimit() {
-        assertThat(provider.describe(REF, CONNECTION_ID).rateLimit()).isNull();
-    }
+    void shouldShowTheLatestWaitOfTheTeamAndNoQuota() {
+        var limit = RateLimitSnapshot.observed(
+                null, null, null, NOON.instant(), NOON.instant().plusSeconds(60));
+        when(calls.latestLimit("T123")).thenReturn(Optional.of(limit));
 
-    /**
-     * The non-Marketplace {@code conversations.history} clamp answers with {@code Retry-After: 60}; it
-     * surfaces as a back-off deadline, never as a quota, because Slack reports no quota.
-     */
-    @Test
-    void describe_afterObserved429_reportsThrottledUntilAndNoQuota() {
-        rateLimitTracker.recordThrottle(WS, 60_000L);
-
-        var rateLimit = provider.describe(REF, CONNECTION_ID).rateLimit();
-
-        assertThat(rateLimit).isNotNull();
-        assertThat(rateLimit.throttledUntil()).isAfter(Instant.now().plusSeconds(50));
-        assertThat(rateLimit.observedAt()).isNotNull();
-        assertThat(rateLimit.limit()).isNull();
-        assertThat(rateLimit.remaining()).isNull();
-    }
-
-    /** A throttle on a different workspace must not leak into this one's status. */
-    @Test
-    void describe_throttleOnAnotherWorkspace_isNotReportedHere() {
-        rateLimitTracker.recordThrottle(WS + 1, 60_000L);
-
-        assertThat(provider.describe(REF, CONNECTION_ID).rateLimit()).isNull();
+        assertThat(provider.describe(REF, CONNECTION_ID).rateLimit()).isEqualTo(limit);
     }
 
     @Test

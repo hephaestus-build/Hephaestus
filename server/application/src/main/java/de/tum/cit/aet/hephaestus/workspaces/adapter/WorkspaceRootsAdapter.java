@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -29,17 +30,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, WorkspaceLocks {
     private final WorkspaceRepository workspaces;
     private final MembershipService memberships;
+    private final WorkspaceService creation;
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Workspace> find(long workspaceId) {
         return workspaces.findById(workspaceId).filter(workspace -> !workspace.isPersonal());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Workspace> active() {
-        return workspaces.findByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM);
     }
 
     @Override
@@ -86,10 +82,15 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
+    public Optional<Workspace> lockActive(long workspaceId) {
+        return lock(workspaceId).filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Override
     public Workspace beginConnection(long workspaceId) {
         return workspaces
-                .findUnpurgedByIdForUpdate(workspaceId)
-                .orElseThrow(() -> new IllegalStateException("Cannot start a connection for a removed workspace."));
+                .findConnectableByIdForUpdate(workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
     }
 
     @Override
@@ -112,8 +113,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     public WorkspaceLocks.Hold tryHold(long workspaceId) {
-        return workspaces
-                .lockStatusForShareOrSkip(workspaceId)
+        return hold(workspaces.lockStatusForShareOrSkip(workspaceId));
+    }
+
+    @Override
+    public WorkspaceLocks.Hold tryHoldKey(long workspaceId) {
+        return hold(workspaces.lockStatusForKeyShareOrSkip(workspaceId));
+    }
+
+    private static WorkspaceLocks.Hold hold(Optional<String> lockedStatus) {
+        return lockedStatus
                 .map(status -> Workspace.WorkspaceStatus.ACTIVE.name().equals(status)
                         ? WorkspaceLocks.Hold.ACTIVE
                         : WorkspaceLocks.Hold.INACTIVE)
@@ -121,25 +130,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public Optional<Workspace> lockByInstallation(long installationId) {
-        return workspaces.findByInstallationIdForUpdate(installationId);
-    }
-
-    @Override
-    public Optional<Workspace> lockActiveByInstallation(long installationId) {
-        return workspaces.findActiveByInstallationIdForUpdate(installationId);
-    }
-
-    @Override
-    public Optional<Workspace> lockForNewInstallation(long organizationId) {
-        var workspace = workspaces.findByOrganizationIdForUpdate(organizationId);
-        workspace.ifPresent(found -> {
-            if (found.reopen()) {
+    public Optional<OrganizationHolder> lockForNewInstallation(long organizationId) {
+        return workspaces.findByOrganizationIdForUpdate(organizationId).map(found -> {
+            boolean beingDeleted = found.getDeletionRequestedAt() != null;
+            if (!beingDeleted && found.reopen()) {
                 workspaces.save(found);
                 log.info("Reopened workspace after reinstall: workspaceId={}", found.getId());
             }
+            return new OrganizationHolder(
+                    found.getId(), found.getStatus() == Workspace.WorkspaceStatus.PURGED, beingDeleted);
         });
-        return workspace;
     }
 
     @Override
@@ -196,11 +196,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
             String accountLogin,
             AccountType accountType,
             @Nullable Long ownerAccountId) {
-        Workspace saved = workspaces.save(Workspace.create(slug, displayName, accountLogin, accountType));
-        if (ownerAccountId != null) {
-            memberships.createMembership(saved, ownerAccountId, Membership.WorkspaceRole.OWNER);
-        }
-        return saved;
+        return creation.createForInstallation(slug, displayName, accountLogin, accountType, ownerAccountId);
     }
 
     private Workspace locked(long workspaceId) {

@@ -25,7 +25,7 @@ export function pathPatternProblem(pattern: string): string | undefined {
 		return `A pattern cannot leave the repository: remove “..” from “${pattern}”.`;
 	}
 	if (components.includes(".git")) {
-		return `A scan never reads the .git folder: remove it from “${pattern}”.`;
+		return `A review never reads the .git folder: remove it from “${pattern}”.`;
 	}
 	return undefined;
 }
@@ -40,6 +40,11 @@ export function clauseKind(clause: AppliesWhenClause): ApplicabilityClause {
 		return "MERGED";
 	}
 	return clause.diffContains === undefined ? "HAS_ITEMS" : "DIFF_CONTAINS";
+}
+
+/** The values of a condition as its control shows them, one per line. */
+export function clauseText(clause: AppliesWhenClause): string {
+	return (clause.changedPath ?? clause.diffContains)?.join("\n") ?? clause.hasItems ?? "";
 }
 
 export interface AppliesWhenDraft {
@@ -96,12 +101,11 @@ export function parseAppliesWhen(
 			anyOf.push({ hasItems: source });
 		}
 	}
-	const otherwise = draft.otherwise.trim();
-	if (!hasText(otherwise)) {
+	if (!hasText(draft.otherwise.trim())) {
 		return {
 			value: null,
 			otherwiseError: "Say why the practice does not apply when no condition holds.",
 		};
 	}
-	return { value: { anyOf, otherwise } };
+	return { value: { anyOf, otherwise: draft.otherwise } };
 }

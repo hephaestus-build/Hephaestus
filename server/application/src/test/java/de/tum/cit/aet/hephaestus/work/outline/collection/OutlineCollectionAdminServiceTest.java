@@ -6,21 +6,29 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientModels;
-import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -36,12 +44,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Deterministic unit tests for {@link OutlineCollectionAdminService} (all collaborators mocked; the
@@ -54,11 +65,15 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private static final long WS = 7L;
     private static final long CONNECTION_ID = 42L;
     private static final String SERVER_URL = "https://outline.example.test";
+    private static final Grant REF = new Grant(
+            WS, "team-1", SERVER_URL, new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 3L, 7L));
     private static final String TOKEN = "outline-token";
     private static final String COLLECTION_ID = "col-1";
 
+    private final ConnectedWorkspaces workspaces = new ConnectedWorkspaces();
+
     @Mock
-    private ConnectionService connectionService;
+    private ConnectionLocks locks;
 
     @Mock
     private OutlineCollectionRepository collectionRepository;
@@ -76,35 +91,32 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private OutlineDocumentSyncScheduler syncScheduler;
 
     @Mock
-    private Connection connection;
-
-    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
 
     private OutlineCollectionAdminService service() {
-        lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
-        lenient()
-                .when(connection.getConfig())
-                .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
-        lenient()
-                .when(connectionService.findActive(WS, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(connection));
-        lenient()
-                .when(connectionService.findActiveBearerToken(WS, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(new BearerToken(TOKEN, null)));
+        lenient().when(locks.share(WS, REF.connection())).thenReturn(true);
+
+        workspaces.connect(OutlineClientFixture.connection(REF), TOKEN);
         lenient().when(collectionRepository.save(any(OutlineCollection.class))).thenAnswer(invocation -> {
             OutlineCollection saved = invocation.getArgument(0);
             if (saved.getId() == null) saved.setId(41L);
             return saved;
         });
+        var access = new OutlineConnectionResolver(
+                workspaces.query(),
+                workspaces,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                mock(ConnectionProblemRecorder.class));
         return new OutlineCollectionAdminService(
-                connectionService,
+                access,
+                locks,
+                TransactionOperations.withoutTransaction(),
                 collectionRepository,
                 documentRepository,
                 documentErasure,
-                outlineApiClient,
+                OutlineClientFixture.content(access, outlineApiClient),
                 syncScheduler,
                 new TaskExecutorAdapter(Runnable::run),
                 eventPublisher,
@@ -124,7 +136,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     }
 
     private void stubLiveCollections(OutlineCollectionModel... collections) {
-        when(outlineApiClient.listCollections(SERVER_URL, TOKEN)).thenReturn(List.of(collections));
+        when(outlineApiClient.listCollections(eq(SERVER_URL), eq(TOKEN), any(PageReader.class)))
+                .thenReturn(List.of(collections));
     }
 
     /** The candidates path runs under the bounded interactive page budget (5 pages), not the sync cap. */
@@ -159,7 +172,22 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThat(saved.getValue().getIcon()).isEqualTo("ruler");
         assertThat(saved.getValue().getDescription()).isEqualTo("Design team docs");
 
-        verify(syncScheduler).syncCollectionNow(WS, COLLECTION_ID);
+        verify(syncScheduler).syncCollectionNow(REF, COLLECTION_ID);
+    }
+
+    @Test
+    void shouldDiscardTheCatalogAfterDisconnectDuringRegistration() {
+        var service = service();
+        when(outlineApiClient.listCollections(eq(SERVER_URL), eq(TOKEN), any(PageReader.class)))
+                .thenAnswer(call -> {
+                    when(locks.share(WS, REF.connection())).thenReturn(false);
+                    return List.of(OutlineClientModels.collection(
+                            COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
+                });
+
+        assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(ConnectionEndedException.class);
+        verify(collectionRepository, never()).save(any());
+        verifyNoInteractions(syncScheduler);
     }
 
     @Test
@@ -175,9 +203,10 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThat(outcome.created()).isFalse();
         assertThat(outcome.collection().documentCount()).isEqualTo(5L);
-        verify(outlineApiClient, never()).listCollections(anyString(), anyString());
+        assertThat(workspaces.tokenReads()).isZero();
+        verify(outlineApiClient, never()).listCollections(anyString(), anyString(), any(PageReader.class));
         verify(collectionRepository, never()).save(any());
-        verify(syncScheduler, never()).syncCollectionNow(eq(WS), anyString());
+        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
     }
 
     @Test
@@ -190,7 +219,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.register(WS, COLLECTION_ID))
                 .isInstanceOf(UnknownOutlineCollectionException.class);
         verify(collectionRepository, never()).save(any());
-        verify(syncScheduler, never()).syncCollectionNow(eq(WS), anyString());
+        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
     }
 
     @Test
@@ -215,7 +244,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void register_withoutActiveConnection_isNotFound() {
         OutlineCollectionAdminService service = service();
-        when(connectionService.findActive(WS, IntegrationKind.OUTLINE)).thenReturn(Optional.empty());
+        workspaces.disconnect(WS);
 
         assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(EntityNotFoundException.class);
     }
@@ -230,7 +259,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.COMPLETE);
-        verify(syncScheduler, never()).syncCollectionNow(eq(WS), anyString());
+        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
     }
 
     @Test
@@ -246,18 +275,19 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThat(dto.state()).isEqualTo(MirrorState.ENABLED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.PENDING);
-        verify(syncScheduler, never()).syncCollectionNow(eq(WS), anyString());
+        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
         verify(eventPublisher)
-                .publishEvent(new OutlineCollectionAdminService.OutlineCollectionResumedEvent(WS, COLLECTION_ID));
+                .publishEvent(new OutlineCollectionAdminService.OutlineCollectionResumedEvent(REF, COLLECTION_ID));
     }
 
     @Test
     void resumeEvent_isConsumedAfterCommit_andThenKicksTheTargetedSync() throws NoSuchMethodException {
         OutlineCollectionAdminService service = service();
 
-        service.onCollectionResumed(new OutlineCollectionAdminService.OutlineCollectionResumedEvent(WS, COLLECTION_ID));
+        service.onCollectionResumed(
+                new OutlineCollectionAdminService.OutlineCollectionResumedEvent(REF, COLLECTION_ID));
 
-        verify(syncScheduler).syncCollectionNow(WS, COLLECTION_ID);
+        verify(syncScheduler).syncCollectionNow(REF, COLLECTION_ID);
         // Pin the AFTER_COMMIT phase, not just that an event exists — the phase is what defers the kick past commit.
         TransactionalEventListener listener = OutlineCollectionAdminService.class
                 .getDeclaredMethod(
@@ -277,7 +307,24 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
         verify(collectionRepository, never()).save(any());
-        verify(syncScheduler, never()).syncCollectionNow(eq(WS), anyString());
+        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = MirrorState.class,
+            names = {"ENABLED", "PAUSED"})
+    void updateState_collectionDeletedInOutline_isRefusedAndStaysDeleted(MirrorState target) {
+        OutlineCollectionAdminService service = service();
+        OutlineCollection row = registeredRow(MirrorState.DELETED, SyncStatus.COMPLETE);
+        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+                .thenReturn(Optional.of(row));
+
+        assertThatThrownBy(() -> service.updateState(WS, COLLECTION_ID, target))
+                .isInstanceOf(UnknownOutlineCollectionException.class);
+
+        assertThat(row.getState()).isEqualTo(MirrorState.DELETED);
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
@@ -348,6 +395,6 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         // The interactive proxy must request exactly the 5-page budget (500 collections), never the
         // sync path's unbounded-ish safety cap.
         verify(outlineApiClient).listCollections(SERVER_URL, TOKEN, 5);
-        verify(outlineApiClient, never()).listCollections(SERVER_URL, TOKEN);
+        verify(outlineApiClient, never()).listCollections(anyString(), anyString(), any(PageReader.class));
     }
 }

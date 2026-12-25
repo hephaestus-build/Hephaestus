@@ -194,7 +194,12 @@ export function productCopyPaths(root: string): string[] {
 		],
 		{
 			cwd: root,
-			exclude: ["**/api/**", "**/mocks/**", "**/*.gen.*", "**/*.{test,spec,stories}.*"],
+			exclude: [
+				"{webapp,extension}/src/api/**",
+				"**/mocks/**",
+				"**/*.gen.*",
+				"**/*.{test,spec,stories}.*",
+			],
 		},
 	)
 		.map((file) => file.replaceAll("\\", "/"))

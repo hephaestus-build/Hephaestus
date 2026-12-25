@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-/** Provider-owned identity lookup. Display data comes from the current provider mirror. */
+/** Accounts resolves provider identities. Work supplies display data from the current mirror. */
 public interface GitProviderRegistry {
     long resolveProviderId(String providerTypeName, String baseUrl);
 
@@ -18,7 +18,8 @@ public interface GitProviderRegistry {
     @Nullable
     String providerServerUrl(@Nullable Long gitProviderId);
 
-    Optional<ActorProfile> actor(long actorId);
+    /** Profiles keyed by mirror user ID. Missing users have no entry. */
+    Map<Long, ActorProfile> actors(Collection<Long> actorIds);
 
     /** The human actors behind the account's enabled git provider links, oldest link first, in one read. */
     List<ActorProfile> accountActors(long accountId);
@@ -37,7 +38,7 @@ public interface GitProviderRegistry {
 
     Map<IdentityKey, IdentityProfile> profiles(Collection<IdentityKey> identities);
 
-    record IdentityKey(long providerId, String providerUserKey, String teamKey) {}
+    record IdentityKey(long providerId, String providerUserKey, String providerTeamId) {}
 
     record IdentityProfile(
             @Nullable String login,

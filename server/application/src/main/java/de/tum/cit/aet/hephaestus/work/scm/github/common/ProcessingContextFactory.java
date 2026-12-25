@@ -16,6 +16,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  * to resolve the scope via the host application's scope repository.
  * These handlers don't use ProcessingContext.
  */
+@NamedInterface(name = "github-common", propagate = false)
 @Service
 public class ProcessingContextFactory {
 
@@ -87,7 +89,7 @@ public class ProcessingContextFactory {
                     && !repositoryScopeFilter.isRepositoryMonitored(scopeId, repository.getId())) {
                 scopeId = null;
             }
-            return ProcessingContext.forWebhook(scopeId, repository, action);
+            return ProcessingContext.forWebhook(scopeId, repository, action, IdentityProviderType.GITHUB);
         });
     }
 
@@ -100,7 +102,7 @@ public class ProcessingContextFactory {
         String repoFullName = ref.fullName();
 
         // Check filter BEFORE database lookup to avoid unnecessary queries
-        if (!repositoryScopeFilter.isRepositoryAllowed(repoFullName)) {
+        if (!repositoryScopeFilter.isRepositoryAllowed(repoFullName, ref.id())) {
             log.debug(
                     "Skipped webhook event: reason=repositoryFiltered, repoName={}, action={}",
                     sanitizeForLog(repoFullName),
@@ -133,7 +135,8 @@ public class ProcessingContextFactory {
         }
 
         Long scopeId = resolveScopeId(repository);
-        ProcessingContext context = ProcessingContext.forWebhook(scopeId, repository, action);
+        ProcessingContext context =
+                ProcessingContext.forWebhook(scopeId, repository, action, IdentityProviderType.GITHUB);
 
         return Optional.of(context);
     }
@@ -144,7 +147,7 @@ public class ProcessingContextFactory {
     @Transactional(readOnly = true)
     public ProcessingContext forSync(Repository repository) {
         Long scopeId = resolveScopeId(repository);
-        return ProcessingContext.forSync(scopeId, repository);
+        return ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
     }
 
     /**

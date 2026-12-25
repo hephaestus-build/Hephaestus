@@ -15,6 +15,7 @@ class PersonDataRequestTest extends BaseUnitTest {
         var request = new PersonDataRequest();
         request.setScopeJson("{\"accountId\":5}");
         request.setSelectionsJson("{}");
+        request.setListedCopiesJson("[]");
 
         request.startErasure(7L);
         request.fail("STORE_ERASURE_FAILED");
@@ -31,6 +32,7 @@ class PersonDataRequestTest extends BaseUnitTest {
         assertThat(request.getCompletedAt()).isEqualTo(Instant.EPOCH);
         assertThat(request.getScopeJson()).isNull();
         assertThat(request.getSelectionsJson()).isNull();
+        assertThat(request.getListedCopiesJson()).isNull();
     }
 
     @Test

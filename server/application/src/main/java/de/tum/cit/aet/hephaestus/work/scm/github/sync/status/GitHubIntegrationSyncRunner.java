@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -57,7 +57,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
      * {@code RECONCILIATION} run.
      */
     @Override
-    public void reconcile(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type) {
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
         scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
     }
 
@@ -81,7 +81,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
      * cancellation instead of the scheduler's fire-and-forget cadence.
      */
     @Override
-    public void backfill(IntegrationRef ref, SyncExecutionHandle handle) {
+    public void backfill(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         long workspaceId = ref.workspaceId();
         backfillService.repairCompletedRepositories(workspaceId, handle);
         int batchSize = syncSchedulerProperties.backfill().batchSize();

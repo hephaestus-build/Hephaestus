@@ -87,6 +87,7 @@ function AdminSettings() {
 				workspaceName={workspace.displayName}
 				github={workspace.providerType === "GITHUB"}
 				closed={workspace.closingAt != null}
+				deleting={workspace.deletionRequestedAt != null}
 				eraseAfter={workspace.eraseAfter ?? undefined}
 			/>
 		);
@@ -99,12 +100,14 @@ function SuspendedSettings({
 	workspaceName,
 	github,
 	closed,
+	deleting,
 	eraseAfter,
 }: {
 	workspaceSlug: string;
 	workspaceName: string;
 	github: boolean;
 	closed: boolean;
+	deleting: boolean;
 	eraseAfter?: Date;
 }) {
 	const queryClient = useQueryClient();
@@ -128,6 +131,7 @@ function SuspendedSettings({
 					workspaceName={workspaceName}
 					github={github}
 					closed={closed}
+					deleting={deleting}
 					resuming={resume.isPending}
 					resumeError={resume.error == null ? undefined : problemDetailOf(resume.error)}
 					onResume={() => {
@@ -137,7 +141,7 @@ function SuspendedSettings({
 					erasure={owner ? erasure : undefined}
 				/>
 				<ConfirmAccessDialog {...erasureConfirmation} />
-				<WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />
+				{!deleting && <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />}
 			</div>
 		</PageLayout>
 	);

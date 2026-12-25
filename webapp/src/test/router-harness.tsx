@@ -12,13 +12,13 @@ import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, vi } from "vitest";
 
-import { loadMoveToRepositoryDialog } from "@/areas/practices/admin/practices/LazyMoveToRepositoryDialog";
 import { loadFeedbackMarkdown } from "@/areas/reviews/admin/practice-reviews/FeedbackBody";
 import { loadFileCoverageTree } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
+import { loadAskTeamQuestionForm } from "@/areas/workspaces/team-place/LazyAskTeamQuestionForm";
+import { loadRecordTeamDecisionForm } from "@/areas/workspaces/team-place/LazyRecordTeamDecisionForm";
 import { loadMarkdownRenderer } from "@/components/common/UntrustedMarkdown";
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import { ROUTER_SEARCH } from "@/lib/router-search";
-import { loadPracticeRepositorySetting } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/-lazy-practice-repository-setting";
 import { routeTree } from "@/routeTree.gen";
 import { RouteAuthProvider } from "@/runtime/auth/RouteAuthProvider";
 import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
@@ -115,16 +115,19 @@ export function testQueryClient(queries: DefaultOptions["queries"] = {}): QueryC
  */
 export async function loadRouteCode(...paths: string[]): Promise<void> {
 	// These React.lazy modules load outside the router's split route chunks: the root layout mounts
-	// the conversation panel, any page that shows Markdown mounts the renderers, Practice setup
-	// mounts the practice repository card, a review sheet mounts its files tree, and a conversation
-	// mounts the support share dialog.
+	// the conversation panel, Get started, the restore notice and the shortcuts, any page that shows
+	// Markdown mounts the renderers, Practice setup mounts the proposals, a review sheet mounts its
+	// files tree, and a team's reviews mount the question and decision forms.
 	await import("@/routes/-GlobalConversationPanel");
-	await import("@/areas/mentor/support-share/SupportShareDialog");
+	await import("@/routes/-GetStartedOfferContainer");
+	await import("@/routes/-RestoreNoticeContainer");
+	await import("@/routes/-KeyboardShortcutsContainer");
+	await import("@/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals");
 	await loadMarkdownRenderer();
 	await loadFeedbackMarkdown();
 	await loadFileCoverageTree();
-	await loadPracticeRepositorySetting();
-	await loadMoveToRepositoryDialog();
+	await loadAskTeamQuestionForm();
+	await loadRecordTeamDecisionForm();
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,

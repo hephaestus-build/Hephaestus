@@ -13,9 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -54,6 +55,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationPartialUpdates;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReplica;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
@@ -100,6 +102,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
 import tools.jackson.databind.ObjectMapper;
@@ -156,7 +160,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         held = new ConversationTurns(
                 turnAccess,
                 beans.getBean(ConversationAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
+                beans.getBean(Removals.class),
                 beans.getBean(PersonDataCopyFence.class),
                 runs,
                 turns,
@@ -640,11 +644,11 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var active = ask(consumer, "Search the other fork").turn();
         var activeRun = claim(consumer);
         var idleSourceCopy = sandbox(source);
-        var query = new ConversationEntryService.SearchQuery(
-                null, ConversationEntryService.SearchScope.ALL, null, null, 20);
+        var query = new ConversationSearch.SearchQuery(null, ConversationSearch.SearchScope.ALL, null, null, 20);
+        var searches = beans.getBean(ConversationSearch.class);
         var hits = held.read(
                 activeRun,
-                turn -> entries.search(
+                turn -> searches.search(
                         workspaceId, turn.conversationId(), query, Set.of(ConversationEntry.Surface.values())));
         assertThat(hits).anyMatch(hit -> hit.entryId().equals(removed.getId()));
 
@@ -817,6 +821,34 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isFalse();
     }
 
+    /**
+     * The credentials end with the change, not after it. A revocation after the commit would leave a moment in which the
+     * change is visible and the sandbox still reads.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRevokeTheSandboxInTheTransactionBeforeTheChangeCommits(boolean historyRemoved) {
+        ask("Question");
+        SandboxRun run = claim();
+        var liveAtTheCommit = new AtomicBoolean(true);
+
+        transactions.executeWithoutResult(status -> {
+            beans.publishEvent(
+                    historyRemoved
+                            ? new ConversationLedgerEvents.ScopeChanged(workspace.getId(), developerAccountId)
+                            : new ConversationLedgerEvents.ContextChanged(workspace.getId()));
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCompletion() {
+                    liveAtTheCommit.set(
+                            sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()));
+                }
+            });
+        });
+
+        assertThat(liveAtTheCommit).isFalse();
+    }
+
     @Test
     void shouldKeepTheSandboxWhenTheAccessChangeRollsBack() {
         ask("Question");
@@ -874,7 +906,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         // Only a developer who signed in can choose: the fixture's account starts unclaimed.
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", developerAccountId);
-        beans.getBean(AccountDirectory.class).setAiChoice(developerAccountId, AiChoice.NO_AI);
+        beans.getBean(AccountDirectory.class).setAiChoice(developerAccountId, AiChoice.NO_AI, "2026-12-23");
 
         assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
                 .isFalse();
@@ -904,12 +936,12 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldRefuseContextCaptureBeforePersonAndRowLocksWhileErasureOwnsTheCopyFence() {
         ConversationTurn turn = ask("Question");
         SandboxRun run = claim();
-        var personFence = mock(PersonDataWriteFence.class);
+        var removals = mock(Removals.class);
         var copyFence = beans.getBean(PersonDataCopyFence.class);
         var observed = new ConversationTurns(
                 turnAccess,
                 beans.getBean(ConversationAccess.class),
-                personFence,
+                removals,
                 copyFence,
                 runs,
                 turns,
@@ -927,7 +959,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                             failure ->
                                     assertThat(failure.getStatusCode().value()).isEqualTo(503));
         }
-        verifyNoInteractions(personFence);
+        verifyNoInteractions(removals);
         assertThat(captured).isFalse();
         assertThat(turnRows.findById(turn.getId()).orElseThrow().getStatus())
                 .isEqualTo(ConversationTurn.Status.RUNNING);
@@ -940,25 +972,25 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldLetAccessRevocationCommitWhileAClaimWaitsForThePersonDataFence() throws Exception {
         ConversationTurn turn = ask("Question");
         var sandbox = sandbox();
-        var fence = beans.getBean(PersonDataWriteFence.class);
+        var removals = beans.getBean(PersonRemovals.class);
         var identities = jdbc.query(
-                "SELECT provider_id,provider_user_key,NULLIF(team_key,'') FROM identity WHERE account_id=?",
+                "SELECT provider_id,provider_user_key,NULLIF(provider_team_id,'') FROM identity WHERE account_id=?",
                 (row, index) ->
                         new PersonIdentity(row.getLong(1), Objects.requireNonNull(row.getString(2)), row.getString(3)),
                 conversation.getAccountId());
         assertThat(identities).isNotEmpty();
         var entered = new CountDownLatch(1);
-        var observedFence = mock(PersonDataWriteFence.class);
+        var observedRemovals = mock(Removals.class);
         Mockito.doAnswer(call -> {
                     entered.countDown();
-                    return fence.holdForAccountWrite(call.getArgument(0));
+                    return removals.holdForAccount(call.getArgument(0), Removals.AccountWrite.CONTENT);
                 })
-                .when(observedFence)
-                .holdForAccountWrite(conversation.getAccountId());
+                .when(observedRemovals)
+                .holdForAccount(conversation.getAccountId(), Removals.AccountWrite.CONTENT);
         var observed = new ConversationTurns(
                 turnAccess,
                 beans.getBean(ConversationAccess.class),
-                observedFence,
+                observedRemovals,
                 beans.getBean(PersonDataCopyFence.class),
                 runs,
                 turns,
@@ -966,7 +998,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 transactions);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var claimed = Objects.requireNonNull(transactions.execute(status -> {
-                fence.holdForErasure(identities);
+                removals.holdForErasure(identities);
                 var future = executor.submit(() -> sandboxes.lease(
                         sandbox,
                         Set.of(AgentRunKind.TURN),

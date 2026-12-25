@@ -1,21 +1,20 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuedependency;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -35,7 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,12 +51,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for syncing GitHub issue dependency (blocked_by/blocking)
@@ -101,7 +95,7 @@ public class GitHubIssueDependencySyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubIssueProcessor issueProcessor;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
@@ -115,7 +109,7 @@ public class GitHubIssueDependencySyncService {
             GitHubExceptionClassifier exceptionClassifier,
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubIssueProcessor issueProcessor,
-            PlatformTransactionManager transactionManager,
+            SourceWrites sourceWrites,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
@@ -126,8 +120,7 @@ public class GitHubIssueDependencySyncService {
         this.exceptionClassifier = exceptionClassifier;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.issueProcessor = issueProcessor;
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.transactionTemplate.setPropagationBehavior(Propagation.REQUIRES_NEW.value());
+        this.sourceWrites = sourceWrites;
         this.graphQlSyncHelper = graphQlSyncHelper;
     }
 
@@ -203,7 +196,7 @@ public class GitHubIssueDependencySyncService {
         if (targets.isEmpty()) {
             log.debug("No repositories found for scope: scopeId={}", scopeId);
             // Still update timestamp to prevent repeated empty checks
-            transactionTemplate.executeWithoutResult(status -> updateSyncTimestamp(scopeId));
+            updateSyncTimestamp(scopeId);
             return 0;
         }
 
@@ -212,7 +205,8 @@ public class GitHubIssueDependencySyncService {
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for type=GITHUB, serverUrl="
                         + PersonSourceNamespace.GITHUB_DEFAULT_URL));
         Long providerId = Objects.requireNonNull(provider);
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
         int totalSynced = 0;
         int failedRepoCount = 0;
 
@@ -235,8 +229,10 @@ public class GitHubIssueDependencySyncService {
             }
 
             try {
-                int synced = syncRepositoryDependencies(client, repoOpt.get(), scopeId, providerId);
+                int synced = syncRepositoryDependencies(grant, client, repoOpt.get(), scopeId, providerId);
                 totalSynced += synced;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (InstallationNotFoundException e) {
                 log.warn("Installation not found for scope {}, skipping issue dependency sync", scopeId);
                 return 0;
@@ -256,7 +252,7 @@ public class GitHubIssueDependencySyncService {
 
         // Only update timestamp if at least some repos succeeded
         if (failedRepoCount < targets.size()) {
-            transactionTemplate.executeWithoutResult(status -> updateSyncTimestamp(scopeId));
+            updateSyncTimestamp(scopeId);
         }
 
         log.info(
@@ -279,7 +275,8 @@ public class GitHubIssueDependencySyncService {
      * Sync dependencies for a single repository.
      * Uses type-safe generated DTOs for GraphQL response handling.
      */
-    private int syncRepositoryDependencies(HttpGraphQlClient client, Repository repo, Long scopeId, Long providerId) {
+    private int syncRepositoryDependencies(
+            SourceGrant grant, HttpGraphQlClient client, Repository repo, Long scopeId, Long providerId) {
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(repo.getNameWithOwner()), "<unknown>");
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(repo.getNameWithOwner());
         if (parsedName.isEmpty()) {
@@ -309,31 +306,16 @@ public class GitHubIssueDependencySyncService {
             }
 
             // GraphQL call OUTSIDE of @Transactional to avoid blocking DB connection
-            final String currentAfter = after;
-            final int currentPage = pageCount;
 
-            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                    Mono.defer(() -> client.documentName(GET_DEPENDENCIES_DOCUMENT)
-                                    .variable("owner", owner)
-                                    .variable("name", name)
-                                    .variable(
-                                            "first",
-                                            adaptPageSize(
-                                                    LARGE_PAGE_SIZE,
-                                                    graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                    .variable("after", currentAfter)
-                                    .execute())
-                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                    .jitter(JITTER_FACTOR)
-                                    .filter(ScmTransportErrors::isTransportError)
-                                    .doBeforeRetry(signal -> log.warn(
-                                            "Retrying after transport error: context=dependencySync, repoName={}, page={}, attempt={}, error={}",
-                                            safeNameWithOwner,
-                                            currentPage,
-                                            signal.totalRetries() + 1,
-                                            signal.failure().getClass().getSimpleName()))),
-                    syncProperties.graphqlTimeout());
+            SourceGrant pageGrant = sourceWrites.renewed(grant);
+            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                            GET_DEPENDENCIES_DOCUMENT)
+                    .variable("owner", owner)
+                    .variable("name", name)
+                    .variable(
+                            "first",
+                            adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                    .variable("after", after));
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -357,9 +339,6 @@ public class GitHubIssueDependencySyncService {
                         graphQlResponse != null ? graphQlResponse.getErrors() : "null");
                 break;
             }
-
-            // Track rate limit from response
-            graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
 
             // Check if we should pause due to rate limiting
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
@@ -399,8 +378,8 @@ public class GitHubIssueDependencySyncService {
 
             retryAttempt = 0;
 
-            totalSynced += transactionTemplate.execute(
-                    status -> processIssueDependencies(issueConnection, repo, scopeId, providerId));
+            totalSynced += sourceWrites.write(
+                    pageGrant, () -> processIssueDependencies(issueConnection, repo, scopeId, providerId));
         }
 
         // Raw issue nodes received (not dependency relationships synced) vs issues.totalCount.
@@ -412,12 +391,7 @@ public class GitHubIssueDependencySyncService {
         return totalSynced;
     }
 
-    /**
-     * Process a page of issue dependencies in a separate transaction.
-     * <p>
-     * Using REQUIRES_NEW ensures each page is committed independently,
-     * providing better resilience if a single page fails.
-     */
+    /** Processes a page of issue dependencies. The caller runs each page in its own transaction. */
     private int processIssueDependencies(
             GHIssueConnection issueConnection, Repository repo, Long scopeId, Long providerId) {
         if (issueConnection.getNodes() == null) {
@@ -514,7 +488,7 @@ public class GitHubIssueDependencySyncService {
             return null;
         }
 
-        ProcessingContext context = ProcessingContext.forSync(scopeId, repo);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB);
         return issueProcessor.processStub(dto, context);
     }
 
@@ -634,7 +608,7 @@ public class GitHubIssueDependencySyncService {
             return null;
         }
 
-        ProcessingContext context = ProcessingContext.forSync(scopeId, blockerRepo);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, blockerRepo, IdentityProviderType.GITHUB);
         return issueProcessor.processStub(dto, context);
     }
 

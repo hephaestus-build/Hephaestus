@@ -202,13 +202,16 @@ function ResultsHead({
 	nothing: string | undefined;
 	extras: readonly string[];
 }) {
-	const whole = lineageRecords(full).results;
+	const { results: whole, reviews } = lineageRecords(full);
 	const wholeTotal = whole.length;
 	const filtered = filter.kind !== "all";
 	if (wholeTotal === 0) {
+		// Without a listed review, an empty step cannot say that the review recorded nothing.
 		return (
 			<>
-				<span className="block font-medium">No observations</span>
+				<span className="block font-medium">
+					{reviews.length > 0 ? "No observations" : "No observations listed"}
+				</span>
 				{hasText(nothing) && <span className="block text-muted-foreground">{nothing}</span>}
 			</>
 		);
@@ -221,7 +224,7 @@ function ResultsHead({
 	}
 	return (
 		<>
-			<span className="block font-medium">{`It recorded ${verdictSummary(whole)}.`}</span>
+			<span className="block font-medium">{`${reviews.length > 1 ? "These reviews" : "It"} recorded ${verdictSummary(whole)}.`}</span>
 			{shown !== undefined && <span className="block text-muted-foreground">{shown}</span>}
 			{total > 0 && extras.length > 0 && (
 				<span className="block text-muted-foreground">{extras.join(" · ")}</span>

@@ -21,9 +21,8 @@ public interface LlmSettingsAudit {
             @Nullable BigDecimal personMonthlyBudgetUsd);
 
     /**
-     * A pool of provider capacity was created, changed, deleted or given other models.
-     *
-     * @param change {@code CREATED}, {@code UPDATED}, {@code DELETED} or {@code MODELS_CHANGED}
+     * The shared-model budget that a new workspace starts with was replaced: an amount, no limit, or neither when the
+     * default was cleared.
      */
-    void callPoolChanged(Long poolId, String slug, String change);
+    void newWorkspaceBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited);
 }

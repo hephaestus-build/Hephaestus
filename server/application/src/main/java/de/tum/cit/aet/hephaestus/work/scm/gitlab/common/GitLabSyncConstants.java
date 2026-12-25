@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
-import java.time.Duration;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Constants used across GitLab synchronization services.
@@ -19,33 +19,12 @@ import java.util.regex.Pattern;
  *   <li>Rate limit headers: {@code RateLimit-Remaining} (not {@code X-RateLimit-*})</li>
  * </ul>
  */
+@NamedInterface(name = "gitlab-common", propagate = false)
 public final class GitLabSyncConstants {
 
     private GitLabSyncConstants() {
         // Utility class - prevent instantiation
     }
-
-    // API Configuration
-
-    /** Default GitLab server URL (gitlab.com SaaS). */
-    public static final String GITLAB_DEFAULT_SERVER_URL = "https://gitlab.com";
-
-    /** Path to the GitLab GraphQL API endpoint. */
-    public static final String GITLAB_GRAPHQL_PATH = "/api/graphql";
-
-    // Rate Limit Headers
-
-    /** Header containing the remaining rate limit points. */
-    public static final String HEADER_RATE_LIMIT_REMAINING = "RateLimit-Remaining";
-
-    /** Header containing the total rate limit. */
-    public static final String HEADER_RATE_LIMIT_LIMIT = "RateLimit-Limit";
-
-    /** Header containing the rate limit reset time (Unix epoch seconds). */
-    public static final String HEADER_RATE_LIMIT_RESET = "RateLimit-Reset";
-
-    /** Header containing the points consumed by the current request. */
-    public static final String HEADER_RATE_LIMIT_OBSERVED = "RateLimit-Observed";
 
     // Rate Limit Thresholds
 
@@ -59,13 +38,8 @@ public final class GitLabSyncConstants {
      */
     public static final int DEFAULT_RATE_LIMIT = 100;
 
-    /**
-     * Low threshold below which we consider throttling (15% of default).
-     * <p>
-     * With only 100 points/minute, we must be conservative — 15 points
-     * gives roughly 3-5 more queries before exhaustion.
-     */
-    public static final int LOW_REMAINING_THRESHOLD = 15;
+    /** Below this, a page asks for fewer items: only a few more queries fit into the window. */
+    private static final int LOW_REMAINING_THRESHOLD = 15;
 
     /**
      * Critical threshold below which we pause completely (5% of default).
@@ -140,20 +114,6 @@ public final class GitLabSyncConstants {
      * provider keeps feeding empty pages with new cursors. The next batch continues from the saved cursor.
      */
     public static final int BACKFILL_MAX_PAGES_PER_BATCH = 10;
-
-    // Transport Retry Configuration
-
-    /** Maximum retries for transport-level errors. */
-    public static final int TRANSPORT_MAX_RETRIES = 3;
-
-    /** Initial backoff delay for transport retries. */
-    public static final Duration TRANSPORT_INITIAL_BACKOFF = Duration.ofSeconds(2);
-
-    /** Maximum backoff delay for transport retries. */
-    public static final Duration TRANSPORT_MAX_BACKOFF = Duration.ofSeconds(15);
-
-    /** Jitter factor for retry backoff (0.0 to 1.0). */
-    public static final double JITTER_FACTOR = 0.5;
 
     // GitLab Global ID Parsing
 

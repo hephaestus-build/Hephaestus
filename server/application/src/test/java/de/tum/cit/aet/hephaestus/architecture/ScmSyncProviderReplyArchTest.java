@@ -16,12 +16,6 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
     // Connection setup, credential lifecycle, and feedback delivery have separate endpoint contracts.
     private static final Set<String> OTHER_OPERATIONS =
             Set.of("app", "connect", "credentials", "feedback", "workspace");
-    private static final Set<String> TRANSPORT = Set.of(
-            "GitHubGraphQlConfig.java",
-            "GitLabGraphQlConfig.java",
-            "GitLabRateLimitTracker.java",
-            "GitLabTokenService.java",
-            "GitLabWebhookClient.java");
     private static final Pattern RAW_REPLY = Pattern.compile("\\b(?:getStatusCode|statusCode|rawStatusCode)\\s*\\("
             + "|\\bWebClientResponseException\\.(?:NotFound|Forbidden|Unauthorized|TooManyRequests)\\b"
             + "|(?i)\\b(?:getFirst|get|header)\\s*\\(\\s*(?:HEADER_(?:RETRY_AFTER|RATE_(?:LIMIT|RESET|REMAINING))"
@@ -36,8 +30,7 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
                 for (Path file :
                         files.filter(path -> path.toString().endsWith(".java")).toList()) {
                     if (OTHER_OPERATIONS.contains(
-                                    root.relativize(file).getName(0).toString())
-                            || TRANSPORT.contains(file.getFileName().toString())) continue;
+                            root.relativize(file).getName(0).toString())) continue;
                     String source = Files.readString(file).replaceAll("(?s)/\\*.*?\\*/", "");
                     if (file.getFileName().toString().equals("GitHubAccessReader.java")) {
                         // The collaborator endpoint grants access with exactly 204.

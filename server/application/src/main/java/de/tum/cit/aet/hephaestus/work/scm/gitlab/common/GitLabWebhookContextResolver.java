@@ -2,11 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Component;
  * connection's workspace, never for whichever workspace a payload path happens to match, and only on a project of that
  * connection's GitLab instance that admission confirmed with GitLab. Without an admitted route it resolves nothing.
  */
+@NamedInterface(name = "gitlab-common", propagate = false)
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabWebhookContextResolver {
@@ -51,7 +54,7 @@ public class GitLabWebhookContextResolver {
     @Nullable
     public ProcessingContext resolve(String pathWithNamespace, String action, String eventLabel) {
         String safePath = sanitizeForLog(pathWithNamespace);
-        Optional<GitLabRouteAdmission.AdmittedRoute> route = GitLabRouteAdmission.current();
+        Optional<GitLabEventInterceptor.AdmittedRoute> route = GitLabEventInterceptor.current();
         if (route.isEmpty()) {
             log.warn("Skipped {} event: reason=noAdmittedRoute, repoName={}", eventLabel, safePath);
             return null;
@@ -66,7 +69,7 @@ public class GitLabWebhookContextResolver {
         if (!routeWrites.admitRepository(route.get(), repository)) {
             return null;
         }
-        return ProcessingContext.forWebhook(route.get().workspaceId(), repository, action);
+        return ProcessingContext.forWebhook(route.get().workspaceId(), repository, action, IdentityProviderType.GITLAB);
     }
 
     /**
@@ -83,14 +86,14 @@ public class GitLabWebhookContextResolver {
     }
 
     public boolean mayStillWrite(ProcessingContext context, GitLabProjectAdmission.ProjectRead read) {
-        if (!admission.hold(read)) return false;
         Repository resolved = context.repository();
-        Optional<GitLabRouteAdmission.AdmittedRoute> route = GitLabRouteAdmission.current();
+        Optional<GitLabEventInterceptor.AdmittedRoute> route = GitLabEventInterceptor.current();
         if (resolved == null || route.isEmpty()) {
             return false;
         }
         return Objects.equals(context.scopeId(), route.get().workspaceId())
                 && routeWrites.holdActive(route.get())
+                && admission.hold(read)
                 && repositoryRepository
                         .findById(resolved.getId())
                         .filter(current -> routeWrites.admitRepository(route.get(), current))

@@ -33,7 +33,7 @@ class GitHubLiveMilestoneSyncIntegrationTest extends AbstractGitHubLiveSyncInteg
         assertThat(repositorySyncService.syncRepository(
                         workspace.getId(),
                         repository.fullName(),
-                        githubProvider,
+                        githubProviderId,
                         repository.databaseId(),
                         beginRepositoryRead(repository)))
                 .isPresent();

@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.authority.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
-import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
-import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
-import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
@@ -25,19 +22,11 @@ public interface AuthorityGenerations {
     Hold<Long> holdMember(long workspaceId, long accountId);
 
     /**
-     * The stamp for work requested now. Take it before the authority check that it covers, in the same transaction: a
-     * narrowing that commits in between then makes the stamp stale, so the work is refused at its next boundary.
+     * The stamp of a run that is queued now. It records the generation, and nothing compares it: a run in a workspace
+     * asks {@link de.tum.cit.aet.hephaestus.workspaces.spi.Members} for the person whom it serves.
      */
     default AuthorizationStamp stamp(long workspaceId) {
         return new AuthorizationStamp(workspace(workspaceId)
                 .orElseThrow(() -> new IllegalStateException("Work belongs to a workspace that exists")));
-    }
-
-    /** The refusal for work that carries {@code stamp} at {@code boundary}; empty while its authority holds. */
-    default Optional<AuthorityRefusal> check(AuthorizationStamp stamp, long workspaceId, AuthorityBoundary boundary) {
-        OptionalLong current = workspace(workspaceId);
-        Long requested = stamp.workspace();
-        if (current.isPresent() && requested != null && current.getAsLong() == requested) return Optional.empty();
-        return Optional.of(new AuthorityRefusal(boundary, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
     }
 }

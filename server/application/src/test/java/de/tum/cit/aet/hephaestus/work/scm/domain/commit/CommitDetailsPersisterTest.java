@@ -6,17 +6,26 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.consumer.RejectedInboxWrite;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -26,11 +35,12 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.TransientDataAccessResourceException;
 
 class CommitDetailsPersisterTest extends BaseUnitTest {
     private static final String SHA = "a".repeat(40);
@@ -52,7 +62,26 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
 
     @BeforeEach
     void inlineTransactions() {
-        persister = new CommitDetailsPersister(commitRepository, new PassThroughTransactionTemplate(), eventPublisher);
+        persister = new CommitDetailsPersister(
+                commitRepository,
+                new PassThroughTransactionTemplate(),
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
+                eventPublisher);
+    }
+
+    @Test
+    void shouldStoreNothingAndEndTheWalkWhenTheConnectionOfTheCloneEnded() {
+        var grant = new SourceGrant(100L, new ConnectionFencingToken(5L, IntegrationKind.GITHUB, 2L, 3L));
+        var sourceWrites = mock(SourceWrites.class);
+        when(sourceWrites.write(eq(grant), any())).thenThrow(new ConnectionEndedException(100L));
+        var ended = new CommitDetailsPersister(
+                commitRepository, new PassThroughTransactionTemplate(), sourceWrites, eventPublisher);
+
+        assertThatThrownBy(() -> ended.persist(
+                        details("subject", "file"), repository, origin.authorizedBy(grant), EventAttempt.none()))
+                .isInstanceOf(ConnectionEndedException.class);
+
+        verifyNoInteractions(commitRepository, eventPublisher);
     }
 
     private static CommitDetails details(String message, String filename) {
@@ -75,12 +104,13 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 message);
     }
 
-    @Test
-    void shouldPropagateAnInboxRejectionWithoutReportingCaptureFailure() {
-        var rejected = new TransientDataAccessResourceException("fixture write rejected");
+    @ParameterizedTest
+    @MethodSource(RejectedInboxWrite.REFUSALS)
+    void shouldPropagateAnInboxRejectionWithoutReportingCaptureFailure(RuntimeException rejected) {
         try (var logs = new LogCapture(CommitDetailsPersister.class)) {
             assertThatThrownBy(() -> RejectedInboxWrite.during(
-                            rejected, () -> persister.persist(details("subject", "file"), repository, origin)))
+                            rejected,
+                            attempt -> persister.persist(details("subject", "file"), repository, origin, attempt)))
                     .isSameAs(rejected);
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
         }
@@ -94,7 +124,8 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
 
-        Outcome outcome = persister.persist(details("m".repeat(2000), "f".repeat(2000)), repository, origin);
+        Outcome outcome =
+                persister.persist(details("m".repeat(2000), "f".repeat(2000)), repository, origin, EventAttempt.none());
 
         assertThat(outcome).isEqualTo(Outcome.CAPTURED);
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
@@ -133,7 +164,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
 
-        persister.persist(details("subject", "file"), repository, origin);
+        persister.persist(details("subject", "file"), repository, origin, EventAttempt.none());
 
         ArgumentCaptor<ScmDomainEvent.CommitCreated> event =
                 ArgumentCaptor.forClass(ScmDomainEvent.CommitCreated.class);
@@ -150,7 +181,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         stub.setRepository(repository);
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(stub));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin))
+        assertThat(persister.persist(details("subject", "file"), repository, origin, EventAttempt.none()))
                 .isEqualTo(Outcome.CAPTURED);
 
         verify(commitRepository)
@@ -199,7 +230,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                         any(),
                         eq(true));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin))
+        assertThat(persister.persist(details("subject", "file"), repository, origin, EventAttempt.none()))
                 .isEqualTo(Outcome.FAILED);
 
         verify(eventPublisher, never()).publishEvent(any(Object.class));
@@ -211,7 +242,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         captured.setGitDetailsCapturedAt(Instant.now());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(captured));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin))
+        assertThat(persister.persist(details("subject", "file"), repository, origin, EventAttempt.none()))
                 .isEqualTo(Outcome.ALREADY_CAPTURED);
 
         verify(commitRepository, never())

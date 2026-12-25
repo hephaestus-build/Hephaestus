@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import java.time.Clock;
 import java.time.Instant;
@@ -27,15 +26,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the window that conversations use too: feedback counted from its delivery or, when it was never delivered, its
  * creation, then the raw proof of the scans that ended before, then every result that no remaining feedback cites and
  * no running review reads, counted from when it was recorded. A result therefore stays as long as the latest delivery
- * that cites it. It also clears the report of each trial once
- * {@link PracticeTrialProperties#retention()} has passed since the trial ended.
+ * that cites it. The versions of an edited feedback go together, counted from the newest (ADR 0184). It also clears the
+ * report of each trial once {@link PracticeTrialProperties#retention()} has passed since the trial ended.
  */
 @Slf4j
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ResultRetentionService {
-    static final int FEEDBACK_BATCH = 500;
     static final int RESULT_BATCH = 500;
 
     private final ReviewRepository reviews;
@@ -72,10 +70,7 @@ public class ResultRetentionService {
     public void purgeWorkspace(long workspaceId, Instant cutoff) {
         var transaction = new TransactionTemplate(transactions);
         // Feedback first: a result stays while any feedback that cites it is kept.
-        Integer expired;
-        do {
-            expired = transaction.execute(status -> erasure.eraseExpired(workspaceId, cutoff, FEEDBACK_BATCH));
-        } while (expired != null && expired == FEEDBACK_BATCH);
+        erasure.deleteExpired(workspaceId, cutoff);
         transaction.executeWithoutResult(status -> {
             for (var scan : reviews.expiredScanIds(workspaceId, cutoff)) reports.expire(workspaceId, scan);
         });
@@ -95,14 +90,13 @@ public class ResultRetentionService {
                 for (var review : touched)
                     if (reviews.lockByIdAndWorkspaceId(review, workspaceId).isEmpty())
                         throw new IllegalStateException("The retained review is missing.");
-                // FOR UPDATE, in the id order of every advice redaction: unlike the JPA write lock (FOR NO KEY UPDATE),
-                // it keeps a new feedback citation out until commit, so the set chosen below is the set deleted.
+                // FOR UPDATE, in the id order of every deletion of results: unlike the JPA write lock (FOR NO KEY
+                // UPDATE), it keeps a new feedback citation out until commit, so the set chosen below is the set
+                // deleted.
                 if (results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new)).size() != ids.size())
                     throw new IllegalStateException("The retained result is missing.");
                 reports.eraseResultReferences(workspaceId, ids);
-                // Advice loses its text only for a result that is deleted here.
                 var deleted = results.withoutFeedbackBasis(workspaceId, ids.toArray(UUID[]::new));
-                erasure.beforeResultsDeleted(workspaceId, deleted, AdviceStaleCause.RETENTION);
                 return results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
             });
         } while (erased != null && erased == RESULT_BATCH);

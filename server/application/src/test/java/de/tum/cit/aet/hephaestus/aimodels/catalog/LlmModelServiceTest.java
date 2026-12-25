@@ -42,7 +42,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.server.ResponseStatusException;
 
 class LlmModelServiceTest extends BaseUnitTest {
 
@@ -72,6 +74,9 @@ class LlmModelServiceTest extends BaseUnitTest {
     @Mock
     private LlmModelAudit llmModelAudit;
 
+    @Mock
+    private ApplicationEventPublisher events;
+
     private LlmModelService modelService;
 
     private LlmModel model;
@@ -87,7 +92,8 @@ class LlmModelServiceTest extends BaseUnitTest {
                 modelAssignmentRepository,
                 personalModelAssignments,
                 llmModelAudit,
-                SECRETS);
+                SECRETS,
+                events);
         model = new LlmModel();
         model.setId(7L);
         model.setSlug("gpt-5");
@@ -151,6 +157,51 @@ class LlmModelServiceTest extends BaseUnitTest {
     private UpdateLlmModelPriceRequestDTO pricedRequest(String input, String output) {
         return new UpdateLlmModelPriceRequestDTO(
                 PricingMode.PRICED, new BigDecimal(input), new BigDecimal(output), null, null, null);
+    }
+
+    @Test
+    void shouldFillOnlyMissingRatesAndRejectAnyOverwriteEvenOfZero() {
+        var price = new LlmModelPrice();
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(BigDecimal.ONE);
+        price.setPer1mOutputUsd(BigDecimal.TEN);
+        when(priceRepository.findByIdAndModelId(11L, 7L)).thenReturn(Optional.of(price));
+
+        assertThatThrownBy(() -> modelService.completePrice(
+                        7L, 11L, new CompleteLlmModelPriceRequestDTO(LlmPriceValidation.MAX_RATE_EXCLUSIVE, null)))
+                .isInstanceOf(InvalidInputException.class);
+        modelService.completePrice(7L, 11L, new CompleteLlmModelPriceRequestDTO(BigDecimal.ZERO, null));
+        assertThat(price.getPer1mCacheReadUsd()).isEqualByComparingTo("0");
+        assertThat(price.getPer1mCacheWriteUsd()).isNull();
+        assertThatThrownBy(() -> modelService.completePrice(
+                        7L, 11L, new CompleteLlmModelPriceRequestDTO(BigDecimal.ONE, BigDecimal.TEN)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(price.getPer1mCacheWriteUsd()).isNull();
+
+        modelService.completePrice(7L, 11L, new CompleteLlmModelPriceRequestDTO(null, BigDecimal.ONE));
+        assertThat(price.getPer1mCacheReadUsd()).isEqualByComparingTo("0");
+        assertThat(price.getPer1mCacheWriteUsd()).isEqualByComparingTo("1");
+        assertThat(price.getPer1mInputUsd()).isEqualByComparingTo("1");
+        assertThat(price.getPer1mOutputUsd()).isEqualByComparingTo("10");
+        assertThat(price.getEffectiveTo()).isNull();
+        verify(llmModelAudit).modelPriceCompleted(7L, 11L, true, false);
+        verify(llmModelAudit).modelPriceCompleted(7L, 11L, false, true);
+    }
+
+    @Test
+    void shouldRefuseEmptyRepairsAndOtherPricingModes() {
+        var price = new LlmModelPrice();
+        when(priceRepository.findByIdAndModelId(11L, 7L)).thenReturn(Optional.of(price));
+        price.setPricingMode(PricingMode.PRICED);
+        assertThatThrownBy(() -> modelService.completePrice(7L, 11L, new CompleteLlmModelPriceRequestDTO(null, null)))
+                .isInstanceOf(InvalidInputException.class);
+        for (var mode : List.of(PricingMode.NO_CHARGE, PricingMode.UNPRICED)) {
+            price.setPricingMode(mode);
+            assertThatThrownBy(() -> modelService.completePrice(
+                            7L, 11L, new CompleteLlmModelPriceRequestDTO(BigDecimal.ONE, null)))
+                    .isInstanceOf(ResponseStatusException.class);
+        }
+        verifyNoInteractions(llmModelAudit, events);
     }
 
     @Nested

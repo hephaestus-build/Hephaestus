@@ -19,12 +19,14 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -216,9 +218,45 @@ public class ReviewIntegrationData {
         return facts;
     }
 
+    /** {@code result} as its review admits it for {@code developer}, without citations and problems. */
+    public static AdmittedResultSnapshot admitted(Result result, @Nullable Long developer) {
+        var candidate = new ResultCandidate(
+                result.getPracticeId(),
+                Objects.requireNonNull(result.getPracticeVersionId()),
+                result.getItemId(),
+                Objects.requireNonNull(result.getItemVersion()),
+                developer,
+                result.getOutcome(),
+                "Recorded result",
+                "The captured work supports this result.",
+                new ResultEvidence(List.of(), null, null, List.of()),
+                null,
+                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                List.of());
+        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+    }
+
     @Transactional
     public Result result(Scenario s, ResultOutcome outcome, Instant at) {
         return result(s, outcome, at, at);
+    }
+
+    /** A staff-visible control that can still name a person, as an operational review can. */
+    @Transactional
+    public Result operationalResult(Scenario s, ResultOutcome outcome, Instant at) {
+        return result(
+                s,
+                outcome,
+                at,
+                at,
+                "version-" + UUID.randomUUID(),
+                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                ReviewStatus.COMPLETE,
+                null,
+                null,
+                true,
+                null,
+                ReviewAudience.OPERATIONAL);
     }
 
     @Transactional
@@ -280,7 +318,8 @@ public class ReviewIntegrationData {
                 null,
                 kinds,
                 true,
-                null);
+                null,
+                ReviewAudience.PERSONAL);
     }
 
     private Result result(
@@ -292,7 +331,19 @@ public class ReviewIntegrationData {
             HostCoverage coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason) {
-        return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, status, reason, null, true, null);
+        return result(
+                s,
+                outcome,
+                orderedAt,
+                recordedAt,
+                itemVersion,
+                coverage,
+                status,
+                reason,
+                null,
+                true,
+                null,
+                ReviewAudience.PERSONAL);
     }
 
     /** A review setup of the scenario's workspace. */
@@ -323,7 +374,8 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 withPerson,
-                setup);
+                setup,
+                ReviewAudience.PERSONAL);
     }
 
     /** A result that names no person, such as a scan's result for a file. */
@@ -340,7 +392,8 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 false,
-                null);
+                null,
+                ReviewAudience.PERSONAL);
     }
 
     private Result result(
@@ -354,7 +407,8 @@ public class ReviewIntegrationData {
             @Nullable ReviewStopReason reason,
             @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
-            @Nullable UUID setup) {
+            @Nullable UUID setup,
+            ReviewAudience audience) {
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -365,7 +419,7 @@ public class ReviewIntegrationData {
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
-                .audience(ReviewAudience.PERSONAL)
+                .audience(audience)
                 .requestedById(s.account().getId())
                 .status(status)
                 .itemVersion(itemVersion)

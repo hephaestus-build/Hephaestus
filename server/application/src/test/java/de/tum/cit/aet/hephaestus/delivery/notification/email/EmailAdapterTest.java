@@ -2,19 +2,22 @@ package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.metrics.NotificationMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -73,7 +76,7 @@ class EmailAdapterTest extends BaseUnitTest {
         return new EmailAdapter(
                 transport,
                 properties,
-                new OutboundEgressGuard(() -> silentMode, () -> false),
+                EgressGuards.of(() -> silentMode, () -> false),
                 new EmailDeliveryMetrics(registry),
                 rateLimiter,
                 MAPPER,
@@ -95,6 +98,7 @@ class EmailAdapterTest extends BaseUnitTest {
                 payload(message),
                 1,
                 1,
+                false,
                 false,
                 null,
                 proof -> {
@@ -323,6 +327,40 @@ class EmailAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotSendWhenTheRecipientUnsubscribesBeforeTheWriteStarts() {
+        assertThat(sendWhileTheNoticeChangesTo(EmailNotice.Prepared.withhold(Outcome.UNSUBSCRIBED)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        assertThat(sender.sent()).isEmpty();
+    }
+
+    @Test
+    void shouldSendToTheNewAddressWhenItChangesBeforeTheWriteStarts() throws Exception {
+        var moved = new EmailMessage(
+                EmailKind.TEST_MESSAGE, "new@example.org", "Test email", "plain body", "<p>html body</p>", null);
+
+        assertThat(sendWhileTheNoticeChangesTo(EmailNotice.Prepared.send(moved)))
+                .isInstanceOf(ActionResult.Done.class);
+        assertThat(sender.sent()).hasSize(1);
+        assertThat(sender.sent().getFirst().getRecipients(Message.RecipientType.TO))
+                .containsExactly(new InternetAddress("new@example.org"));
+    }
+
+    /** The notice answers with the message first, and with the change from the check at the start of the write on. */
+    private ActionResult sendWhileTheNoticeChangesTo(EmailNotice.Prepared change) {
+        var notice = spy(new DirectEmailNotice());
+        doReturn(EmailNotice.Prepared.send(MESSAGE), change).when(notice).prepare(any());
+        var adapter = new EmailAdapter(
+                Optional.of(sender),
+                new EmailProperties("noreply@hephaestus.example", "Hephaestus", null),
+                EgressGuards.of(() -> silentMode, () -> false),
+                new EmailDeliveryMetrics(registry),
+                rateLimiter,
+                MAPPER,
+                List.of(notice));
+        return execute(adapter, MESSAGE, "email:test:changed");
+    }
+
+    @Test
     void shouldFenceOnlyAfterEverythingThatCannotReachTheRelay() {
         silentMode = true;
         execute(configuredAdapter(), MESSAGE, "email:test:silent");
@@ -358,6 +396,19 @@ class EmailAdapterTest extends BaseUnitTest {
         sender.failWith(new MailSendException(Map.of(new MimeMessage((Session) null), temporary)));
 
         assertThat(execute(configuredAdapter(), MESSAGE, "email:test:451")).isInstanceOf(ActionResult.Retry.class);
+    }
+
+    @Test
+    void shouldCountFromZeroSoThatAnAlertSeesTheFirstFailure() {
+        configuredAdapter();
+
+        for (EmailKind kind : EmailKind.values())
+            for (String outcome : List.of("sent", "unavailable", "rejected"))
+                assertThat(registry.get(NotificationMetrics.EMAIL_DELIVERY)
+                                .tags("kind", kind.tag(), "outcome", outcome)
+                                .counter()
+                                .count())
+                        .isZero();
     }
 
     @Test

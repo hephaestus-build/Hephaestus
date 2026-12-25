@@ -1,8 +1,3 @@
-/**
- * Shared GitLab properties, token rotation client, rate-limit tracker, and webhook
- * client. Exposed via NamedInterface {@code common} so workspace provisioning can
- * configure default GitLab connections, rotate tokens, and create/delete webhooks.
- */
-@org.springframework.modulith.NamedInterface("gitlab-common")
+/** What the GitLab syncs share: the GraphQL client for a workspace, its pages and errors, and the context of a webhook. */
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;

@@ -95,7 +95,7 @@
   },
   "throttled": {
     "result": {
-      "status": "ABORTED_ERROR",
+      "status": "ABORTED_RATE_LIMIT",
       "count": 0,
       "aborted": true,
       "completed": false
@@ -111,17 +111,19 @@
   },
   "truncated": {
     "result": {
-      "status": "COMPLETED",
+      "status": "ABORTED_ERROR",
       "count": 0,
-      "aborted": false,
-      "completed": true
+      "aborted": true,
+      "completed": false
     },
-    "events": [
+    "events": [],
+    "stored": [
       {
-        "deleted": "Renamed"
+        "number": 1,
+        "title": "Renamed",
+        "state": "OPEN"
       }
-    ],
-    "stored": []
+    ]
   },
   "recovered": {
     "result": {
@@ -139,7 +141,7 @@
         }
       },
       {
-        "created": {
+        "updated": {
           "number": 1,
           "title": "Renamed",
           "state": "OPEN"

@@ -3,15 +3,22 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
@@ -19,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
@@ -43,6 +49,7 @@ class ScmCapturedCheckoutsTest {
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ReviewRepositoryPreparer preparer = mock(ReviewRepositoryPreparer.class);
+    private final GitCredentials credentials = mock(GitCredentials.class);
     private GitRepositoryManager git;
     private GitTreeSnapshots snapshots;
     private Path upstream;
@@ -80,14 +87,13 @@ class ScmCapturedCheckoutsTest {
         var transports = GitTransportFixtures.guarded();
         git = new GitRepositoryManager(properties, locks, layout, transports, new SimpleMeterRegistry());
         snapshots = new GitTreeSnapshots(git, properties, locks, layout, transports, GitTransportFixtures.copyFence());
-        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(List.of());
-        when(preparer.activeTokenSource(WORKSPACE)).thenReturn(Optional.empty());
+        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(Optional.empty());
     }
 
     @Test
     void shouldCopyTheCheckoutFromThisServersMirrorAndThenFromItsCache() {
         git.ensureRepository(KEY, upstream.toUri().toString(), null);
-        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, meters);
+        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, credentials, meters);
         var key = new CheckoutKey(KEY.repositoryId(), head, tree, null, null);
 
         checkouts.copy(WORKSPACE, key, temporary.resolve("first"), copy -> true);
@@ -101,7 +107,7 @@ class ScmCapturedCheckoutsTest {
     @Test
     void shouldRefuseACopyThatTheCallersDigestCheckRejectsAndLeaveNoCopy() {
         git.ensureRepository(KEY, upstream.toUri().toString(), null);
-        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, meters);
+        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, credentials, meters);
         Path target = temporary.resolve("copy");
 
         assertThatThrownBy(() -> checkouts.copy(
@@ -117,7 +123,7 @@ class ScmCapturedCheckoutsTest {
     @Test
     void shouldRefuseARecordedTreeThatTheCommitDoesNotHave() {
         git.ensureRepository(KEY, upstream.toUri().toString(), null);
-        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, meters);
+        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, credentials, meters);
 
         assertThatThrownBy(() -> checkouts.copy(
                         WORKSPACE,
@@ -132,7 +138,27 @@ class ScmCapturedCheckoutsTest {
 
     @Test
     void shouldNotFetchForARepositoryThatTheWorkspaceNoLongerMonitors() {
-        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, meters);
+        permit(12L);
+
+        assertUnavailable("The workspace no longer monitors the repository");
+        verifyNoInteractions(credentials);
+    }
+
+    @Test
+    void shouldNotFetchWhenTheConnectedServerChangedAfterTheRepositoryWasPermitted() {
+        permit(KEY.repositoryId());
+        when(credentials.find(eq(WORKSPACE), eq(IntegrationKind.GITHUB), anyString()))
+                .thenReturn(Optional.empty());
+
+        assertUnavailable("SCM credentials are unavailable");
+    }
+
+    @Test
+    void shouldCallTheFetchFailedWhenTheProviderGivesNoTokenNow() {
+        when(credentials.find(eq(WORKSPACE), eq(IntegrationKind.GITHUB), anyString()))
+                .thenThrow(GitFetchFailures.outage());
+        permit(KEY.repositoryId());
+        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, credentials, meters);
 
         assertThatThrownBy(() -> checkouts.copy(
                         WORKSPACE,
@@ -142,7 +168,30 @@ class ScmCapturedCheckoutsTest {
                 .isInstanceOfSatisfying(
                         CheckoutUnverifiedException.class,
                         unverified -> assertThat(unverified.reason())
-                                .isEqualTo(CheckoutUnverifiedException.Reason.UNAVAILABLE));
+                                .isEqualTo(CheckoutUnverifiedException.Reason.FETCH_FAILED));
+    }
+
+    private void permit(long repositoryId) {
+        var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
+                IntegrationKind.GITHUB,
+                temporary.resolve("srv").toUri().toString(),
+                List.of(new ReviewRepositoryPreparer.CheckoutRepository(repositoryId, "owner/repo", null)));
+        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(Optional.of(permitted));
+    }
+
+    private void assertUnavailable(String message) {
+        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, credentials, meters);
+
+        assertThatThrownBy(() -> checkouts.copy(
+                        WORKSPACE,
+                        new CheckoutKey(KEY.repositoryId(), head, tree, null, null),
+                        temporary.resolve("copy"),
+                        copy -> true))
+                .isInstanceOfSatisfying(
+                        CheckoutUnverifiedException.class,
+                        unverified -> assertThat(unverified.reason())
+                                .isEqualTo(CheckoutUnverifiedException.Reason.UNAVAILABLE))
+                .hasMessage(message);
         assertThat(git.isRepositoryCloned(KEY)).isFalse();
         assertThat(count("unavailable")).isEqualTo(1);
     }
@@ -155,14 +204,14 @@ class ScmCapturedCheckoutsTest {
                 .doCallRealMethod()
                 .when(evicting)
                 .copyCheckout(any(), any(), any(), any(), any());
-        var repository = TestEntities.repository(KEY.repositoryId(), "owner/repo");
-        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(List.of(repository));
-        var source = mock(ScmTokenSource.class);
-        when(source.serverUrl(WORKSPACE))
-                .thenReturn(Optional.of(temporary.resolve("srv").toUri().toString()));
-        when(source.accessToken(WORKSPACE)).thenReturn(Optional.of(""));
-        when(preparer.activeTokenSource(WORKSPACE)).thenReturn(Optional.of(source));
-        var checkouts = new ScmCapturedCheckouts(git, evicting, preparer, meters);
+        var repository = new ReviewRepositoryPreparer.CheckoutRepository(KEY.repositoryId(), "owner/repo", null);
+        GitCredential nothing = GitCredentialFixtures.NOTHING;
+        when(credentials.find(eq(WORKSPACE), eq(IntegrationKind.GITHUB), anyString()))
+                .thenReturn(Optional.of(nothing));
+        var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
+                IntegrationKind.GITHUB, temporary.resolve("srv").toUri().toString(), List.of(repository));
+        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(Optional.of(permitted));
+        var checkouts = new ScmCapturedCheckouts(git, evicting, preparer, credentials, meters);
 
         checkouts.copy(
                 WORKSPACE,

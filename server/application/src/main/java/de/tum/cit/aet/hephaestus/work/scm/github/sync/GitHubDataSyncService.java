@@ -2,17 +2,20 @@ package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchError;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
@@ -20,8 +23,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.ExponentialBackoff;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
@@ -50,7 +53,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.sync.RecentWindows;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
@@ -62,6 +65,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -105,7 +109,7 @@ public class GitHubDataSyncService {
     private final GitHubIssueCommentSyncService commentSyncService;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
-    private final SourceProviderNamespaces providerNamespaces;
+    private final IdentityProviderLookup identityProviders;
     private final SyncTargetProvider syncTargetProvider;
     private final OrganizationMembershipListener organizationMembershipListener;
     private final RepositoryRepository repositoryRepository;
@@ -125,13 +129,13 @@ public class GitHubDataSyncService {
     private final CommitAuthorEnrichmentService commitAuthorEnrichmentService;
     private final CommitMetadataEnrichmentService commitMetadataEnrichmentService;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final InstallationTokenProvider tokenProvider;
-    private final GitHubAppTokenService gitHubAppTokenService;
-    private final RateLimitTracker rateLimitTracker;
+    private final GitHubTokenAccounts tokenAccounts;
+    private final GitHubGraphQlClientProvider graphQlClientProvider;
+    private final SourceWrites sourceWrites;
 
     public GitHubDataSyncService(
             SyncSchedulerProperties syncSchedulerProperties,
-            SourceProviderNamespaces providerNamespaces,
+            IdentityProviderLookup identityProviders,
             SyncTargetProvider syncTargetProvider,
             OrganizationMembershipListener organizationMembershipListener,
             RepositoryRepository repositoryRepository,
@@ -150,13 +154,13 @@ public class GitHubDataSyncService {
             CommitAuthorEnrichmentService commitAuthorEnrichmentService,
             CommitMetadataEnrichmentService commitMetadataEnrichmentService,
             GitHubExceptionClassifier exceptionClassifier,
-            InstallationTokenProvider tokenProvider,
-            GitHubAppTokenService gitHubAppTokenService,
-            RateLimitTracker rateLimitTracker,
+            GitHubTokenAccounts tokenAccounts,
+            GitHubGraphQlClientProvider graphQlClientProvider,
             ActivityLedgerRepair activityLedgerRepair,
-            GitHubIssueCommentSyncService commentSyncService) {
+            GitHubIssueCommentSyncService commentSyncService,
+            SourceWrites sourceWrites) {
         this.syncSchedulerProperties = syncSchedulerProperties;
-        this.providerNamespaces = providerNamespaces;
+        this.identityProviders = identityProviders;
         this.syncTargetProvider = syncTargetProvider;
         this.organizationMembershipListener = organizationMembershipListener;
         this.repositoryRepository = repositoryRepository;
@@ -175,35 +179,43 @@ public class GitHubDataSyncService {
         this.commitAuthorEnrichmentService = commitAuthorEnrichmentService;
         this.commitMetadataEnrichmentService = commitMetadataEnrichmentService;
         this.exceptionClassifier = exceptionClassifier;
-        this.tokenProvider = tokenProvider;
-        this.gitHubAppTokenService = gitHubAppTokenService;
-        this.rateLimitTracker = rateLimitTracker;
+        this.tokenAccounts = tokenAccounts;
+        this.graphQlClientProvider = graphQlClientProvider;
         this.activityLedgerRepair = activityLedgerRepair;
         this.commentSyncService = commentSyncService;
+        this.sourceWrites = sourceWrites;
     }
 
-    private Optional<Repository> fetchRepositoryMetadata(
-            SyncTarget target, IdentityProvider provider, ReadersRead read) {
+    private Optional<Repository> fetchRepositoryMetadata(SyncTarget target, long providerId, ReadersRead read) {
         if (syncTargetProvider.isRepositoryUnavailable(target.scopeId(), target.id())) {
-            return fetchRepositoryMetadataById(provider, read);
+            return fetchRepositoryMetadataById(providerId, read);
         }
         try {
             return repositorySyncService.syncRepository(
-                    read.scopeId(), target.repositoryNameWithOwner(), provider, read.repositoryNativeId(), read);
+                    read.scopeId(), target.repositoryNameWithOwner(), providerId, read.repositoryNativeId(), read);
         } catch (RepositoryNotFoundOnGitProviderException | RepositoryIdentityMismatchException e) {
-            return fetchRepositoryMetadataById(provider, read);
+            return fetchRepositoryMetadataById(providerId, read);
         }
     }
 
-    private Optional<Repository> fetchRepositoryMetadataById(IdentityProvider provider, ReadersRead read) {
+    private Optional<Repository> fetchRepositoryMetadataById(long providerId, ReadersRead read) {
         String currentName = repositorySyncService.resolveRepositoryNameById(read.scopeId(), read.repositoryNativeId());
         try {
             return repositorySyncService.syncRepository(
-                    read.scopeId(), currentName, provider, read.repositoryNativeId(), read);
+                    read.scopeId(), currentName, providerId, read.repositoryNativeId(), read);
         } catch (RepositoryIdentityMismatchException e) {
             // A rename between the two requests is incomplete metadata, not proof of absence.
             return Optional.empty();
         }
+    }
+
+    /** As {@link #syncSyncTarget}, and once more when the token of the connection was replaced while it ran. */
+    public boolean syncAddedTarget(SyncTarget target) {
+        return again(target.scopeId(), () -> syncSyncTarget(target));
+    }
+
+    private <T extends @Nullable Object> T again(long scopeId, Supplier<T> step) {
+        return sourceWrites.againAfterRenewal(scopeId, IntegrationKind.GITHUB, step);
     }
 
     /**
@@ -221,12 +233,11 @@ public class GitHubDataSyncService {
             return false;
         }
 
-        IdentityProvider provider = providerNamespaces
-                .findForMirror(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
+        long providerId = identityProviders
+                .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException(
                         "IdentityProvider not found for type=GITHUB, serverUrl=" + GITHUB_SERVER_URL));
 
-        Long providerId = Objects.requireNonNull(provider.getId());
         Repository repository = repositoryRepository
                 .findByNativeIdAndProviderId(syncTarget.nativeId(), providerId)
                 .orElse(null);
@@ -251,9 +262,11 @@ public class GitHubDataSyncService {
                     safeNameWithOwner);
             Optional<Repository> syncedRepository;
             try {
-                syncedRepository = fetchRepositoryMetadata(syncTarget, provider, readersRead);
+                syncedRepository = fetchRepositoryMetadata(syncTarget, providerId, readersRead);
             } catch (StaleRepositoryMetadataException e) {
                 return false;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (RepositoryNotFoundOnGitProviderException e) {
                 syncTargetProvider.recordRepositoryLoss(readersRead);
                 return false;
@@ -290,7 +303,7 @@ public class GitHubDataSyncService {
 
         try {
             if (!repositoryCreatedDuringSync) {
-                var syncedRepository = fetchRepositoryMetadata(syncTarget, provider, readersRead);
+                var syncedRepository = fetchRepositoryMetadata(syncTarget, providerId, readersRead);
                 if (syncedRepository.isPresent()) {
                     repository = syncedRepository.get();
                     log.debug("Synced repository metadata: scopeId={}, repoId={}", scopeId, repositoryId);
@@ -314,8 +327,15 @@ public class GitHubDataSyncService {
             // (HEAD SHA == latest known SHA → fast return).
             int commitsBackfilled = -1;
             String commitBackfillError = null;
+            String gitAccessError = null;
             try {
                 commitsBackfilled = commitBackfillService.backfillCommits(syncTarget, repository, scopeId);
+            } catch (ConnectionEndedException e) {
+                throw e;
+            } catch (RepositoryFetchException e) {
+                commitBackfillError = GitFetchError.text(e, "GitHub", "the permission \"Contents: read\"");
+                if (GitFetchError.needsAttention(e)) gitAccessError = commitBackfillError;
+                log.warn("Commit fetch failed: scopeId={}, repoId={}", scopeId, repositoryId, e);
             } catch (RuntimeException e) {
                 commitBackfillError = "Commit backfill failed (" + e.getClass().getSimpleName() + ")";
                 log.warn("Commit backfill failed: scopeId={}, repoId={}", scopeId, repositoryId, e);
@@ -367,6 +387,7 @@ public class GitHubDataSyncService {
                     prPass);
             SyncResult issueResult = issuePass.result();
             SyncResult prResult = prPass.result();
+            if (prResult.isCompleted()) pullRequestSyncService.readUnknownCounts(scopeId, repository);
             if (!issueResult.isCompleted() || !prResult.isCompleted()) {
                 log.info(
                         "Kept a watermark of an incomplete sync: scopeId={}, repoId={}, issueStatus={}, prStatus={}",
@@ -380,7 +401,7 @@ public class GitHubDataSyncService {
             // collaborator/PR/issue sync so that users imported as a side effect of those syncs are
             // available for email → user_id resolution on the first cycle. Bounded by unique emails,
             // not commit count.
-            int commitsEnriched = enrichCommitAuthors(syncTarget, repository);
+            int commitsEnriched = enrichCommitAuthors(syncTarget, repository, providerId);
 
             // Enrich commits with multi-author contributor data and associated PR links.
             // Runs AFTER commit author enrichment so that users are already resolved.
@@ -402,7 +423,8 @@ public class GitHubDataSyncService {
                     prResult.count(),
                     issueResult.status(),
                     prResult.status());
-            String error = null;
+            // First, because no later sync gets past it.
+            String error = gitAccessError;
             if (error == null && issueResult.status() != SyncResult.Status.COMPLETED) {
                 error = RecentWindows.describe("Issue sync", issuePass);
             }
@@ -435,6 +457,9 @@ public class GitHubDataSyncService {
             return error == null;
         } catch (StaleRepositoryMetadataException e) {
             return false;
+        } catch (ConnectionEndedException e) {
+            // The answer was not stored, so it says nothing about the repository.
+            throw e;
         } catch (InstallationNotFoundException e) {
             syncTargetProvider.recordRepositoryLoss(readersRead);
             throw e;
@@ -458,7 +483,7 @@ public class GitHubDataSyncService {
                         syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
                     }
                 }
-                case AUTH_ERROR ->
+                case AUTH_ERROR, FORBIDDEN ->
                     log.error(
                             "Repository sync failed - authentication error: scopeId={}, repoId={}, error={}",
                             scopeId,
@@ -489,7 +514,7 @@ public class GitHubDataSyncService {
                         }
                     }
                 }
-                case RETRYABLE ->
+                case RETRYABLE, UNAVAILABLE ->
                     log.warn(
                             "Repository sync failed - transient error: scopeId={}, repoId={}, error={}",
                             scopeId,
@@ -537,16 +562,6 @@ public class GitHubDataSyncService {
      * @param handle  the tracked sync job's execution handle, or {@code null} for untracked callers
      */
     public void syncAllRepositories(Long scopeId, @Nullable SyncExecutionHandle handle) {
-        // Fail fast for a suspended installation so no threads are spawned for it at all.
-        Long installationId = tokenProvider.connection(scopeId).installationId();
-        if (installationId != null && gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
-            log.info(
-                    "Skipped all repository syncs: reason=installationSuspended, scopeId={}, installationId={}",
-                    scopeId,
-                    installationId);
-            return;
-        }
-
         if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
             log.debug("Skipped scope sync: reason=scopeNotActive, scopeId={}", scopeId);
             return;
@@ -594,9 +609,12 @@ public class GitHubDataSyncService {
                     handle.reportCancelled();
                     break;
                 }
-                // Check if installation became suspended mid-sync - abort remaining syncs
-                if (installationId != null && gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
-                    log.info("Aborting remaining syncs: reason=installationSuspended, scopeId={}", scopeId);
+                // The workspace pauses when GitHub suspends the installation, whichever server gets the event. It also
+                // pauses when an admin suspends it or GitHub refuses its token.
+                if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+                    log.info("Aborting remaining syncs: reason=scopeNotActive, scopeId={}", scopeId);
+                    // The most stale repository comes first, so if this one is not due, no later one is.
+                    if (shouldSync(target)) reportIncomplete(target, handle);
                     break;
                 }
                 // Wait for rate limit reset instead of aborting — ensures all repos
@@ -604,12 +622,12 @@ public class GitHubDataSyncService {
                 // Without this, repos skipped here would have NULL issues_synced_at/
                 // pull_requests_synced_at and be ineligible for historical backfill
                 // until the next daily cron run.
-                if (rateLimitTracker.isCritical(scopeId)) {
+                if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     log.info(
                             "Rate limit critical during startup sync, waiting for reset: scopeId={}, remaining={},"
                                     + " totalRepos={}, reposProcessed={}, reposRemaining={}",
                             scopeId,
-                            rateLimitTracker.getRemaining(scopeId),
+                            graphQlClientProvider.getRateLimitRemaining(scopeId),
                             syncTargets.size(),
                             reposProcessed,
                             syncTargets.size() - reposProcessed);
@@ -637,14 +655,7 @@ public class GitHubDataSyncService {
                     }
                 }
                 if (shouldSync(target)) {
-                    if (!syncSyncTarget(target) && handle != null) {
-                        handle.reportWarnings(SyncProgress.ofResource(
-                                SyncPhase.REPOSITORIES,
-                                "Repository refresh did not complete.",
-                                target.repositoryNameWithOwner(),
-                                null,
-                                null));
-                    }
+                    if (!again(scopeId, () -> syncSyncTarget(target))) reportIncomplete(target, handle);
                 }
                 reposProcessed++;
                 if (handle != null) {
@@ -671,7 +682,20 @@ public class GitHubDataSyncService {
                     "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
                     scopeId,
                     e.getInstallationId());
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", scopeId);
+            if (handle != null) handle.reportCancelled();
         }
+    }
+
+    private static void reportIncomplete(SyncTarget target, @Nullable SyncExecutionHandle handle) {
+        if (handle == null) return;
+        handle.reportWarnings(SyncProgress.ofResource(
+                SyncPhase.REPOSITORIES,
+                "Repository refresh did not complete.",
+                target.repositoryNameWithOwner(),
+                null,
+                null));
     }
 
     /**
@@ -699,20 +723,24 @@ public class GitHubDataSyncService {
         }
 
         try {
-            var organization = organizationSyncService.syncOrganization(scopeId, organizationLogin);
-            if (organization != null) {
+            var synced = again(scopeId, () -> organizationSyncService.syncOrganization(scopeId, organizationLogin));
+            if (synced != null) {
                 log.debug("Synced organization: scopeId={}", scopeId);
-
-                organizationMembershipListener.onOrganizationMembershipsSynced(
-                        new OrganizationSyncedEvent(organization.getId(), organizationLogin, false));
+                organizationMembershipListener.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(
+                        synced.organization().getId(),
+                        organizationLogin,
+                        synced.rosterComplete(),
+                        synced.listedUserIds()));
                 syncTargetProvider.updateUsersSyncTimestamp(scopeId, Instant.now());
+                // Last, so that a failure here loses no member that GitHub listed.
+                tokenAccounts.recordAccount(scopeId, synced.organization().getNativeId());
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             switch (classification.category()) {
-                case AUTH_ERROR ->
+                case AUTH_ERROR, FORBIDDEN ->
                     log.error(
                             "Organization sync failed - auth error: scopeId={}, error={}",
                             scopeId,
@@ -743,14 +771,14 @@ public class GitHubDataSyncService {
             // Wrapped with retry: a deadlock rolls back the sync's write transaction, and only a fresh
             // invocation can write again.
             int issueTypesCount = retryOnTransientFailure(
-                    () -> issueTypeSyncService.syncIssueTypesForScope(scopeId),
+                    () -> again(scopeId, () -> issueTypeSyncService.syncIssueTypesForScope(scopeId)),
                     "issue type sync for scopeId=" + scopeId);
             if (issueTypesCount >= 0) {
                 log.debug("Synced issue types: scopeId={}, issueTypeCount={}", scopeId, issueTypesCount);
             } else {
                 log.debug("Skipped issue types sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -787,17 +815,17 @@ public class GitHubDataSyncService {
         }
 
         try {
-            int teamsCount = retryOnTransientFailure(
-                    () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin),
+            OptionalInt teams = retryOnTransientFailure(
+                    () -> again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin)),
                     "team sync for scopeId=" + scopeId);
-            log.debug("Synced teams: scopeId={}, teamCount={}", scopeId, teamsCount);
-            syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
-        } catch (InstallationNotFoundException e) {
+            log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
+            if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             switch (classification.category()) {
-                case AUTH_ERROR ->
+                case AUTH_ERROR, FORBIDDEN ->
                     log.error("Team sync failed - auth error: scopeId={}, error={}", scopeId, classification.message());
                 case RATE_LIMITED ->
                     log.warn(
@@ -827,22 +855,22 @@ public class GitHubDataSyncService {
     private void syncScopeLevelRelationships(Long scopeId) {
         // Skip if rate limit is critically low to avoid wasting API calls
         // that will all fail with rate limit errors
-        if (rateLimitTracker.isCritical(scopeId)) {
+        if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
             log.warn(
                     "Skipped scope-level relationship sync: reason=rateLimitCritical, scopeId={}, remaining={}",
                     scopeId,
-                    rateLimitTracker.getRemaining(scopeId));
+                    graphQlClientProvider.getRateLimitRemaining(scopeId));
             return;
         }
 
         try {
-            int dependenciesCount = issueDependencySyncService.syncDependenciesForScope(scopeId);
+            int dependenciesCount = again(scopeId, () -> issueDependencySyncService.syncDependenciesForScope(scopeId));
             if (dependenciesCount >= 0) {
                 log.debug("Synced issue dependencies: scopeId={}, dependencyCount={}", scopeId, dependenciesCount);
             } else {
                 log.debug("Skipped issue dependencies sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -855,13 +883,13 @@ public class GitHubDataSyncService {
         }
 
         try {
-            int subIssuesCount = subIssueSyncService.syncSubIssuesForScope(scopeId);
+            int subIssuesCount = again(scopeId, () -> subIssueSyncService.syncSubIssuesForScope(scopeId));
             if (subIssuesCount >= 0) {
                 log.debug("Synced sub-issues: scopeId={}, subIssueCount={}", scopeId, subIssuesCount);
             } else {
                 log.debug("Skipped sub-issues sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -1021,16 +1049,15 @@ public class GitHubDataSyncService {
      *
      * @param syncTarget the sync target with auth info
      * @param repository the repository entity
+     * @param providerId the provider that supplied the repository metadata
      * @return number of commits enriched, or -1 on error
      */
-    private int enrichCommitAuthors(SyncTarget syncTarget, Repository repository) {
+    private int enrichCommitAuthors(SyncTarget syncTarget, Repository repository, long providerId) {
         try {
             return commitAuthorEnrichmentService.enrichCommitAuthors(
-                    repository.getId(),
-                    repository.getNameWithOwner(),
-                    syncTarget.scopeId(),
-                    Objects.requireNonNull(repository.getProvider().getId()),
-                    repository);
+                    repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId(), providerId, repository);
+        } catch (ConnectionEndedException e) {
+            throw e;
         } catch (Exception e) {
             log.warn(
                     "Commit author enrichment failed: repoId={}, error={}",
@@ -1055,6 +1082,8 @@ public class GitHubDataSyncService {
         try {
             return commitMetadataEnrichmentService.enrichCommitMetadata(
                     repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId());
+        } catch (ConnectionEndedException e) {
+            throw e;
         } catch (Exception e) {
             log.warn(
                     "Commit metadata enrichment failed: repoId={}, error={}",
@@ -1087,12 +1116,12 @@ public class GitHubDataSyncService {
      * @throws InstallationNotFoundException if the installation is not found (propagated immediately)
      * @throws RuntimeException if all retry attempts are exhausted or a non-retryable error occurs
      */
-    private int retryOnTransientFailure(Supplier<Integer> operation, String description) {
+    private <T> T retryOnTransientFailure(Supplier<T> operation, String description) {
         Exception lastException = null;
         for (int attempt = 0; attempt < TRANSIENT_RETRY_MAX_ATTEMPTS; attempt++) {
             try {
                 return operation.get();
-            } catch (InstallationNotFoundException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException e) {
                 // Never retry auth/installation errors
                 throw e;
             } catch (Exception e) {
@@ -1162,7 +1191,7 @@ public class GitHubDataSyncService {
     /**
      * Waits for the rate limit to reset before continuing sync.
      * <p>
-     * Uses {@link RateLimitTracker#waitIfNeeded(Long)} which blocks until the reset
+     * Uses {@link GitHubGraphQlClientProvider#waitIfRateLimitLow(Long)} which blocks until the reset
      * time passes. If the rate limit is still critical after waiting (e.g. due to
      * clock skew or stale cached values), retries up to {@link #MAX_RATE_LIMIT_WAIT_CYCLES}
      * times before giving up.
@@ -1178,7 +1207,7 @@ public class GitHubDataSyncService {
 
     /**
      * Maximum single sleep slice when a cancellation source is supplied, so a manual "Stop" request
-     * is observed within seconds instead of after {@link RateLimitTracker}'s own up-to-5-minute
+     * is observed within seconds instead of after {@link GitHubGraphQlClientProvider}'s own up-to-5-minute
      * blocking wait.
      */
     private static final Duration MAX_CANCELLABLE_WAIT_SLICE = Duration.ofSeconds(30);
@@ -1186,7 +1215,7 @@ public class GitHubDataSyncService {
     /**
      * Same as {@link #waitForRateLimitReset(Long)}, additionally polling {@code cancelRequested}
      * between sleep slices of at most {@link #MAX_CANCELLABLE_WAIT_SLICE} instead of delegating the
-     * whole wait to {@link RateLimitTracker#waitIfNeeded}, whose single call can block up to 5
+     * whole wait to {@link GitHubGraphQlClientProvider#waitIfRateLimitLow}, whose single call can block up to 5
      * minutes. Behavior for {@code cancelRequested == null} is unchanged (existing scheduler/startup
      * callers).
      *
@@ -1198,12 +1227,12 @@ public class GitHubDataSyncService {
     void waitForRateLimitReset(Long scopeId, @Nullable BooleanSupplier cancelRequested) throws InterruptedException {
         if (cancelRequested == null) {
             for (int cycle = 0; cycle < MAX_RATE_LIMIT_WAIT_CYCLES; cycle++) {
-                rateLimitTracker.waitIfNeeded(scopeId);
-                if (!rateLimitTracker.isCritical(scopeId)) {
+                graphQlClientProvider.waitIfRateLimitLow(scopeId);
+                if (!graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     log.info(
                             "Rate limit recovered, resuming sync: scopeId={}, remaining={}, waitCycles={}",
                             scopeId,
-                            rateLimitTracker.getRemaining(scopeId),
+                            graphQlClientProvider.getRateLimitRemaining(scopeId),
                             cycle + 1);
                     return;
                 }
@@ -1212,14 +1241,14 @@ public class GitHubDataSyncService {
                 log.debug(
                         "Rate limit still critical after wait, retrying: scopeId={}, remaining={}, cycle={}/{}",
                         scopeId,
-                        rateLimitTracker.getRemaining(scopeId),
+                        graphQlClientProvider.getRateLimitRemaining(scopeId),
                         cycle + 1,
                         MAX_RATE_LIMIT_WAIT_CYCLES);
             }
             log.warn(
                     "Rate limit wait cycles exhausted, proceeding anyway: scopeId={}, remaining={}, maxCycles={}",
                     scopeId,
-                    rateLimitTracker.getRemaining(scopeId),
+                    graphQlClientProvider.getRateLimitRemaining(scopeId),
                     MAX_RATE_LIMIT_WAIT_CYCLES);
             return;
         }
@@ -1232,17 +1261,17 @@ public class GitHubDataSyncService {
                 log.info(
                         "Rate limit wait cancelled: scopeId={}, remaining={}",
                         scopeId,
-                        rateLimitTracker.getRemaining(scopeId));
+                        graphQlClientProvider.getRateLimitRemaining(scopeId));
                 return;
             }
-            if (!rateLimitTracker.isCritical(scopeId)) {
+            if (!graphQlClientProvider.isRateLimitCritical(scopeId)) {
                 log.info(
                         "Rate limit recovered, resuming sync: scopeId={}, remaining={}",
                         scopeId,
-                        rateLimitTracker.getRemaining(scopeId));
+                        graphQlClientProvider.getRateLimitRemaining(scopeId));
                 return;
             }
-            Instant resetAt = rateLimitTracker.getResetAt(scopeId);
+            Instant resetAt = graphQlClientProvider.getRateLimitResetAt(scopeId);
             Duration untilReset =
                     resetAt == null ? MAX_CANCELLABLE_WAIT_SLICE : Duration.between(Instant.now(), resetAt);
             Duration sleepFor =
@@ -1255,6 +1284,6 @@ public class GitHubDataSyncService {
         log.warn(
                 "Rate limit wait deadline exhausted, proceeding anyway: scopeId={}, remaining={}",
                 scopeId,
-                rateLimitTracker.getRemaining(scopeId));
+                graphQlClientProvider.getRateLimitRemaining(scopeId));
     }
 }

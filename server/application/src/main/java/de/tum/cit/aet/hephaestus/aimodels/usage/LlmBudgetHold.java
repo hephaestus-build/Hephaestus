@@ -11,5 +11,7 @@ public enum LlmBudgetHold {
     /** The cap is reached, or the bound does not fit even once every open call has ended. */
     EXHAUSTED,
     /** The call has no upper bound, so no capped purse can hold it. */
-    UNBOUNDED
+    UNBOUNDED,
+    /** Nobody chose the budget of the purse that pays, and the call is paid. */
+    NOT_CHOSEN
 }

@@ -42,7 +42,10 @@ on:
 permissions: {}
 
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   SERVER_BUILD_ARTIFACT: server-build-${{ github.run_id }}
+  SERVER_TEST_CLASSES_ARTIFACT: server-test-classes-${{ github.run_id }}
 
 # Consumers must not recompile: API checks, browser tests and buildpacks share the package job's JAR.
 # docs/contributor/ci-cd.mdx § Build once owns the artifact contract.
@@ -66,6 +69,10 @@ jobs:
           base-sha: ${{ inputs.postgres_base_sha }}
           image-changed: ${{ inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -73,8 +80,9 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         id: server
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
+        id: postgres
         with:
           phase: wait
       - name: OpenAPI specification and client
@@ -85,36 +93,17 @@ jobs:
         run: |
           vp run generate:api
           status=0
-          if ! node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
-            echo "drift=true" >> "$GITHUB_OUTPUT"
-            echo "::error::OpenAPI out of sync. Apply the patch from the openapi-generated artifact (docs/contributor/ci-cd.mdx § Generated API drift), or run: vp run generate:api"
+          if ! node scripts/assert-generated-clean.ts server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
+            echo "drift=server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api" >> "$GITHUB_OUTPUT"
+            echo "::error::OpenAPI out of sync. Apply the patch from the generated-files artifact (docs/contributor/ci-cd.mdx § Generated file drift), or run: vp run generate:api"
             echo "### OpenAPI Validation" >> $GITHUB_STEP_SUMMARY
             echo "| Check | Status | Fix |" >> $GITHUB_STEP_SUMMARY
             echo "|-------|--------|-----|" >> $GITHUB_STEP_SUMMARY
-            echo "| API specs sync | :x: Out of sync | Apply the patch from the \`openapi-generated\` artifact, or run \`vp run generate:api\` |" >> $GITHUB_STEP_SUMMARY
+            echo "| API specs sync | :x: Out of sync | Apply the patch from the \`generated-files\` artifact, or run \`vp run generate:api\` |" >> $GITHUB_STEP_SUMMARY
             status=1
           fi
           node scripts/check-api-operation-classification.ts || status=1
           exit "$status"
-      - name: Create the generated API patch
-        id: openapi-patch
-        if: steps.openapi.outputs.drift == 'true'
-        run: |
-          set -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api
-          git add -A -- "$@"
-          git diff --cached --binary --full-index HEAD -- "$@" > "$RUNNER_TEMP/openapi.patch"
-          git restore --staged -- "$@"
-          git ls-tree HEAD -- "$@" > "$RUNNER_TEMP/openapi-base.txt"
-      - name: Keep the generated API patch
-        if: steps.openapi.outputs.drift == 'true'
-        uses: ./.github/actions/upload-artifact-retry
-        with:
-          name: openapi-generated
-          path: |
-            ${{ runner.temp }}/openapi.patch
-            ${{ runner.temp }}/openapi-base.txt
-          required: "false"
-          retention-days: "7"
       # Judges the spec generated above against the latest published release, which it fetches from
       # origin. docs/contributor/ci-cd.mdx § API compatibility.
       - uses: ./.github/actions/setup-ci-tool
@@ -143,13 +132,16 @@ jobs:
         run: |
           vp run generate:configuration-reference
           if ! node scripts/assert-generated-clean.ts docs/admin/configuration-reference.mdx docs/admin/_configuration-reference; then
-            echo "::error::Configuration reference out of sync. Run: vp run generate:configuration-reference"
+            echo "drift=docs/admin/configuration-reference.mdx docs/admin/_configuration-reference" >> "$GITHUB_OUTPUT"
+            echo "::error::Configuration reference out of sync. Apply the patch from the generated-files artifact (docs/contributor/ci-cd.mdx § Generated file drift), or run: vp run generate:configuration-reference"
             exit 1
           fi
       - name: Migration chain, schema drift and ERD
         id: schema
         continue-on-error: true
-        if: always()
+        # It runs after a failed check above, but not after a failed setup: Gradle would then read a server build
+        # whose download still runs, and report a drift that does not exist.
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         run: |
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${POSTGRES_PASSWORD}"
@@ -172,9 +164,11 @@ jobs:
           # so this step is also the migration-chain replay gate.
           vp run db:check-drift || ISSUES_FOUND+=("Schema drift or migration-chain apply failed. Run: vp run db:draft-changelog")
 
-          vp run db:generate-erd-docs || ISSUES_FOUND+=("ERD generation failed. Run: vp run db:generate-erd-docs")
-          if ! node scripts/assert-generated-clean.ts docs/contributor/erd; then
-            echo "::error::ERD outdated. Run: vp run db:generate-erd-docs"
+          if ! vp run db:generate-erd-docs; then
+            ISSUES_FOUND+=("ERD generation failed. Run: vp run db:generate-erd-docs")
+          elif ! node scripts/assert-generated-clean.ts docs/contributor/erd; then
+            echo "drift=docs/contributor/erd" >> "$GITHUB_OUTPUT"
+            echo "::error::ERD outdated. Apply the patch from the generated-files artifact (docs/contributor/ci-cd.mdx § Generated file drift), or run: vp run db:generate-erd-docs"
             ISSUES_FOUND+=("ERD outdated")
           fi
 
@@ -192,6 +186,30 @@ jobs:
             done
             exit 1
           fi
+      # One patch for each generator that ran to its end and changed its files.
+      - name: Create the patch of the generated files
+        id: generated-patch
+        if: always() && (steps.openapi.outputs.drift || steps.configuration-reference.outputs.drift || steps.schema.outputs.drift)
+        env:
+          DRIFT: ${{ steps.openapi.outputs.drift }} ${{ steps.configuration-reference.outputs.drift }} ${{ steps.schema.outputs.drift }}
+        run: |
+          read -ra paths <<< "$DRIFT"
+          echo "${paths[*]}" > "$RUNNER_TEMP/paths.txt"
+          git add -A -- "${paths[@]}"
+          git diff --cached --binary --full-index HEAD -- "${paths[@]}" > "$RUNNER_TEMP/generated.patch"
+          git restore --staged -- "${paths[@]}"
+          git ls-tree HEAD -- "${paths[@]}" > "$RUNNER_TEMP/base.txt"
+      - name: Keep the patch of the generated files
+        if: always() && steps.generated-patch.outcome == 'success'
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          name: generated-files
+          path: |
+            ${{ runner.temp }}/generated.patch
+            ${{ runner.temp }}/paths.txt
+            ${{ runner.temp }}/base.txt
+          required: "false"
+          retention-days: "7"
       - name: Evaluate generated artifacts
         if: always()
         env:
@@ -210,12 +228,11 @@ jobs:
     name: Database migrations
     if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true')
     runs-on: ubuntu-latest
-    # Above the 30-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
-    timeout-minutes: 40
+    # Above the 20-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
-      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,36 +243,30 @@ jobs:
           base-sha: ${{ inputs.postgres_base_sha }}
           image-changed: ${{ inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-caches
       - uses: ./.github/actions/restore-server-build
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
       - name: Run database contract tests
-        run: |
-          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::${POSTGRES_PASSWORD}"
-          export POSTGRES_PASSWORD
-          SPRING_LIQUIBASE_PASSWORD="$(openssl rand -hex 24)"
-          SPRING_DATASOURCE_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::${SPRING_LIQUIBASE_PASSWORD}"
-          echo "::add-mask::${SPRING_DATASOURCE_PASSWORD}"
-          export SPRING_LIQUIBASE_PASSWORD SPRING_DATASOURCE_PASSWORD
-          docker run -d --name postgres-db \
-            -e POSTGRES_DB=hephaestus -e POSTGRES_PASSWORD -e POSTGRES_USER=root \
-            -p 5432:5432 hephaestus-postgres:ci
-          trap 'docker stop postgres-db 2>/dev/null; docker rm postgres-db 2>/dev/null' EXIT
-          node scripts/wait-for-postgres.ts postgres-db
-          node scripts/setup-database-roles.ts postgres-db hephaestus
-
-          export SPRING_DATASOURCE_URL="jdbc:postgresql://localhost:5432/hephaestus"
-          export SPRING_DATASOURCE_USERNAME="hephaestus_app"
-          (cd server && ./gradlew :application:databaseTest -PpackagedServer=true)
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          # As in the integration jobs: the runner is discarded after the job, so nothing removes containers.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        # Two workers is the default for a contributor's machine; this runner has four cores for the four test JVMs.
+        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4
 
       - name: Upload test results
         if: ${{ !cancelled() }}
@@ -302,8 +313,14 @@ jobs:
         with:
           phase: start
           base-sha: ${{ inputs.postgres_base_sha }}
-          image-changed: ${{ inputs.postgres_image_changed }}
+          # A change to what the drills read includes the action itself. This job then builds the image, so the
+          # action's build runs before a merge group needs it.
+          image-changed: ${{ inputs.drill_inputs_changed == 'true' && 'true' || inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -311,7 +328,7 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         id: server
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait

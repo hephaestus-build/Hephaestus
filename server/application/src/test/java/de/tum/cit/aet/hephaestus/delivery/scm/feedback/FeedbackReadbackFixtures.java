@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
-import de.tum.cit.aet.hephaestus.connections.graphql.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import java.util.List;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.HttpGraphQlClient;

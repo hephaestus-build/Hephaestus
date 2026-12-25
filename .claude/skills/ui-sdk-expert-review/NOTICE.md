@@ -20,5 +20,5 @@ The source repository has no `NOTICE` file at that commit.
 Each changed part has a **(Hephaestus)** mark. All other text is the upstream text, word for word.
 
 - `react-knowledge.md`: unchanged, except for one source comment on the first line.
-- `SKILL.md`: the frontmatter `description` and the source record. The intro, § 1 and § 2 run one React expert on the files in `webapp/src/` that import `@ui-sdk`, instead of the six framework experts on the scope from `scripts/expert-scope.mjs`. § 4 uses `hephaestus-decisions.md`, has no "Last reviewed" step, and keeps `react-knowledge.md` unchanged.
+- `SKILL.md`: the frontmatter `description` and the source record. The intro, § 1 and § 2 run one React expert on the files in `webapp/src/` that import `@ui-sdk`, instead of the six framework experts on the scope from `scripts/expert-scope.mjs`. § 3 lets the owner of the change decide the findings. § 4 uses `hephaestus-decisions.md`, has no "Last reviewed" step, and keeps `react-knowledge.md` unchanged.
 - `.claude/agents/ui-sdk-react-expert.md`: one file holds the agent definition and the expert. The role, the read list, the review proofs, the triage and the test commands point to this repository.

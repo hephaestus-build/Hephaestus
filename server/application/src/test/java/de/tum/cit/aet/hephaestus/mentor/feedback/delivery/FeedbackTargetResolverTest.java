@@ -8,7 +8,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -17,7 +19,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.framework.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -29,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.MissingNode;
 
@@ -36,8 +40,9 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
     private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final ItemSource source = mock(ItemSource.class);
+    private final Evidence evidence = mock(Evidence.class);
     private final FeedbackTargetResolver resolver =
-            new FeedbackTargetResolver(basis, reviews, new ItemSourceRegistry(List.of(source)));
+            new FeedbackTargetResolver(basis, reviews, new ItemSourceRegistry(List.of(source)), evidence);
     private final UUID reviewId = UUID.randomUUID();
     private final Feedback feedback = Feedback.builder()
             .id(UUID.randomUUID())
@@ -111,6 +116,40 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
                 .hasMessage("Invalid review command");
     }
 
+    @Test
+    void shouldGiveThePlaceThatWorkKnowsNowInTheReviewedVersion() {
+        pinned(IntegrationKind.GITLAB);
+        placedAt("group/project!42", IntegrationKind.GITLAB);
+
+        var target = resolver.resolve(feedback);
+        assertThat(target.reachable())
+                .isEqualTo(new FeedbackTarget.Place("https://gitlab.com", "group/project!42", 42L, "base", "head"));
+        assertThat(resolver.resolveExisting(feedback)).isEqualTo(target);
+
+        placedAt("group/renamed!42", IntegrationKind.GITLAB);
+        assertThat(resolver.current(target).reachable().subject()).isEqualTo("group/renamed!42");
+        assertThat(target.reachable().subject()).isEqualTo("group/project!42");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldHaveNoPlaceWhenTheWorkCannotBeReachedOrIsAtAnotherProvider(boolean otherProvider) {
+        pinned(IntegrationKind.GITLAB);
+        placedAt("group/project!42", IntegrationKind.GITLAB);
+        var target = resolver.resolve(feedback);
+
+        if (otherProvider) placedAt("group/project#42", IntegrationKind.GITHUB);
+        else when(evidence.place(1, 2, "v1", null)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> resolver.current(target).reachable()).isInstanceOf(FeedbackNotSentException.class);
+    }
+
+    private void placedAt(String subject, IntegrationKind provider) {
+        when(evidence.place(1, 2, "v1", null))
+                .thenReturn(Optional.of(
+                        new Evidence.Place(provider.name(), "https://gitlab.com", subject, 42L, "base", "head")));
+    }
+
     private void command(long itemId, String kind) {
         var answer = JsonNodeFactory.instance.objectNode().put("kind", kind).put("commentId", 87L);
         when(reviews.target(1L, reviewId))
@@ -121,7 +160,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
 
     private void pinned(IntegrationKind kind) {
         var snapshot = mock(ItemSnapshot.class);
-        when(snapshot.integration()).thenReturn(new IntegrationRef(kind, 1L, null));
+        when(snapshot.integration()).thenReturn(new WorkspaceConnectionRef(kind, 1L, null, 1L));
         // The stub can replace one that throws, which a when() call would run.
         doReturn(snapshot).when(source).pin(any(), any());
     }

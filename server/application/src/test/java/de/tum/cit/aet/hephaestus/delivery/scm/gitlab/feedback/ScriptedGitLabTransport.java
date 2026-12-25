@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import java.net.URI;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,23 +43,17 @@ public class ScriptedGitLabTransport {
                             .filter((request, next) -> HOST.equals(request.url().getHost())
                                     ? gitlab.getObject().exchange(request)
                                     : next.exchange(request));
-                // Route this origin's scoped and restore reads through the same scripted notes.
-                if (bean instanceof GitLabGraphQlClientProvider provider
-                        && !Mockito.mockingDetails(provider).isMock())
+                if (bean instanceof GitLabClient client
+                        && !Mockito.mockingDetails(client).isMock())
                     return mock(
-                            GitLabGraphQlClientProvider.class,
-                            withSettings().stubOnly().spiedInstance(provider).defaultAnswer(call -> {
-                                String method = call.getMethod().getName();
-                                if (method.equals("forScope")
-                                        && call.getArguments().length == 3
-                                        && ScriptedGitLabNotes.SERVER.equals(call.getArgument(2)))
-                                    return gitlab.getObject().provider().forScope(call.<Long>getArgument(0));
-                                if (method.equals("forRestoreRead")
-                                        && call.<ActiveScm>getArgument(0).config()
-                                                instanceof ConnectionConfig.GitLabConfig config
-                                        && ScriptedGitLabNotes.SERVER.equals(config.serverUrl()))
-                                    return gitlab.getObject().restoreClient();
-                                return call.callRealMethod();
+                            GitLabClient.class,
+                            withSettings().stubOnly().spiedInstance(client).defaultAnswer(call -> {
+                                Object given = call.callRealMethod();
+                                return given instanceof GitLabCalls.Access access
+                                                && ScriptedGitLabNotes.SERVER.equals(access.serverUrl())
+                                        ? GitLabCallsFixture.withGraphQlOf(
+                                                gitlab.getObject().graphQl(), access)
+                                        : given;
                             }));
                 return bean;
             }

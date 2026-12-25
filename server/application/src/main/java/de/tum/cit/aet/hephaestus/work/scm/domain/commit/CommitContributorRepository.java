@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +71,27 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
             @Param("name") @Nullable String name,
             @Param("email") String email,
             @Param("ordinal") int ordinal);
+
+    /** An address that no user is linked to, and one commit that names it as a co-author. */
+    @NamedInterface("spi")
+    record UnlinkedCoAuthor(String email, String sha) {}
+
+    /** Each such address of the repository once, with the newest commit that names it. */
+    @WorkspaceAgnostic("Names the co-authors of one shared repository that its sync asks the provider about")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository$UnlinkedCoAuthor(
+            cc.email, c.sha)
+        FROM CommitContributor cc JOIN cc.commit c
+        WHERE cc.role = de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor.Role.CO_AUTHOR
+          AND cc.user IS NULL
+          AND (cc.email, c.id) IN (
+            SELECT named.email, MAX(newest.id) FROM CommitContributor named JOIN named.commit newest
+            WHERE newest.repository.id = :repositoryId
+              AND named.role = de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor.Role.CO_AUTHOR
+              AND named.user IS NULL
+            GROUP BY named.email)
+        """)
+    List<UnlinkedCoAuthor> findUnlinkedCoAuthors(@Param("repositoryId") Long repositoryId);
 
     /**
      * Backfill {@code user_id} on the contributor rows of one repository whose email matches

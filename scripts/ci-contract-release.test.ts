@@ -145,12 +145,15 @@ void describe("ci-contract: release", () => {
 		assert.equal(login.get("uses"), "./.github/actions/ghcr-login");
 		assert.equal(login.getIn(["with", "username"]), `\${{ github.actor }}`);
 		assert.equal(login.getIn(["with", "password"]), `\${{ secrets.GITHUB_TOKEN }}`);
-		const reusable = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
-		for (const name of ["build", "merge"]) {
-			const registry = step(reusable, ["jobs", name], "docker/login-action");
-			assert.equal(registry.get("registry"), `\${{ inputs.registry }}`);
+		for (const [file, names] of [
+			["ci-images.yml", ["build"]],
+			["reusable-docker-build.yml", ["scan", "merge"]],
+		] as const) {
+			const reusable = parseDocument(await readFile(`.github/workflows/${file}`, "utf8"));
+			for (const name of names) {
+				const registry = step(reusable, ["jobs", name], "docker/login-action");
+				assert.equal(registry.get("registry"), `\${{ inputs.registry }}`, `${file}: ${name}`);
+			}
 		}
 	});
 
@@ -164,27 +167,24 @@ void describe("ci-contract: release", () => {
 			workflow.getIn(["jobs", "Docker", "with", "scan-images"]),
 			`\${{ needs.detect-changes.outputs.release-preflight != 'true' }}`,
 		);
-		for (const file of ["reusable-docker-build.yml", "reusable-docker-build.yml"]) {
-			const reusable = parseDocument(await readFile(`.github/workflows/${file}`, "utf8"));
-			assert.equal(
-				reusable.getIn(["on", "workflow_call", "inputs", "scan-images", "default"]),
-				true,
-			);
-			const jobs = reusable.get("jobs");
-			assert.ok(isMap(jobs));
-			for (const { value } of jobs.items) {
-				if (isMap(value) && value.get("uses") === "./.github/workflows/reusable-docker-build.yml") {
-					assert.equal(value.getIn(["with", "scan-images"]), `\${{ inputs.scan-images }}`);
-				}
-			}
-		}
-		const docker = parseDocument(
+		const publication = parseDocument(
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);
 		assert.equal(
-			namedStep(docker, ["jobs", "build"], "Enforce the release vulnerability policy").get("if"),
-			`\${{ !cancelled() && steps.prep.outcome == 'success' && inputs.publish && inputs.scan-images }}`,
+			publication.getIn(["on", "workflow_call", "inputs", "scan-images", "default"]),
+			true,
 		);
+		const scans = (inputs: Record<string, unknown>) =>
+			jobRuns(publication, "scan", "merge_group", {}, false, {
+				publish: true,
+				"scan-images": true,
+				server: true,
+				"reuse-images": "[]",
+				...inputs,
+			});
+		assert.ok(scans({}));
+		assert.ok(!scans({ "scan-images": false }));
+		assert.ok(!scans({ publish: false }));
 	});
 
 	void test("the security scan includes the locked plugin classpath and both Jackson API families", async () => {
@@ -234,91 +234,73 @@ void describe("ci-contract: release", () => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		);
-		const upload = namedStep(
-			workflow,
-			["jobs", "webapp-stories"],
-			"Retain full Storybook test diagnostics",
-		);
-		const retained = stepInputs(upload);
-		assert.equal(upload.get("if"), "always()");
-		assert.equal(retained.get("retention-days"), 14);
-		assert.deepEqual(asString(retained.get("path"), "report paths").trim().split("\n"), [
-			"webapp/test-results",
-			"docs/images/readme",
-		]);
+		for (const [name, reports, retainedPath] of [
+			["webapp-stories-1", "Retain full Storybook test diagnostics", "webapp/test-results"],
+			["webapp-storybook-build", "Retain the generated images", "docs/images/readme"],
+		] as const) {
+			const upload = namedStep(workflow, ["jobs", name], reports);
+			const retained = stepInputs(upload);
+			assert.equal(upload.get("if"), "always()", name);
+			assert.equal(retained.get("retention-days"), 14, name);
+			assert.equal(retained.get("path"), retainedPath, name);
+		}
 	});
 
-	void test("enforces the release vulnerability policy where images are built", async () => {
+	void test("enforces the release vulnerability policy before an image enters an index", async () => {
 		const reusable = await readFile(".github/workflows/reusable-docker-build.yml", "utf8");
 		const workflow = parseDocument(reusable);
-		// Each platform is scanned in the job that built it, so an image adds no scan job and no
-		// runner hop. The merge needs the build, so only scanned digests reach an index.
-		assert.equal(workflow.hasIn(["jobs", "scan"]), false);
-		// Other events collect both platform scans; in a merge group, the Images stage's cancel job ends the run.
-		const images = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
-		assert.equal(images.hasIn(["jobs", "build", "strategy"]), false);
-		assert.equal(images.hasIn(["jobs", "build-arm64", "strategy"]), false);
-		const dependencies = images.getIn(["jobs", "merge", "needs"]);
-		assert.ok(isSeq(dependencies));
-		assert.deepEqual(dependencies.toJSON(), ["build", "build-arm64"]);
-		const build = ["jobs", "build"];
-		const steps = workflow.getIn([...build, "steps"]);
+		assert.deepEqual(needsOf(workflow, "merge"), ["scan"]);
+		const scan = ["jobs", "scan"];
+		const steps = workflow.getIn([...scan, "steps"]);
 		assert.ok(isSeq(steps));
 		const names = asArray(steps.toJSON(), "steps").map((item) => asRecord(item, "step").name);
 		const at = (name: string) => names.indexOf(name);
-		// Scanned after the digests are exported and before they are handed to the merge.
-		assert.ok(at("Export digests") < at("Enforce the release vulnerability policy"));
-		assert.ok(at("Enforce the release vulnerability policy") < at("Upload digests"));
-		const enforce = namedStep(workflow, build, "Enforce the release vulnerability policy");
+		const enforce = namedStep(workflow, scan, "Enforce the release vulnerability policy");
 		assert.match(String(enforce.get("run")), /node scripts\/resolve-image-scan-subject\.ts/u);
 		// The same scan, script and policy file the release and the rescan call (lib/image-scan.ts). A second
 		// copy of the policy is the failure this gate exists to prevent.
 		assert.match(
 			String(enforce.get("run")),
-			/node scripts\/scan-built-image\.ts "\$image" "\$SCAN_PLATFORM" "\$digest" "\$repository" reports/u,
+			/node scripts\/scan-built-image\.ts "\$image" "\$platform" "\$digest" "\$repository" reports/u,
 		);
 		assert.match(await readFile("scripts/scan-built-image.ts", "utf8"), /\bscanAll\(/u);
-		assert.equal(enforce.getIn(["env", "SCAN_PLATFORM"]), `\${{ env.IMAGE_PLATFORM }}`);
 		assert.doesNotMatch(String(enforce.get("run")), /github\.(?:run_id|run_attempt)/u);
-		// The scans run on freed disk, with their temporary files on the roomiest volume.
-		const disk = namedStep(workflow, build, "Free disk space for the scans");
+		// The scans keep their temporary files on the roomiest volume.
+		const disk = namedStep(workflow, scan, "Choose the volume of the scans");
 		assert.equal(
-			at("Free disk space for the scans"),
+			at("Choose the volume of the scans"),
 			at("Enforce the release vulnerability policy") - 1,
 		);
 		assert.equal(disk.get("run"), "node scripts/prepare-image-scan-runner.ts");
-		assert.equal(disk.get("if"), enforce.get("if"));
 		assert.equal(enforce.getIn(["env", "TMPDIR"]), `\${{ steps.scan-disk.outputs.directory }}`);
 		// A gate that cannot say what it rejected is not finished.
-		const report = namedStep(workflow, build, "Upload the vulnerability policy results");
+		const report = namedStep(workflow, scan, "Upload the vulnerability policy results");
 		assert.equal(
 			report.getIn(["with", "name"]),
-			`vulnerability-policy-\${{ steps.prep.outputs.platform_pair }}-\${{ github.run_attempt }}`,
+			`vulnerability-policy-images-\${{ github.run_attempt }}`,
 		);
 		assert.equal(
 			report.get("if"),
 			`\${{ !cancelled() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}`,
 		);
 		// Every image is scanned before the step fails, so one refusal does not hide another's.
-		assert.match(String(enforce.get("run")), /refused\+=\("\$name"\)/u);
+		assert.match(String(enforce.get("run")), /refused\+=\("\$name \(\$platform\)"\)/u);
 		// ADR 0174: only a push to main reports a refusal instead of failing; every other event fails.
 		assert.match(
 			String(enforce.get("run")),
 			/if \(\( \$\{#refused\[@\]\} > 0 \)\); then\n[\s\S]*?if \[ "\$GITHUB_EVENT_NAME" = push \]; then\n\s+echo "::warning::[^\n]*\n\s+else\n\s+echo "::error::[^\n]*\n\s+exit 1\n/u,
 		);
-		assert.match(job(reusable, "build"), /uses: \.\/\.github\/actions\/download-trivy-db/u);
+		assert.match(job(reusable, "scan"), /uses: \.\/\.github\/actions\/download-trivy-db/u);
 		// The scanners pull through the registry login, not with the token in their environment.
 		assert.equal(enforce.hasIn(["env", "TRIVY_PASSWORD"]), false);
 		assert.equal(enforce.hasIn(["env", "TRIVY_USERNAME"]), false);
-		// The scan sits in the build because the manifest job holds the signing token and runs no
+		// The scan has a job of its own because the manifest job holds the signing token and runs no
 		// repository code: no checkout, no local action, no repository script.
 		const merge = job(reusable, "merge");
 		assert.doesNotMatch(merge, /uses: actions\/checkout@/u);
 		assert.doesNotMatch(merge, /uses: \.\//u);
 		assert.doesNotMatch(merge, /node (?:\.\/)?scripts\//u);
-		// The tools are installed for the runner's own CPU, since arm64 scans on an arm64 runner.
+		// The tools are installed for the runner's own CPU.
 		const tools = await readFile(".github/actions/setup-release-security-tools/action.yml", "utf8");
 		assert.match(tools, /node scripts\/setup-release-security-tools\.ts/u);
 		const amd64 = await ciToolPin("trivy", "linux-x64");
@@ -379,7 +361,7 @@ void describe("ci-contract: release", () => {
 			}
 		}
 		for (const expected of [
-			".github/workflows/reusable-docker-build.yml#build",
+			".github/workflows/reusable-docker-build.yml#scan",
 			".github/workflows/cicd.yml#upstream-images",
 			".github/workflows/rescan-images.yml#main",
 			".github/workflows/rescan-images.yml#release",
@@ -1413,23 +1395,54 @@ void test("Semgrep scans PRs and main without a privileged trigger or mutable ru
 	);
 });
 
-void test("the visual review never decides a gate, and a fork or bot branch gets no credentialed upload", async () => {
-	const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
-	const condition = asString(
-		orchestrator.getIn(["jobs", "Visual-review", "if"]),
-		"Visual-review if",
-	);
-	// A fork's pull request has no secrets, and a bot's branch gets no credentialed upload.
-	for (const clause of [
-		"github.event_name == 'pull_request'",
-		"github.event.pull_request.head.repo.full_name == github.repository",
-		"!startsWith(github.head_ref, 'dependabot/')",
-		"!startsWith(github.head_ref, 'renovate/')",
-	]) {
-		assert.ok(condition.includes(clause), clause);
-	}
+void test("only a request starts the visual review, no gate waits for it, and a fork or bot branch gets no credentialed upload", async () => {
 	const review = parseDocument(await readFile(".github/workflows/ci-visual-review.yml", "utf8"));
 	const jobPath = ["jobs", "visual-review"];
+	assert.deepEqual(asRecord(review.toJS(), "visual review").on, {
+		pull_request: { types: ["labeled"] },
+	});
+	// The build can hold a credential that somebody committed, so the scan of this commit passes first.
+	// The job has no condition of its own, so a skipped or failed scan skips it.
+	assert.equal(
+		review.getIn(["jobs", "Security", "uses"]),
+		"./.github/workflows/ci-security-scan.yml",
+	);
+	assert.deepEqual(needsOf(review, "visual-review"), ["Security"]);
+	assert.equal(review.hasIn([...jobPath, "if"]), false);
+	const condition = asString(review.getIn(["jobs", "Security", "if"]), "visual review condition");
+	for (const [label, repository, branch, expected] of [
+		["visual-review", "owner/repository", "feature", "true"],
+		["ci:full", "owner/repository", "feature", "false"],
+		["visual-review", "contributor/repository", "feature", "false"],
+		["visual-review", "owner/repository", "dependabot/npm", "false"],
+		["visual-review", "owner/repository", "renovate/vite", "false"],
+	] as const) {
+		assert.equal(
+			expandExpressions(`\${{ ${condition} }}`, {
+				github: {
+					event: {
+						label: { name: label },
+						pull_request: { head: { repo: { full_name: repository } } },
+					},
+					head_ref: branch,
+					repository: "owner/repository",
+				},
+			}),
+			expected,
+			`${label}, ${repository}, ${branch}`,
+		);
+	}
+	// A later request ends an earlier one from its scan on, and a run for another label ends no review.
+	const lane = (label: string, run: number) =>
+		expandExpressions(asString(review.getIn(["concurrency", "group"]), "review lane"), {
+			github: { event: { label: { name: label }, pull_request: { number: 7 } }, run_id: run },
+		});
+	assert.equal(review.getIn(["concurrency", "cancel-in-progress"]), true);
+	assert.equal(lane("visual-review", 1), lane("visual-review", 2));
+	assert.notEqual(lane("ci:full", 3), lane("visual-review", 1));
+	assert.notEqual(lane("ci:full", 3), lane("ci:full", 4));
+	const orchestrator = await readFile(".github/workflows/cicd.yml", "utf8");
+	assert.ok(!orchestrator.includes("ci-visual-review"));
 	// Each failure reaches the status as its cause, never as a failed job.
 	for (const name of [
 		"Check out the base",
@@ -1470,14 +1483,6 @@ void test("the visual review never decides a gate, and a fork or bot branch gets
 		namedStep(review, jobPath, "Create Storybook status check").get("if"),
 		`\${{ github.event_name == 'pull_request' && !cancelled() }}`,
 	);
-	const stories = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
-	const gate = namedStep(stories, ["jobs", "webapp-stories"], "Evaluate stories checks");
-	assert.equal(gate.get("if"), "always()");
-	assert.deepEqual(Object.keys(asRecord(gate.toJSON(), "gate").env ?? {}).toSorted(), [
-		"DRAFT_TIER",
-		"LIGHT_TIER",
-		"STORYBOOK_TESTS",
-	]);
 });
 
 void test("supported-release failures use the shared tracking issue reporter", async () => {
@@ -1746,11 +1751,19 @@ void test("release eviction uses only its drill cluster and captured images and 
 		);
 	}
 	for (const event of ["workflow_run", "workflow_dispatch"]) {
-		for (const name of ["k3d", "k3d-drills", "k3d-1-35-amd64", "k3d-1-35-arm64", "calico"]) {
+		for (const name of [
+			"k3d",
+			"k3d-drills",
+			"k3d-restore",
+			"k3d-1-35-amd64",
+			"k3d-1-35-arm64",
+			"calico",
+		]) {
 			assert.equal(
 				jobRuns(kubernetes, name, event, {}, false, {
 					queue: true,
 					arm64: true,
+					"backup-drill": true,
 					"drills-only": true,
 				}),
 				name === "k3d-drills",

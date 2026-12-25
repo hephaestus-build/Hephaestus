@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -63,7 +63,7 @@ public class MentorTeamAttempts {
     private final ReviewKeyLock reviews;
     private final TeamAiReviewCheck teamAi;
     private final ProjectTeams teams;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final List<MentorRequestKindRules> kinds;
     private final MentorAttemptBasisRecorder basis;
 
@@ -269,9 +269,7 @@ public class MentorTeamAttempts {
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            int ended = attempts.settle(workspace, id, request, state.name(), reason.name());
-            settled += ended;
-            if (ended == 1) endings.ended(team, reason);
+            settled += attempts.settle(workspace, id, request, state.name(), reason.name());
             if (kind == MentorRequest.Kind.REVIEW) {
                 endings.withheldWithoutWaiting(team, review, request, reason);
                 // The post took the thread, the last lock: the team's next ending runs in its own transaction.
@@ -549,7 +547,7 @@ public class MentorTeamAttempts {
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         var members = teams.currentMemberAccounts(team.workspaceId(), team.teamId());
         for (long account : members) {
-            if (!fence.holdForAccountWrite(account)) return null;
+            if (!removals.holdForAccount(account, Removals.AccountWrite.CONTENT)) return null;
         }
         return members;
     }

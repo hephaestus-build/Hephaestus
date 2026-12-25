@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -108,7 +110,7 @@ public class SlackHistoryReconciler {
      * @return whether every stored reply was compared too
      */
     boolean removeAbsent(
-            long workspaceId,
+            Grant connection,
             SlackMonitoredChannel channel,
             List<SlackLiveMessage> stored,
             Map<String, Message> returned,
@@ -127,7 +129,7 @@ public class SlackHistoryReconciler {
             int repliesInSlack = root == null || root.getReplyCount() == null ? 0 : root.getReplyCount();
             if (properties.repliesEnabled() && !replies.isEmpty() && replies.size() != repliesInSlack) {
                 complete &=
-                        removeAbsentReplies(workspaceId, channel, thread.getKey(), replies, repliesBudget, cancelled);
+                        removeAbsentReplies(connection, channel, thread.getKey(), replies, repliesBudget, cancelled);
             }
         }
         return complete;
@@ -138,13 +140,14 @@ public class SlackHistoryReconciler {
      * newest first. Each channel keeps its place across nights, and the channel that finished a full pass longest ago
      * goes first. Its history and replies reads share one budget, so the window sync cannot starve it of replies.
      *
-     * @return how many channels failed
+     * @return how many channels failed; a connection that ends stops the check and counts once
      */
     int reconcileOlder(
-            long workspaceId, List<SlackMonitoredChannel> channels, String retentionFloor, BooleanSupplier cancelled) {
+            Grant connection, List<SlackMonitoredChannel> channels, String retentionFloor, BooleanSupplier cancelled) {
         if (properties.reconcileRequestBudget() == 0) {
             return 0;
         }
+        long workspaceId = connection.workspaceId();
         SlackSyncBudget budget =
                 new SlackSyncBudget(properties.reconcileRequestBudget(), properties.historyRequestInterval());
         List<SlackMonitoredChannel> stalestFirst = channels.stream()
@@ -157,9 +160,15 @@ public class SlackHistoryReconciler {
                 break;
             }
             try {
-                reconcileChannel(workspaceId, channel, retentionFloor, budget, cancelled);
+                reconcileChannel(connection, channel, retentionFloor, budget, cancelled);
             } catch (RuntimeException e) {
                 failed++;
+                if (SlackChannelHistorySyncService.hasLostConnection(e)) {
+                    log.warn(
+                            "slack.sync: the connection of workspaceId={} ended during its deletion check",
+                            workspaceId);
+                    break;
+                }
                 // The cursor stays for a retry; the channel goes to the back so a day that keeps failing holds no one.
                 monitoredChannelRepository.deferHistoryCheck(workspaceId, channel.getSlackChannelId(), clock.instant());
                 String reason = SlackChannelHistorySyncService.reasonOf(e);
@@ -177,11 +186,12 @@ public class SlackHistoryReconciler {
 
     /** Continue one channel's pass from where it stopped, until it ends or a read cannot finish. */
     private void reconcileChannel(
-            long workspaceId,
+            Grant connection,
             SlackMonitoredChannel channel,
             String retentionFloor,
             SlackSyncBudget budget,
             BooleanSupplier cancelled) {
+        long workspaceId = connection.workspaceId();
         String channelId = channel.getSlackChannelId();
         String watermark = channel.getLastHistorySyncedTs();
         Instant announcedAt = channel.getConsentAnnouncedAt();
@@ -215,9 +225,9 @@ public class SlackHistoryReconciler {
         }
         for (Map.Entry<Long, List<SlackLiveMessage>> day : days.entrySet()) {
             boolean wholeBudgetLeft = budget.used() == 0;
-            Map<String, Message> returned = readRange(workspaceId, channelId, day.getValue(), budget, cancelled);
+            Map<String, Message> returned = readRange(connection, channel, day.getValue(), budget, cancelled);
             String dayStart = SlackTs.ofInstant(Instant.ofEpochSecond(day.getKey() * SECONDS_PER_DAY));
-            if (returned == null || !removeAbsent(workspaceId, channel, day.getValue(), returned, budget, cancelled)) {
+            if (returned == null || !removeAbsent(connection, channel, day.getValue(), returned, budget, cancelled)) {
                 if (wholeBudgetLeft && !budget.available() && !cancelled.getAsBoolean()) {
                     // A day that one night's whole budget cannot read would hold the channel forever: pass it.
                     log.warn(
@@ -235,11 +245,13 @@ public class SlackHistoryReconciler {
 
     /** Every message Slack returns for the range of these rows by {@code ts}, or {@code null} when the read stopped. */
     private @Nullable Map<String, Message> readRange(
-            long workspaceId,
-            String channelId,
+            Grant connection,
+            SlackMonitoredChannel channel,
             List<SlackLiveMessage> rows,
             SlackSyncBudget budget,
             BooleanSupplier cancelled) {
+        long workspaceId = connection.workspaceId();
+        String channelId = channel.getSlackChannelId();
         Comparator<String> byInstant = SlackTs::compare;
         List<String> roots = rows.stream().map(SlackLiveMessage::rootTs).toList();
         String oldest = Collections.min(roots, byInstant);
@@ -247,11 +259,12 @@ public class SlackHistoryReconciler {
         Map<String, Message> returned = new HashMap<>();
         String cursor = null;
         do {
-            if (!active(workspaceId, channelId) || !budget.acquire(cancelled)) {
+            if (!active(workspaceId, channel) || !budget.acquire(cancelled)) {
                 return null;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
-                    workspaceId, channelId, oldest, latest, cursor, properties.historyPageLimit());
+                    connection, channelId, oldest, latest, cursor, properties.historyPageLimit());
+            if (cancelled.getAsBoolean()) return null;
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
                 refreshEdit(workspaceId, channelId, message);
@@ -263,29 +276,31 @@ public class SlackHistoryReconciler {
 
     /** @return whether the whole thread was read and compared */
     private boolean removeAbsentReplies(
-            long workspaceId,
+            Grant connection,
             SlackMonitoredChannel channel,
             String rootTs,
             List<SlackLiveMessage> replies,
             SlackSyncBudget repliesBudget,
             BooleanSupplier cancelled) {
+        long workspaceId = connection.workspaceId();
         String channelId = channel.getSlackChannelId();
         Set<String> present = new HashSet<>();
         String cursor = null;
         do {
-            if (!active(workspaceId, channelId) || !repliesBudget.acquire(cancelled)) {
+            if (!active(workspaceId, channel) || !repliesBudget.acquire(cancelled)) {
                 return false;
             }
             HistoryPage page;
             try {
                 page = slackMessageService.fetchRepliesPage(
-                        workspaceId, channelId, rootTs, rootTs, cursor, properties.historyPageLimit());
+                        connection, channelId, rootTs, rootTs, cursor, properties.historyPageLimit());
             } catch (SlackSendException e) {
                 if (!"thread_not_found".equals(e.slackError())) {
                     throw e;
                 }
                 page = new HistoryPage(List.of(), null);
             }
+            if (cancelled.getAsBoolean()) return false;
             for (Message reply : page.messages()) {
                 present.add(reply.getTs());
                 refreshEdit(workspaceId, channelId, reply);
@@ -296,9 +311,9 @@ public class SlackHistoryReconciler {
         return true;
     }
 
-    private boolean active(long workspaceId, String channelId) {
+    private boolean active(long workspaceId, SlackMonitoredChannel channel) {
         return monitoredChannelRepository
-                        .findConsentState(workspaceId, channelId)
+                        .findConsentState(workspaceId, channel.getSlackTeamId(), channel.getSlackChannelId())
                         .orElse(null)
                 == ConsentState.ACTIVE;
     }
@@ -310,11 +325,13 @@ public class SlackHistoryReconciler {
                     channelId,
                     message.getTs(),
                     Objects.requireNonNullElse(message.getText(), ""),
-                    message.getEdited().getTs());
+                    message.getEdited().getTs(),
+                    EventAttempt.none());
         }
     }
 
     private void remove(SlackMonitoredChannel channel, SlackLiveMessage message) {
-        ingestService.tombstoneMessage(channel.getSlackTeamId(), channel.getSlackChannelId(), message.slackTs());
+        ingestService.tombstoneMessage(
+                channel.getSlackTeamId(), channel.getSlackChannelId(), message.slackTs(), EventAttempt.none());
     }
 }

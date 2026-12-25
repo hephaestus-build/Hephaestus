@@ -62,7 +62,7 @@ const ROLE_SCOPES: readonly RoleScope[] = [
 		why: "SandboxGatewayRateLimitFilter is installed by LlmProxySecurityConfig, which is gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
 	},
 	{
-		path: "hephaestus.integration.consumer",
+		path: "hephaestus.connections.inbox",
 		role: "server",
 		why: "ProviderEventConsumer and InboxBacklogSampler are gated on hephaestus.runtime.server.enabled",
 	},
@@ -133,7 +133,7 @@ const PER_CONTAINER = new Map<string, string>([
 /**
  * Declared rather than derived, and the reason is worth stating because it looks like a weakness.
  * The bean role decides which containers must receive each setting:
- * `GH_APP_PRIVATE_KEY` also reaches two of the three containers, and "deliver it to the third too"
+ * `GITHUB_APP_PRIVATE_KEY` also reaches two of the three containers, and "deliver it to the third too"
  * would be a private key shipped to a container with no use for it. Only the role gate on the bean
  * that reads it decides, so each entry names that bean and a reader can check it against the Java.
  */
@@ -161,8 +161,8 @@ const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 		path: "hephaestus.integration.gitlab.enabled",
 		readBy: ["server"],
 		why:
-			"GitLabTokenService, and GitLabScmTokenSource with it, exist only when it is true; the server " +
-			"syncs GitLab and checks out merge requests through them, so a server without it cannot " +
+			"GitLabGitCredentials and GitLabTokenCheck exist only when it is true; the server " +
+			"fetches repositories and checks a new token through them, so a server without it cannot " +
 			"prepare a GitLab practice review",
 	},
 	{
@@ -170,20 +170,20 @@ const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 		path: "hephaestus.integration.gitlab.default-server-url",
 		readBy: ["server"],
 		why:
-			"GitLabTokenService.resolveServerUrl falls back to it for a workspace whose GitLab connection " +
-			"stores no server URL, to sync and to check out the merge request",
+			"GitLabRouteHold takes events only for a connection to this server, and GitLabProjectSyncService " +
+			"stores the projects of a sync under it",
 	},
 	{
-		variable: "HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET",
-		path: "hephaestus.integration.oauth-state.secret",
+		variable: "HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY",
+		path: "hephaestus.connections.oauth-state.key",
 		readBy: ["server"],
 		why:
 			"HmacOAuthStateService signs the state of each integration connection in progress with it, and " +
 			"a production server without it refuses to start",
 	},
 	{
-		variable: "WEBHOOK_ROUTING_SECRET",
-		path: "hephaestus.webhook.routing.secret",
+		variable: "HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY",
+		path: "hephaestus.connections.webhook.signing-key",
 		readBy: ["server"],
 		why:
 			"the server signs each GitLab connection's hook credential with it and its receiver verifies " +

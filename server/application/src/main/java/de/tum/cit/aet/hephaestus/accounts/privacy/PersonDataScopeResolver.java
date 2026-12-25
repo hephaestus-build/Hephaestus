@@ -26,17 +26,32 @@ class PersonDataScopeResolver {
     PersonScope resolve(@Nullable Long accountId, List<PersonIdentity> subjects) {
         PersonScope person = identities.resolve(accountId, subjects);
         bind(person);
-        return withEvidenceJobs(person);
+        return withEvidence(person);
+    }
+
+    /**
+     * What an erasure of {@code person} selects and erases: also the rows at the other addresses of the person's team.
+     * The request keeps the scope of {@link #resolve}, so a delivery of the same preview never shows those rows.
+     */
+    PersonScope forErasure(PersonScope person) {
+        PersonScope everywhere = identities.atEveryAddress(person);
+        return everywhere.equals(person) ? person : withEvidence(everywhere);
     }
 
     void bind(PersonScope person) {
         if (person.accountId() != null) owners.ofJob(person.accountId());
     }
 
-    private PersonScope withEvidenceJobs(PersonScope resolved) {
+    private PersonScope withEvidence(PersonScope resolved) {
         var derivedJobs = Stream.concat(
                         resolved.derivedJobIds().stream(),
                         evidenceStores.stream().flatMap(store -> store.jobsContaining(resolved).stream()))
+                .distinct()
+                .sorted()
+                .toList();
+        var derivedResults = Stream.concat(
+                        resolved.derivedResultIds().stream(),
+                        evidenceStores.stream().flatMap(store -> store.resultsWithoutMakers(resolved).stream()))
                 .distinct()
                 .sorted()
                 .toList();
@@ -47,6 +62,8 @@ class PersonDataScopeResolver {
                 resolved.conversationIds(),
                 resolved.outlineDocumentIds(),
                 resolved.scmArtifactIds(),
-                derivedJobs);
+                derivedJobs,
+                resolved.names(),
+                derivedResults);
     }
 }

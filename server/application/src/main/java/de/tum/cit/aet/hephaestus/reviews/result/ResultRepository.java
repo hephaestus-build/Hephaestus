@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
@@ -9,6 +10,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +19,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Transactional;
 
 @RawObservationAccess
 @NamedInterface(name = "result", propagate = false)
@@ -28,7 +31,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query(value = """
         SELECT q.id FROM review q
         WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId
-          AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND q.""" + TeamAudience.REVIEW + """
+          AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND\s""" + TeamAudience.REVIEW_Q + """
             )
             OR EXISTS (SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
               AND r.item_id=:itemId AND r.person_account_id=:account AND\s""" + TeamAudience.RESULT + """
@@ -78,9 +81,27 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     List<UUID> expiredUnreferencedIds(long workspaceId, Instant cutoff, int limit);
 
+    /** The results about these items, without those of migrated history. */
+    @Query(
+            "SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.itemId IN :itemIds AND r.evidenceVersion <> "
+                    + EvidenceVersion.MIGRATED)
+    List<UUID> findIdsOfItems(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+
     /** The ones among {@code ids} that are still stored. */
     @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids")
     List<UUID> findStoredIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    /** The ones among {@code ids} that are stored with their words: a person's erasure clears migrated history. */
+    @Query(
+            value =
+                    "SELECT id FROM result WHERE workspace_id = :workspaceId AND id = ANY(:ids) AND evidence_version <> "
+                            + EvidenceVersion.MIGRATED,
+            nativeQuery = true)
+    Set<UUID> findIdsWithWords(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** The ones among {@code ids} that ended. */
+    @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.endedAt IS NOT NULL")
+    List<UUID> findEndedIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     @Modifying
     @Query(value = """
@@ -104,29 +125,44 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.RESULT, nativeQuery = true)
     Optional<Result> findShown(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /**
-     * A result by id, as a reader of {@code readableTeams} reads it (ADR 0167 decision 3): a result of a team review
-     * of another team reads as unknown. {@code readableTeams} is {@code TeamReaders.parameter}. A result of an ended
-     * submitted version reads as gone (410) through {@code TeamContent.require}.
-     */
+    /** A finding visible in Practice reviews. With no teams, only operational results qualify. */
     @Query(value = """
-        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.RESULT_READABLE, nativeQuery = true)
-    Optional<Result> findReadable(
+        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.STAFF_RESULT, nativeQuery = true)
+    Optional<Result> findForStaff(
             @Param("id") UUID id,
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews);
 
+    /** The ids among {@code ids} that {@link #findForStaff} finds. */
+    @Query(value = """
+        SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND\s""" + TeamAudience.STAFF_RESULT, nativeQuery = true)
+    List<UUID> findIdsForStaff(
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") UUID[] ids,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
+
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 
-    /** An item's results, newest first, without those of a team review: a team's content reads only on its routes. */
+    /** Whom the review's Not met results are about. A result can name nobody. */
     @Query(value = """
-        SELECT r.* FROM result r
-        JOIN review source ON source.id=r.review_id AND source.workspace_id=r.workspace_id
-        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND source.audience IS DISTINCT FROM 'TEAM'
-        ORDER BY r.recorded_at DESC, r.id DESC
+        SELECT r.person_account_id FROM result r
+        WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.outcome = 'NOT_MET'
+          AND r.person_account_id IS NOT NULL
         """, nativeQuery = true)
-    List<Result> findOutsideTeamReviews(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+    List<Long> findPeopleOfNotMet(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    /** The item's results that {@link #findForStaff} finds, newest first. */
+    @Query(value = """
+        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND\s""" + TeamAudience.STAFF_RESULT + """
+         ORDER BY r.recorded_at DESC, r.id DESC
+        """, nativeQuery = true)
+    List<Result> findOfItemForStaff(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     List<Result> findByWorkspaceIdAndItemIdAndEndedAtIsNull(long workspaceId, long itemId);
 
@@ -160,6 +196,28 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           SELECT b.result_id FROM feedback_basis b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
         """, nativeQuery = true)
     List<Result> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+
+    /**
+     * The later results that can close feedback on these practices: live, of the no-setup lineage, not migrated
+     * history, and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other result, and checking one
+     * reads the work behind it, so the query leaves them out.
+     */
+    @Transactional
+    @Query(
+            value = """
+        SELECT r.* FROM result r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
+        WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
+           AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
+           AND r.ended_at IS NULL AND r.lineage_setup_id IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + TeamAudience.REVIEW_V + """
+           AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED
+                    + " ORDER BY r.recorded_at, r.id",
+            nativeQuery = true)
+    List<Result> findLaterOpportunities(
+            @Param("workspaceId") long workspaceId,
+            @Param("developerIds") Long[] developerIds,
+            @Param("practiceIds") Long[] practiceIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 
     /**
      * The results that {@code reviewId} recorded and linked to {@code teamId}, with no person, when the team mentor
@@ -263,19 +321,74 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query("SELECT r FROM Result r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Result> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** Locks the results in id order, the order every advice redaction and advice write takes them in. */
+    /** Locks the results in id order, the order every deletion of results takes them in. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
                     + " ORDER BY r.id FOR UPDATE",
             nativeQuery = true)
     List<UUID> lockInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** Shares the key lock of each result in id order, so a deletion of one waits for the advice write that cites it. */
+    /**
+     * Share-locks the results in id order, until the transaction ends. An end and a mark take {@code FOR NO KEY UPDATE},
+     * which waits for this lock and not for {@code FOR KEY SHARE}.
+     */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " ORDER BY r.id FOR KEY SHARE",
+                    + " ORDER BY r.id FOR SHARE",
             nativeQuery = true)
-    List<UUID> shareKeysInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+    List<UUID> shareInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** A migrated result {@code r} that holds no text any more, in the only shape that {@code guard_result_facts} admits. */
+    String EMPTIED = "r.evidence_version = " + EvidenceVersion.MIGRATED
+            + " AND coalesce(r.summary, '" + EvidenceVersion.CLEARED_SUMMARY + "') = '"
+            + EvidenceVersion.CLEARED_SUMMARY + "'"
+            + " AND r.explanation IS NULL AND r.example IS NULL AND r.coverage IS NULL"
+            + " AND r.evidence IS NOT DISTINCT FROM (CASE WHEN r.source_kinds IS NULL THEN "
+            + EvidenceVersion.CLEARED_EVIDENCE + " END)";
+
+    /** What decides whether each result stands, read after the caller locked it, past the loaded entities. */
+    @Query(value = """
+        SELECT r.id AS "id", r.end_reason AS "endReason",
+          EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id AND m.result_id = r.id
+                    AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS "markedIncorrect",
+          (""" + EMPTIED + """
+          ) AS "emptied"
+        FROM result r WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[]))
+        """, nativeQuery = true)
+    List<HeldState> heldStates(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    interface HeldState {
+        UUID getId();
+
+        @Nullable
+        String getEndReason();
+
+        boolean getMarkedIncorrect();
+
+        boolean getEmptied();
+    }
+
+    /**
+     * Locks the open results of the items in id order, before a writer that holds the items ends some of them. The order in
+     * which an update meets its rows is not the id order in which a text's writer shares them.
+     */
+    @Query(
+            value =
+                    "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=ANY(CAST(:itemIds AS bigint[]))"
+                            + " AND r.ended_at IS NULL ORDER BY r.id FOR NO KEY UPDATE",
+            nativeQuery = true)
+    List<UUID> lockOpenInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemIds") Long... itemIds);
+
+    /**
+     * Locks every result of the item in id order, before an item review writes a newer one. That can give an identity to
+     * a problem of an ended result ({@link ProblemLineageWriter}), and {@code touch_problem_parent} then changes the
+     * result.
+     */
+    @Query(
+            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId"
+                    + " ORDER BY r.id FOR NO KEY UPDATE",
+            nativeQuery = true)
+    List<UUID> lockOfItemInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /** Share-locks the team's results, and those of the problems, in id order, until the transaction ends. */
     @Query(

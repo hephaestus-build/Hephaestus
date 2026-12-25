@@ -9,8 +9,23 @@ public enum PrivacyJournalKind {
     /** A person's erasure passed its Slack reply gate: each frozen reply was deleted or an administrator resolved it. */
     SLACK_REPLIES_SETTLED("identities", "replyDigests"),
     WORKSPACE_PURGED("workspaceId"),
+    /** An owner asked for the workspace's deletion. {@code WORKSPACE_PURGED} follows when it ends. */
+    WORKSPACE_DELETION_REQUESTED("workspaceId"),
+    /**
+     * The connection ended. Its data stays until {@code eraseAfter}, which is now for a disconnect.
+     * {@code providerResourceCleanupOwed} says whether what it installed at the provider still has to go: false when the provider
+     * itself removed the app.
+     */
+    CONNECTION_REMOVED("workspaceId", "connectionId", "eraseAfter", "providerResourceCleanupOwed"),
+    /** The connection was connected again before {@code eraseAfter}, so its data stays. */
+    CONNECTION_KEPT("workspaceId", "connectionId"),
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),
+    /**
+     * An instance admin erased the provider namespace of a purged personal workspace, and the login on these of its
+     * connections. The list is empty when only the workspace carried the login.
+     */
+    NAMESPACE_ERASED("workspaceId", "connectionIds"),
     ENTRY_DELETED("workspaceId", "entryId"),
     /** A developer deleted their whole conversation in a workspace, at {@code through}; the fact lists what it erased. */
     CONVERSATION_DELETED("workspaceId", "accountId", "through"),
@@ -33,6 +48,13 @@ public enum PrivacyJournalKind {
     ACCOUNT_SUSPENDED("accountId"),
     SESSION_REVOKED("accountId", "through", "target"),
     CONSENT_WITHDRAWN("accountId", "consentId"),
+    /** An instance admin deleted a login provider. Recovery turns it off, so nobody signs in through it again. */
+    LOGIN_PROVIDER_DELETED("loginProviderId"),
+    /**
+     * A person chose less AI than before, or first chose No AI or In-house, at {@code decidedAt}. A choice that permits
+     * more is no privacy fact.
+     */
+    AI_CHOICE_NARROWED("accountId", "choice", "decidedAt"),
     RESEARCH_DATASET_RELEASED("datasetId", "workspaceId", "receiptDigest", "releasedAt", "useUntil", "subjectLinks"),
     RESEARCH_REMOVAL_OWED("datasetId", "rowKey", "reason"),
     RESEARCH_REMOVAL_RECORDED("datasetId", "rowKeys", "removedAt"),

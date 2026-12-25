@@ -25,7 +25,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Persistable;
-import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -62,7 +61,6 @@ import tools.jackson.databind.JsonNode;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ConversationTurn implements Persistable<UUID> {
 
-    @NamedInterface("conversation-support")
     public enum Status {
         QUEUED,
         RUNNING,
@@ -99,7 +97,6 @@ public class ConversationTurn implements Persistable<UUID> {
     }
 
     /** Why a turn failed, as a client may act on it. {@link #of} maps the operator's free-text cause. */
-    @NamedInterface("conversation-support")
     public enum FailureReason {
         /** The turn waited past its start window for a free Hephaestus. */
         START_WAIT_EXPIRED,
@@ -155,7 +152,6 @@ public class ConversationTurn implements Persistable<UUID> {
     }
 
     /** Where the developer asked. */
-    @NamedInterface("conversation-support")
     public enum Surface {
         APP,
         SLACK,
@@ -296,6 +292,16 @@ public class ConversationTurn implements Persistable<UUID> {
     @Column(name = "basis_id")
     private UUID basisId;
 
+    /**
+     * The basis whose record names every source that the attempt could read, set when the server releases the context
+     * ({@link ConversationBasis#bindSources}). An erasure then takes only what read the person's work. It is another
+     * basis or {@code null} for an attempt from before this record, and for one with team evidence: an erasure takes
+     * every answer of such an attempt after a tool result that can copy data.
+     */
+    @Nullable
+    @Column(name = "recorded_basis_id")
+    private UUID recordedBasisId;
+
     @Transient
     private boolean fresh;
 
@@ -335,6 +341,11 @@ public class ConversationTurn implements Persistable<UUID> {
         this.failureCause = null;
         this.failedCall = null;
         this.failedCallStatus = null;
+    }
+
+    /** Whether the basis of the current attempt names every source that the attempt can read. */
+    void sourcesRecorded(boolean complete) {
+        this.recordedBasisId = complete ? this.basisId : null;
     }
 
     void admit(JsonNode admittedWith) {

@@ -10,10 +10,10 @@ import { useAccountDangerZone } from "@/areas/accounts/hooks/use-account-danger-
 import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
 import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
 import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
-import { useOwnSupportShares } from "@/areas/accounts/hooks/use-own-support-shares";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
+import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
@@ -49,20 +49,19 @@ import {
 	updateProductFeedbackSharingMutation,
 	updateSlackUserPreferencesMutation,
 	updateUserSettingsMutation,
-	grantSlackPersonalContextMutation,
 	revokeSlackPersonalContextMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { listLinkedIdentities } from "@/api/sdk.gen";
 import type {
 	SessionView,
 	SlackUserPreferences,
-	SlackUserWorkspacePreferences,
+	WorkspaceSlackPreferences,
 	UpdateNotificationPreferences,
 	UpdateUserSettings,
 	UserSettings,
 } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
-import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
 import type { EmailPreferencesSectionProps } from "@/areas/accounts/settings/EmailPreferencesSection";
 import type { LinkedAccountsSectionProps } from "@/areas/accounts/settings/LinkedAccountsSection";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
@@ -70,7 +69,6 @@ import type { ProductFeedbackSharingSectionProps } from "@/areas/accounts/settin
 import type { PublicActivitySectionProps } from "@/areas/accounts/settings/PublicActivitySection";
 import type { SessionsSectionProps } from "@/areas/accounts/settings/SessionsSection";
 import { SettingsPage } from "@/areas/accounts/settings/SettingsPage";
-import type { SlackPersonalContextProblem } from "@/areas/accounts/settings/SlackPersonalContextField";
 import type { SlackPreferencesSectionProps } from "@/areas/accounts/settings/SlackPreferencesSection";
 import type { TimeZoneSectionProps } from "@/areas/accounts/settings/TimeZoneSection";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
@@ -80,7 +78,9 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import {
+	isProblemType,
 	problemDetailOf,
+	problemIsRetryable,
 	problemStatusOf,
 	type StepUpChallenge,
 	stepUpChallengeOf,
@@ -93,35 +93,49 @@ import { refreshPublicActivity } from "@/runtime/tanstack-query/refresh-public-a
 
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];
-/** Every personal-context grant or revocation, whichever workspace it changes. */
+/** Every withdrawal of a personal-context grant, whichever workspace it changes. */
 const SLACK_CONTEXT_WRITE_KEY = ["slackPersonalContext"];
 
-/** The Slack preferences with one workspace's row replaced by what the server returned for it. */
-function withSlackWorkspace(
-	current: SlackUserPreferences | undefined,
-	updated: SlackUserWorkspacePreferences,
+/**
+ * The Slack preferences with one workspace's row changed. A write puts in only the choice it saved: its
+ * answer can be older than the row's other choice, and only a read supplies the revision.
+ */
+function withSlackChange(
+	current: SlackUserPreferences,
+	workspaceSlug: string,
+	change: Partial<WorkspaceSlackPreferences>,
 ): SlackUserPreferences {
-	const workspaces = current?.workspaces ?? [];
 	return {
-		workspaces: workspaces.some(({ workspaceSlug }) => workspaceSlug === updated.workspaceSlug)
-			? workspaces.map((workspace) =>
-					workspace.workspaceSlug === updated.workspaceSlug ? updated : workspace,
-				)
-			: [...workspaces, updated],
+		workspaces: current.workspaces.map((workspace) =>
+			workspace.workspaceSlug === workspaceSlug ? { ...workspace, ...change } : workspace,
+		),
 	};
 }
 
-/** Why a personal-context change did not apply, as the field shows it. */
-function slackContextProblemOf(error: unknown): SlackPersonalContextProblem {
-	const status = problemStatusOf(error);
-	if (status === 404) {
-		return { kind: "notConnected" };
-	}
-	if (status === 409) {
-		return { kind: "termsChanged" };
-	}
-	return { kind: "failed", error };
+/** Without its revision, no choice of a workspace can be turned on until a read supplies the next one. */
+const NO_SLACK_REVISION = { bindingRevision: undefined };
+
+/** The Slack preferences after a withdrawn grant, which the server answers with no body. */
+function withoutSlackGrant(
+	current: SlackUserPreferences,
+	workspaceSlug: string,
+): SlackUserPreferences {
+	const { workspaces } = withSlackChange(current, workspaceSlug, NO_SLACK_REVISION);
+	return {
+		workspaces: workspaces.map((workspace) =>
+			workspace.workspaceSlug === workspaceSlug
+				? {
+						...workspace,
+						personalContext: {
+							granted: false,
+							termsVersion: workspace.personalContext.termsVersion,
+						},
+					}
+				: workspace,
+		),
+	};
 }
+
 const SESSION_REVOKE_KEY = ["revokeSession"];
 
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
@@ -139,7 +153,6 @@ export const Route = createFileRoute("/_authenticated/settings")({
 function RouteComponent() {
 	const passkeys = usePasskeySettings();
 	const dangerZoneProps = useAccountDangerZone({ onAccountDeleted: openSignInAfterDeletion });
-	const supportSharesProps = useOwnSupportShares();
 	const operatorStatementProps = useOperatorStatement();
 	const leaveWorkspaceProps = useLeaveWorkspace();
 	const queryClient = useQueryClient();
@@ -322,16 +335,25 @@ function RouteComponent() {
 
 	const aiChoiceQuery = useQuery(getAccountAiChoiceOptions({}));
 	const aiChoiceRetry = readRetry(aiChoiceQuery);
+	const rereadAiChoiceUses = () => {
+		// Every workspace's setup page reads the same answer.
+		void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+		// The choice decides whether Hephaestus can answer outside a workspace.
+		void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+	};
 	const aiChoiceMutation = useMutation({
 		...updateAccountAiChoiceMutation(),
 		onSuccess: (data) => {
 			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), data);
-			// Every workspace's setup page reads the same answer.
-			void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
-			// The choice decides whether Hephaestus can answer outside a workspace.
-			void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+			rereadAiChoiceUses();
 		},
-		onError: () => {
+		onError: (error) => {
+			// The choice is saved and only its recovery record waits, so the page shows it as saved.
+			if (isProblemType(error, "journal-pending")) {
+				void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
+				rereadAiChoiceUses();
+				return;
+			}
 			toast.error("We could not save your AI choice. Try again.");
 		},
 	});
@@ -425,21 +447,59 @@ function RouteComponent() {
 	});
 
 	const slackPreferencesQueryKey = getSlackUserPreferencesQueryKey({});
+	const [changedSlackWorkspaces, setChangedSlackWorkspaces] = useState<ReadonlySet<string>>(
+		new Set(),
+	);
+	const markSlackConflict = (slug: string, changed: boolean) => {
+		setChangedSlackWorkspaces((current) => {
+			const next = new Set(current);
+			if (changed) {
+				next.add(slug);
+			} else {
+				next.delete(slug);
+			}
+			return next;
+		});
+	};
+	const refreshSlackPreferences = async () =>
+		queryClient.invalidateQueries({ queryKey: slackPreferencesQueryKey });
+	const reloadAfterSlackConflict = async (slug: string) => {
+		// Before the read, and in the cache: the workspace's choice cannot send the rejected
+		// revision again, and a write to another workspace cannot bring it back.
+		queryClient.setQueryData<SlackUserPreferences>(
+			slackPreferencesQueryKey,
+			(current) => current && withSlackChange(current, slug, NO_SLACK_REVISION),
+		);
+		markSlackConflict(slug, true);
+		await refreshSlackPreferences();
+	};
 	const updateSlackPreferencesMutation = useMutation({
 		...filedUnder(SLACK_PREFERENCE_WRITE_KEY, updateSlackUserPreferencesMutation()),
-		onSuccess: (updatedWorkspace) => {
-			queryClient.setQueryData<SlackUserPreferences>(slackPreferencesQueryKey, (current) =>
-				withSlackWorkspace(current, updatedWorkspace),
+		retry: false,
+		onMutate: ({ path }) => markSlackConflict(path.workspaceSlug, false),
+		onSuccess: ({ channelMessagesAllowed }, { path }) => {
+			queryClient.setQueryData<SlackUserPreferences>(
+				slackPreferencesQueryKey,
+				(current) =>
+					current && withSlackChange(current, path.workspaceSlug, { channelMessagesAllowed }),
 			);
-			void queryClient.invalidateQueries({ queryKey: slackPreferencesQueryKey });
 			toast.success(
-				updatedWorkspace.channelMessagesAllowed === true
+				channelMessagesAllowed === true
 					? "Slack channel-message use is on."
 					: "Slack channel-message use is off.",
 			);
+			// Not awaited: the write is over, so the person can already take the choice back.
+			void refreshSlackPreferences();
 		},
-		onError: (error) => {
+		onError: async (error, { path, body }) => {
+			if (problemStatusOf(error) === 409 && body.channelMessagesAllowed) {
+				await reloadAfterSlackConflict(path.workspaceSlug);
+				return;
+			}
 			toast.error(problemDetailOf(error, "We could not update your Slack preferences. Try again."));
+			if (problemStatusOf(error) === 404 || problemStatusOf(error) === 409) {
+				await refreshSlackPreferences();
+			}
 		},
 	});
 	const updatingSlackWorkspaceSlugs = usePendingMutationIds(
@@ -448,45 +508,43 @@ function RouteComponent() {
 	);
 
 	const accountsFailure = combineReadFailures([linkedIdentitiesQuery, identityProvidersQuery]);
-	const [slackContextProblems, setSlackContextProblems] = useState<
-		ReadonlyMap<string, SlackPersonalContextProblem>
-	>(new Map());
-	const settleSlackContext = (workspaceSlug: string, problem?: SlackPersonalContextProblem) => {
-		setSlackContextProblems((current) => {
+	const [slackContextErrors, setSlackContextErrors] = useState<ReadonlyMap<string, unknown>>(
+		new Map(),
+	);
+	const settleSlackContext = (workspaceSlug: string, error?: unknown) => {
+		setSlackContextErrors((current) => {
 			const next = new Map(current);
-			if (problem === undefined) {
+			if (error === undefined) {
 				next.delete(workspaceSlug);
 			} else {
-				next.set(workspaceSlug, problem);
+				next.set(workspaceSlug, error);
 			}
 			return next;
 		});
 	};
-	const slackContextFailed = (workspaceSlug: string, error: unknown) => {
-		const problem = slackContextProblemOf(error);
-		if (problem.kind === "termsChanged") {
-			// The read then carries the current terms version, and the field asks for a reload.
-			void queryClient.invalidateQueries({ queryKey: slackPreferencesQueryKey });
-		}
-		settleSlackContext(workspaceSlug, problem);
-	};
-	const grantSlackContextMutation = useMutation({
-		...filedUnder(SLACK_CONTEXT_WRITE_KEY, grantSlackPersonalContextMutation()),
-		onMutate: ({ path }) => settleSlackContext(path.workspaceSlug),
-		onSuccess: (updatedWorkspace) => {
-			queryClient.setQueryData<SlackUserPreferences>(slackPreferencesQueryKey, (current) =>
-				withSlackWorkspace(current, updatedWorkspace),
-			);
-		},
-		onError: (error, { path }) => slackContextFailed(path.workspaceSlug, error),
-	});
 	const revokeSlackContextMutation = useMutation({
 		...filedUnder(SLACK_CONTEXT_WRITE_KEY, revokeSlackPersonalContextMutation()),
-		onMutate: ({ path }) => settleSlackContext(path.workspaceSlug),
-		// The revocation answers with no body: the change shows once the preferences are read again,
-		// and the switch waits until then.
-		onSuccess: async () => queryClient.invalidateQueries({ queryKey: slackPreferencesQueryKey }),
-		onError: (error, { path }) => slackContextFailed(path.workspaceSlug, error),
+		retry: false,
+		onMutate: ({ path }) => {
+			markSlackConflict(path.workspaceSlug, false);
+			settleSlackContext(path.workspaceSlug);
+		},
+		// The grant is gone, whatever the read after it does.
+		onSuccess: async (_answer, { path }) => {
+			queryClient.setQueryData<SlackUserPreferences>(
+				slackPreferencesQueryKey,
+				(current) => current && withoutSlackGrant(current, path.workspaceSlug),
+			);
+			// The field goes with the grant, so the answer shows here.
+			toast.success("Your personal context in Slack DMs is off.");
+			await refreshSlackPreferences();
+		},
+		onError: async (error, { path }) => {
+			settleSlackContext(path.workspaceSlug, error);
+			if (problemStatusOf(error) === 404) {
+				await refreshSlackPreferences();
+			}
+		},
 	});
 	const slackContextPendingSlugs = usePendingMutationIds(
 		SLACK_CONTEXT_WRITE_KEY,
@@ -533,7 +591,11 @@ function RouteComponent() {
 	});
 
 	const slackPreferencesProps: SlackPreferencesSectionProps = {
-		workspaces: slackPreferencesQuery.data?.workspaces ?? [],
+		workspaces:
+			slackPreferencesQuery.isError && !problemIsRetryable(slackPreferencesQuery.error)
+				? []
+				: (slackPreferencesQuery.data?.workspaces ?? []),
+		changedWorkspaceSlugs: changedSlackWorkspaces,
 		isSlackLinked: Boolean(slackIdentity),
 		canConnectSlack: Boolean(slackProvider?.registrationId),
 		onConnectSlack: () => {
@@ -542,7 +604,10 @@ function RouteComponent() {
 			}
 		},
 		// One write per workspace at a time; another workspace's write never holds this one up.
-		onToggleChannelMessages: (workspaceSlug, channelMessagesAllowed) => {
+		onToggleChannelMessages: (workspaceSlug, channelMessagesAllowed, bindingRevision) => {
+			if (channelMessagesAllowed && !hasText(bindingRevision)) {
+				return;
+			}
 			const writing = queryClient.isMutating({
 				mutationKey: SLACK_PREFERENCE_WRITE_KEY,
 				predicate: ({ state }) => slackPreferenceWorkspaceOf(state.variables) === workspaceSlug,
@@ -550,31 +615,30 @@ function RouteComponent() {
 			if (writing === 0) {
 				updateSlackPreferencesMutation.mutate({
 					path: { workspaceSlug },
-					body: { channelMessagesAllowed },
+					body: channelMessagesAllowed
+						? { channelMessagesAllowed, bindingRevision }
+						: { channelMessagesAllowed },
 				});
 			}
 		},
 		updatingWorkspaceSlugs: updatingSlackWorkspaceSlugs,
-		// One personal-context change per workspace at a time.
-		onGrantPersonalContext: (workspaceSlug, termsVersion) => {
-			if (!slackContextWriting(workspaceSlug)) {
-				grantSlackContextMutation.mutate({ path: { workspaceSlug }, body: { termsVersion } });
-			}
-		},
 		onRevokePersonalContext: (workspaceSlug) => {
 			if (!slackContextWriting(workspaceSlug)) {
 				revokeSlackContextMutation.mutate({ path: { workspaceSlug } });
 			}
 		},
 		personalContextPendingSlugs: slackContextPendingSlugs,
-		personalContextProblems: slackContextProblems,
+		personalContextErrors: slackContextErrors,
 		loading:
 			linkedIdentitiesQuery.isLoading ||
 			identityProvidersQuery.isLoading ||
 			(slackAvailable && slackPreferencesQuery.isLoading),
 		isError: slackAvailable && slackPreferencesQuery.isError,
 		error: slackPreferencesQuery.error,
-		...readRetry(slackPreferencesQuery),
+		pending: slackPreferencesQuery.isFetching,
+		onRetry: () => {
+			void slackPreferencesQuery.refetch({ cancelRefetch: false });
+		},
 	};
 
 	const sessionsQuery = useQuery(listSessionsOptions({}));
@@ -681,7 +745,10 @@ function RouteComponent() {
 				}}
 				aiChoiceProps={{
 					choice: aiChoiceQuery.data?.choice ?? undefined,
-					onSave: (choice) => aiChoiceMutation.mutate({ body: { choice } }),
+					onSave: (choice) =>
+						aiChoiceMutation.mutate({
+							body: { choice, wordingVersion: AI_CHOICE_WORDING_VERSION },
+						}),
 					pending: aiChoiceMutation.isPending,
 					loading: aiChoiceQuery.isLoading,
 					isError: aiChoiceQuery.isError,
@@ -698,7 +765,6 @@ function RouteComponent() {
 				slackPreferencesProps={slackPreferencesProps}
 				sessionsProps={{ state: sessionsState }}
 				leaveWorkspaceProps={leaveWorkspaceProps}
-				supportSharesProps={supportSharesProps}
 				operatorStatementProps={operatorStatementProps}
 				dangerZoneProps={dangerZoneProps}
 			/>

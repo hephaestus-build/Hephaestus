@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { main, packageName, plan, root, type Sources } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { externalNames } from "./verticals/references.ts";
+import { rewrite } from "./verticals/rewrite.ts";
 
 function project(before: Sources) {
 	const move = plan(before);
@@ -202,4 +203,83 @@ void test("an incoming class cannot acquire the retained package's named interfa
 		unchanged: new Set(),
 	});
 	assert.match(result.blocked.join("\n"), /workspace::context/u);
+});
+
+const port = (pkg: string, name: string, annotation = "") =>
+	[
+		`${main}connections/${pkg.replaceAll(".", "/")}/${name}.java`,
+		`package ${root}.connections.${pkg};\n${annotation}public interface ${name} {}\n`,
+	] as const;
+
+/** Connections with two published folders and a type that carries its own mark, and one module that uses them. */
+function connections(granted: string, uses: readonly string[]) {
+	return new Map([
+		[
+			`${main}work/package-info.java`,
+			`@ApplicationModule(allowedDependencies = {\n${granted}})\npackage ${root}.work;\n`,
+		],
+		...uses.map((name, index) => {
+			const simple = name.slice(name.lastIndexOf(".") + 1);
+			return [
+				`${main}work/Use${String(index)}.java`,
+				`package ${root}.work;\nimport ${root}.connections.${name};\nclass Use${String(index)} { ${simple} port; }\n`,
+			] as const;
+		}),
+		[`${main}connections/package-info.java`, `@ApplicationModule\npackage ${root}.connections;\n`],
+		[
+			`${main}connections/spi/package-info.java`,
+			`@NamedInterface("spi")\npackage ${root}.connections.spi;\n`,
+		],
+		[
+			`${main}connections/egress/package-info.java`,
+			`@NamedInterface("egress")\npackage ${root}.connections.egress;\n`,
+		],
+		port("spi", "IntegrationRef"),
+		port("spi", "ConnectionStrategy"),
+		port("egress", "SilentModeQuery"),
+		port("inbox", "AnnotatedPort", '@NamedInterface(name = "api", propagate = false)\n'),
+	]);
+}
+
+/** Moves with the rewrite of the tool, which also drops the description of a folder that joins another one. */
+function joined(input: Sources) {
+	const move = plan(input);
+	assert.deepEqual(move.names.blocked, []);
+	const after = rewrite(input, move);
+	const proof = prove(input, after, move);
+	assert.ok(proof.ok, proof.remainder.join("\n"));
+	return after;
+}
+
+const grants = (after: Sources) =>
+	[...(after.get(`${main}work/package-info.java`) ?? "").matchAll(/"(?<key>[\w:-]+)"/gu)].map(
+		(match) => match.groups?.key,
+	);
+
+void test("two interfaces that meet in one folder take its name, and a module keeps one grant for them", () => {
+	const after = joined(
+		connections('    "connections::api",\n    "connections::egress",\n    "connections::spi",\n', [
+			"spi.IntegrationRef",
+			"egress.SilentModeQuery",
+			"inbox.AnnotatedPort",
+		]),
+	);
+	assert.deepEqual(grants(after), ["connections::api", "connections::provider"]);
+	assert.match(
+		after.get(`${main}connections/provider/package-info.java`) ?? "",
+		/NamedInterface\("provider"\)/u,
+	);
+	assert.match(
+		after.get(`${main}connections/inbox/AnnotatedPort.java`) ?? "",
+		/NamedInterface\(name = "api", propagate = false\)/u,
+	);
+	assert.deepEqual(joined(after), after);
+});
+
+void test("a module gets a grant only for the folders that it uses", () => {
+	const granted = '    "connections::egress",\n    "connections::spi",\n';
+	assert.deepEqual(grants(joined(connections(granted, ["spi.ConnectionStrategy"]))), [
+		"connections::provider",
+	]);
+	assert.deepEqual(grants(joined(connections(granted, []))), []);
 });

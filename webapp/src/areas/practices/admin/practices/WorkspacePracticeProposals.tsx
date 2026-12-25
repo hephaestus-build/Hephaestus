@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { PracticeProposal, PracticeVersion, Trial } from "@/api/types.gen";
 import {
 	FIELD_ORDER,
@@ -5,8 +7,13 @@ import {
 	definitionDifferences,
 } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { PracticeDefinitionFieldValue } from "@/areas/practices/admin/practices/PracticeDefinitionFieldValue";
+import { PRACTICE_TRIAL_STATE_DEFS } from "@/areas/practices/vocabulary/practice-trial-state-defs";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { definitionFor } from "@/components/common/status-def";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -22,43 +29,44 @@ export interface WorkspacePracticeProposalsProps {
 	state: PanelState<{ proposals: PracticeProposal[] }>;
 	selected?: PracticeProposal;
 	versions: Readonly<Record<string, Pick<PracticeVersion, "definition" | "number"> | undefined>>;
+	/** Your own trial that gave an answer. Without one, another admin ran the trial. */
 	result?: TrialState;
 	/** A proposal is being put in use. */
 	pending: boolean;
 	/** A proposal is being dismissed. */
 	dismissing: boolean;
+	/** A draft is being deleted. */
+	deleting: boolean;
 	onSelect: (proposal: PracticeProposal | undefined) => void;
 	onPublish: (proposal: PracticeProposal) => void;
-	/** Takes a proposal for a practice in use out of the list. A draft has no such action: an admin deletes it. */
+	/** Takes a proposal for a practice in use out of the list. */
 	onDismiss: (proposal: PracticeProposal) => void;
+	/** Deletes a draft for good, with its trials. The admin confirmed it. */
+	onDelete: (proposal: PracticeProposal) => void;
+	/** The id of the element that takes focus once a deletion takes the draft and its button. */
+	deletedFocusId: string;
 }
 
 function publication(draft: boolean, older: boolean) {
 	if (draft) {
 		return {
 			label: "New practice",
-			action: "Put in use",
 			warning: "Reviews can use this practice. Feedback starts off.",
 		};
 	}
 	if (older) {
 		return {
 			label: "Earlier version",
-			action: "Restore this definition",
 			warning: "This replaces the whole definition, including any newer edits.",
 		};
 	}
 	return {
 		label: "Saved change",
-		action: "Make current",
 		warning: "This replaces the whole definition for future reviews.",
 	};
 }
 
-function TrialResult({ proposal, result }: { proposal: PracticeProposal; result?: TrialState }) {
-	if (!proposal.tried) {
-		return <p>No finished trial for this version.</p>;
-	}
+function TrialResult({ result }: { result?: TrialState }) {
 	if (!result) {
 		return <p>Trial complete. Another admin ran it, so you cannot see the outcome.</p>;
 	}
@@ -101,10 +109,15 @@ export function WorkspacePracticeProposals({
 	result,
 	pending,
 	dismissing,
+	deleting,
 	onSelect,
 	onPublish,
 	onDismiss,
+	onDelete,
+	deletedFocusId,
 }: WorkspacePracticeProposalsProps) {
+	const [confirming, setConfirming] = useState<PracticeProposal | null>(null);
+	const keepFocusOnPage = useFocusOnLeave(deletedFocusId);
 	if (state.status === "loading") {
 		return <Skeleton className="h-16 w-full" />;
 	}
@@ -132,7 +145,8 @@ export function WorkspacePracticeProposals({
 		const current = versions[proposal.expectedVersionId]?.definition;
 		const open = proposal.versionId === selected?.versionId;
 		const draft = proposal.state === "DRAFT";
-		const { action, label, warning } = publication(draft, older);
+		const { label, warning } = publication(draft, older);
+		const trialState = definitionFor(PRACTICE_TRIAL_STATE_DEFS, proposal.trialState);
 		const number = formatNumber(proposal.versionNumber);
 		const fields =
 			open && current ? definitionDifferences(current, proposal.definition) : FIELD_ORDER;
@@ -149,9 +163,12 @@ export function WorkspacePracticeProposals({
 							{proposal.slug} · {label}
 						</ItemDescription>
 					</ItemContent>
-					<ItemActions>
+					<ItemActions className="w-full flex-wrap justify-between sm:w-auto">
+						<StatusBadge def={trialState} />
 						<CollapsibleTrigger
-							render={<Button variant="outline" size="sm" disabled={pending || dismissing} />}
+							render={
+								<Button variant="outline" size="sm" disabled={pending || dismissing || deleting} />
+							}
 						>
 							{open ? "Hide" : "Review"} version {number}
 							<span className="sr-only"> of {proposal.slug}</span>
@@ -160,7 +177,7 @@ export function WorkspacePracticeProposals({
 					<CollapsibleContent className="w-full min-w-0">
 						{open && (
 							<div className="space-y-4 text-sm wrap-anywhere">
-								<TrialResult proposal={proposal} result={result} />
+								{proposal.trialState === "ANSWERED" && <TrialResult result={result} />}
 								{current && <p>Compare the current and saved values for each change.</p>}
 								<dl className="space-y-3">
 									{fields.map((field) => (
@@ -192,6 +209,9 @@ export function WorkspacePracticeProposals({
 										{JSON.stringify(proposal.definition, null, 2)}
 									</pre>
 								</details>
+								{proposal.trialState !== "ANSWERED" && (
+									<p className="font-medium">{trialState.description}</p>
+								)}
 								<p>
 									{draft || current
 										? warning
@@ -200,13 +220,24 @@ export function WorkspacePracticeProposals({
 								<div className="flex flex-wrap gap-2">
 									<Button
 										pending={pending}
-										disabled={dismissing || (!draft && !current)}
+										disabled={dismissing || deleting || (!draft && !current)}
 										data-agent-confirm={`Put version ${number} of ${proposal.slug} in use`}
 										onClick={() => onPublish(proposal)}
 									>
-										{pending ? "Saving…" : action}
+										{pending ? "Saving…" : "Put in use"}
 									</Button>
-									{!draft && (
+									{draft ? (
+										<Button
+											ref={keepFocusOnPage}
+											variant="destructive"
+											data-agent-hidden=""
+											pending={deleting}
+											disabled={pending}
+											onClick={() => setConfirming(proposal)}
+										>
+											{deleting ? "Deleting…" : "Delete draft"}
+										</Button>
+									) : (
 										<Button
 											variant="outline"
 											pending={dismissing}
@@ -234,6 +265,15 @@ export function WorkspacePracticeProposals({
 					{earlier.map((proposal) => row(proposal, true))}
 				</details>
 			)}
+			<ConfirmDialog
+				subject={confirming}
+				title={(draft) => `Delete the draft “${draft.definition.name}”?`}
+				description="This deletes the draft with all its versions and trials, for every admin. You cannot undo this."
+				confirmLabel="Delete draft"
+				onConfirm={onDelete}
+				onClose={() => setConfirming(null)}
+				agentHidden
+			/>
 		</section>
 	);
 }

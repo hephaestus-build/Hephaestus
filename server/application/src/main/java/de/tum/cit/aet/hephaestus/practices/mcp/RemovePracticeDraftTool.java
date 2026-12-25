@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -18,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** {@code remove_practice_draft}: deletes a draft practice and its trials, as {@code PracticeDraftController.delete} does. */
 @Component
-@McpToolFor(controller = PracticeDraftController.class, method = "delete")
+@McpToolFor(controller = PracticeDraftController.class, method = "delete", scope = McpScope.PRACTICES_WRITE)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class RemovePracticeDraftTool implements McpTool {
@@ -54,11 +55,6 @@ class RemovePracticeDraftTool implements McpTool {
     @Override
     public McpSchema.Tool definition() {
         return definition;
-    }
-
-    @Override
-    public boolean writes() {
-        return true;
     }
 
     @Override

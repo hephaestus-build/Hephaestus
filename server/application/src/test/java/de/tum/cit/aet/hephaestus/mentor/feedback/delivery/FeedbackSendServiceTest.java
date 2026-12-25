@@ -15,14 +15,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
-import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
@@ -35,12 +37,17 @@ import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
@@ -58,6 +65,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -67,7 +75,7 @@ import tools.jackson.databind.node.ObjectNode;
 class FeedbackSendServiceTest {
 
     final FeedbackSendTransactions transactions = mock(FeedbackSendTransactions.class);
-    final FeedbackTargetResolver targets = mock(FeedbackTargetResolver.class);
+    final FeedbackTargetResolver targets = FeedbackTargetResolverMocks.unmoved();
     final FeedbackGate gate = mock(FeedbackGate.class);
     final UUID id = UUID.randomUUID();
     final UUID copyId = UUID.randomUUID();
@@ -81,6 +89,7 @@ class FeedbackSendServiceTest {
             payload,
             1,
             1,
+            false,
             false,
             null,
             proof -> proof.getAsBoolean(),
@@ -101,7 +110,7 @@ class FeedbackSendServiceTest {
         target = mock(FeedbackTarget.class);
         when(item.kind()).thenReturn(new ItemKind("scm.issue"));
         when(target.item()).thenReturn(item);
-        var integration = mock(IntegrationRef.class);
+        var integration = mock(WorkspaceConnectionRef.class);
         when(integration.kind()).thenReturn(IntegrationKind.GITHUB);
         when(target.integration()).thenReturn(integration);
         when(targets.resolve(feedback)).thenReturn(target);
@@ -135,10 +144,163 @@ class FeedbackSendServiceTest {
                 .build();
     }
 
+    private FeedbackCopy neverTaken() {
+        return FeedbackCopy.builder()
+                .id(copyId)
+                .workspaceId(1)
+                .feedbackId(id)
+                .kind(FeedbackCopyKind.SUMMARY)
+                .state(FeedbackCopyState.PLANNED)
+                .readback(FeedbackCopyReadback.ABSENT)
+                .build();
+    }
+
     void attempt(FeedbackCopyState state) {
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
                         feedback, FeedbackSendAction.POST, List.of(copy(state)), 1));
+    }
+
+    /** The send of an edit, whose editor finds {@code limit}. */
+    private ActionResult edited(ActionAttempt attempt, ProviderReply.ThrottleException limit, boolean writes) {
+        var editor = mock(FeedbackOwnCopyEditor.class);
+        when(editor.edit(any(), eq(target), eq(attempt), any())).thenAnswer(call -> {
+            if (writes)
+                assertThat(call.<FirstWrite>getArgument(3).begin(() -> true)).isTrue();
+            return limit;
+        });
+        when(transactions.claim(eq(1L), eq(id), eq(attempt)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.PLANNED)), 1));
+        return editing(editor).send(attempt);
+    }
+
+    private FeedbackSendService editing(FeedbackOwnCopyEditor editor) {
+        return new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(),
+                mock(PostedCopyCorrector.class),
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                editor,
+                gate,
+                mock(SilentModeQuery.class),
+                Clock.systemUTC());
+    }
+
+    private ActionAttempt started() {
+        return started(2);
+    }
+
+    private ActionAttempt started(int attempt) {
+        return new ActionAttempt(
+                owner.id(),
+                1L,
+                ActionKind.EDIT_FEEDBACK,
+                "feedback:" + id + ":1:EDIT",
+                "v0:key",
+                payload,
+                attempt,
+                2,
+                true,
+                false,
+                null,
+                proof -> proof.getAsBoolean(),
+                null);
+    }
+
+    @Test
+    void shouldKeepTheAttemptOfAnEditThatWaitsForTheProvider() {
+        var limit = new ProviderReply.ThrottleException(Instant.now().plusSeconds(600));
+
+        assertThat(edited(owner, limit, false)).isEqualTo(new ActionResult.Defer(FeedbackSendService.LIMITED));
+
+        verify(transactions, never()).finish(anyLong(), any(), any());
+        verify(transactions, never()).error(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldNotUseUpTheAttemptsOfAStartedEditWhenTheLimitNamesNoEnd() {
+        var limit = new ProviderReply.ThrottleException(Instant.now());
+
+        assertThat(edited(owner, limit, true)).isEqualTo(new ActionResult.Reread(FeedbackSendService.LIMITED));
+    }
+
+    @Test
+    void shouldComeBackToAnEditWhenSomebodyChangesTheDevelopersPlaceNow() {
+        assertThat(busyEdit(owner)).isEqualTo(new ActionResult.Retry(ActionExecutor.backoff(owner.attempt())));
+        assertThat(busyEdit(started())).isEqualTo(new ActionResult.Reread(FeedbackSendService.LIMITED));
+
+        verify(transactions, never()).finish(anyLong(), any(), any());
+        verify(transactions, never()).error(anyLong(), any(), any());
+    }
+
+    private ActionResult busyEdit(ActionAttempt attempt) {
+        var editor = mock(FeedbackOwnCopyEditor.class);
+        when(editor.edit(any(), eq(target), eq(attempt), any())).thenAnswer(call -> {
+            assertThat(call.<FirstWrite>getArgument(3).begin(() -> {
+                        throw new FirstWrite.DeveloperBusy();
+                    }))
+                    .isFalse();
+            return null;
+        });
+        when(transactions.claim(eq(1L), eq(id), eq(attempt)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.PLANNED)), 1));
+        return editing(editor).send(attempt);
+    }
+
+    /** The finish would fail the copies that wait, and a shorter wait would use up the attempts during the limit. */
+    @Test
+    void shouldContinueAStartedEditWhenTheLimitEnds() {
+        var limit = new ProviderReply.ThrottleException(Instant.now().plusSeconds(600));
+
+        for (var result : List.of(edited(owner, limit, true), edited(started(), limit, false)))
+            assertThat(result)
+                    .isInstanceOfSatisfying(
+                            ActionResult.Reread.class,
+                            reread -> assertThat(reread.after())
+                                    .isBetween(Duration.ofMinutes(9), Duration.ofMinutes(11)));
+
+        verify(transactions, never()).finish(anyLong(), any(), any());
+        verify(transactions, never()).error(anyLong(), any(), any());
+    }
+
+    /** The finish decides the end from the copies. A reread would end it uncertain, which raises an alert. */
+    @Test
+    void shouldFinishAnEditThatWaitsAtItsLastAttempt() {
+        var last = started(FeedbackSendQueue.MAX_ATTEMPTS);
+        when(transactions.finish(1L, id, last)).thenReturn(new ActionResult.Done(null));
+
+        assertThat(edited(last, new ProviderReply.ThrottleException(Instant.now()), false))
+                .isEqualTo(new ActionResult.Done(null));
+    }
+
+    /**
+     * Withheld copies would leave the feedback delivered, with the old words on the work. The action of an admin's retry
+     * has started no write itself. A copy that the provider never took has no write fence: only its readback tells of
+     * the try.
+     */
+    @ParameterizedTest
+    @CsvSource({"true,true", "false,true", "false,false"})
+    void shouldFailTheRestOfAnEditWhenTheConnectionEndsWhileItWaits(boolean writtenByThisAction, boolean fenced) {
+        var gone = mock(FeedbackTargetResolver.TargetUnavailable.class);
+        when(gone.reason()).thenReturn(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        var attempt = writtenByThisAction ? started() : owner;
+        when(transactions.claim(eq(1L), eq(id), eq(attempt)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback,
+                        FeedbackSendAction.EDIT,
+                        List.of(fenced ? copy(FeedbackCopyState.POSTED) : neverTaken()),
+                        2));
+        when(targets.resolveExisting(feedback)).thenThrow(gone);
+
+        editing(mock(FeedbackOwnCopyEditor.class)).send(attempt);
+
+        verify(transactions).error(1L, id, attempt);
+        verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
+        verify(transactions).finish(1L, id, attempt);
     }
 
     @Test
@@ -159,6 +321,20 @@ class FeedbackSendServiceTest {
 
         assertThatThrownBy(() -> sender.send(owner)).isSameAs(unreachable);
         verify(transactions, never()).claim(anyLong(), any(), any());
+    }
+
+    /** A repeated check names no earlier send when the outbox no longer keeps that one. */
+    @Test
+    void shouldNeedCurrentSourcesOnlyForASendThatWritesACopy() {
+        attempt(FeedbackCopyState.WRITE_STARTED);
+        var unavailable = new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Unavailable");
+        doThrow(unavailable).when(gate).syncSources(1L, id);
+
+        sender.send(owner);
+        verify(transactions).claim(1L, id, owner);
+
+        payload.put(FeedbackSendQueue.COPY_LANE, "work:7:3");
+        assertThatThrownBy(() -> sender.send(owner)).isSameAs(unavailable);
     }
 
     @Test
@@ -285,6 +461,25 @@ class FeedbackSendServiceTest {
     }
 
     @Test
+    void shouldWriteAPackageToThePlaceThatWorkKnowsAfterTheHeadWasRead() {
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        var renamed = mock(FeedbackTarget.class);
+        when(notes.liveHead(target)).thenAnswer(call -> {
+            when(targets.current(target)).thenReturn(renamed);
+            return LiveHead.CURRENT;
+        });
+        var places = new ArrayList<FeedbackTarget>();
+        when(notes.postPackage(any(), any(), any())).thenAnswer(call -> {
+            places.add(call.getArgument(0));
+            return CopyWriteResult.of(List.of());
+        });
+
+        sender.send(owner);
+
+        assertThat(places).containsExactly(renamed);
+    }
+
+    @Test
     void shouldWithholdWithoutWritingWhenTheProviderHeadMovedPastTheReviewedVersion() {
         var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
         when(notes.liveHead(target)).thenReturn(LiveHead.MOVED);
@@ -313,6 +508,57 @@ class FeedbackSendServiceTest {
         verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
         verify(transactions, never()).fencePackage(anyLong(), any(), any(), anyList(), anyList());
         verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldSpendNoAttemptWhileTheProviderLimitsTheSendBeforeItsFirstWrite() {
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        when(notes.liveHead(target)).thenReturn(LiveHead.RATE_LIMITED);
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.LIMITED));
+        verify(notes, never()).postPackage(any(), any(), any());
+
+        when(notes.liveHead(target)).thenReturn(LiveHead.CURRENT);
+        var limited = List.of(
+                CopyReceipt.notSent(copyId, CopyNotSentReason.RATE_LIMITED),
+                CopyReceipt.notSent(noteId, CopyNotSentReason.RATE_LIMITED));
+        when(notes.postPackage(eq(target), any(), any())).thenReturn(CopyWriteResult.of(limited));
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.LIMITED));
+        verify(transactions).receipt(1L, id, owner, limited);
+        verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldKeepEachCopyPlannedWhenSomebodyChangesTheDevelopersPlaceNow() {
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        when(transactions.fencePackage(anyLong(), any(), any(), anyList(), anyList()))
+                .thenThrow(new FirstWrite.DeveloperBusy());
+        when(notes.postPackage(eq(target), any(), any())).thenAnswer(call -> {
+            assertThat(call.<CopyWriteFence>getArgument(2).beforeCreate(List.of(copyId, noteId), List.of()))
+                    .isFalse();
+            return CopyWriteResult.of(List.of(
+                    CopyReceipt.notSent(copyId, CopyNotSentReason.FENCE_REFUSED),
+                    CopyReceipt.notSent(noteId, CopyNotSentReason.FENCE_REFUSED)));
+        });
+
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Retry(ActionExecutor.backoff(owner.attempt())));
+        verify(transactions, times(FirstWrite.TRIES)).fencePackage(anyLong(), any(), any(), anyList(), anyList());
+
+        verify(transactions, never()).receipt(anyLong(), any(), any(), anyList());
+        verify(transactions, never()).withholdCopies(anyLong(), any(), any(), anyList(), any());
+        verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldSettleASendThatTheProviderLimitedAfterAPostedCopy() {
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        when(notes.postPackage(eq(target), any(), any()))
+                .thenReturn(CopyWriteResult.of(List.of(
+                        new CopyReceipt(copyId, CopyDisposition.POSTED, "PRR_1", null, true, null),
+                        CopyReceipt.notSent(noteId, CopyNotSentReason.RATE_LIMITED))));
+
+        sender.send(owner);
+
+        verify(transactions).finish(1L, id, owner);
     }
 
     @ParameterizedTest(name = "reconciling: {0}")
@@ -344,6 +590,76 @@ class FeedbackSendServiceTest {
         verify(targets, never()).resolveExisting(any());
         verify(notes, never()).findPosted(any(), any());
         verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldKeepTheMarkOfAStartedWriteWhenItsReadbackWaits() {
+        var attempt = started();
+        var silent = mock(SilentModeQuery.class);
+        when(silent.isSilentModeEngaged()).thenReturn(true);
+        when(transactions.claim(eq(1L), eq(id), eq(attempt)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.WRITE_STARTED)), 1));
+        var sender = new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(),
+                mock(PostedCopyCorrector.class),
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                mock(FeedbackOwnCopyEditor.class),
+                gate,
+                silent,
+                Clock.systemUTC());
+
+        assertThat(sender.send(attempt)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
+    }
+
+    @Test
+    void shouldWithholdFeedbackWhenSilentModeStopsTheWriteItself() {
+        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(notes.liveHead(target)).thenReturn(LiveHead.CURRENT);
+        when(notes.postPackage(eq(target), any(), any())).thenThrow(new OutboundEgressSuppressedException("test"));
+        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.POST, List.of(copy(FeedbackCopyState.PLANNED)), 1));
+
+        silentSender(mock(PostedCopyCorrector.class)).send(owner);
+
+        verify(transactions).refuseTarget(1L, id, owner, FeedbackStopReason.INSTANCE_SILENCED);
+        verify(transactions, never()).error(anyLong(), any(), any());
+        verify(transactions).finish(1L, id, owner);
+    }
+
+    @Test
+    void shouldKeepAWithdrawalWaitingWhenSilentModeStopsTheWriteItself() {
+        var corrector = mock(PostedCopyCorrector.class);
+        doThrow(new OutboundEgressSuppressedException("test")).when(corrector).correct(any(), any(), any());
+        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.RETRACT, List.of(copy(FeedbackCopyState.POSTED)), 1));
+
+        assertThat(silentSender(corrector).send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
+        verify(transactions, never()).error(anyLong(), any(), any());
+        verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
+        verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    private FeedbackSendService silentSender(PostedCopyCorrector corrector) {
+        var silent = mock(SilentModeQuery.class);
+        when(silent.isSilentModeEngaged()).thenReturn(true);
+        return new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(notes),
+                corrector,
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                mock(FeedbackOwnCopyEditor.class),
+                gate,
+                silent,
+                Clock.systemUTC());
     }
 
     @Test
@@ -393,6 +709,7 @@ class FeedbackSendServiceTest {
                 JsonNodeFactory.instance.objectNode(),
                 1,
                 1,
+                false,
                 false,
                 null,
                 proof -> margin.getAndDecrement() > 0 && proof.getAsBoolean(),
@@ -474,6 +791,11 @@ class FeedbackSendServiceTest {
 
         @Override
         public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 

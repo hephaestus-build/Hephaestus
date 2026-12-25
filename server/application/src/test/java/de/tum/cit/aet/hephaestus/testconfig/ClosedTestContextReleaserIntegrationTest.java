@@ -78,7 +78,10 @@ class ClosedTestContextReleaserIntegrationTest {
         return new WeakReference<>(parent);
     }
 
-    /** What a spy's real instance holds in a test context: a way back to the context. */
+    /**
+     * What a spy's real instance holds in a test context: a way back to the context. Mockito's inline maker would keep
+     * that instance in a map of the process.
+     */
     static class HoldsContext {
 
         final ApplicationContext context;

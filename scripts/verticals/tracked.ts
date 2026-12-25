@@ -19,6 +19,7 @@ export const sourcePath = new RegExp(
 function illustration(file: string) {
 	return (
 		file === "scripts/move-vertical.test.ts" ||
+		file === "scripts/verticals/settled-by-hand.json" ||
 		file === "scripts/check-configuration-reference.test.ts" ||
 		file === "webapp/src/stories/practice-detail-story-mock-data.ts" ||
 		file === "webapp/src/areas/reviews/admin/practice-reviews/fixtures.ts" ||

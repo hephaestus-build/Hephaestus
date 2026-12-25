@@ -101,7 +101,7 @@ A purge or claim with missing or invalid admission rolls back.
 
 Under the `prod` profile, the server does not migrate at start.
 It waits until the database holds every change set of its release, and writes nothing.
-A schema that is ahead of the server is correct: during a rollout, the previous release runs against the new schema.
+It also accepts a schema that is ahead of it, as in a [rolling upgrade](#rollouts-and-rollback).
 After 10 minutes, the server stops. Its error names the first change set that has not run.
 A migration that takes longer needs the [database maintenance](./maintenance#database-maintenance) procedure.
 
@@ -130,6 +130,7 @@ While the barrier is up, a server starts no new work of these kinds:
 
 - It claims no practice review, conversation turn, outbox action or provider event, and reserves no sync job.
 - It starts no repository lookup for product feedback, and no registration or removal of a provider resource.
+- It finishes no connection that a person starts at GitHub or Slack. The person starts it again after the migration.
 - It requests no sandbox. A sandbox that asks for its next run gets none.
 - A request that must send an outbox action at once gets `503` with `Retry-After: 60`, and sends nothing.
   A test email and a move of a report's issue are such requests. Try them again after the migration.
@@ -186,6 +187,9 @@ Make sure that no migration Job or process still runs.
 Then end the session with `SELECT pg_terminate_backend(<pid>);`. Its open change set rolls back, and the next migration runs it again.
 
 ### Rollouts and rollback
+
+This section applies to an upgrade from 1.0.0 or later.
+Before 1.0.0, use a [stopped upgrade](./upgrade#stopped-schema-upgrades), and restore the backup to go back.
 
 Between the migration and the end of the rollout, both releases use the new schema.
 The [expand/contract rule](/contributor/database-migration#expand-and-contract) keeps this safe.
@@ -256,7 +260,7 @@ The pool learns its limit of calls in flight. A new pool starts at 4.
 The limit rises while the provider serves every call. It falls after a refusal, and when the first tokens of calls arrive late.
 Conversation calls have an interactive reserve of a quarter of the limit.
 
-[AI providers](./ai-providers#6-sharing-provider-capacity) tells how to share a pool and set a ceiling.
+[AI providers](./ai-providers#6-sharing-provider-capacity) tells how to read the pools.
 [Call pools](/contributor/agent-runs#call-pools) gives the learned limit, the grant order and the leases.
 
 ### Provider breaker

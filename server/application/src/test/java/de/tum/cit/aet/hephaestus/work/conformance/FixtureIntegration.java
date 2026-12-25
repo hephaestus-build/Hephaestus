@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilitiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -30,8 +30,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
+import tools.jackson.databind.JsonNode;
 
 // A kind absent from production proves the framework is provider-neutral; persisted integration kinds still use a
 // shipped value.
@@ -135,7 +135,8 @@ final class FixtureIntegration {
                         Set.of(),
                         Set.of(),
                         Set.of(),
-                        Set.of());
+                        Set.of(),
+                        false);
             }
         };
     }
@@ -165,13 +166,8 @@ final class FixtureIntegration {
             }
 
             @Override
-            public String displayName() {
-                return "Fixture widget factory";
-            }
-
-            @Override
-            public Set<Capability> declaredCapabilities() {
-                return capabilities;
+            public Capabilities capabilities() {
+                return CapabilitiesFixture.declaring(capabilities);
             }
 
             @Override
@@ -181,34 +177,25 @@ final class FixtureIntegration {
         };
     }
 
-    static IntegrationMessageHandler handler(EventTypeKey key) {
-        return new IntegrationMessageHandler() {
+    static ProviderEventHandler<?> handler(EventTypeKey key) {
+        return new ProviderEventHandler<JsonNode>() {
             @Override
             public EventTypeKey key() {
                 return key;
             }
 
             @Override
-            public void onMessage(ProviderEvent msg) {}
+            public Class<JsonNode> payloadType() {
+                return JsonNode.class;
+            }
+
+            @Override
+            public void handle(JsonNode payload, EventAttempt attempt) {}
         };
     }
 
     static ItemDescriptorRegistry itemCatalog() {
         return new ItemDescriptorRegistry(List.of(descriptor()));
-    }
-
-    static ApiCredentialProvider credentialProvider() {
-        return new ApiCredentialProvider() {
-            @Override
-            public IntegrationKind kind() {
-                return KIND;
-            }
-
-            @Override
-            public Optional<CredentialBundle> resolve(IntegrationRef ref) {
-                return Optional.empty();
-            }
-        };
     }
 
     static SummaryWriter summaryWriter() {

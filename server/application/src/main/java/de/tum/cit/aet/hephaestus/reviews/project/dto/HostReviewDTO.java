@@ -96,7 +96,7 @@ public record HostReviewDTO(
         TRIVIAL
     }
 
-    private static <E extends Enum<E>> E code(Class<E> type, String name) {
+    static <E extends Enum<E>> E code(Class<E> type, String name) {
         try {
             return Enum.valueOf(type, name);
         } catch (IllegalArgumentException unknown) {

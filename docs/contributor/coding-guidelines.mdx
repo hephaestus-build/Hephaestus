@@ -48,7 +48,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 
 - Install dependencies with `vp install` at the repo root so optional binaries resolve.
 - Run `vp run check:webapp` and `vp run build:webapp` before opening a pull request.
-- Execute Vitest suites with `vp run test:webapp`. Add unit tests beside the feature you touched.
+- Execute Vitest suites with `vp run test:webapp`. Extend the tests of the feature you touched.
 - Keep Storybook stories in sync with design. Launch `vp run --filter webapp storybook:dev` when pairing with design reviews.
 - Keep route-only libraries out of the entry chunk. `webapp/AGENTS.md` § Routing explains the rule, and `build:webapp` enforces it.
 
@@ -79,21 +79,48 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
   `HttpDtoArchitectureTest` rejects `Optional<T>` because the generated client can treat the value as required.
 - Run `vp run gate:java-nullness` for the policy check and `cd server && ./gradlew :application:testClasses` for compiler analysis.
 
+### Request budgets
+
+An operation that is open to anyone or that is costly declares its limit on the controller method.
+`@RateLimited` names a budget from `RateLimit`. `@RateLimitExempt` gives the reason why the operation needs none.
+`RateLimitByDefaultArchTest` fails if such an operation has neither.
+The test takes an operation as costly in each of these cases:
+
+- It answers 202.
+- It answers with a plain number and documents no success code. The test cannot read the number.
+- It builds a file.
+- Its code can reach a call to a remote system, start a run of the agent, or request a review.
+- It creates, changes or starts a batch or a schedule of reviews.
+- It queues a failed event again.
+
+The test does not follow the services of Work that answer from the stored copy of a repository. `NOT_FOLLOWED` in the test lists them.
+These services ask the provider for what the copy does not hold. The test does not report an operation that reaches a provider only through them.
+If a new operation stores work that a scheduled job or an event listener does later, add its service method to `isCostly` in the test. The test cannot see that work by itself.
+
+Use the budget that fits the cost.
+An operation that stops work is exempt, so that a person can stop work after they spent the budget for starts.
+Operations with the same budget spend it together, so a person cannot start the same work twice as often from a second screen.
+
+Add a budget only when no existing one fits. A new budget needs its record component in `AuthRateLimitProperties` and its values in `application.yml`.
+Each budget also says whom it counts, and what happens to a request while the database cannot answer.
+Refuse the request if the work costs money or reads personal data. Let it pass if a refusal keeps people from signing in or from deleting their account.
+Some budgets of a sign-in refuse it anyway, such as `PASSKEY` and `HOST_SESSION`.
+
+Endpoints under `/internal/` are not in this rule, because the gateway of the sandboxes limits each run.
+
 ### Safe workflows
 
 - Configuration overrides stay in `application-*.yml`. Do not commit `application-local.yml`.
-- Share long-lived infrastructure in tests. Lean on Testcontainers and GitHub fixtures where possible.
 - After updating Liquibase migrations, run `vp run db:generate-erd-docs`. Regenerate OpenAPI and
   the REST client only when the HTTP API contract changes.
 - Run the affected [test tiers](./testing.mdx#gradle-recipes), including architecture checks when changing module boundaries.
-- Prefer integration tests that extend `BaseIntegrationTest`, or `AbstractWorkspaceIntegrationTest` for anything workspace-scoped, when you touch persistence logic. See [Testing](./testing.mdx).
 
 ## Webhook receiver (`server/.../connections/webhook/`)
 
 - `server/AGENTS.md` § Webhook receiver owns the layout, the role gate, the subject grammar, the
   ArchUnit guards and the JaCoCo floors.
 - The provider-specific verifiers and subject parsers are Spring-free and live with their provider,
-  under `connections/scm/github/webhook/` and `connections/scm/gitlab/webhook/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
+  under `connections/provider/github/webhook/` and `connections/provider/gitlab/webhook/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
   `server/application/src/test/resources/{github,gitlab}/`.
 - HMAC verification uses `MessageDigest.isEqual` (constant-time, length-tolerant).
 

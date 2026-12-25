@@ -36,7 +36,7 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
                             "ConsumerInboxPurge",
                             "ActionPurgeContributor",
                             "ConnectionPurgeContributor",
-                            "SlackWorkspacePurgeAdapter",
+                            "SlackPurgeContributor",
                             "MentorWorkspaceCleanup",
                             "PracticesWorkspacePurgeAdapter",
                             "PracticeWorkspacePurgeContributor",

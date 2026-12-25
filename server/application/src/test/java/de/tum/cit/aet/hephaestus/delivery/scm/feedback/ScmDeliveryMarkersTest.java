@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,15 +10,10 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.util.ArrayList;
@@ -38,11 +35,7 @@ class ScmDeliveryMarkersTest {
 
     @Test
     void readsOnlyWorkItems() {
-        var reader = new ScmDeliveryMarkers(
-                mock(RepositoryRepository.class),
-                mock(ActiveScmConnections.class),
-                mock(IdentityProviderLookup.class),
-                List.of());
+        var reader = new ScmDeliveryMarkers(mock(SourceConnections.class), List.of());
         assertThat(reader.reads(DeliveryMarkers.WorkItem.class)).isTrue();
         assertThat(reader.reads(DeliveryMarkers.SlackConversation.class)).isFalse();
     }
@@ -106,27 +99,16 @@ class ScmDeliveryMarkersTest {
             names = {"GITHUB", "GITLAB"})
     void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
         String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
-        var github = mock(ConnectionConfig.GitHubAppConfig.class);
-        var gitlab = mock(ConnectionConfig.GitLabConfig.class);
-        when(github.serverUrl()).thenReturn(origin);
-        when(gitlab.serverUrl()).thenReturn(origin);
-        ConnectionConfig config = kind == IntegrationKind.GITHUB ? github : gitlab;
-        var credential = mock(ActiveScm.class);
-        when(credential.kind()).thenReturn(kind);
-        when(credential.config()).thenReturn(config);
-        var connections = mock(ActiveScmConnections.class);
-        when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
-        when(connections.isCurrent(42L, credential)).thenReturn(true);
-        var providers = mock(IdentityProviderLookup.class);
-        when(providers.findId(IdentityProviderType.from(kind), origin)).thenReturn(Optional.of(17L));
-        var repositories = mock(RepositoryRepository.class);
-        when(repositories.findMonitoredPaths(42L, 123L, 17L)).thenReturn(List.of("group/project"));
+        var connection = kind == IntegrationKind.GITHUB ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin);
+        var connections = mock(SourceConnections.class);
+        when(connections.findForRequests(42L)).thenReturn(Optional.of(connection));
+        when(connections.isCurrent(42L, connection.fencingToken())).thenReturn(true);
         var adapter = mock(WorkMarkerReader.class);
         when(adapter.kind()).thenReturn(kind);
         var foreignBody = new AtomicReference<>("ordinary foreign comment");
         var authorKnown = new AtomicBoolean(true);
         doAnswer(call -> {
-                    Consumer<WorkMarkerReader.NativePart> collect = call.getArgument(2);
+                    Consumer<WorkMarkerReader.NativePart> collect = call.getArgument(3);
                     String marker = DeliveryKeys.workMarker(LANE, 12, KEY, "line-1");
                     collect.accept(WorkMarkerReader.NativePart.fromProvider(
                             "comment",
@@ -139,11 +121,15 @@ class ScmDeliveryMarkersTest {
                     return null;
                 })
                 .when(adapter)
-                .read(eq(credential), eq(new WorkMarkerReader.Target("group/project", 123L, 31, false)), any());
-        var reader = new ScmDeliveryMarkers(repositories, connections, providers, List.of(adapter));
+                .read(
+                        eq(42L),
+                        eq(connection),
+                        eq(new WorkMarkerReader.Target("group/project", 123L, 31, false)),
+                        any());
+        var reader = new ScmDeliveryMarkers(connections, List.of(adapter));
 
         String provider = kind == IntegrationKind.GITHUB ? "github" : "gitlab";
-        var target = new DeliveryMarkers.WorkItem(provider + ":123#31");
+        var target = new DeliveryMarkers.WorkItem(provider + ":123#31", origin, "group/project");
         assertThat(reader.read(42L, target))
                 .isEqualTo(new DeliveryMarkers.Complete(List.of(new DeliveryMarkers.Marker(
                         KEY,
@@ -156,7 +142,9 @@ class ScmDeliveryMarkersTest {
                         List.of(),
                         false,
                         DeliveryMarkers.NoteForm.FILE))));
-        assertThat(reader.read(42L, new DeliveryMarkers.WorkItem(provider + ":124#31")))
+        assertThat(reader.read(
+                        42L,
+                        new DeliveryMarkers.WorkItem(provider + ":123#31", "https://other.example", "group/project")))
                 .isEqualTo(new DeliveryMarkers.Incomplete("no-binding"));
 
         for (String body :

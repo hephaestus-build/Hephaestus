@@ -45,13 +45,22 @@ on:
         required: false
         type: string
         default: "[]"
+      affected_integration:
+        description: "The integration classes beside a ready pull request's changed Java files, comma-separated (docs/contributor/ci-cd.mdx § Server suites on pull requests)"
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   INTEGRATION_COUNT: "8"
   SERVER_BUILD_ARTIFACT: server-build-${{ github.run_id }}
-  # The suites run the package job's compiled classes. docs/contributor/ci-cd.mdx § Build once says why.
+  SERVER_TEST_CLASSES_ARTIFACT: server-test-classes-${{ github.run_id }}
+  # The suites run the package job's main classes and the test classes that were compiled beside it.
+  # docs/contributor/ci-cd.mdx § Build once says why.
   ORG_GRADLE_PROJECT_packagedServer: "true"
 
 jobs:
@@ -63,28 +72,33 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       TEST_TIER: unit
     steps: &verification-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-caches
       - uses: ./.github/actions/restore-server-build
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
-      - name: Verify test tier and shard discovery
+          phase: wait
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
+      # server/gradle.properties allows two workers, for a contributor's machine. This runner has four cores.
+      - name: Verify test tier and shard discovery, and run the architecture tests
         if: env.TEST_TIER == 'architecture'
-        run: vp run test:server:selection
-      # The unit tier also checks the coverage floors.
-      - name: Run the tier's tests
-        env:
-          TASK: test:server:${{ env.TEST_TIER }}
-        run: vp run "$TASK"
+        run: vp run test:server:selection :application:architectureTest --max-workers=4
+      # This also checks the coverage floors.
+      - name: Run the unit tests
+        if: env.TEST_TIER == 'unit'
+        run: vp run test:server:unit --max-workers=4
       - name: Record server architecture counts
         if: env.TEST_TIER == 'architecture' && success()
         run: node scripts/check-architecture-debt.ts --snapshot > server/application/build/spring-modulith-docs/architecture.json
@@ -128,7 +142,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       TEST_TIER: architecture
     steps: *verification-steps
@@ -141,7 +154,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "review"
     steps: &integration-steps
@@ -154,6 +166,11 @@ jobs:
           base-sha: ${{ inputs.postgres_base_sha }}
           image-changed: ${{ inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -168,7 +185,8 @@ jobs:
       - uses: ./.github/actions/setup-caches
       - uses: ./.github/actions/restore-server-build
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
@@ -189,7 +207,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
         with:
-          name: "Test Results - Integration (${{ env.INTEGRATION_SHARD == 'review' && 'review' || format('{0} of {1}', env.INTEGRATION_SHARD, env.INTEGRATION_COUNT) }})"
+          name: "Test Results - Integration (${{ (env.INTEGRATION_SHARD == 'review' || env.INTEGRATION_SHARD == 'affected') && env.INTEGRATION_SHARD || format('{0} of {1}', env.INTEGRATION_SHARD, env.INTEGRATION_COUNT) }})"
           path: "server/application/build/test-results/integrationTest/TEST-*.xml"
           reporter: java-junit
           list-suites: failed
@@ -217,6 +235,21 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The integration classes beside the changed Java files, which the merge group would first run.
+  # Detect changes selects them within a time budget (scripts/affected-integration-tests.ts).
+  server-integration-affected:
+    name: Integration (affected)
+    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' && inputs.full_integration != 'true' && inputs.affected_integration != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      INTEGRATION_SHARD: "affected"
+      HEPHAESTUS_INTEGRATION_AFFECTED: ${{ inputs.affected_integration }}
+    steps: *integration-steps
+
   server-integration-1:
     name: Integration (1 of 8)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
@@ -225,7 +258,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "1"
     steps: *integration-steps
@@ -238,7 +270,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "2"
     steps: *integration-steps
@@ -251,7 +282,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "3"
     steps: *integration-steps
@@ -264,7 +294,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "4"
     steps: *integration-steps
@@ -277,7 +306,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "5"
     steps: *integration-steps
@@ -290,7 +318,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "6"
     steps: *integration-steps
@@ -303,7 +330,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "7"
     steps: *integration-steps
@@ -316,7 +342,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "8"
     steps: *integration-steps

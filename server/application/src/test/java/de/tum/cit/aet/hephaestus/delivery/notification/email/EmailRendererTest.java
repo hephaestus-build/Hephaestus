@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackSu
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -27,9 +28,15 @@ class EmailRendererTest extends BaseUnitTest {
                         "GitHub",
                         "description",
                         "Reconnect GitHub",
+                        "alert",
+                        "CREDENTIAL_REFUSED",
+                        "path",
+                        "/admin/integrations/scm",
+                        "providerUrl",
+                        "",
                         "unsubscribeUrl",
                         "https://hephaestus.example/unsubscribe"));
-        String link = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/admin/settings";
+        String link = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/admin/integrations/scm";
         assertThat(email.text()).contains(link);
         assertThat(email.html()).contains(link);
     }
@@ -65,6 +72,12 @@ class EmailRendererTest extends BaseUnitTest {
                                 "/admin/audit",
                                 "workspaceSlug",
                                 "delivery-team");
+                    case WORKSPACE_CLOSED ->
+                        Map.of(
+                                "summary",
+                                "The workspace “Delivery team” closed on 10 November 2026 at 14:05 UTC.",
+                                "workspaceSlug",
+                                "delivery-team");
                     case WORKSPACE_ALERT ->
                         Map.of(
                                 "integration",
@@ -74,7 +87,13 @@ class EmailRendererTest extends BaseUnitTest {
                                 "workspaceSlug",
                                 "delivery-team",
                                 "description",
-                                "The installation was suspended.");
+                                "The installation was suspended.",
+                                "alert",
+                                "PROVIDER_SUSPENDED",
+                                "path",
+                                "/admin/settings",
+                                "providerUrl",
+                                "https://github.com/settings/installations");
                 });
         String unsubscribeUrl = EmailTestSupport.WEBAPP_URL + "/unsubscribe?token=opaque-token";
         if (kind.optional()) model.put("unsubscribeUrl", unsubscribeUrl);
@@ -85,13 +104,13 @@ class EmailRendererTest extends BaseUnitTest {
             case ROLE_CHANGED -> "/w/delivery-team/admin/audit";
             case PRODUCT_FEEDBACK -> "/admin/feedback";
             case PRODUCT_FEEDBACK_UPDATE -> "/product-feedback";
-            case WORKSPACE_ALERT -> "/w/delivery-team/admin/settings";
+            case WORKSPACE_ALERT, WORKSPACE_CLOSED -> "/w/delivery-team/admin/settings";
         };
         String actionUrl = EmailTestSupport.WEBAPP_URL + actionPath;
         assertThat(rendered.text()).contains(actionUrl);
         assertThat(rendered.html()).contains("href=\"" + actionUrl + "\"");
         for (var entry : model.entrySet()) {
-            if (entry.getKey().equals("feedbackKind") || entry.getKey().equals("updateKind")) continue;
+            if (Set.of("feedbackKind", "updateKind", "alert").contains(entry.getKey())) continue;
             Object value = entry.getValue();
             if (value instanceof Boolean) continue;
             assertThat(rendered.text()).contains(value.toString());

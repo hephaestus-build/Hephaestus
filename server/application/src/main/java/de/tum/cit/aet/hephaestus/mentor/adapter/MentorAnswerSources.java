@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSources;
+import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -21,9 +22,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reads an answer's sources from the basis edges of the attempt that wrote it, and rechecks each one. Only a goal has
- * a recheck today. The unit that first records another kind for a personal attempt adds its recheck here, and until
- * then that kind reads as not available.
+ * Reads an answer's sources from the basis edges of the attempt or the conversation turn that wrote it, and rechecks
+ * each one. Only a goal has a recheck today. The unit that first records another kind for a personal attempt adds its
+ * recheck here, and until then that kind reads as not available.
  */
 @Component
 @ConditionalOnServerRole
@@ -31,32 +32,37 @@ import org.springframework.transaction.annotation.Transactional;
 class MentorAnswerSources implements AnswerSources {
 
     private final MentorAttemptBasisEdgeRepository edges;
-    private final KeptGoals goals;
+    private final PersonalGoals goals;
+    private final ConversationBasis conversationBasis;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
-    public Map<UUID, List<Source>> of(long accountId, Collection<UUID> basisIds) {
+    public Map<UUID, List<Source>> of(long workspaceId, long accountId, Collection<UUID> basisIds) {
         if (basisIds.isEmpty()) return Map.of();
         Map<UUID, Set<Ref>> read = new HashMap<>();
         for (var edge : edges.personalEdges(accountId, basisIds)) {
             read.computeIfAbsent(edge.getAttempt(), attempt -> new LinkedHashSet<>())
                     .add(new Ref(BasisKind.valueOf(edge.getKind()), edge.getRefId()));
         }
+        // A turn of the conversation records its goal beside its other sources.
+        conversationBasis
+                .goalsOf(workspaceId, basisIds)
+                .forEach((basis, goal) -> read.computeIfAbsent(basis, attempt -> new LinkedHashSet<>())
+                        .add(new Ref(BasisKind.GOAL, goal)));
         if (read.isEmpty()) return Map.of();
-        List<String> goalIds = read.values().stream()
-                .flatMap(Set::stream)
-                .filter(ref -> ref.kind() == BasisKind.GOAL)
-                .map(Ref::id)
-                .distinct()
-                .toList();
-        Set<String> kept = goalIds.isEmpty() ? Set.of() : goals.kept(accountId, goalIds);
+        boolean goalRead = read.values().stream().flatMap(Set::stream).anyMatch(ref -> ref.kind() == BasisKind.GOAL);
+        @Nullable UUID kept = goalRead ? goals.keptGoalId(accountId) : null;
         Map<UUID, List<Source>> sources = new HashMap<>();
         read.forEach((basis, refs) -> {
             List<Source> list = new ArrayList<>(refs.size());
             for (Ref ref : refs) {
                 AnswerSourceKind kind = shown(ref.kind());
                 if (kind != null) {
-                    list.add(new Source(kind, ref.kind() == BasisKind.GOAL && kept.contains(ref.id())));
+                    list.add(new Source(
+                            kind,
+                            ref.kind() == BasisKind.GOAL
+                                    && kept != null
+                                    && ref.id().equals(kept.toString())));
                 }
             }
             sources.put(basis, List.copyOf(list));

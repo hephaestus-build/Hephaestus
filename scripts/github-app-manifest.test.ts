@@ -4,14 +4,14 @@
  * subscription it adds ahead of a consumer can crowd older failures out of the redelivery scan.
  */
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { glob, readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import { asRecord, asString, asStringArray, parseJson } from "./lib/json.ts";
 
 const PAGE = "docs/admin/github-app-permissions.mdx";
 const EVENT_TYPES =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/connections/scm/github/common/GitHubEventType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/connections/provider/github/GitHubEventType.java";
 
 /**
  * GitHub delivers these to every App whether the registration asks for them or not, and offers them
@@ -34,6 +34,70 @@ const LEVELS = new Map([
 	["Read", "read"],
 	["Read & write", "write"],
 ]);
+
+const GRAPHQL =
+	"server/generated-clients/src/main/resources/graphql/github/{operations,fragments}/*.graphql";
+const GITHUB_JAVA = "server/application/src/main/java/**/github/**/*.java";
+
+/**
+ * What shows that a feature needs the permission: a field of a GraphQL document, a REST path, or an event that the
+ * manifest subscribes to. GitHub's schema does not name the permission of a field, so this table does.
+ */
+const USES = new Map<string, { field: RegExp; path?: RegExp; event?: RegExp }>([
+	["metadata", { field: /\brepository\(owner:/u }],
+	// Only the commit sync asks for this. The check runs are also read through a commit, without this permission.
+	["contents", { field: /\bcommittedViaWeb\b/u }],
+	["pull_requests", { field: /\baddPullRequestReview\(/u }],
+	["issues", { field: /\baddComment\(/u }],
+	["members", { field: /\bmembersWithRole\b/u }],
+	["issue_types", { field: /\bissueTypes\b/u }],
+	["checks", { field: /\bcheckRuns\b|\bCheckRun\b/u }],
+	["statuses", { field: /\bStatusContext\b/u }],
+	[
+		"actions",
+		{
+			field: /\bworkflow(?:Run)?\b/u,
+			path: /\/actions\/|\/environments\b/u,
+			event: /^workflow_(?:run|job)$/u,
+		},
+	],
+	[
+		"deployments",
+		{
+			field: /\b(?:latestD|d)eployments?\b/u,
+			path: /\/deployments\b/u,
+			event: /^deploy(?:ment|_key$)/u,
+		},
+	],
+	["merge_queues", { field: /merge_?queue/iu, path: /\/merge-queue\b/u, event: /^merge_/u }],
+	[
+		"vulnerability_alerts",
+		{
+			field: /\bvulnerabilityAlerts?\b/u,
+			path: /\/dependabot\//u,
+			event: /^dependabot_alert$/u,
+		},
+	],
+	[
+		"secret_scanning_alerts",
+		{
+			field: /\bsecretScanning/u,
+			path: /\/secret-scanning\//u,
+			event: /^secret_scanning_(?:alert|scan)/u,
+		},
+	],
+	[
+		"security_events",
+		{ field: /\bcodeScanning/u, path: /\/code-scanning\//u, event: /^code_scanning_/u },
+	],
+]);
+
+/** Held permissions that {@link USES} has no pattern for, so the test cannot see a feature that needs one. */
+const WITHOUT_PATTERN = new Set(["administration", "issue_fields", "organization_copilot_metrics"]);
+
+// A string is matched first, so a media type or a URL in it does not start a comment.
+const JAVA_STRING_OR_COMMENT =
+	/(?<literal>"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\/|\/\/.*$/gmu;
 
 /** Each manifest level grants the ones before it. */
 const LEVEL_ORDER = ["read", "write", "admin"];
@@ -101,16 +165,81 @@ const manifest = asRecord(
 const permissions = asRecord(manifest.default_permissions, "default_permissions");
 const events = asStringArray(manifest.default_events, "default_events");
 
-void test("the manifest grants exactly the permissions the tables explain", () => {
-	const explained = new Map([
-		...grants("Required permissions"),
-		...grants("Provisioned permissions"),
-	]);
-
+void test("the manifest grants exactly the required permissions", () => {
 	assert.deepEqual(
 		new Map(Object.entries(permissions).map(([key, level]) => [key, asString(level, key)])),
-		explained,
-		"the permission tables and the manifest must name the same grants at the same levels",
+		grants("Required permissions"),
+		"the permission table and the manifest must name the same grants at the same levels",
+	);
+});
+
+async function sources(pattern: string): Promise<string[]> {
+	const found: string[] = [];
+	for await (const path of glob(pattern)) {
+		found.push(await readFile(path, "utf8"));
+	}
+	assert.notEqual(found.length, 0, `${pattern} matches no file`);
+	return found;
+}
+
+/** The operations and fragments that a Java class names, and the fragments that those spread. */
+function sentDocuments(files: string[], java: string[]): string[] {
+	const named = new Map(
+		files.map((text) => {
+			const name = /^(?:query|mutation|fragment) (?<name>\w+)/mu.exec(text)?.groups?.name;
+			return [asString(name, "document name"), text];
+		}),
+	);
+	const sent = new Set(
+		[...named.keys()].filter((name) => java.some((text) => text.includes(`"${name}"`))),
+	);
+	// A set visits what the loop adds, because a fragment can spread another one.
+	for (const name of sent) {
+		for (const spread of (named.get(name) ?? "").matchAll(/\.{3}(?<name>\w+)/gu)) {
+			sent.add(asString(spread.groups?.name, "fragment name"));
+		}
+	}
+	return [...sent].flatMap((name) => named.get(name) ?? []);
+}
+
+void test("a feature uses each required permission, and none uses a held one", async () => {
+	const required = grants("Required permissions");
+	assert.deepEqual(
+		new Set([...USES.keys(), ...WITHOUT_PATTERN]),
+		new Set([...required.keys(), ...grants("Held permissions").keys()]),
+		"each permission of the page names what uses it",
+	);
+	const classes = await sources(GITHUB_JAVA);
+	const java = classes.map((text) => text.replaceAll(JAVA_STRING_OR_COMMENT, "$<literal>"));
+	// Some readers hold their GraphQL document in a Java string, which a brace tells from other text.
+	const embedded = java
+		.map((text) => text.replaceAll(/"\s*\+\s*"/gu, ""))
+		.flatMap((text) => text.match(JAVA_STRING_OR_COMMENT) ?? [])
+		.filter((literal) => literal.includes("{"));
+	const files = await sources(GRAPHQL);
+	// A comment can name a field that the document leaves out on purpose.
+	const documents = [...embedded, ...sentDocuments(files, java)].map((text) =>
+		text.replaceAll(/#.*$/gmu, ""),
+	);
+
+	const used = new Map<string, string>();
+	for (const [key, { field, path, event }] of USES) {
+		const users = documents.filter((text) => field.test(text));
+		if (users.some((text) => /^[\s"]*mutation\b/mu.test(text))) {
+			used.set(key, "write");
+		} else if (
+			users.length > 0 ||
+			java.some((text) => path?.test(text) === true) ||
+			events.some((name) => event?.test(name) === true)
+		) {
+			used.set(key, "read");
+		}
+	}
+
+	assert.deepEqual(
+		used,
+		required,
+		"a required permission without a user asks for too much; a held one with a user belongs to the required table",
 	);
 });
 

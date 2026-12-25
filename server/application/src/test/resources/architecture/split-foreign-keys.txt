@@ -1,7 +1,0 @@
-# debt: shrink-only
-# Foreign keys that a module split exposed, and each key between two modules that declare each other.
-# A reason names the cause. Remove the entry when the key goes away or the cycle closes.
-# A new key needs its own reason. The gate refuses an empty reason and a reason that another entry already gives.
-# New keys are accepted only while this list has more than 10 entries, its length before the ten-owner move.
-sfk_llm_usage_event_review: llm_usage_event (aimodels) -> review (reviews) | AI Models stores the review that a call was made for. The target map has no edge to Reviews.
-sfk_review_setup_practice_practice: review_setup_practice (workspaces) -> practice (practices) | Workspaces owns the setup of a review and stores the chosen practices. The target map has no edge to Practices.

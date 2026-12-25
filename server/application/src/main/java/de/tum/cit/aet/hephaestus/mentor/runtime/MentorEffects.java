@@ -13,6 +13,7 @@ import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.unprompt
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -49,6 +50,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -72,7 +74,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * that a recovery scan ingests again repeats no effect. An answer covers its source in the same transaction
  * ({@link ReplyCoverage}): a source that another post answers gets no second answer. It runs in its caller's transaction, after the caller's
  * owner and request locks. It locks no live outbox action, because the wire proof takes the action first: only
- * {@link #holdNotice} locks the ended action of a notice that is gone or ended, before intake captures authority.
+ * {@link #holdNotice} locks the ended action of a notice that is gone or ended, before intake captures authority. The
+ * notice's next intent then starts a new revision of that action.
  */
 @Component
 @ConditionalOnServerRole
@@ -89,6 +92,9 @@ class MentorEffects {
 
     static final int MAX_ATTEMPTS = 3;
 
+    private static final Set<ActionState> ANY_END =
+            Set.of(ActionState.DONE, ActionState.UNCERTAIN, ActionState.FAILED, ActionState.CANCELLED);
+
     /** How long a retract may take. An erasure waits for its retracts this long at most. */
     static final Duration RETRACT_DEADLINE = Duration.ofDays(7);
 
@@ -104,6 +110,7 @@ class MentorEffects {
     private final MentorEffectRepository effects;
     private final MentorPlaceRepository places;
     private final AgentActions actions;
+    private final ActionRevisions revisions;
     private final MentorAuthorization authorization;
     private final ReplyCoverage coverage;
     private final ReplyCoverageRepository coverageRows;
@@ -127,10 +134,10 @@ class MentorEffects {
 
     /**
      * Locks the person's notice on the binding before intake captures authority, as the wire proof takes the notice
-     * before the authority guard. After the capture, intake only inserts. Every answer on the binding waits for a
-     * delivered notice, so a notice that failed, expired or stayed unconfirmed would hold them back for good: it is
-     * deleted here, and the question writes a new one. Its ended action goes too, and so does one whose notice an
-     * erasure deleted, because the new action takes the same key.
+     * before the authority guard. After the capture, intake takes no other lock on the outbox. Every answer on the
+     * binding waits for a delivered notice, so a notice that failed, expired or stayed unconfirmed would hold them back
+     * for good: it is deleted here, and the question writes a new one. The new notice takes the same key, so its ended
+     * action is locked here too, also one whose notice an erasure deleted.
      *
      * @return whether the person has a notice on the binding that is delivered or still due
      */
@@ -141,7 +148,7 @@ class MentorEffects {
         if (state.isPresent() && !ENDED.equals(state.get())) return true;
         // A notice that an erasure's retract still names stays until the erasure deletes both.
         if (state.isPresent() && effects.deleteEndedNotice(account, key) == 0) return true;
-        actions.forgetEnded(binding.workspaceId(), List.of(key));
+        revisions.lockByKeys(binding.workspaceId(), List.of(key));
         return false;
     }
 
@@ -153,8 +160,9 @@ class MentorEffects {
     /**
      * Re-arms a retention notice whose end can pass by trying again, in the outbox's end transaction, while an answer
      * on its binding waits for it: one not yet sent, or a question still being answered (MENTOR-RUNTIME-CONTRACT §
-     * Effects, the B7 done-when). The notice and its ended action are replaced by a new notice under the same key, on
-     * the same route, due after {@link #REARM_DELAY}, and every waiting answer then waits on it. The caller decides
+     * Effects, the B7 done-when). The notice is replaced by a new one under the same key, on the same route, due
+     * after {@link #REARM_DELAY}, and every waiting answer then waits on it. Its action, which this transaction has just
+     * ended, starts a new revision. The caller decides
      * which ends pass by trying again; another refusal waits for the next question, which re-arms the notice at intake
      * with a fresh stamp. With no answer waiting, the next question re-arms it too. A notice that an erasure's retract
      * names stays, and an erasure retracts a re-armed notice rather than withdrawing it, so a post that the earlier
@@ -168,8 +176,6 @@ class MentorEffects {
         String key = ended.getEffectKey();
         if (!effects.answerWaits(account, ended.getRouteConnectionId())) return false;
         if (effects.deleteEndedNotice(account, key) == 0) return false;
-        // The ended action is this transaction's own: the outbox ends it before it settles the effect.
-        actions.forgetEnded(ended.getWorkspaceId(), List.of(key));
         var notice = new NewEffect(
                 UUID.randomUUID(),
                 account,
@@ -254,7 +260,7 @@ class MentorEffects {
      * action has not started; one that runs is refused by the wire proof against the settled request.
      *
      * <p>The terminal effect is written only while the asker's authority holds, under the guards that its recheck
-     * takes. The Slack disconnect takes the binding guard before it erases the outbox, so no action is written after
+     * takes. The Slack disconnect locks the connection before it erases the outbox, so no action is written after
      * that erasure. An asker who lost their authority gets no post, as the wire proof would refuse it. A busy guard
      * fails the caller's transaction for a retry.
      *
@@ -461,17 +467,20 @@ class MentorEffects {
             if (effects.insertRetract(retract) == 1) {
                 // Its own lane: the proof holds a retract while its original is unsettled. A retract keeps its key form
                 // until the Slack transport keys it by its original's delivery key.
-                enqueue(
+                attach(
                         id,
                         owner,
-                        ActionRequest.keyedByIdempotency(
-                                ActionKind.MENTOR_EFFECT,
-                                original.getWorkspaceId(),
-                                key,
-                                key,
-                                payload(id),
-                                options(account, deadline, writtenAt)),
-                        Duration.ZERO);
+                        key,
+                        actions.enqueueNew(
+                                ActionRequest.keyedByIdempotency(
+                                                ActionKind.MENTOR_EFFECT,
+                                                original.getWorkspaceId(),
+                                                key,
+                                                key,
+                                                payload(id),
+                                                options(account, deadline, writtenAt))
+                                        .removing(),
+                                Duration.ZERO));
             }
         }
     }
@@ -506,22 +515,27 @@ class MentorEffects {
     private boolean write(NewEffect effect, String lane, Duration delay, Instant sourceTime) {
         if (effects.insert(effect) != 1) return false;
         var options = options(effect.account(), effect.deadline(), sourceTime);
-        enqueue(
+        var request = new ActionRequest(
+                ActionKind.MENTOR_EFFECT,
+                effect.workspace(),
+                lane,
+                effect.key(),
+                effect.key(),
+                payload(effect.id()),
+                options.subjectAccountId(),
+                options.maxAttempts(),
+                options.expiresAt(),
+                options.nativeRecipient(),
+                options.restoreScope());
+        // Only the retention notice's key repeats: a notice that ended undelivered, or that an erasure removed, is
+        // wanted again after any end.
+        attach(
                 effect.id(),
                 OwnerKind.PERSONAL,
-                new ActionRequest(
-                        ActionKind.MENTOR_EFFECT,
-                        effect.workspace(),
-                        lane,
-                        effect.key(),
-                        effect.key(),
-                        payload(effect.id()),
-                        options.subjectAccountId(),
-                        options.maxAttempts(),
-                        options.expiresAt(),
-                        options.nativeRecipient(),
-                        options.restoreScope()),
-                delay);
+                effect.key(),
+                EffectKind.RETENTION_NOTICE.name().equals(effect.kind())
+                        ? revisions.enqueueAgain(request, delay, ANY_END)
+                        : actions.enqueueNew(request, delay));
         return true;
     }
 
@@ -534,12 +548,11 @@ class MentorEffects {
         return JsonNodeFactory.instance.objectNode().put("effectId", effect.toString());
     }
 
-    /** One {@link ActionKind#MENTOR_EFFECT} action for the effect, keyed by its key, and its id on the effect. */
-    private void enqueue(UUID effect, OwnerKind owner, ActionRequest request, Duration delay) {
-        String key = request.idempotencyKey();
-        // Only a notice's key repeats, and holdNotice forgot its ended action. A live one fails the caller for a retry.
-        UUID action = actions.enqueueNew(request, delay)
-                .orElseThrow(() -> new IllegalStateException("The effect key " + key + " has a live action"));
+    /** Puts the id of its {@link ActionKind#MENTOR_EFFECT} action on the effect. */
+    private void attach(UUID effect, OwnerKind owner, String key, Optional<UUID> enqueued) {
+        // A key that another action holds fails the caller for a retry.
+        UUID action =
+                enqueued.orElseThrow(() -> new IllegalStateException("The effect key " + key + " has another action"));
         if (effects.attach(effect, owner.name(), action) != 1) {
             throw new IllegalStateException("The effect " + effect + " did not take its action");
         }

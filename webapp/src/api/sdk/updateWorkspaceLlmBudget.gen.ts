@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Set or clear this workspace's monthly cap on its own-provider LLM spend
+ * Choose this workspace's monthly budget on its own-provider LLM spend: an amount, or no limit
  */
 export const updateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateWorkspaceLlmBudgetData, ThrowOnError>,

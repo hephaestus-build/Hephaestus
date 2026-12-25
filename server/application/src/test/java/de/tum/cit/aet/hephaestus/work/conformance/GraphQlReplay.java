@@ -15,6 +15,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import reactor.core.publisher.Mono;
 
 /** Replay the final HTTP replies, after transport retries. Keep the application's documents and response codecs. */
@@ -43,6 +44,15 @@ final class GraphQlReplay implements GraphQlClientInterceptor {
                         builder -> builder.filters(filters -> filters.addFirst((request, next) -> Mono.just(reply()))))
                 .interceptor(this)
                 .build();
+    }
+
+    /** For a client that repeats a reply itself, so {@link #serve} names each reply that it gets. */
+    ExchangeFunction replies() {
+        return request -> Mono.fromSupplier(this::reply);
+    }
+
+    HttpGraphQlClient recorded(HttpGraphQlClient client) {
+        return client.mutate().interceptor(this).build();
     }
 
     void serve(String... names) {

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
@@ -11,8 +12,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
+import de.tum.cit.aet.hephaestus.mentor.memory.GoalForAnswer;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -25,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
@@ -44,17 +46,18 @@ public class TurnSituation {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE yyyy-MM-dd", Locale.ENGLISH);
     private static final DateTimeFormatter OFFSET = DateTimeFormatter.ofPattern("xxx", Locale.ENGLISH);
-    private static final String CLOSE = "</situation>";
+    static final String CLOSE = "</situation>";
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private final ConversationSituation situations;
     private final AccountDirectory accounts;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry profiles;
     private final IdentityProviderLookup providers;
-    private final IntegrationManifestRegistry manifests;
     private final Clock clock;
     private final ConversationAnchors attachments;
     private final RunModelRoutes routes;
+    private final TurnGoal goals;
 
     /**
      * The developer's time zone, which every time in a turn's context is in. Only a turn with full access may read it:
@@ -62,6 +65,11 @@ public class TurnSituation {
      */
     ZoneId zone(TurnAttempt turn) {
         return accounts.timeZone(turn.accountId()).orElse(AccountDirectory.DEFAULT_TIME_ZONE);
+    }
+
+    /** The goal that this turn may use now. Only a turn with full access may read it. */
+    Optional<GoalForAnswer> goal(TurnAttempt turn) {
+        return goals.of(turn);
     }
 
     /** Neither workspace documents nor the grant categories require account identities or attachments. */
@@ -80,7 +88,9 @@ public class TurnSituation {
             TurnAttempt turn,
             ZoneId zone,
             ConversationTurnAdmission.Route model,
+            Optional<GoalForAnswer> goal,
             List<ConversationBasis.Source> sources) {
+        goal.ifPresent(kept -> sources.add(ConversationBasis.Source.goal(kept.id())));
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         // The admitted model receives this text, so it alone decides whether team work may be in it.
         boolean onTeamModel = routes.isTeamModel(
@@ -89,11 +99,23 @@ public class TurnSituation {
         int close = situation.lastIndexOf(CLOSE);
         return situation.substring(0, close)
                 + identity(turn.accountId())
+                + goal(goal)
                 + calendar(zone)
                 + attachments
                         .situation(turn.workspaceId(), turn.turnId(), turn.accountId(), onTeamModel, sources)
                         .orElse("")
                 + situation.substring(close);
+    }
+
+    /**
+     * The goal's current words. The situation is never stored, so an edit or a Forget takes effect at the next turn. The
+     * other line keeps a goal that an earlier answer named from being taken as current.
+     */
+    private static String goal(Optional<GoalForAnswer> goal) {
+        return goal.map(kept -> "Their saved goal, in their own words: \""
+                        + WHITESPACE.matcher(kept.words()).replaceAll(" ").strip()
+                        + "\". Let it steer what you suggest when it fits their question. Otherwise leave it out.\n")
+                .orElse("No saved goal is in use here now.\n");
     }
 
     private String identity(long accountId) {
@@ -105,12 +127,12 @@ public class TurnSituation {
         Map<GitProviderRegistry.IdentityKey, GitProviderRegistry.IdentityProfile> known =
                 profiles.profiles(links.stream()
                         .map(link -> new GitProviderRegistry.IdentityKey(
-                                link.providerId(), link.providerUserKey(), link.teamKey()))
+                                link.providerId(), link.providerUserKey(), link.providerTeamId()))
                         .toList());
         Set<String> handles = new LinkedHashSet<>();
         for (AccountIdentityQuery.IdentityView link : links) {
-            GitProviderRegistry.IdentityProfile profile = known.get(
-                    new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.teamKey()));
+            GitProviderRegistry.IdentityProfile profile = known.get(new GitProviderRegistry.IdentityKey(
+                    link.providerId(), link.providerUserKey(), link.providerTeamId()));
             String handle = profile == null ? null : profile.login() != null ? profile.login() : profile.displayName();
             if (handle != null && !handle.isBlank()) {
                 providers
@@ -137,7 +159,7 @@ public class TurnSituation {
     }
 
     private String label(IdentityProviderLookup.@Nullable Provider provider) {
-        var kind = provider == null ? null : provider.kind();
-        return kind == null ? "Account" : manifests.displayName(kind);
+        var kind = provider == null ? null : IntegrationKind.of(provider.type());
+        return kind == null ? "Account" : kind.displayName();
     }
 }

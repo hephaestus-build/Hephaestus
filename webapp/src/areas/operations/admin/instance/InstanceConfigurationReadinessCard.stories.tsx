@@ -34,7 +34,7 @@ const satisfied = [
 	fact("external.base-url", "hephaestus.host-url", "external-url", {
 		explanation: "A root HTTPS origin without credentials, query, or fragment is required.",
 	}),
-	fact("webhook.shared-secret", "hephaestus.webhook.secret", "webhooks", {
+	fact("github.webhook-secret", "hephaestus.integration.github.webhook-secret", "webhooks", {
 		roles: ["SERVER"],
 		explanation: "A webhook secret of at least 32 printable ASCII characters is required.",
 	}),

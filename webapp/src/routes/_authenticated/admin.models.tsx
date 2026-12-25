@@ -7,18 +7,24 @@ import {
 	warnUntestedToolChoice,
 } from "@/areas/ai-models/lib/llm-tool-choice-test";
 import { DocLink } from "@/components/common/DocLink";
-import { readRetry } from "@/components/common/panel-state";
+import { panelState, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
+	adminCompleteLlmModelPriceMutation,
 	adminCreateLlmConnectionMutation,
+	adminClearNewWorkspaceLlmBudgetMutation,
 	adminCreateLlmModelMutation,
 	adminDeleteLlmConnectionMutation,
 	adminDeleteLlmModelMutation,
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
+	adminGetNewWorkspaceLlmBudgetOptions,
+	adminGetNewWorkspaceLlmBudgetQueryKey,
 	adminGetPersonalAiSettingsOptions,
 	adminGetPersonalAiSettingsQueryKey,
+	adminListIncompleteLlmModelPricesOptions,
+	adminListIncompleteLlmModelPricesQueryKey,
 	adminListLlmConnectionsOptions,
 	adminListLlmConnectionsQueryKey,
 	adminListLlmModelsOptions,
@@ -32,12 +38,14 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
+	adminUpdateNewWorkspaceLlmBudgetMutation,
 	adminUpdatePersonalAiSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
 	LlmConnection,
 	LlmModel,
+	NewWorkspaceBudget,
 	UpdateInstanceLlmSettingsRequest,
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
@@ -46,9 +54,15 @@ import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { AdminLlmConnectionFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmConnectionFormDialog";
 import { AdminLlmConnectionsTable } from "@/areas/ai-models/admin/instance-llm/AdminLlmConnectionsTable";
 import { AdminLlmModelAccessDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelAccessDialog";
+import { AdminLlmModelCacheRatesDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelCacheRatesDialog";
 import { AdminLlmModelFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/areas/ai-models/admin/instance-llm/InstanceLlmSettingsCard";
+import {
+	InstanceNewWorkspaceBudgetCard,
+	type NewWorkspaceBudgetState,
+} from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
+import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
 import {
 	PersonalAiSettingsCard,
 	type PersonalAiSettingsState,
@@ -79,6 +93,7 @@ export const Route = createFileRoute("/_authenticated/admin/models")({
 
 const CONNECTION_WRITE_MUTATION_KEY = ["adminWriteLlmConnection"];
 const MODEL_WRITE_MUTATION_KEY = ["adminWriteLlmModel"];
+const PRICE_WRITE_MUTATION_KEY = ["adminWriteLlmModelPrice"];
 
 /**
  * The one dialog the page shows; they are modal, so at most one is open. Every opening and every
@@ -94,10 +109,12 @@ type RouteDialog =
 	| { kind: "addModel"; connectionId: number }
 	| { kind: "editModel"; model: LlmModel }
 	| { kind: "access"; model: LlmModel }
+	| { kind: "cacheRates"; model: LlmModel }
 	| { kind: "challenge"; challenge: StepUpChallenge };
 type ConnectionDialog = Extract<RouteDialog, { kind: "addConnection" | "editConnection" }>;
 type ModelDialog = Extract<RouteDialog, { kind: "addModel" | "editModel" }>;
 type AccessDialog = Extract<RouteDialog, { kind: "access" }>;
+type CacheRatesDialogState = Extract<RouteDialog, { kind: "cacheRates" }>;
 
 /** Closes the dialog only if it is still the one the result belongs to. */
 function closedIf(origin: RouteDialog | null) {
@@ -152,6 +169,7 @@ function AdminLlmPage() {
 	const modelDialog: ModelDialog | null =
 		dialog.kind === "addModel" || dialog.kind === "editModel" ? dialog : null;
 	const accessDialog = dialog.kind === "access" ? dialog : null;
+	const cacheRatesDialog = dialog.kind === "cacheRates" ? dialog : null;
 	const challengeDialog = dialog.kind === "challenge" ? dialog : null;
 	const challenge = challengeDialog?.challenge;
 	const [probedModels, setProbedModels] = useState<{
@@ -164,10 +182,19 @@ function AdminLlmPage() {
 	const selectedConnection =
 		connections.find((c) => c.id === selectedConnectionId) ?? connections[0];
 
+	const invalidateConnections = async () =>
+		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
+	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
+	const invalidateModels = async () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
+		]);
+
 	const capabilityProbe = useMutation({
 		...adminProbeLlmModelCapabilitiesMutation(),
-		onSuccess: async () =>
-			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+		// The test calls the provider, which can refuse the connection's key or accept it again.
+		onSuccess: async () => Promise.all([invalidateModels(), invalidateConnections()]),
 	});
 	const modelsQuery = useQuery(adminListLlmModelsOptions());
 	const allModels = modelsQuery.data ?? [];
@@ -188,15 +215,6 @@ function AdminLlmPage() {
 	}));
 
 	const settingsQuery = useQuery(adminGetLlmSettingsOptions());
-
-	const invalidateConnections = async () =>
-		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
-	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
-	const invalidateModels = async () =>
-		Promise.all([
-			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
-		]);
 
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 
@@ -362,9 +380,11 @@ function AdminLlmPage() {
 				body,
 			});
 			void invalidateModels();
+			// A saved model can be tested, and the test says whether the provider accepts the key.
+			void invalidateConnections();
 			setDialog(closedIf(saved));
 			toast.success(editing ? "Model updated" : "Model added");
-			warnUntestedToolChoice(testError);
+			warnUntestedToolChoice(testError, "instance");
 		} catch (error) {
 			void invalidateModels();
 			if (error instanceof AdminLlmModelSaveError && error.modelId != null) {
@@ -399,6 +419,7 @@ function AdminLlmPage() {
 					onAdd={() => setDialog({ kind: "addModel", connectionId: selectedConnection.id })}
 					onEdit={(model) => setDialog({ kind: "editModel", model })}
 					onManageAccess={(model) => setDialog({ kind: "access", model })}
+					onCompleteCacheRates={(model) => setDialog({ kind: "cacheRates", model })}
 					onDelete={(model) => {
 						deleteModel.mutate({ path: { id: model.id } });
 					}}
@@ -482,6 +503,8 @@ function AdminLlmPage() {
 				/>
 			)}
 
+			<NewWorkspaceBudgetSection />
+
 			<PersonalAiSettingsSection />
 
 			<AdminLlmConnectionFormDialog
@@ -545,7 +568,7 @@ function AdminLlmPage() {
 						? {
 								supported: allModels.find((model) => model.id === modelDialog.model.id)
 									?.forcedToolChoice,
-								test: toolChoiceTestState(modelDialog.model.id, capabilityProbe),
+								test: toolChoiceTestState(modelDialog.model.id, capabilityProbe, "instance"),
 								onProbe: () => capabilityProbe.mutate({ path: { id: modelDialog.model.id } }),
 							}
 						: undefined
@@ -585,6 +608,12 @@ function AdminLlmPage() {
 				}}
 			/>
 
+			<CacheRatesDialog
+				dialog={cacheRatesDialog}
+				onClose={() => setDialog(closedIf(cacheRatesDialog))}
+				onSaved={invalidateModels}
+			/>
+
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {
@@ -601,6 +630,74 @@ function AdminLlmPage() {
 				onSignIn={confirmAccess.signIn}
 			/>
 		</PageLayout>
+	);
+}
+
+/** The most prices one read can list. */
+const PRICES_PER_READ = 100;
+
+function CacheRatesDialog({
+	dialog,
+	onClose,
+	onSaved,
+}: {
+	dialog: CacheRatesDialogState | null;
+	onClose: () => void;
+	onSaved: () => Promise<unknown>;
+}) {
+	const queryClient = useQueryClient();
+	const modelId = dialog?.model.id;
+	const pricesQuery = useQuery({
+		...adminListIncompleteLlmModelPricesOptions({
+			path: { id: modelId ?? 0 },
+			query: { size: PRICES_PER_READ },
+		}),
+		enabled: modelId !== undefined,
+		// An edit of the model can start or end a price, so an earlier list is not shown again.
+		gcTime: 0,
+	});
+	const completePrice = useMutation({
+		...filedUnder(PRICE_WRITE_MUTATION_KEY, adminCompleteLlmModelPriceMutation()),
+		onSuccess: () => {
+			void onSaved();
+			toast.success("Cache rates saved");
+		},
+		onError: (error) =>
+			toast.error("We could not save the cache rates", { description: problemDetailOf(error) }),
+		// After a refusal too: another admin can have filled the rate meanwhile.
+		onSettled: async (_data, _error, { path }) =>
+			queryClient.invalidateQueries({
+				queryKey: adminListIncompleteLlmModelPricesQueryKey({
+					path: { id: path.id },
+					query: { size: PRICES_PER_READ },
+				}),
+			}),
+	});
+	const savingPriceIds = usePendingMutationIds(PRICE_WRITE_MUTATION_KEY, (variables) =>
+		pathNumber(variables, "priceId"),
+	);
+
+	return (
+		<AdminLlmModelCacheRatesDialog
+			open={dialog !== null}
+			onOpenChange={(open) => {
+				if (!open) {
+					onClose();
+				}
+			}}
+			model={dialog?.model ?? null}
+			prices={panelState(pricesQuery, (page) => ({
+				status: "ready" as const,
+				prices: page.content,
+				total: page.totalElements,
+			}))}
+			savingPriceIds={savingPriceIds}
+			onSave={(price, body) => {
+				if (modelId !== undefined) {
+					completePrice.mutate({ path: { id: modelId, priceId: price.id }, body });
+				}
+			}}
+		/>
 	);
 }
 
@@ -643,4 +740,72 @@ function PersonalAiSettingsSection() {
 	}
 
 	return <PersonalAiSettingsCard state={personalState} />;
+}
+
+function NewWorkspaceBudgetSection() {
+	const queryClient = useQueryClient();
+	const budgetQuery = useQuery(adminGetNewWorkspaceLlmBudgetOptions());
+	const [editing, setEditing] = useState<NewWorkspaceBudget | null>(null);
+	const show = async (saved: NewWorkspaceBudget) => {
+		// A read that started before the write ended can hold the old default: it must not land after it.
+		await queryClient.cancelQueries({ queryKey: adminGetNewWorkspaceLlmBudgetQueryKey() });
+		queryClient.setQueryData(adminGetNewWorkspaceLlmBudgetQueryKey(), saved);
+	};
+	const choose = useMutation({
+		...adminUpdateNewWorkspaceLlmBudgetMutation(),
+		onSuccess: async (saved) => {
+			await show(saved);
+			setEditing(null);
+			toast.success("Default saved. It applies to workspaces created from now on.");
+		},
+	});
+	const clear = useMutation({
+		...adminClearNewWorkspaceLlmBudgetMutation(),
+		onSuccess: async (saved) => {
+			await show(saved);
+			toast.success("Default cleared. New workspaces start without a budget.");
+		},
+		onError: (error) =>
+			toast.error("We could not clear the default", { description: problemDetailOf(error) }),
+	});
+
+	let state: NewWorkspaceBudgetState = { status: "loading" };
+	const budget = budgetQuery.data;
+	if (budget) {
+		state = {
+			status: "ready",
+			budget,
+			clearing: clear.isPending,
+			onChoose: () => setEditing(budget),
+			onClear: () => clear.mutate({}),
+		};
+	} else if (budgetQuery.isError) {
+		state = { status: "error", error: budgetQuery.error, ...readRetry(budgetQuery) };
+	}
+
+	return (
+		<>
+			<InstanceNewWorkspaceBudgetCard state={state} />
+			<InstanceNewWorkspaceBudgetDialog
+				budget={editing}
+				pending={choose.isPending}
+				serverError={
+					choose.error == null
+						? null
+						: problemDetailOf(choose.error, "We could not save the default")
+				}
+				onOpenChange={(open) => {
+					if (!open) {
+						setEditing(null);
+						choose.reset();
+					}
+				}}
+				onSubmit={(monthlyBudgetUsd) =>
+					choose.mutate({
+						body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
+					})
+				}
+			/>
+		</>
+	);
 }

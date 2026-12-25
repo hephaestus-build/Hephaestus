@@ -16,7 +16,7 @@ import { toast } from "@/lib/toast";
 import {
 	createWorkspaceMutation,
 	getProvidersOptions,
-	gitLabPreflightMutation,
+	validateGitLabTokenMutation,
 	listGitLabGroupsMutation,
 	listGitLabProjectsMutation,
 	listIdentityProvidersOptions,
@@ -26,10 +26,7 @@ import type { WorkspaceListItem } from "@/api/types.gen";
 import { ConfigureWorkspaceStep } from "@/areas/workspaces/create-workspace/ConfigureWorkspaceStep";
 import { ConnectGitLabStep } from "@/areas/workspaces/create-workspace/ConnectGitLabStep";
 import { GitLabWizardSkeleton } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
-import {
-	type ProjectChoices,
-	ProjectScopeField,
-} from "@/areas/workspaces/create-workspace/ProjectScopeField";
+import { ProjectScopeField } from "@/areas/workspaces/create-workspace/ProjectScopeField";
 import { workspaceDetailsSchema } from "@/areas/workspaces/create-workspace/schemas";
 import {
 	NoGroupsFound,
@@ -46,6 +43,7 @@ import {
 	wizardReducer,
 } from "@/areas/workspaces/create-workspace/wizard-context";
 import { WizardStepIndicator } from "@/areas/workspaces/create-workspace/WizardStepIndicator";
+import { usePagedChoices } from "@/areas/workspaces/hooks/use-paged-choices";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { pageHead } from "@/lib/page-title";
@@ -222,7 +220,7 @@ function GitLabWizardPage() {
 			</div>
 		);
 	}
-	const serverUrl = providers?.gitlab?.defaultServerUrl;
+	const serverUrl = providers?.available.find((provider) => provider.kind === "GITLAB")?.setupUrl;
 	if (!hasText(serverUrl)) {
 		return <Navigate to="/workspaces/new" />;
 	}
@@ -266,78 +264,35 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 	const navigate = useNavigate();
 	const stepAnnouncement = `Step ${state.step} of 3: ${STEP_META[state.step].title}`;
 
-	const preflight = useMutation({
-		...gitLabPreflightMutation(),
+	const tokenValidation = useMutation({
+		...validateGitLabTokenMutation(),
 		onSuccess: (data, { body }) => {
-			dispatch({ type: "SET_PREFLIGHT_RESULT", result: data, request: body });
+			dispatch({ type: "SET_TOKEN_VALIDATION_RESULT", result: data, request: body });
 		},
 	});
-	const listGroups = useMutation(listGitLabGroupsMutation());
-	// A POST, so the token travels in the body and never in a URL or a cache key.
-	const listProjects = useMutation(listGitLabProjectsMutation());
-
-	// The cursors of the pages from the second to the one shown. GitLab gives no total, so the wizard
-	// remembers the way back.
-	const [pageTrail, setPageTrail] = useState<readonly string[]>([]);
-	const readProjects = (trail: readonly string[], search: string) => {
-		if (!state.selectedGroup) {
-			return;
-		}
-		setPageTrail(trail);
-		const cursor = trail.at(-1);
-		listProjects.mutate({
-			body: {
-				personalAccessToken: state.personalAccessToken,
-				serverUrl: state.serverUrl,
-				groupFullPath: state.selectedGroup.fullPath,
-			},
-			query: {
-				...(cursor === undefined ? {} : { cursor }),
-				...(hasText(search) ? { search } : {}),
-			},
-		});
-	};
-
-	// Only a list read with the current token and group stands for this choice; an answer for an
-	// earlier one lends it no projects.
-	const projectsRead =
-		listProjects.variables !== undefined && isForCurrentGroup(state, listProjects.variables.body)
-			? listProjects.variables
-			: undefined;
-	const [projectRetryError, setProjectRetryError] = useState<typeof listProjects.error>(null);
-	const projectError = listProjects.error ?? (listProjects.isPending ? projectRetryError : null);
-	let projectChoices: ProjectChoices = { status: "loading" };
-	if (projectsRead !== undefined && projectError !== null) {
-		projectChoices = {
-			status: "error",
-			error: projectError,
-			pending: listProjects.isPending,
-			onRetry: () => {
-				if (!listProjects.isPending) {
-					setProjectRetryError(projectError);
-					listProjects.mutate(projectsRead, { onSettled: () => setProjectRetryError(null) });
-				}
-			},
-		};
-	} else if (projectsRead !== undefined && listProjects.isSuccess) {
-		projectChoices = {
-			status: "ready",
-			projects: listProjects.data.content,
-			page: pageTrail.length + 1,
-			hasNextPage: listProjects.data.nextCursor !== undefined,
-			search: projectsRead.query?.search ?? "",
-		};
-	}
+	const groups = usePagedChoices(listGitLabGroupsMutation(), (body) =>
+		isForCurrentToken(state, body),
+	);
+	const projects = usePagedChoices(listGitLabProjectsMutation(), (body) =>
+		isForCurrentGroup(state, body),
+	);
+	const readsNoGroups =
+		groups.choices.status === "ready" &&
+		groups.choices.items.length === 0 &&
+		groups.choices.page === 1 &&
+		!groups.choices.hasNextPage &&
+		!hasText(groups.choices.search);
 
 	const createWorkspace = useMutation({
 		...createWorkspaceMutation(),
 		onSuccess: (data) => {
 			queryClient.setQueryData<WorkspaceListItem[]>(listWorkspacesQueryKey(), (workspaces) => [
 				...(workspaces ?? []),
-				// Nothing is public yet; the refetch below says what the server reads.
+				// Nothing is public yet, and the creator is its first owner; the refetch below says what the server reads.
 				{
 					...data,
 					publishesPublicActivity: false,
+					onlyOwner: true,
 					linkHosts: [],
 				},
 			]);
@@ -355,7 +310,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		},
 	});
 
-	const canAdvanceFromStep1 = state.preflightResult?.valid === true;
+	const canAdvanceFromStep1 = state.tokenValidationResult !== null;
 	const canAdvanceFromStep2 = state.selectedGroup !== null;
 	// A name or slug problem does not turn the button off: a press shows every problem and focuses the
 	// first. A turned-off button cannot take focus, so it cannot say what stops it.
@@ -367,22 +322,14 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 
 	const handleNext = () => {
 		if (state.step === 1 && canAdvanceFromStep1) {
-			if (listGroups.isPending) {
+			if (groups.isPending) {
 				return;
 			}
-			listGroups.mutate(
-				{
-					body: {
-						personalAccessToken: state.personalAccessToken,
-						serverUrl: state.serverUrl,
-					},
-				},
-				{
-					onSuccess: (groups, { body }) => {
-						dispatch({ type: "ADVANCE_TO_GROUPS", groups, request: body });
-					},
-				},
-			);
+			const request = {
+				accessToken: state.accessToken,
+				serverUrl: state.serverUrl,
+			};
+			groups.readFirstPage(request, () => dispatch({ type: "ADVANCE_TO_GROUPS", request }));
 		} else if (state.step === 2 && canAdvanceFromStep2) {
 			dispatch({ type: "ADVANCE_TO_CONFIGURE" });
 		}
@@ -391,11 +338,11 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 	const handleBack = () => {
 		// Reset stale mutation state so old errors don't persist after back-navigation
 		if (state.step === 2) {
-			listGroups.reset();
+			groups.reset();
 		}
 		// The projects belong to the group being left; a list still on its way is dropped with them.
 		if (state.step === 3) {
-			listProjects.reset();
+			projects.reset();
 			setShowDetailErrors(false);
 		}
 		dispatch({ type: "GO_BACK" });
@@ -421,9 +368,9 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 				workspaceSlug: details.data.workspaceSlug,
 				displayName: details.data.displayName,
 				accountLogin: state.selectedGroup.fullPath,
-				accountType: "ORG",
+				accountId: state.selectedGroup.id,
 				kind: "GITLAB",
-				personalAccessToken: state.personalAccessToken,
+				accessToken: state.accessToken,
 				serverUrl: state.serverUrl,
 				...projectSelectionOf(state),
 			},
@@ -432,7 +379,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 
 	const meta = STEP_META[state.step];
 	const wizardContextValue = { state, dispatch };
-	const isTransitioning = listGroups.isPending;
+	const isTransitioning = state.step === 1 && groups.isPending;
 	const isCreating = createWorkspace.isPending;
 	return (
 		<div className="mx-auto w-full max-w-2xl">
@@ -460,28 +407,30 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 			<div className="mt-6" role="region" aria-labelledby="wizard-heading">
 				<WizardContext value={wizardContextValue}>
 					{/* Mounted before step 2, so a token that reads no groups is announced after its heading. */}
-					<AlertRegion>
-						{state.step === 2 && state.groups.length === 0 && <NoGroupsFound />}
-					</AlertRegion>
+					<AlertRegion>{state.step === 2 && readsNoGroups && <NoGroupsFound />}</AlertRegion>
 					{state.step === 1 && (
 						<ConnectGitLabStep
-							validating={preflight.isPending}
-							checkFailure={
-								preflight.isError && isForCurrentToken(state, preflight.variables.body)
-									? problemDetailOf(
-											preflight.error,
-											"The GitLab instance did not answer. Try again in a moment.",
-										)
+							validating={tokenValidation.isPending}
+							checkError={
+								tokenValidation.isError && isForCurrentToken(state, tokenValidation.variables.body)
+									? tokenValidation.error
 									: undefined
 							}
 							onValidate={(body) => {
 								// A new check drops the answer to an earlier token.
-								preflight.reset();
-								preflight.mutate({ body });
+								tokenValidation.reset();
+								tokenValidation.mutate({ body });
 							}}
 						/>
 					)}
-					{state.step === 2 && <SelectGroupStep />}
+					{state.step === 2 && !readsNoGroups && (
+						<SelectGroupStep
+							choices={groups.choices}
+							onSearch={groups.onSearch}
+							onPreviousPage={groups.onPreviousPage}
+							onNextPage={groups.onNextPage}
+						/>
+					)}
 					{state.step === 3 && (
 						<ConfigureWorkspaceStep
 							formId={detailsFormId}
@@ -492,27 +441,22 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 									onScopeChange={(scope) => {
 										dispatch({ type: "SET_PROJECT_SCOPE", scope });
 										// The list is read on first need; all projects needs none.
-										if (scope === "SELECTED" && projectsRead === undefined) {
-											readProjects([], "");
+										if (scope === "SELECTED" && !projects.wasRead && state.selectedGroup) {
+											projects.readFirstPage({
+												accessToken: state.accessToken,
+												serverUrl: state.serverUrl,
+												groupFullPath: state.selectedGroup.fullPath,
+											});
 										}
 									}}
 									selectedIds={state.selectedProjectIds}
 									onSelectedChange={(projectId, selected) =>
 										dispatch({ type: "SET_PROJECT_SELECTED", projectId, selected })
 									}
-									choices={projectChoices}
-									onSearch={(search) => readProjects([], search)}
-									onPreviousPage={() =>
-										readProjects(pageTrail.slice(0, -1), projectsRead?.query?.search ?? "")
-									}
-									onNextPage={() => {
-										if (listProjects.data?.nextCursor !== undefined) {
-											readProjects(
-												[...pageTrail, listProjects.data.nextCursor],
-												projectsRead?.query?.search ?? "",
-											);
-										}
-									}}
+									choices={projects.choices}
+									onSearch={projects.onSearch}
+									onPreviousPage={projects.onPreviousPage}
+									onNextPage={projects.onNextPage}
 								/>
 							}
 						/>
@@ -520,20 +464,18 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 				</WizardContext>
 			</div>
 
-			{listGroups.isError &&
-				state.step === 1 &&
-				isForCurrentToken(state, listGroups.variables.body) && (
-					<Alert variant="destructive" className="mt-4">
-						<OctagonXIcon aria-hidden="true" />
-						<AlertTitle>We could not load your groups</AlertTitle>
-						<AlertDescription>
-							{problemDetailOf(
-								listGroups.error,
-								"GitLab did not return your groups. Try again in a moment.",
-							)}
-						</AlertDescription>
-					</Alert>
-				)}
+			{state.step === 1 && groups.choices.status === "error" && (
+				<Alert variant="destructive" className="mt-4">
+					<OctagonXIcon aria-hidden="true" />
+					<AlertTitle>We could not load your groups</AlertTitle>
+					<AlertDescription>
+						{problemDetailOf(
+							groups.choices.error,
+							"GitLab did not return your groups. Try again in a moment.",
+						)}
+					</AlertDescription>
+				</Alert>
+			)}
 
 			<div className="mt-6 flex justify-end gap-2">
 				{state.step > 1 && (

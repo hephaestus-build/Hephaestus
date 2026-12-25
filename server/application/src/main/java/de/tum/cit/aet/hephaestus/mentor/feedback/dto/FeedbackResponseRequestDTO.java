@@ -24,4 +24,11 @@ public record FeedbackResponseRequestDTO(
         @Schema(
                 description = "Optional note. Only the recipient reads it, a disagreement's included.",
                 maxLength = 2000)
-        String comment) {}
+        String comment,
+
+        @Nullable
+        @Schema(
+                description =
+                        "With DISAGREE, also removes the comments that Hephaestus posted about this point. A later"
+                                + " response does not bring them back.")
+        Boolean removeComment) {}

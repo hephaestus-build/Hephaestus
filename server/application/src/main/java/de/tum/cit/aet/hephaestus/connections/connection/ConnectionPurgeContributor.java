@@ -1,18 +1,17 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 
 @Component
 public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
@@ -23,88 +22,89 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
 
     private final ConnectionRepository connectionRepository;
     private final ConnectionAuditRepository audits;
-    private final ConnectionService connectionService;
-    private final ObjectProvider<ProviderTeardown> providerTeardown;
-    private final Map<IntegrationKind, ConnectionStrategy> strategies;
+    private final ConnectionLifecycle connectionLifecycle;
+    private final ConnectionErasures erasures;
+    private final ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup;
+    private final ConnectionStrategies strategies;
+    private final IntegrationCatalog tools;
 
     public ConnectionPurgeContributor(
             ConnectionRepository connectionRepository,
             ConnectionAuditRepository audits,
-            ConnectionService connectionService,
-            ObjectProvider<ProviderTeardown> providerTeardown,
-            List<ConnectionStrategy> strategyBeans) {
+            ConnectionLifecycle connectionLifecycle,
+            ConnectionErasures erasures,
+            ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup,
+            ConnectionStrategies strategies,
+            IntegrationCatalog tools) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
-        this.connectionService = connectionService;
-        this.providerTeardown = providerTeardown;
-        this.strategies = new EnumMap<>(IntegrationKind.class);
-        for (ConnectionStrategy strategy : strategyBeans) {
-            if (strategies.put(strategy.kind(), strategy) != null) {
-                throw new IllegalStateException("Duplicate ConnectionStrategy for kind=" + strategy.kind());
-            }
-        }
+        this.connectionLifecycle = connectionLifecycle;
+        this.erasures = erasures;
+        this.connectionProviderResourceCleanup = connectionProviderResourceCleanup;
+        this.strategies = strategies;
+        this.tools = tools;
     }
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        List<Connection> connections = connectionRepository.findByWorkspaceId(workspaceId);
-        // A pending teardown is removed first: a failure then blocks the purge before anything else changes.
+        List<Connection> connections =
+                connectionRepository.findByWorkspaceIdAndKindIn(workspaceId, tools.readableKinds());
+        // A pending removal is removed first: a failure then blocks the purge before anything else changes.
         connections.stream()
-                .filter(c -> c.getState() == IntegrationState.UNINSTALLED && c.getProviderTeardownRequestedAt() != null)
-                .forEach(this::tearDownPending);
+                .filter(c -> c.getState() == ConnectionState.DISCONNECTED
+                        && c.getProviderResourceCleanupRequestedAt() != null)
+                .forEach(this::removePending);
         for (Connection c : connections) {
-            if (c.getState() == IntegrationState.UNINSTALLED) {
+            if (c.getState() == ConnectionState.DISCONNECTED && c.getEraseAfter() == null) {
                 continue;
             }
-            ConnectionStrategy strategy = strategies.get(c.getKind());
-            connectionService.disconnectForErasure(
-                    c,
-                    new ConnectionService.TransitionRequest(
-                            IntegrationState.UNINSTALLED,
-                            "WORKSPACE_PURGED",
-                            "SYSTEM",
-                            "workspace-purge",
-                            "workspace-" + workspaceId + "-purge-" + c.getId(),
-                            "Cascade from workspace PURGE"),
-                    // Without a strategy, the provider's purge contributor erases the data under this purge's fact.
-                    strategy == null
-                            ? null
-                            : () -> strategy.eraseLocalDataForPurge(
-                                    new IntegrationRef(c.getKind(), workspaceId, c.getInstanceKey(), c.getId())));
+            var cause = new Cause(
+                    "WORKSPACE_PURGED",
+                    "SYSTEM",
+                    "workspace-purge",
+                    "workspace-" + workspaceId + "-purge-" + c.getId(),
+                    "Cascade from workspace PURGE");
+            if (strategies.kinds().contains(c.getKind())) {
+                var ref = new WorkspaceConnectionRef(c.getKind(), workspaceId, c.getProviderAccountId(), c.getId());
+                connectionLifecycle.disconnectForErasure(c, cause, () -> erasures.erase(ref));
+            } else {
+                // The provider's purge contributor erases the data under this purge's fact.
+                connectionLifecycle.disconnectForErasure(c, cause);
+            }
+        }
+        int unknown = connectionRepository.endOtherTools(
+                workspaceId, tools.readableKinds().stream().map(Enum::name).toList());
+        if (unknown > 0) {
+            log.warn(
+                    "Workspace purge ended connections of a tool that this server does not have."
+                            + " What they installed at the provider stays there: workspaceId={}, connections={}",
+                    workspaceId,
+                    unknown);
         }
         // Last, because each disconnect above writes a row.
         audits.deleteAllByWorkspaceId(workspaceId);
     }
 
-    /** A disconnect that is still removing its footprint keeps a credential, which the erasure must not leave behind. */
-    private void tearDownPending(Connection connection) {
-        ProviderTeardown teardown = providerTeardown.getIfAvailable();
+    /**
+     * A disconnect that is still removing its footprint keeps a credential, which the erasure must not leave behind. A
+     * runtime role without the removal must not purge, and any fault that is not the database's stays as it is.
+     */
+    private void removePending(Connection connection) {
+        ConnectionProviderResourceCleanup removal = connectionProviderResourceCleanup.getObject();
         try {
-            if (teardown == null) {
-                throw new IllegalStateException("Provider teardown is unavailable in this runtime role");
-            }
-            teardown.tearDownForErasure(connection);
-        } catch (RuntimeException e) {
+            removal.removeForErasure(connection);
+        } catch (DataAccessException | TransactionException e) {
             log.warn(
-                    "Pending provider teardown failed during workspace purge: kind={}, connectionId={}, error={}",
+                    "Pending removal at a provider failed during workspace purge: kind={}, connectionId={}, error={}",
                     connection.getKind(),
                     connection.getId(),
                     e.getClass().getSimpleName());
             throw new WorkspacePurgeBlockedException(
-                    "Hephaestus could not record the pending " + providerName(connection.getKind())
+                    "Hephaestus could not record the pending "
+                            + connection.getKind().displayName()
                             + " removal, so it did not remove the workspace. Try again when the database is available.",
                     e);
         }
-    }
-
-    private static String providerName(IntegrationKind kind) {
-        return switch (kind) {
-            case GITHUB -> "GitHub";
-            case GITLAB -> "GitLab";
-            case SLACK -> "Slack";
-            case OUTLINE -> "Outline";
-            case FIGMA -> "Figma";
-        };
     }
 
     @Override

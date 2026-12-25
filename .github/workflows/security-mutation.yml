@@ -28,8 +28,8 @@ on:
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/access/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/platform/security/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/connection/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/oauth/state/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/scm/gitlab/webhook/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/cleanup/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/provider/gitlab/**"
 
 permissions:
   contents: read
@@ -44,9 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # PIT needs only the test bytecode, and the test analysis does not change it. Both Gradle steps
-      # must agree, or PIT recompiles the tests.
-      ORG_GRADLE_PROJECT_testAnalysis: "false"
+      # PIT needs only the bytecode, and the analysis does not change it. Both Gradle steps must
+      # agree, or PIT recompiles the sources.
+      ORG_GRADLE_PROJECT_compileAnalysis: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

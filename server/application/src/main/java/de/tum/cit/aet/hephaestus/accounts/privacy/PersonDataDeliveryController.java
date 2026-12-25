@@ -1,8 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Instant;
 import java.util.List;
@@ -52,8 +57,16 @@ public class PersonDataDeliveryController {
                         .toList());
     }
 
+    @RateLimited(RateLimit.EXPORT)
     @GetMapping("/{id}/download")
     @Operation(operationId = "downloadPersonDataDelivery", summary = "Download the delivered records as they are now")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The delivered records as a JSON file",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(type = "string", format = "binary")))
     public ResponseEntity<byte[]> download(@PathVariable UUID id) {
         byte[] payload = delivery.render(id, PersonAct.fromPrincipal())
                 .orElseThrow(() -> new ResponseStatusException(

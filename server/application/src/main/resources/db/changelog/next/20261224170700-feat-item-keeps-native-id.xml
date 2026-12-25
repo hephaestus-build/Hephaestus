@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798089000000-1" author="hephaestus">
+        <comment>The item of a repository keeps the provider and the ID of the repository there when the workspace stops monitoring it. A later deletion of the repository then finds the evidence of its work. Stored items stay empty, so an earlier server needs nothing. The guard lets an item take the two values once.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE item ADD COLUMN source_provider_id bigint, ADD COLUMN source_native_id bigint;
+CREATE OR REPLACE FUNCTION public.guard_item_identity() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND (to_jsonb(NEW)-'removed_at') IS DISTINCT FROM (to_jsonb(OLD)-'removed_at')
+   AND (OLD.source_provider_id IS NOT NULL OR OLD.source_native_id IS NOT NULL
+     OR (to_jsonb(NEW)-'{removed_at,source_provider_id,source_native_id}'::text[])
+       IS DISTINCT FROM (to_jsonb(OLD)-'{removed_at,source_provider_id,source_native_id}'::text[])) THEN
+  RAISE EXCEPTION 'item identity is immutable' USING ERRCODE='55000'; END IF;
+ IF TG_OP='INSERT' AND NEW.parent_id IS NOT NULL AND NOT EXISTS
+   (SELECT 1 FROM public.item p WHERE p.id=NEW.parent_id AND p.workspace_id=NEW.workspace_id) THEN
+  RAISE EXCEPTION 'item parent must already exist in its workspace' USING ERRCODE='23503'; END IF;
+ RETURN NEW;
+END $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE FUNCTION public.guard_item_identity() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND (to_jsonb(NEW)-'removed_at') IS DISTINCT FROM (to_jsonb(OLD)-'removed_at') THEN
+  RAISE EXCEPTION 'item identity is immutable' USING ERRCODE='55000'; END IF;
+ IF TG_OP='INSERT' AND NEW.parent_id IS NOT NULL AND NOT EXISTS
+   (SELECT 1 FROM public.item p WHERE p.id=NEW.parent_id AND p.workspace_id=NEW.workspace_id) THEN
+  RAISE EXCEPTION 'item parent must already exist in its workspace' USING ERRCODE='23503'; END IF;
+ RETURN NEW;
+END $$;
+ALTER TABLE item DROP COLUMN source_provider_id, DROP COLUMN source_native_id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

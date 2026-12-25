@@ -27,6 +27,10 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
             "DELETE FROM PullRequestReviewThread t WHERE t.pullRequest.id = :parentId AND t.id IN :ids AND NOT EXISTS (SELECT c.id FROM PullRequestReviewComment c WHERE c.thread = t)")
     int deleteEmptyReconciled(@Param("parentId") long parentId, @Param("ids") List<Long> ids);
 
+    @Query(
+            "SELECT COUNT(t) > 0 FROM PullRequestReviewThread t WHERE t.pullRequest.id = :parentId AND NOT EXISTS (SELECT c.id FROM PullRequestReviewComment c WHERE c.thread = t)")
+    boolean existsEmptyByParentId(@Param("parentId") long parentId);
+
     Optional<PullRequestReviewThread> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**

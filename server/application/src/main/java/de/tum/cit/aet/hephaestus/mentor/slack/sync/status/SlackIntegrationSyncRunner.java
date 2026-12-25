@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelHistorySyncService.WorkspaceSyncSummary;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,8 +32,8 @@ public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
 
     /** Slack has no deletion sweep of its own — {@code type} is unused here. */
     @Override
-    public void reconcile(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        WorkspaceSyncSummary summary = dataSyncScheduler.syncWorkspaceNow(ref.workspaceId(), handle);
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
+        WorkspaceSyncSummary summary = dataSyncScheduler.syncWorkspaceNow(ref, handle);
         handle.progress(summary.synced() + summary.skipped(), summary.channels(), progressDetail(summary));
         if (summary.failed() > 0 || summary.budgetExhausted()) {
             handle.reportWarnings();

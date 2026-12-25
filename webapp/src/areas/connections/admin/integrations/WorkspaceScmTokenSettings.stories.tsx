@@ -1,6 +1,5 @@
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
-import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { formatCalendarDate } from "@/lib/dates";
 import { STORY_NOW, daysAfter, hoursBefore } from "@/stories/story-clock";
@@ -31,21 +30,42 @@ export const Empty = meta.story({
 });
 
 export const ReconnectGitLab = meta.story({
-	args: { providerLabel: "GitLab", reconnect: true },
+	args: { providerLabel: "GitLab", reconnectAccount: "acme/coursework" },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/to the GitLab group acme\/coursework with/u)).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Access token" })).toBeVisible();
+		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Reconnect GitLab" })).toBeDisabled();
 		await expect(canvas.queryByText("The token expiry is not available yet.")).toBeNull();
 	},
 });
 
+/** A token connection reads only the repositories that an admin adds, so the card says to add them again. */
+export const ReconnectGitHub = meta.story({
+	args: { reconnectAccount: "acme" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Personal access token" })).toBeVisible();
+		await expect(canvas.getByText(/to the GitHub account acme with/u)).toBeVisible();
+		await expect(canvas.getByText(/add each repository to monitor again/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Reconnect GitHub" })).toBeDisabled();
+	},
+});
+
+export const ReconnectGitHubError = meta.story({
+	args: { reconnectAccount: "acme", error: {} },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not reconnect GitHub. Try again.")).toBeVisible();
+	},
+});
+
 export const ReconnectingGitLab = meta.story({
-	args: { providerLabel: "GitLab", reconnect: true, pending: true },
+	args: { providerLabel: "GitLab", reconnectAccount: "acme/coursework", pending: true },
 });
 
 export const ReconnectGitLabError = meta.story({
 	args: {
 		providerLabel: "GitLab",
-		reconnect: true,
+		reconnectAccount: "acme/coursework",
 		error: new Error("The token cannot read this group."),
 	},
 });
@@ -71,17 +91,16 @@ export const UnreadableGitLabToken = meta.story({
 	render: (args) => (
 		<div className="space-y-4">
 			<WorkspaceConnectionStateNotice
-				connectionState="ACTIVE"
 				displayName={args.providerLabel}
-				credentialsUnreadableSince={new Date(STORY_NOW)}
-				credentialRecovery="Replace it using the personal access token form below"
+				kind="GITLAB"
+				problem={{ type: "CREDENTIAL_UNREADABLE", action: "REPLACE_TOKEN" }}
 			/>
 			<WorkspaceScmTokenSettings {...args} />
 		</div>
 	),
 	play: async ({ canvas }) => {
 		canvas.getByText("The stored token cannot be read");
-		await expect(canvas.getByLabelText("New personal access token")).toBeEnabled();
+		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 	},
 });
 
@@ -120,10 +139,9 @@ export const UnreadableGitHubToken = meta.story({
 	render: (args) => (
 		<div className="space-y-4">
 			<WorkspaceConnectionStateNotice
-				connectionState="ACTIVE"
 				displayName={args.providerLabel}
-				credentialsUnreadableSince={hoursBefore(1)}
-				credentialRecovery="Replace it using the personal access token form below"
+				kind="GITHUB"
+				problem={{ type: "CREDENTIAL_UNREADABLE", action: "REPLACE_TOKEN" }}
 			/>
 			<WorkspaceScmTokenSettings {...args} />
 		</div>
@@ -159,59 +177,23 @@ export const FailedReplacementKeepsDraft = meta.story({
 export const SuccessfulReplacement = meta.story({
 	play: async ({ canvas }) => {
 		const input = canvas.getByLabelText("New personal access token");
-		await userEvent.type(input, "replacement-token");
-		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
+		await userEvent.type(input, "replacement-token{Enter}");
 		await waitFor(async () => expect(input).toHaveValue(""));
 	},
 });
 
-// The daily check reports CREDENTIAL_EXPIRING only for an expiry still ahead of it.
-const EXPIRING_TOKEN_EXPIRES_AT = daysAfter(5);
+const GITLAB_EXPIRES_AT = daysAfter(5);
 
-export const ExpiringGitLabToken = meta.story({
+export const GitLabExpiryDate = meta.story({
 	args: {
 		providerLabel: "GitLab",
-		tokenExpiresAt: EXPIRING_TOKEN_EXPIRES_AT,
+		tokenExpiresAt: GITLAB_EXPIRES_AT,
 		tokenExpiryCheckedAt: new Date(STORY_NOW),
-		attentionProblem: "CREDENTIAL_EXPIRING",
 	},
-	render: (args) => (
-		<ApplyAlertUpdate>
-			{(updated) => (
-				<WorkspaceScmTokenSettings
-					{...args}
-					attentionProblem={updated ? args.attentionProblem : undefined}
-				/>
-			)}
-		</ApplyAlertUpdate>
-	),
 	play: async ({ canvas }) => {
-		await expectAlertUpdate(canvas, "The GitLab token is about to expire", async () =>
-			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
-		);
 		await expect(
-			canvas.getByText(`The token expires on ${formatCalendarDate(EXPIRING_TOKEN_EXPIRES_AT)}.`),
+			canvas.getByText(`The token expires on ${formatCalendarDate(GITLAB_EXPIRES_AT)}.`),
 		).toBeVisible();
-		await expect(
-			canvas.getByText("Hephaestus could not rotate it. Replace it below to keep sync working."),
-		).toBeVisible();
-	},
-});
-
-export const RefusedGitLabToken = meta.story({
-	args: { providerLabel: "GitLab", attentionProblem: "CREDENTIAL_REVOKED" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("GitLab no longer accepts this token")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Replace token" })).toBeDisabled();
-		await userEvent.type(canvas.getByLabelText("New personal access token"), "replacement");
-		await expect(canvas.getByRole("button", { name: "Replace token" })).toBeEnabled();
-	},
-});
-
-export const RefusedGitHubToken = meta.story({
-	args: { providerLabel: "GitHub", attentionProblem: "CREDENTIAL_REVOKED" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("GitHub no longer accepts this token")).toBeVisible();
 	},
 });
 
@@ -227,4 +209,8 @@ export const LoadingGitLabExpiry = meta.story({
 });
 export const GitLabExpiryError = meta.story({
 	args: { providerLabel: "GitLab", tokenMetadataError: new Error("Unavailable") },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load the token expiry.")).toBeVisible();
+		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
+	},
 });

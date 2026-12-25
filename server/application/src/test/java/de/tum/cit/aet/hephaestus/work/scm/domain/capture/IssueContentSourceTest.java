@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentProvenance;
@@ -41,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -197,6 +199,27 @@ class IssueContentSourceTest extends BaseUnitTest {
         assertThat(issue.getCommentsCount()).isEqualTo(3);
     }
 
+    @Test
+    void shouldLeaveOutARefusingCommentersWordsAndName() throws Exception {
+        Issue issue = richIssue();
+        issue.setCommentsCount(2);
+        stubComments(List.of(
+                comment(22L, "refusing", "The export is slow.", Instant.parse("2025-06-01T10:00:00Z")),
+                comment(33L, "bob", "Archived items too.", Instant.parse("2025-06-02T10:00:00Z"))));
+        when(issueRepository.findByIdWithRepository(ISSUE_ID)).thenReturn(Optional.of(issue));
+
+        var captured = provider.capture(
+                ScmCaptureFixtures.leavingOut(request(sampleMetadata(), issue), 22L), Set.of(CORE, COMMENTS));
+
+        JsonNode comments = objectMapper.readTree(captured.files().get(COMMENTS_KEY));
+        assertThat(comments.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(comments.get(0).propertyNames()).containsExactly("body");
+        assertThat(comments.get(1).path("author").asString()).isEqualTo("bob");
+        assertThat(captured.completeness()).containsEntry(COMMENTS, SourceCompleteness.PARTIAL);
+        assertThat(captured.captureLimitations()).containsEntry(COMMENTS, List.of(LeftOutWords.LIMITATION));
+        assertThat(captured.completeness()).containsEntry(CORE, SourceCompleteness.COMPLETE);
+    }
+
     private static DeliveredIssueCommentLookup deliveries(List<DeliveredIssueCommentLookup.DeliveredComment> notes) {
         DeliveredIssueCommentLookup deliveries = mock(DeliveredIssueCommentLookup.class);
         lenient()
@@ -259,6 +282,11 @@ class IssueContentSourceTest extends BaseUnitTest {
     }
 
     private StoredComment comment(@Nullable String authorLogin, String body, Instant createdAt) {
+        return comment(null, authorLogin, body, createdAt);
+    }
+
+    private StoredComment comment(
+            @Nullable Long authorUserId, @Nullable String authorLogin, String body, Instant createdAt) {
         return new StoredComment() {
             @Override
             public Long getId() {
@@ -268,6 +296,11 @@ class IssueContentSourceTest extends BaseUnitTest {
             @Override
             public Long getNativeId() {
                 return createdAt.toEpochMilli();
+            }
+
+            @Override
+            public @Nullable Long getAuthorUserId() {
+                return authorUserId;
             }
 
             @Override
@@ -335,9 +368,9 @@ class IssueContentSourceTest extends BaseUnitTest {
         repo.setNameWithOwner("owner/repo");
         IdentityProvider capturedProvider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         capturedProvider.setId(2L);
-        repo.setProvider(capturedProvider);
+        repo.setProviderId(Objects.requireNonNull(capturedProvider.getId()));
         issue.setRepository(repo);
-        issue.setProvider(capturedProvider);
+        issue.setProviderId(Objects.requireNonNull(capturedProvider.getId()));
 
         Milestone milestone = new Milestone();
         milestone.setTitle("v1.0");

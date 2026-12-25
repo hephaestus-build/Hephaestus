@@ -4,8 +4,7 @@ import type { ReactElement } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
 import type { WeeklyDigest, WeeklyDigestFeedback } from "@/api/types.gen";
-import { composeChangeSentences } from "@/areas/reviews/practice-profile/compose-overview";
-import { practiceLevel } from "@/areas/reviews/practice-profile/practice-profile-search";
+import { composeChangeSentences } from "@/areas/mentor/feedback/compose-overview";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
@@ -13,6 +12,7 @@ import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feed
 import { count } from "@/components/practice-vocabulary/feedback-text";
 import { FEEDBACK_WITHDRAWN_DEF } from "@/components/practice-vocabulary/feedback-withdrawal-defs";
 import { FeedbackText } from "@/components/practice-vocabulary/FeedbackText";
+import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { PracticeTextPill } from "@/components/practice-vocabulary/PracticePill";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";

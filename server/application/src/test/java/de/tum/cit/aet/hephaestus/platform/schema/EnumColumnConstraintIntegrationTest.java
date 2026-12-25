@@ -63,7 +63,7 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
                 Set<String> accepted = accepted(table, column);
                 if (!accepted.equals(expected)) {
                     mismatches.add(table + "." + column + " (" + type.getSimpleName() + "): accepts " + accepted
-                            + ", the enum has " + expected);
+                            + ", expected " + expected);
                 }
             };
             visit(entity.getIdentifierMapping(), check);

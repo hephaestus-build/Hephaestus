@@ -18,7 +18,7 @@ const meta = preview.meta({
 	argTypes: {
 		health: {
 			control: "select",
-			options: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "SUSPENDED"],
+			options: ["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
 			description: "Derived connection health from the unified sync status.",
 		},
 		synced: {
@@ -56,10 +56,15 @@ export const NotSyncedYet = meta.story({
 		await expect(badge.className).not.toMatch(/\btext-success\b/u);
 	},
 });
-export const Pending = meta.story({ args: { health: "PENDING" } });
 export const Degraded = meta.story({ args: { health: "DEGRADED" } });
 export const Failed = meta.story({ args: { health: "FAILED" } });
-export const Suspended = meta.story({ args: { health: "SUSPENDED" } });
+/** The connection was removed from the workspace, so nothing syncs. */
+export const Disconnected = meta.story({
+	args: { health: "DISCONNECTED" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Disconnected");
+	},
+});
 
 /**
  * The documented override: a live job wins over a stale FAILED health, so the badge reads

@@ -35,11 +35,18 @@ class RecoveryOrderTest {
     @Test
     void shouldReplayTheRemainingKindsInTheirStepOrder() {
         assertThat(RecoveryOrder.STEPS)
+                .as("a connection that was erased after its removal keeps no erasure date")
+                .containsSubsequence(PrivacyJournalKind.CONNECTION_REMOVED, PrivacyJournalKind.CONNECTION_ERASED)
+                .containsSubsequence(
+                        PrivacyJournalKind.WORKSPACE_PURGED,
+                        PrivacyJournalKind.PERSON_ERASED,
+                        PrivacyJournalKind.NAMESPACE_ERASED)
                 .containsSubsequence(
                         PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
                         PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
                         PrivacyJournalKind.REPOSITORY_REMOVED,
                         PrivacyJournalKind.PERSON_ERASED,
+                        PrivacyJournalKind.LOGIN_PROVIDER_DELETED,
                         PrivacyJournalKind.CONSENT_WITHDRAWN,
                         PrivacyJournalKind.RESEARCH_REMOVAL_OWED,
                         PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,
@@ -86,6 +93,28 @@ class RecoveryOrderTest {
         assertThat(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.TEAM_WORK_END_CHANGED))
                 .as("a purged workspace keeps no default project end")
                 .isGreaterThan(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.WORKSPACE_PURGED));
+    }
+
+    /** A reconnect kept the data, so the date of the removal before it must not erase the data again. */
+    @Test
+    void shouldReplayOnlyTheEndsThatNoLaterReconnectUndid() {
+        var start = Instant.parse("2026-11-24T12:00:00Z");
+        var undone = connectionFact(PrivacyJournalKind.CONNECTION_REMOVED, 5L, start);
+        var kept = connectionFact(PrivacyJournalKind.CONNECTION_KEPT, 5L, start.plusSeconds(1));
+        var last = connectionFact(PrivacyJournalKind.CONNECTION_REMOVED, 5L, start.plusSeconds(2));
+        var other = connectionFact(PrivacyJournalKind.CONNECTION_REMOVED, 6L, start);
+        var untimed = connectionFact(PrivacyJournalKind.CONNECTION_REMOVED, 5L, null);
+
+        assertThat(RecoveryOrder.connectionEnds(List.of(undone, kept, last, other, untimed)))
+                .containsExactly(last, other, untimed);
+        assertThat(RecoveryOrder.connectionsKept(List.of(undone, kept, last, other)))
+                .as("the connection ended again after the reconnect")
+                .isEmpty();
+        assertThat(RecoveryOrder.connectionsKept(List.of(undone, kept, other))).containsExactly(kept);
+    }
+
+    private static Replay connectionFact(PrivacyJournalKind kind, long connectionId, @Nullable Instant recordedAt) {
+        return new Replay(UUID.randomUUID(), kind, Map.of("workspaceId", 3L, "connectionId", connectionId), recordedAt);
     }
 
     private static Replay replay(String entryId, PrivacyJournalKind kind, @Nullable Instant recordedAt) {

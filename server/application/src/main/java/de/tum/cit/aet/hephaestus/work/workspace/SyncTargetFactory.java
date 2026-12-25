@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -15,9 +14,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Factory for creating SyncTarget instances from workspace and repository monitor entities.
  *
- * <p>Integration metadata (installation id, PAT, auth mode) comes from the {@link ConnectionService}:
- * each call resolves the current Connection state within the caller's transaction, so there is no
- * static cache that could go stale across a credential rotation.
+ * <p>Read the source again in each transaction: a connection can end or change between two reads.
  */
 public final class SyncTargetFactory {
 
@@ -30,39 +27,21 @@ public final class SyncTargetFactory {
      *
      * @param workspace the workspace containing the repository monitor
      * @param rtm the repository to monitor entity
-     * @param connectionService authoritative source for the workspace's active Connection
-     * @return the SyncTarget, or empty when the workspace has no active SCM connection to authenticate with
+     * @return the SyncTarget, or empty when the workspace has no active SCM connection
+     * @throws CredentialUnreadableException if no key of this server reads the stored token
      */
-    public static Optional<SyncTarget> create(
-            Workspace workspace, RepositoryToMonitor rtm, ConnectionService connectionService) {
+    public static Optional<SyncTarget> create(Workspace workspace, RepositoryToMonitor rtm, SourceConnections sources) {
         long workspaceId = workspace.getId();
-        var gitHubApp = connectionService.findActiveGitHubAppConfig(workspaceId);
-        var gitHubPat = connectionService.findActiveGitHubPatConfig(workspaceId);
-        var gitLab = connectionService.findActiveGitLabConfig(workspaceId);
-
-        AuthMode authMode;
-        Long installationId = null;
-        String personalAccessToken = null;
-
-        if (gitHubApp.isPresent()) {
-            authMode = AuthMode.INSTALLATION_APP;
-            installationId = gitHubApp.get().installationId();
-        } else if (gitHubPat.isPresent()) {
-            authMode = AuthMode.PERSONAL_ACCESS_TOKEN;
-            personalAccessToken = resolveBearerToken(connectionService, workspaceId, IntegrationKind.GITHUB);
-        } else if (gitLab.isPresent()) {
-            authMode = AuthMode.PERSONAL_ACCESS_TOKEN;
-            personalAccessToken = resolveBearerToken(connectionService, workspaceId, IntegrationKind.GITLAB);
-        } else {
-            return Optional.empty();
-        }
+        var source = sources.findActive(workspaceId).orElse(null);
+        if (source == null) return Optional.empty();
+        // No call to the provider would work without the token, so an unreadable one ends the read of the workspace.
+        if (source.authMode() == AuthMode.ACCESS_TOKEN) sources.hasToken(workspaceId, source.kind());
 
         return Optional.of(new SyncTarget(
                 rtm.getId(),
                 workspaceId,
-                installationId,
-                personalAccessToken,
-                authMode,
+                source.installationId(),
+                source.authMode(),
                 rtm.getNameWithOwner(),
                 rtm.getLabelsSyncedAt(),
                 rtm.getMilestonesSyncedAt(),
@@ -85,11 +64,5 @@ public final class SyncTargetFactory {
     private static SyncTargetProvider.@Nullable RecentWindow recentWindow(
             @Nullable String cursor, @Nullable Instant startedAt) {
         return cursor == null || startedAt == null ? null : new SyncTargetProvider.RecentWindow(cursor, startedAt);
-    }
-
-    private static @Nullable String resolveBearerToken(
-            ConnectionService connectionService, long workspaceId, IntegrationKind kind) {
-        Optional<BearerToken> bundle = connectionService.findActiveBearerToken(workspaceId, kind);
-        return bundle.map(BearerToken::token).orElse(null);
     }
 }

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -43,7 +43,7 @@ class FeedbackConversationClaims implements ConversationClaims {
     private final FeedbackOutcomes outcomes;
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final OwnerScope owners;
 
     @Override
@@ -63,7 +63,7 @@ class FeedbackConversationClaims implements ConversationClaims {
                 || visibility.shown(workspaceId, List.of(feedbackId)).isEmpty()
                 || existing.get().getDeveloperId() != accountId
                 || existing.get().getDestination() != FeedbackDestination.CONVERSATION
-                || !privacy.holdForAccountWrite(accountId)) return Optional.empty();
+                || !removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) return Optional.empty();
         owners.ofJob(accountId);
         var attemptStartedAt = copies.runningAttemptStartedAt(workspaceId, accountId, conversationTurnId, attempt);
         if (attemptStartedAt.isEmpty()) return Optional.empty();
@@ -104,19 +104,21 @@ class FeedbackConversationClaims implements ConversationClaims {
             throw new IllegalArgumentException("The receipt does not belong to this conversation write.");
         if (receipt.outcome() != ConversationCopyOutcome.DELIVERED && receipt.conversationEntryId() != null)
             throw new IllegalArgumentException("Only a delivered receipt names the answer that showed the copy.");
-        var existing =
-                feedback.findByIdAndWorkspaceId(fence.feedbackId(), workspaceId).orElseThrow();
+        var existing = feedback.findByIdAndWorkspaceId(fence.feedbackId(), workspaceId);
+        if (existing.isEmpty()) return;
         // Only a delivered receipt links the answer that showed the words. An unconfirmed or failed one records why and
         // nothing of the recipient, and it is what lets the recipient's own erasure resolve the copy (#5449). The hold
         // locks the recipient's identities and account before the feedback and its copies, as a delivered receipt did.
         if (receipt.outcome() == ConversationCopyOutcome.DELIVERED
-                && !privacy.holdForAccountWrite(existing.getDeveloperId()))
+                && !removals.holdForAccount(existing.get().getDeveloperId(), Removals.AccountWrite.CONTENT))
             throw conflict("Recipient processing is suppressed.");
-        var row = store.lock(workspaceId, fence.feedbackId());
+        var locked = feedback.lockByIdAndWorkspaceId(fence.feedbackId(), workspaceId);
+        if (locked.isEmpty()) return;
+        var row = locked.get();
         var copy = copies.lockByFeedbackId(workspaceId, fence.feedbackId()).stream()
                 .filter(child -> child.getId().equals(fence.copyId()))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow(() -> conflict("The feedback has no such conversation copy."));
         if (row.getDestination() != FeedbackDestination.CONVERSATION
                 || copy.getKind() != FeedbackCopyKind.CHAT_TURN
                 || !Objects.equals(copy.getConversationTurnId(), fence.conversationTurnId())

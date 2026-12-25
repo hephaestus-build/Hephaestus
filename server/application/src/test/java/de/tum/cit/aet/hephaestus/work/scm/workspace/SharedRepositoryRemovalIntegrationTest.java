@@ -1,0 +1,425 @@
+package de.tum.cit.aet.hephaestus.work.scm.workspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceSyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Several workspaces share the row of one mirrored repository. The last one that stops using it erases it, also when
+ * two stop at the same time and neither transaction sees the other's removal yet.
+ */
+class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
+    private static final Duration PATIENCE = Duration.ofSeconds(20);
+
+    @Autowired
+    private GitHubProvisioningAdapter provisioning;
+
+    @Autowired
+    private WorkspaceSyncTargetProvider syncTargets;
+
+    @Autowired
+    private RestoredRepositoryRemovals recovery;
+
+    @Autowired
+    private ApplicationEventPublisher events;
+
+    @Autowired
+    private ScmWorkspaceContentEraser eraser;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private GitHubConnectionStrategy strategy;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private UnusedRepositories unusedRepositories;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private IssueRepository issues;
+
+    @Autowired
+    private CommitRepository commits;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private record Tenant(long installationId, long workspaceId) {}
+
+    private record Mirror(Repository repository, long issueId, long commitId) {
+        long id() {
+            return Objects.requireNonNull(repository.getId());
+        }
+
+        RepositoryRemoval removal() {
+            return new RepositoryRemoval(repository.getNativeId(), repository.getNameWithOwner());
+        }
+    }
+
+    @Test
+    void shouldEraseTheRepositoryWhenTheLastTwoWorkspacesStopMonitoringItAtTheSameTime() throws Exception {
+        Mirror mirror = mirror();
+        Tenant first = tenantMonitoring(mirror);
+        Tenant second = tenantMonitoring(mirror);
+
+        removeAtTheSameTime(() -> remove(first, mirror), () -> remove(second, mirror));
+
+        assertErased(mirror);
+    }
+
+    @Test
+    void shouldEraseTheRepositoryWhenTheLastTwoWorkspacesAreErasedAtTheSameTime() throws Exception {
+        Mirror mirror = mirror();
+        Tenant first = tenantMonitoring(mirror);
+        Tenant second = tenantMonitoring(mirror);
+
+        removeAtTheSameTime(
+                () -> eraser.eraseWorkspaceScmMirror(first.workspaceId()),
+                () -> eraser.eraseWorkspaceScmMirror(second.workspaceId()));
+
+        assertErased(mirror);
+    }
+
+    @Test
+    void shouldEraseTheRepositoryWhenOneWorkspaceIsErasedWhileTheOtherStopsMonitoringIt() throws Exception {
+        Mirror mirror = mirror();
+        Tenant erased = tenantMonitoring(mirror);
+        Tenant stopping = tenantMonitoring(mirror);
+
+        removeAtTheSameTime(() -> eraser.eraseWorkspaceScmMirror(erased.workspaceId()), () -> remove(stopping, mirror));
+
+        assertErased(mirror);
+    }
+
+    @Test
+    void shouldKeepTheRepositoryWhenAThirdWorkspaceStillMonitorsIt() throws Exception {
+        Mirror mirror = mirror();
+        Tenant first = tenantMonitoring(mirror);
+        Tenant second = tenantMonitoring(mirror);
+        Tenant keeping = tenantMonitoring(mirror);
+
+        removeAtTheSameTime(() -> remove(first, mirror), () -> remove(second, mirror));
+
+        assertThat(repositories.findById(mirror.id())).isPresent();
+        assertThat(issues.existsById(mirror.issueId())).isTrue();
+        assertThat(commits.existsById(mirror.commitId())).isTrue();
+        assertThat(repositories.isMonitored(keeping.workspaceId(), mirror.id())).isTrue();
+    }
+
+    /** A project can move before its shared row records the new path. Only its provider's id names it until then. */
+    @Test
+    void shouldKeepAMovedRepositoryUntilTheWorkspaceThatMonitorsItsNewPathStops() {
+        Mirror mirror = mirror();
+        Tenant leaving = tenantMonitoring(mirror);
+        Tenant keeping = tenantMonitoring(mirror);
+        var moved = monitors.findOneByWorkspaceIdAndNativeId(
+                        keeping.workspaceId(), mirror.repository().getNativeId())
+                .orElseThrow();
+        moved.setNameWithOwner("new-org/" + mirror.repository().getName());
+        monitors.saveAndFlush(moved);
+
+        remove(leaving, mirror);
+
+        assertThat(repositories.findById(mirror.id())).isPresent();
+        assertThat(issues.existsById(mirror.issueId())).isTrue();
+
+        remove(keeping, mirror);
+
+        assertErased(mirror);
+    }
+
+    /** A removal that looked for the repository by its old path would leave the index item of the workspace. */
+    @ParameterizedTest
+    @EnumSource
+    void shouldUnindexAMovedRepositoryInEachWayThatAMonitorIsRemoved(MonitorRemoval way) {
+        Mirror mirror = mirror();
+        Tenant tenant = tenantMonitoring(mirror);
+        transactions.executeWithoutResult(status ->
+                events.publishEvent(new RepositoryMonitoringChangedEvent(tenant.workspaceId(), List.of(mirror.id()))));
+        assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isTrue();
+        var moved = monitors.findOneByWorkspaceIdAndNativeId(
+                        tenant.workspaceId(), mirror.repository().getNativeId())
+                .orElseThrow();
+        moved.setNameWithOwner("new-org/" + mirror.repository().getName());
+        monitors.saveAndFlush(moved);
+
+        switch (way) {
+            case PROVIDER_REPORT -> remove(tenant, mirror);
+            case SYNC -> syncTargets.removeMonitor(moved.getId());
+            case RECOVERY -> recovery.removeMonitorAgain(tenant.workspaceId(), moved.getId());
+        }
+
+        assertThat(monitors.findByWorkspaceId(tenant.workspaceId())).isEmpty();
+        assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isFalse();
+    }
+
+    private enum MonitorRemoval {
+        PROVIDER_REPORT,
+        SYNC,
+        RECOVERY
+    }
+
+    /**
+     * The gate holds the lower repository, so both removals wait for it. A removal that locked in the order of its
+     * list would hold the higher repository by then, and the other one would wait for that one after the gate opens.
+     */
+    @Test
+    void shouldEraseBothRepositoriesWhenTwoWorkspacesListThemInOppositeOrder() throws Exception {
+        Mirror one = mirror();
+        Mirror other = mirror();
+        Mirror lower = one.id() < other.id() ? one : other;
+        Mirror higher = one.id() < other.id() ? other : one;
+        Tenant ascending = tenantMonitoring(lower, higher);
+        Tenant descending = tenantMonitoring(lower, higher);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var gate = HeldTransaction.holdIn(
+                    transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(lower.id())));
+            var first = CompletableFuture.runAsync(() -> remove(ascending, lower, higher), executor);
+            await().atMost(PATIENCE).until(() -> gate.blockedStatements().size() == 1);
+            var second = CompletableFuture.runAsync(() -> remove(descending, higher, lower), executor);
+            await().atMost(PATIENCE).until(() -> gate.blockedStatements().size() == 2);
+
+            gate.commitAfter(second);
+
+            first.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+            second.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+        }
+
+        assertErased(lower);
+        assertErased(higher);
+    }
+
+    /**
+     * The removal holds the workspace and asks for the connection only after the disconnect waits. A disconnect that
+     * locked its connection first would hold it by then, and each would wait for the other.
+     */
+    @Test
+    void shouldEndADisconnectThatWaitsForAnInstallationRemovalOfTheSameWorkspace() throws Exception {
+        Mirror mirror = mirror();
+        Tenant tenant = tenantMonitoring(mirror);
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var removal = HeldTransaction.holdIn(
+                    transactions,
+                    jdbc,
+                    () -> assertThat(workspaceLocks.lock(tenant.workspaceId())).isPresent(),
+                    () -> remove(tenant, mirror));
+            var disconnect = CompletableFuture.runAsync(() -> disconnect(tenant), executor);
+            removal.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
+            disconnect.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+        }
+
+        assertDisconnected(tenant);
+        assertErased(mirror);
+    }
+
+    /** The ended connection refuses the removal. Its own erasure, the second step of the disconnect, erases the rows. */
+    @Test
+    void shouldLeaveTheRepositoryToTheErasureWhenTheConnectionEndsBeforeItsRemoval() throws Exception {
+        Mirror mirror = mirror();
+        Tenant tenant = tenantMonitoring(mirror);
+
+        removeAtTheSameTime(() -> disconnect(tenant), () -> remove(tenant, mirror));
+
+        assertDisconnected(tenant);
+        assertThat(repositories.findById(mirror.id())).isPresent();
+
+        assertThat(eraseDue(tenant)).isTrue();
+
+        assertErased(mirror);
+    }
+
+    @Test
+    void shouldEraseTheRepositoryWhenTheLastTwoWorkspacesEraseTheirEndedConnectionsAtTheSameTime() throws Exception {
+        Mirror mirror = mirror();
+        Tenant first = tenantMonitoring(mirror);
+        Tenant second = tenantMonitoring(mirror);
+        disconnect(first);
+        disconnect(second);
+
+        removeAtTheSameTime(() -> eraseDue(first), () -> eraseDue(second));
+
+        assertErased(mirror);
+    }
+
+    /** The first removal commits only once the second one waits for it, or has finished without a wait. */
+    private void removeAtTheSameTime(Runnable first, Runnable second) throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var held = HeldTransaction.holdIn(transactions, jdbc, first);
+            var following = CompletableFuture.runAsync(second, executor);
+            held.commitAfter(following);
+            following.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+        }
+    }
+
+    private void remove(Tenant tenant, Mirror... mirrors) {
+        List<RepositoryRemoval> removals =
+                Stream.of(mirrors).map(Mirror::removal).toList();
+        transactions.executeWithoutResult(
+                status -> provisioning.onRepositoriesRemoved(tenant.installationId(), removals));
+    }
+
+    private void disconnect(Tenant tenant) {
+        connectionLifecycle.disconnect(
+                connections.findByWorkspaceId(tenant.workspaceId()).getFirst(),
+                Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
+                strategy);
+    }
+
+    private boolean eraseDue(Tenant tenant) {
+        var connection = connections.findByWorkspaceId(tenant.workspaceId()).getFirst();
+        return erasures.eraseDue(tenant.workspaceId(), Objects.requireNonNull(connection.getId()));
+    }
+
+    private void assertDisconnected(Tenant tenant) {
+        assertThat(connections.findByWorkspaceId(tenant.workspaceId()))
+                .singleElement()
+                .satisfies(connection -> assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED));
+    }
+
+    private void assertErased(Mirror mirror) {
+        assertThat(repositories.findById(mirror.id())).isEmpty();
+        assertThat(issues.existsById(mirror.issueId())).isFalse();
+        assertThat(commits.existsById(mirror.commitId())).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM commit_identity_resolution WHERE commit_id = ?",
+                        Long.class,
+                        mirror.commitId()))
+                .isZero();
+    }
+
+    private Tenant tenantMonitoring(Mirror... mirrors) {
+        long installationId = randomId();
+        String slug = "shared-" + UUID.randomUUID();
+        Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.installationWorkspace(installationId, slug)
+                        .withSlug(slug),
+                installationId);
+        for (Mirror mirror : mirrors) {
+            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace,
+                    mirror.repository().getNameWithOwner(),
+                    mirror.repository().getNativeId()));
+        }
+        return new Tenant(installationId, Objects.requireNonNull(workspace.getId()));
+    }
+
+    private Mirror mirror() {
+        IdentityProvider gitHub = IdentityProviderFixtures.gitHub(providers);
+        String name = "repo-" + UUID.randomUUID();
+        var repository = new Repository();
+        repository.setNativeId(randomId());
+        repository.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        repository.setName(name);
+        repository.setNameWithOwner("shared-org/" + name);
+        repository.setHtmlUrl("https://github.com/shared-org/" + name);
+        repository.setDefaultBranch("main");
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setCreatedAt(Instant.now());
+        repository.setUpdatedAt(Instant.now());
+        repository.setPushedAt(Instant.now());
+        repository = repositories.saveAndFlush(repository);
+
+        var issue = new Issue();
+        issue.setNativeId(randomId());
+        issue.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        issue.setRepository(repository);
+        issue.setNumber(1);
+        issue.setTitle("Shared issue");
+        issue.setState(Issue.State.OPEN);
+        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/1");
+        issue.setCreatedAt(Instant.now());
+        issue.setUpdatedAt(Instant.now());
+        issue = issues.saveAndFlush(issue);
+
+        var commit = new Commit();
+        commit.setSha("a".repeat(40));
+        commit.setMessage("Shared commit");
+        commit.setAuthoredAt(Instant.now());
+        commit.setCommittedAt(Instant.now());
+        commit.setRepository(repository);
+        commit.setAuthorEmail("waiting@example.test");
+        commit = commits.saveAndFlush(commit);
+        // Its email waits for a connection that can ask about it.
+        jdbc.update("""
+                INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
+                VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
+                """, repository.getId(), commit.getId());
+        return new Mirror(repository, Objects.requireNonNull(issue.getId()), Objects.requireNonNull(commit.getId()));
+    }
+
+    private static long randomId() {
+        return ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+    }
+}

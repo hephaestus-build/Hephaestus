@@ -17,7 +17,6 @@ import {
 	job,
 	limitMinutes,
 	namedStep,
-	needsOf,
 	packagesLoadedBy,
 	parseDocument,
 	pathFilter,
@@ -44,11 +43,12 @@ function mapping(value: unknown): unknown {
 
 // Check scripts that are local tools, not verdicts: `check:ports` reports the ports of a developer's
 // stack, `check:push` is the pre-push hook, which runs checks that CI also runs, `check-install`
-// compares a local install with the lockfile before that hook, and `check:affected` selects the checks
-// of a local change.
+// compares a local install with the lockfile before that hook, `check-java-format` stands in for
+// Spotless there, and `check:affected` selects the checks of a local change.
 const LOCAL_CHECK_SCRIPTS = new Set([
 	"scripts/check-affected.ts",
 	"scripts/check-install.ts",
+	"scripts/check-java-format.ts",
 	"scripts/check-ports.ts",
 	"scripts/check-push.ts",
 ]);
@@ -173,14 +173,23 @@ void describe("ci-contract: tooling", () => {
 		}
 	});
 
-	void test("the tooling suite runs every test under scripts", async () => {
+	void test("the tooling suite or the promise run runs every test under scripts", async () => {
 		const tasks = await loadTasks();
 		const inputs = commandsOf(tasks["test:tooling"]).flatMap((command) => command.split(/\s+/u));
+		// The promises need a running server, so the browser jobs that have one run them.
+		const browser = readFileSync(".github/workflows/ci-browser-tests.yml", "utf8");
+		for (const promises of ["scripts/promises/*.test.ts", "scripts/promises/restarts/*.test.ts"]) {
+			assert.match(
+				browser,
+				new RegExp(`^\\s+timeout .*node --test .*'${RegExp.escape(promises)}'$`, "mu"),
+			);
+			inputs.push(promises);
+		}
 		const tests = await posixGlob("scripts/**/*.test.ts");
 		assert.deepEqual(
 			tests.filter((file) => !inputs.some((input) => path.posix.matchesGlob(file, input))),
 			[],
-			"test:tooling misses these test files",
+			"no job runs these test files",
 		);
 	});
 
@@ -195,6 +204,8 @@ void describe("ci-contract: tooling", () => {
 		assert.ok(checks.has("gate:docs-lint"));
 		assert.ok(!checks.has("docs:build"), "docs must render after, not alongside, the checks");
 		assert.ok(taskClosure(tasks, ["ci:tooling"]).has("docs:build"));
+		const withAlerts = taskClosure(tasks, ["ci:tooling-and-alerts"]);
+		assert.ok(withAlerts.has("docs:build") && withAlerts.has("test:alerts"));
 	});
 
 	void test("every workflow's display name is unique and starts with its area, so the Actions sidebar groups them", async () => {
@@ -264,7 +275,7 @@ void describe("ci-contract: tooling", () => {
 		const openapi = runScript(build, ["jobs", "server-api"], "OpenAPI specification and client");
 		assert.match(
 			openapi,
-			/assert-generated-clean\.ts server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/assert-generated-clean\.ts server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		const api = await readFile(".github/workflows/openapi-autocommit.yml", "utf8");
 		for (const client of ["extension", "figma-plugin"]) {
@@ -276,7 +287,7 @@ void describe("ci-contract: tooling", () => {
 		);
 		assert.match(
 			job(api, "commit"),
-			/-- server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/-- server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		// A client edited without a server change still meets the drift check, which needs the JAR.
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -394,43 +405,37 @@ void describe("ci-contract: tooling", () => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		);
-		assert.equal(workflow.getIn(["jobs", "webapp-stories", "runs-on"]), "ubuntu-24.04");
+		assert.equal(workflow.getIn(["jobs", "webapp-storybook-build", "runs-on"]), "ubuntu-24.04");
 	});
 
 	void test("the gate builds Storybook, and only the visual review publishes it, comments and posts its status", async () => {
 		const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 		const stories = job(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
-			"webapp-stories",
+			"webapp-storybook-build",
 		);
 		// The story tests run from source, so this build is the gate's only proof that Storybook builds.
 		assert.equal((stories.match(/vp run --filter webapp build-storybook/gu) ?? []).length, 1);
 		assert.match(stories, /test -s webapp\/storybook-static\/preview-stats\.json/u);
-		assert.deepEqual(mapping(quality.getIn(["jobs", "webapp-stories", "permissions"])), {
+		assert.deepEqual(mapping(quality.getIn(["jobs", "webapp-storybook-build", "permissions"])), {
 			contents: "read",
-			checks: "write",
 		});
 		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
-		// The affected story check diffs a pull request from HEAD^1. Its base.sha can be older, and its `before` is
-		// the previous head of the branch.
+		// A group that passes also merges the entries ahead of it, whose own group may have failed, so the
+		// affected story check diffs from where the group leaves main. It diffs a pull request from HEAD^1. Its
+		// base.sha can be older, and its `before` is the previous head of the branch.
 		assert.equal(
-			namedStep(quality, ["jobs", "webapp-stories"], "Check affected story renders").getIn([
+			namedStep(quality, ["jobs", "webapp-storybook-build"], "Check affected story renders").getIn([
 				"env",
 				"BASE_SHA",
 			]),
-			`\${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}`,
+			`\${{ inputs.merge_group_base || github.event_name == 'push' && github.event.before || '' }}`,
 		);
 		assert.equal(quality.getIn(["on", "workflow_call", "secrets"]), undefined);
 
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
-		assert.equal(
-			orchestrator.getIn(["jobs", "Visual-review", "uses"]),
-			"./.github/workflows/ci-visual-review.yml",
-		);
-		assert.ok(!needsOf(orchestrator, "all-ci-passed").includes("Visual-review"));
 		assert.equal(orchestrator.getIn(["jobs", "Quality", "secrets"]), undefined);
 		assert.deepEqual(mapping(orchestrator.getIn(["jobs", "Quality", "permissions"])), {
-			checks: "write",
 			contents: "read",
 			packages: "read",
 		});
@@ -472,8 +477,7 @@ void describe("ci-contract: tooling", () => {
 		for (const name of ["workflow-lint", "Quality", "upstream-images", "Security", "Test"]) {
 			const needs = {
 				"upstream-images": /needs: \[detect-changes, vulnerability-database\]/u,
-				Test: /needs: \[detect-changes, server-package, Security\]/u,
-				Quality: /needs: \[detect-changes, Security\]/u,
+				Test: /needs: \[detect-changes, server-package, server-test-classes\]/u,
 			}[name];
 			assert.match(job(source, name), needs ?? /needs: \[detect-changes\]/u);
 			assert.match(
@@ -808,10 +812,14 @@ void test(
 		);
 		const script = runScript(workflow, ["jobs", "quality"], "Quality gates");
 		// The task runs under the step's deadline: `node scripts/ci-deadline.ts <seconds> <vp arguments>`.
-		const probe = `node() { printf 'deadline=%s %s\\n' "$1" "$2" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
+		const probe = `node() { printf 'deadline=%s %s\\nlimit=%s\\n' "$1" "$2" "\${VP_RUN_CONCURRENCY_LIMIT-}" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
 		// This suite itself runs in a tooling test job, so each probe sets the half explicitly.
 		for (const leg of ["server", "tooling", "webapp", "extension", "windows"]) {
-			const result = await runStep(probe, { LEG: leg, HEPHAESTUS_NODE_TEST_SHARD: "" });
+			const result = await runStep(probe, {
+				LEG: leg,
+				HEPHAESTUS_NODE_TEST_SHARD: "",
+				ALERT_RULES_CHANGED: "false",
+			});
 			assert.equal(result.failed, false, result.diagnosis);
 			assert.equal(
 				result.outputs.command,
@@ -822,8 +830,17 @@ void test(
 				leg === "extension" ? "scripts/ci-browser.ts node" : "scripts/ci-deadline.ts 900",
 			);
 		}
+		for (const changed of ["true", ""]) {
+			const alerts = await runStep(probe, {
+				LEG: "tooling",
+				HEPHAESTUS_NODE_TEST_SHARD: "",
+				ALERT_RULES_CHANGED: changed,
+			});
+			assert.equal(alerts.outputs.command, "vp run ci:tooling-and-alerts");
+		}
 		const half = await runStep(probe, { LEG: "tooling", HEPHAESTUS_NODE_TEST_SHARD: "2/2" });
-		assert.equal(half.outputs.command, "vp run ci:tooling-tests");
+		assert.equal(half.outputs.command, "vp run --no-bail ci:tooling-tests");
+		assert.equal(half.outputs.limit, "1", "the suites of a half run one after the other");
 		const invalid = await runStep(probe, { LEG: "unknown" });
 		assert.equal(invalid.failed, true);
 		assert.deepEqual(invalid.outputs, {});
@@ -855,6 +872,7 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 						should_skip: skip,
 						pmd_canary: "false",
 						windows_changed: "true",
+						clean_install_changed: "true",
 					},
 				}),
 				expected,
@@ -1092,7 +1110,17 @@ void test("the prose gate ratchets on Linux and Windows with the base history", 
 		(item) => isMap(item) && String(item.get("uses")).startsWith("actions/checkout@"),
 	);
 	assert.ok(isMap(checkout));
-	assert.equal(checkout.getIn(["with", "fetch-depth"]), 0);
+	// The legs that check prose are not test shards, so they get the complete history.
+	assert.equal(
+		checkout.getIn(["with", "fetch-depth"]),
+		`\${{ startsWith(env.QUALITY_LEG, 'webapp-') && 2 || 0 }}`,
+	);
+	// Without Vale, a leg that checks prose fails on the missing tool, or reports nothing.
+	const vale = steps.items.find((item) => isMap(item) && item.getIn(["with", "tool"]) === "vale");
+	assert.ok(isMap(vale));
+	for (const leg of ["tooling", "windows", "webapp"]) {
+		assert.ok(String(vale.get("if")).split(" || ").includes(`env.QUALITY_LEG == '${leg}'`), leg);
+	}
 	const source = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const filter = step(source, ["jobs", "detect-changes"], "dorny/paths-filter");
 	const filters = asRecord(parseDocument(String(filter.get("filters"))).toJSON(), "CI filters");

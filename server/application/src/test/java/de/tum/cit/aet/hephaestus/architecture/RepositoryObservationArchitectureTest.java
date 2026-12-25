@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.framework.ResourceReaders;
+import de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

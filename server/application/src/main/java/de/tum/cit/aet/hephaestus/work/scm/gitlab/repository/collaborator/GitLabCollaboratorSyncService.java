@@ -6,23 +6,22 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
 import java.time.Instant;
@@ -34,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -76,9 +76,9 @@ public class GitLabCollaboratorSyncService {
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabUserService userService;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final TransactionTemplate transactionTemplate;
-    private final GitLabWorkspaceLinkService workspaceLinkService;
+    private final GitLabOrganizationLinkService organizationLinkService;
     private final GitLabProjectAdmission admission;
     private final GitLabProjectUsersClient projectUsers;
 
@@ -88,9 +88,9 @@ public class GitLabCollaboratorSyncService {
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabUserService userService,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             TransactionTemplate transactionTemplate,
-            GitLabWorkspaceLinkService workspaceLinkService,
+            GitLabOrganizationLinkService organizationLinkService,
             GitLabProjectAdmission admission,
             GitLabProjectUsersClient projectUsers) {
         this.collaboratorRepository = collaboratorRepository;
@@ -100,7 +100,7 @@ public class GitLabCollaboratorSyncService {
         this.userService = userService;
         this.gitLabProperties = gitLabProperties;
         this.transactionTemplate = transactionTemplate;
-        this.workspaceLinkService = workspaceLinkService;
+        this.organizationLinkService = organizationLinkService;
         this.admission = admission;
         this.projectUsers = projectUsers;
     }
@@ -108,13 +108,13 @@ public class GitLabCollaboratorSyncService {
     /**
      * Syncs all collaborators for a repository from GitLab.
      * <p>
-     * Only the scope that owns the project per {@link GitLabWorkspaceLinkService#mayWriteRepository} syncs it.
+     * Only the scope that owns the project per {@link GitLabOrganizationLinkService#mayWriteRepository} syncs it.
      * Every page is read before anything is written, outside a transaction. Only a complete listing, whose pages
      * are whole and error-free and whose entries all name a user and an access level, is applied, in one short
      * transaction that also removes the collaborators it no longer lists and records the listing as proof of who may
      * read the project. Anything less changes no collaborator, because a collaborator is a team member through
      * {@code GitLabTeamSyncService} and a false removal here would revoke a student's workspace access. It only clears
-     * that proof.
+     * that proof. A complete listing during which the token was renewed changes nothing, and the next run repeats it.
      *
      * @param scopeId      the workspace scope ID
      * @param repository   the repository to sync collaborators for
@@ -133,12 +133,10 @@ public class GitLabCollaboratorSyncService {
         Long repositoryId = repository.getId();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         // The scope's client reads its own instance, so its answer belongs only on a repository row of that instance.
-        Long providerId = repository.getProvider() == null
-                ? null
-                : repository.getProvider().getId();
+        Long providerId = repository.getProviderId();
         // Collaborator rows are shared by every workspace monitoring the project and decide project-only team
         // membership, so only the scope whose reading of the project is authoritative replaces them.
-        if (providerId == null || !workspaceLinkService.mayWriteRepository(scopeId, repository)) {
+        if (providerId == null || !organizationLinkService.mayWriteRepository(scopeId, repository)) {
             log.warn("Skipped collaborator sync: reason=repositoryNotThisScopes, projectPath={}", safeProjectPath);
             return SyncResult.abortedError(0);
         }
@@ -171,9 +169,11 @@ public class GitLabCollaboratorSyncService {
             return incomplete(repositoryId);
         }
         Collection<ListedCollaborator> listed = listing.get().members();
+        var held = new AtomicBoolean();
         Integer synced = transactionTemplate.execute(status -> {
             // The monitor, the connection or the group link may have changed while GitLab was being read.
-            if (!admission.hold(read) || !workspaceLinkService.mayWriteRepository(scopeId, repository)) {
+            held.set(admission.hold(read));
+            if (!held.get() || !organizationLinkService.mayWriteRepository(scopeId, repository)) {
                 return null;
             }
             // Claim the generation before writing any user or collaborator.
@@ -204,6 +204,11 @@ public class GitLabCollaboratorSyncService {
             removeStaleCollaborators(repositoryId, syncedUserIds);
             return syncedUserIds.size();
         });
+        if (!held.get() && admission.current(read)) {
+            // This listing proves nothing, and it says nothing against the last one either.
+            log.info("Skipped collaborator changes: reason=tokenRenewed, projectPath={}", safeProjectPath);
+            return SyncResult.abortedError(0);
+        }
         if (synced == null) {
             log.warn(
                     "Skipped collaborator changes: reason=userNotResolvedOrRepositoryNotThisScopes, projectPath={}",
@@ -298,34 +303,26 @@ public class GitLabCollaboratorSyncService {
         int page = 0;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             while (page < MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = adaptPageSize(LARGE_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_PROJECT_MEMBERS_DOCUMENT)
+                ClientGraphQlResponse response =
+                        ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MEMBERS_DOCUMENT)
                                 .variable("fullPath", projectPath)
                                 .variable("relations", relations)
                                 .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                                .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "collaborators for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(
-                            new GitLabSyncException("Invalid response for project members"));
                     return response != null && refused(response)
                             ? new MemberListing.Refused()
                             : new MemberListing.Incomplete();
                 }
-                graphQlClientProvider.recordSuccess();
                 if (refused(Objects.requireNonNull(response))) {
                     log.warn("Stopped collaborator sync: reason=refused, projectPath={}", safeProjectPath);
                     return new MemberListing.Refused();
@@ -423,7 +420,7 @@ public class GitLabCollaboratorSyncService {
 
     private static boolean refuses(ProviderReply.Signal signal) {
         ProviderReply reply = ProviderReply.classify(signal, Instant.now());
-        return reply instanceof ProviderReply.NotFound || reply instanceof ProviderReply.AuthLost;
+        return reply instanceof ProviderReply.NotFound || reply instanceof ProviderReply.Forbidden;
     }
 
     /** The numeric project id of a GitLab project GID, or null when GitLab named none or not a readable one. */

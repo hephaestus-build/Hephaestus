@@ -22,7 +22,6 @@ import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,10 +53,6 @@ final class ScriptedGitLabRest implements ExchangeFunction {
     // A stateful fake answers whatever was not scripted one call at a time.
     ScriptedGitLabRest(Function<Call, Mono<ClientResponse>> otherwise) {
         this.otherwise = otherwise;
-    }
-
-    WebClient.Builder builder() {
-        return WebClient.builder().exchangeFunction(this);
     }
 
     List<Call> calls() {

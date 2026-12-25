@@ -2,15 +2,23 @@
 title: Brand assets
 ---
 
-Hephaestus uses the solid signal-blue Hephaestus mark for product identity. The bare, animated Hephaestus drawing
-is reserved for Ask Hephaestus.
+Hephaestus is one figure everywhere: a calm flame with two tongues and two dark eyes.
+`webapp/DESIGN.md` § Hephaestus, the figure, says where the product shows it.
 
 ## Source and generation
 
-`webapp/brand/hephaestus-mark.svg` is the source for the static mark. The React `HephaestusLogoMark` renders
-that file directly. One exporter produces every tracked browser, app, documentation, README,
-social-card, and external-profile asset. It embeds the pinned Inter font so raster output does not
-depend on fonts installed on a contributor's computer:
+The figure is code. No picture of it is drawn by hand, and the repository has all that is necessary to make each one again:
+
+| Source | What it makes | Command |
+| --- | --- | --- |
+| `BODY` in `webapp/src/components/brand/flame/form.ts` and `webapp/brand/flame-light.py` | `light.webp`, the color and the light on the body | `blender --background --factory-startup --python-exit-code 1 --python webapp/brand/flame-light.py` |
+| `webapp/src/components/brand/flame/` with `light.webp` | The living figure, and the two pictures `hephaestus.png` and `hephaestus-small.png` in `webapp/brand/` | `vp run --filter webapp export:assets --only figure` |
+| The two pictures in `webapp/brand/` | Every other brand image | `vp run --filter webapp export:assets` |
+
+`hephaestus-small.png` is the same figure for small places. It has larger eyes and no grooves, so that it stays clear at 16 pixels.
+
+One exporter makes every tracked browser, app, documentation, README, social-card, and external-profile image from the two pictures.
+It embeds the pinned Inter font so raster output does not depend on fonts installed on a contributor's computer:
 
 ```bash
 vp run --filter webapp export:assets
@@ -29,44 +37,85 @@ To regenerate only the Figma plugin icon without starting Storybook, run
 vp run --filter webapp export:assets --only figma
 ```
 
-Do not edit generated files under `webapp/public/`, `extension/public/icon/`, `docs/images/readme/`, or `docs/public/img/`.
+### Change the figure
+
+`HephaestusFlame` draws the living figure with the code in `webapp/src/components/brand/flame/`.
+The two source pictures are one moment of it, and the living flame starts in that moment.
+Edit the file that owns what you want to change:
+
+- `form.ts` has the shape of the body and of the two tongues.
+- `movement.ts` has the movement.
+- `shader.ts` has the grooves, the shine and the eyes. `drawing.ts` has the size and the place of the eyes.
+- `webapp/brand/flame-light.py` has the clay, its colors and the lamps.
+
+If you change `BODY` in `form.ts` or the clay, render the light first.
+This needs [Blender](https://www.blender.org/download/) 5.3. The repository does not install it. The render takes a few minutes at most on a laptop.
+To compare the new picture with the present one, write it to another path:
+
+```bash
+blender --background --factory-startup --python-exit-code 1 --python webapp/brand/flame-light.py -- /tmp/light.webp
+```
+
+The present picture is older than the script, so a render differs from it a little.
+Thus, commit a new `light.webp` only when you change the figure.
+
+Then render the source pictures again and look at them:
+
+```bash
+vp run --filter webapp export:assets --only figure
+```
+
+CI does not run this command, because graphics drivers round differently between machines.
+Then regenerate all assets with `vp run --filter webapp export:assets`.
+
+Do not edit `webapp/brand/*.webp` or the generated files under `webapp/public/`, `extension/public/icon/`, `docs/images/readme/`, or `docs/public/img/`.
 CI regenerates all of these outputs and fails when the committed result differs.
 
 The exporter renders every output into a temporary directory.
 Only after all outputs render does it write to the repository.
 Thus, a failed or interrupted run leaves the committed assets unchanged.
 
-For the README and docs home images, the exporter builds a static Storybook preview.
-Chromium reads the preview from the staging directory.
+For the README and docs home images, the exporter builds a static Storybook preview in the staging directory.
+With `--storybook <directory>`, it uses a Storybook of the same checkout that is already built. CI does this.
+Chromium reads the preview from that directory.
 
 Images with text include lockups, social cards, and README captures.
 These images rasterize slightly differently on macOS and CI's Linux runners.
-The committed files come from the `webapp-stories` job in `.github/workflows/ci-quality-gates.yml`.
+The committed files come from the `webapp-storybook-build` job in `.github/workflows/ci-quality-gates.yml`.
 That job pins the operating-system version because browser rasterization also differs between Linux versions.
 If a local run changes only those images without an intended change, restore them.
 Do not commit that difference.
 
-The README images capture the landing-page export stories, not just the static mark.
+The README images capture the landing-page export stories, not only the figure.
 The docs home page uses the `feedback-scene` WebP. It shows the added test and the follow-up feedback.
 The GitHub README uses the `landing-hero` PNG. It shows the pull request and the first note from Hephaestus.
 Changes to those stories, their component tree, or the shared theme also require regenerating the assets.
 
-Application icons use a tighter optical crop so Hephaestus remains legible at small sizes. Product UI,
-favicons, and maskable icons keep their platform-appropriate spacing.
+An icon that must be opaque, such as an app icon or a profile picture, shows the figure on white.
+It keeps the figure clear of the corners, because the platform can crop the icon to a circle.
+
+### Add a render or a 3D model
+
+- A shipped render or model comes with its source in the same pull request.
+- One command makes it again from that source. Write the command in the table above.
+- The source is a script where a script can build it. Commit a `.blend` file only when it cannot.
+- Material from outside needs a license that lets us change and distribute it. Put its notice in `webapp/public/THIRD_PARTY_NOTICES/`.
+- Studies, trial renders and large intermediate files stay out of the repository.
 
 ## Usage
 
 | Context                                                   | Asset                                                                 |
 | --------------------------------------------------------- | --------------------------------------------------------------------- |
-| In-app product lockup                                     | `HephaestusLogo` or `HephaestusLogoMark`                                        |
-| Ask Hephaestus                                            | `HephaestusMark`                                                      |
+| In-app product lockup                                     | `HephaestusLogo`                                                       |
+| An answer, Ask Hephaestus, and every small place          | `HephaestusMark` with `webapp/brand/hephaestus-mark.webp`             |
+| The large figure on a public page                         | `HephaestusFlame` with `webapp/brand/hephaestus.webp`                 |
 | README                                                    | Light/dark lockup PNGs                                                |
-| Documentation navbar and footer                           | `webapp/brand/hephaestus-mark.svg` and the wordmark as text           |
+| Documentation navbar and footer                           | `webapp/brand/hephaestus-mark.webp` and the wordmark as text          |
 | Browser tab                                               | `favicon.png`                                                         |
 | Installed web app                                         | 192px, 512px, and maskable PNGs from `webapp/public/manifest.json`    |
 | Chrome extension toolbar and management                   | `extension/public/icon/16.png`, `32.png`, and `48.png`                |
 | Chrome extension installation and Web Store               | `extension/public/icon/128.png`                                       |
-| Figma plugin listing                                     | `docs/public/img/brand/figma-plugin-icon-128.png`                     |
+| Figma plugin listing, panel, and widget                   | `docs/public/img/brand/figma-plugin-icon-128.png`                     |
 | Chrome Web Store promotional image                        | `docs/public/img/brand/chrome-extension-promo-440x280.png`            |
 | Link preview                                              | `hephaestus-social-card.png`                                          |
 | Slack app                                                 | `docs/public/img/brand/slack-app-icon-512.png`                        |
@@ -74,36 +123,36 @@ favicons, and maskable icons keep their platform-appropriate spacing.
 | GitHub repository social preview                          | `docs/public/img/brand/github-repository-social-preview-1280x640.png` |
 
 Hephaestus has one brand blue, `#315FDC`.
-The static mark uses it in both color modes, and the `--brand` token in `webapp/src/styles/theme-tokens.css` holds it.
+The `--brand` token in `webapp/src/styles/theme-tokens.css` holds it, and the figure does not use it.
 In light mode, the `--highlight` accent is the brand blue.
 In dark mode, the accent is a lighter step of it, because the brand blue gives text only 3.6:1 on the dark ground.
 
 The wordmark has one color: the text color of its surface.
 No part of the name takes the accent.
 Prose always spells the product name “Hephaestus.”
-Unlabeled React marks are decorative. Informative uses need a concise accessible name.
+A `HephaestusMark` without a `label` is decorative. Where the mark stands alone, give it a concise accessible name.
 
 The README uses [GitHub's theme-aware images](https://github.blog/changelog/2021-11-24-specify-theme-context-for-images-in-markdown/).
 The documentation navbar and footer show the mark beside the wordmark, set as text in the page font, as the web app does.
 The installed-app exports follow the manifest [icon-purpose contract](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/icons)
 and [maskable safe zone](https://web.dev/articles/maskable-icon).
 
-The Chrome extension exports PNGs with transparent corners, preserving the circular brand mark.
-The 16px and 32px toolbar versions use the existing application crop to keep Hephaestus's face legible.
-The 48px version uses 42px artwork. The 128px store icon uses a centered 112px circle with 8px transparent margins,
-following Chrome's [shape-specific icon sizing](https://developer.chrome.com/docs/webstore/images#icon-size).
+The Chrome extension exports PNGs with a transparent ground.
+The 16px and 32px toolbar icons use the full height. The 48px icon uses 44px artwork.
+The 128px store icon uses 112px artwork with 8px transparent margins, following Chrome's
+[shape-specific icon sizing](https://developer.chrome.com/docs/webstore/images#icon-size).
 
 The 96px artwork and 16px margins on that page apply to square icons. These exports cover Chrome's
 [manifest icon sizes](https://developer.chrome.com/docs/extensions/develop/ui/configure-icons).
-The store promotional image uses the same mark and pinned Inter font, with no simulated product UI.
+The store promotional image shows the large figure beside the name on white, in the pinned Inter font and with no simulated product UI.
 Chrome requires this [440×280 promotional image](https://developer.chrome.com/docs/webstore/images#promotional-images)
 alongside real screenshots of the extension.
 Capture screenshots from the running product.
 
 ## External surfaces
 
-Generated files do not update third-party accounts. After changing the static mark, maintainers must
-upload the named assets in Slack and GitHub settings. The 1024px external icon is a high-resolution
+Generated files do not update third-party accounts. After a change to the figure, maintainers must
+upload the named assets in the settings of Slack, GitHub, GitLab, Figma, and the Chrome Web Store. The 1024px external icon is a high-resolution
 master, not a vendor-mandated size.
 Upload controls can resize it. Keep the mark square, without text
 or pre-rounded corners.

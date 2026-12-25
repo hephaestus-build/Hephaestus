@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +29,7 @@ public class ConversationSlackMessages {
     private final ConversationTurnRepository turns;
     private final ConversationEntryViews views;
     private final ConversationClaims claims;
-    private final PersonProcessingSuppression personSuppression;
+    private final Removals removals;
 
     /**
      * A turn asked in Slack, with where its reply goes.
@@ -60,14 +61,6 @@ public class ConversationSlackMessages {
 
         public boolean questionRedacted() {
             return question.isRedacted();
-        }
-
-        /**
-         * Where the reply went once its write started: the DM recorded when its send was admitted, or, for a reply
-         * sent before that was recorded, the conversation's current DM.
-         */
-        public String postedChannelId() {
-            return Objects.requireNonNullElse(question.getSlackPostChannelId(), channelId);
         }
 
         /** Hephaestus's answer: the last message of the turn. Its Slack post carries the reply. */
@@ -200,7 +193,8 @@ public class ConversationSlackMessages {
                 entries.lockUnredactedQuestion(workspaceId, questionId, turnId).isPresent();
         if (!unchanged) return false;
         // An admitted erasure of the person deletes the answers in their DM, so no new one may follow it (#5842).
-        if (personSuppression.isAccountSuppressed(root.get().getAccountId())) return false;
+        if (removals.removedAccounts(Set.of(root.get().getAccountId()))
+                .contains(root.get().getAccountId())) return false;
         requireDeliveryAllowed.run();
         return true;
     }

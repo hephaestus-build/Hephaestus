@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -22,9 +23,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -33,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -46,12 +48,12 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class DocumentItemSource implements ItemSource, ItemSourceAccess {
+public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private final OutlineDocumentRepository documents;
     private final OutlineDocumentProjector projection;
     private final DocumentContentSource content;
     private final ObjectMapper mapper;
-    private final ConnectionService connections;
+    private final OutlineSources connections;
     private final OutlineDocumentPermission permission;
 
     public DocumentItemSource(
@@ -59,7 +61,7 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
             OutlineDocumentProjector projection,
             DocumentContentSource content,
             ObjectMapper mapper,
-            ConnectionService connections,
+            OutlineSources connections,
             OutlineDocumentPermission permission) {
         this.documents = documents;
         this.projection = projection;
@@ -131,22 +133,57 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
      * Only Outline's tombstone says a document is gone. A document that is not stored at all left with its collection
      * or connection, and one this server may not read for its people or connection is not visible.
      */
-    private ItemSnapshot currentSnapshot(ItemRef item) {
+    private long requireStored(ItemRef item) {
         Long sourceId = item.sourceId();
-        if (!supports(item) || sourceId == null)
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available");
+        if (!supports(item) || sourceId == null) throw notAvailable();
         if (!documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId)) {
             if (documents.existsByWorkspaceIdAndIdAndDeletedAtIsNotNull(item.workspaceId(), sourceId))
                 throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Document was removed");
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is no longer stored");
         }
-        if (!permission.permits(item.workspaceId(), sourceId))
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available");
-        return documents
-                .findByWorkspaceIdAndIdForProjection(item.workspaceId(), sourceId)
+        return sourceId;
+    }
+
+    /** The permission comes before the content: a refused document answers the same with and without its content. */
+    private ItemSnapshot currentSnapshot(ItemRef item) {
+        long sourceId = requireStored(item);
+        if (!permission.permits(item.workspaceId(), sourceId)) throw notAvailable();
+        return readable(item.workspaceId(), sourceId)
                 .map(doc -> snapshot(item, doc))
-                .orElseThrow(
-                        () -> new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available"));
+                .orElseThrow(DocumentItemSource::notAvailable);
+    }
+
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
+    public Map<String, String> currentState(ItemRef item) {
+        long sourceId = requireStored(item);
+        if (documents
+                .findAccess(item.workspaceId(), sourceId)
+                .flatMap(access -> connections.find(item.workspaceId(), access.connectionId()))
+                .filter(OutlineSource::active)
+                .isEmpty()) throw notAvailable();
+        return state(documents.existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(item.workspaceId(), sourceId));
+    }
+
+    private static Map<String, String> state(boolean archived) {
+        return Map.of("state", archived ? "ARCHIVED" : "ACTIVE");
+    }
+
+    /** A document has one writer: the person who created it. It is not available, as when that person chose No AI. */
+    @Override
+    public boolean hasOtherWriters(ItemSnapshot pinned, Set<PersonIdentity> writers) {
+        throw notAvailable();
+    }
+
+    private static ItemCaptureException notAvailable() {
+        return new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available");
+    }
+
+    private Optional<OutlineDocument> readable(long workspaceId, long documentId) {
+        return connections.findActive(workspaceId).stream()
+                .flatMap(source ->
+                        documents.findByWorkspaceIdAndIdForProjection(workspaceId, source, documentId).stream())
+                .findFirst();
     }
 
     private ItemSnapshot snapshot(ItemRef item, OutlineDocument doc) {
@@ -155,8 +192,8 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
         if (hash == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document content is unavailable");
         var connection = connections
-                .findInWorkspace(item.workspaceId(), doc.getConnectionId())
-                .filter(row -> row.getKind() == IntegrationKind.OUTLINE && row.getState() == IntegrationState.ACTIVE)
+                .find(item.workspaceId(), doc.getConnectionId())
+                .filter(OutlineSource::active)
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.ITEM_NOT_VISIBLE, "Outline is not connected for this document"));
         var roles = permission.identities(item.workspaceId(), doc.getId()).stream()
@@ -168,12 +205,9 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
         return new ItemSnapshot(
                 item,
                 DocumentEvents.version(title, hash, doc.getArchivedAt() != null, doc.getCreatedBySubject()),
-                new IntegrationRef(
-                        IntegrationKind.OUTLINE,
-                        item.workspaceId(),
-                        connection.getInstanceKey(),
-                        doc.getConnectionId()),
-                Map.of("state", doc.getArchivedAt() == null ? "ACTIVE" : "ARCHIVED"),
+                new WorkspaceConnectionRef(
+                        IntegrationKind.OUTLINE, item.workspaceId(), connection.teamId(), doc.getConnectionId()),
+                state(doc.getArchivedAt() != null),
                 roles,
                 new ItemLabel(
                         item.itemId(),
@@ -242,8 +276,7 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document source id is required");
         if (!permission.permits(pinned.item().workspaceId(), sourceId))
             return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
-        var readable =
-                documents.findByWorkspaceIdAndIdForProjection(pinned.item().workspaceId(), sourceId);
+        var readable = readable(pinned.item().workspaceId(), sourceId);
         if (readable.isEmpty()) {
             return documents.existsByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId)
                     ? withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED)

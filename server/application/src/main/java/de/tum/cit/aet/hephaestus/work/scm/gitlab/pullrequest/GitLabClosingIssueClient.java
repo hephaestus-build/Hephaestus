@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,9 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * The issues GitLab lists as closing candidates for a merge request, from
@@ -30,12 +26,10 @@ public class GitLabClosingIssueClient {
     private static final Logger log = LoggerFactory.getLogger(GitLabClosingIssueClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    private final GitLabTokenService tokenService;
-    private final WebClient webClient;
+    private final GitLabCalls gitlab;
 
-    public GitLabClosingIssueClient(GitLabTokenService tokenService, GitLabWebClients webClientBuilder) {
-        this.tokenService = tokenService;
-        this.webClient = webClientBuilder.builder().build();
+    public GitLabClosingIssueClient(GitLabCalls gitlab) {
+        this.gitlab = gitlab;
     }
 
     /**
@@ -44,20 +38,14 @@ public class GitLabClosingIssueClient {
      */
     public @Nullable List<Integer> closesIssues(Long scopeId, long projectId, int mrIid) {
         try {
-            String serverUrl = tokenService.resolveServerUrl(scopeId);
-            String token = tokenService.getAccessToken(scopeId);
-            List<Map<String, Object>> issues = webClient
-                    .get()
-                    .uri(
-                            serverUrl + "/api/v4/projects/{projectId}/merge_requests/{iid}/closes_issues?per_page=100",
+            var issues = gitlab.ofWorkspace(scopeId)
+                    .read(
+                            REQUEST_TIMEOUT,
+                            new ParameterizedTypeReference<List<Map<String, Object>>>() {},
+                            "/projects/{project}/merge_requests/{iid}/closes_issues?per_page=100",
                             projectId,
-                            mrIid)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
-                    .block(REQUEST_TIMEOUT);
-            return ownIids(issues, projectId);
+                            mrIid);
+            return ownIids(issues.getBody(), projectId);
         } catch (RuntimeException e) {
             log.warn(
                     "Could not read the issues a merge request closes: projectId={}, iid={}, reason={}",

@@ -614,16 +614,33 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
             var check = evaluate(
                     gate(TEST_GATED),
                     captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
-                    change(Set.of("src/lib.rs"), "-#[cfg(test)]\n-mod tests {}\n"));
+                    change(Set.of("src/lib"), "-#[cfg(test)]\n-mod tests {}\n"));
             assertThat(check.absent()).isFalse();
+            assertThat(check.clauses())
+                    .extracting(AppliesWhenCheck.Clause::result)
+                    .containsExactly(AppliesWhenCheck.Result.NOT_FOUND, AppliesWhenCheck.Result.FOUND);
         }
 
-        @Test
-        void shouldAskTheTestPracticeWhenAnAssertionWeakensOutsideATestPath() {
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', textBlock = """
+            checks/smoke.py    | assert len(results) == 3          | assert results
+            Checks/Smoke.cs    | Assert.Equal(3, results.Count);  | Assert.NotEmpty(results);
+            checks/smoke.go    | require.Len(t, results, 3)       | require.NotEmpty(t, results)
+            checks/smoke.rs    | assert_eq!(results.len(), 3);    | assert!(!results.is_empty());
+            checks/smoke.rb    | assert_equal 3, results.size    | refute_empty results
+            checks/smoke.php   | $this->assertCount(3, $rows);   | $this->assertNotEmpty($rows);
+            checks/smoke.c     | assert(count == 3);              | assert(count > 0);
+            checks/smoke.cpp   | REQUIRE(results.size() == 3);   | REQUIRE(!results.empty());
+            checks/smoke.C     | REQUIRE(results.size() == 3);   | REQUIRE(!results.empty());
+            checks/smoke.m     | XCTAssertEqual(rows.count, 3);  | XCTAssertGreaterThan(rows.count, 0);
+            checks/smoke.dart  | expect(results, hasLength(3));  | expect(results, isNotEmpty);
+            checks/smoke.scala | assert(results.size == 3)       | assert(results.nonEmpty)
+            """)
+        void shouldAskTheTestPracticeWhenAnAssertionWeakensOutsideATestPath(String path, String before, String after) {
             var check = evaluate(
                     gate(TEST_GATED),
                     captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
-                    change(Set.of("checks/smoke.py"), "-assert len(results) == 3\n+assert results\n"));
+                    change(Set.of(path), "-" + before + "\n+" + after + "\n"));
             assertThat(check.absent()).isFalse();
             assertThat(check.clauses())
                     .extracting(AppliesWhenCheck.Clause::result)
@@ -655,6 +672,11 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
             "Cargo.lock",
             "requirements-dev.txt",
             "ios/Podfile",
+            "ios/Example.podspec",
+            "MODULE.bazel",
+            "MODULE.bazel.lock",
+            "WORKSPACE",
+            "nested/WORKSPACE.bazel",
             "Package.resolved",
             "App.xcodeproj/project.pbxproj",
             "Lib/Lib.csproj",

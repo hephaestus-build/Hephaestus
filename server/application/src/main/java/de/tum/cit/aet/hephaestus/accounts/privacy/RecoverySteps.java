@@ -35,14 +35,31 @@ class RecoverySteps {
     private final RestoredSlackMessageChanges slackMessages;
     private final RestoredAccounts accounts;
     private final RestoredPersonalContextGrants personalContext;
+    private final RecoveryPeople people;
+
+    /** Reads the identities that the facts about accounts name, and refuses a malformed one before the first step. */
+    RecoveryPeople.Reach reach(List<Replay> replays) {
+        return people.reach(replays);
+    }
 
     /** Main's steps, in their order. Each is idempotent: a target that is gone or already erased does nothing. */
     void reapply(List<Replay> replays, Instant restorePoint) {
         // Whatever the manifest lists: a backup cannot know which grants were revoked after it.
         var _ = personalContext.revokeAllAgain();
+        for (var fact : RecoveryOrder.connectionEnds(replays))
+            disconnects.endAgain(
+                    RecoveryOrder.id(fact, "workspaceId"),
+                    RecoveryOrder.id(fact, "connectionId"),
+                    RecoveryOrder.instant(fact, "eraseAfter"),
+                    Boolean.TRUE.equals(fact.refs().get("providerResourceCleanupOwed")));
+        for (var fact : RecoveryOrder.connectionsKept(replays))
+            disconnects.keepAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ERASED))
             disconnects.disconnectAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_PURGED))
+            purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
+        // The purge itself, not a new request: a request would wait for restored work that nothing ends any more.
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED))
             purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.COLLECTION_ERASED))
             collections.eraseAgain(
@@ -76,10 +93,15 @@ class RecoverySteps {
                     "DELETED".equals(fact.refs().get("change")));
     }
 
-    /** After the people: a block, a revocation or a withdrawal changes nothing for an account that is gone. */
-    void reapplyAccountFacts(List<Replay> replays, Instant restorePoint) {
+    /** Whether anybody can sign in after the recovery: it turns off a deleted login provider, also the last one. */
+    boolean hasSignInProvider() {
+        return accounts.hasSignInProvider();
+    }
+
+    /** After the people: a block, a revocation, a withdrawal or an AI choice changes nothing for an account that is gone. */
+    void reapplyAccountFacts(List<Replay> replays, Instant restorePoint, RecoveryPeople.Reach reach) {
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
-            accounts.blockAgain(RecoveryOrder.id(fact, "accountId"));
+            for (long accountId : reach.accountsOrNew(fact)) accounts.blockAgain(accountId);
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SESSION_REVOKED)) {
             String target = (String) Objects.requireNonNull(fact.refs().get("target"));
             accounts.revokeAgain(
@@ -96,10 +118,25 @@ class RecoverySteps {
                     (UUID) fact.refs().get("keepTokenId"),
                     (UUID) fact.refs().get("keepSessionId"));
         }
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.LOGIN_PROVIDER_DELETED)) {
+            Instant recordedAt = fact.recordedAt();
+            accounts.turnOffLoginProviderAgain(
+                    RecoveryOrder.id(fact, "loginProviderId"),
+                    recordedAt == null || recordedAt.isBefore(restorePoint) ? restorePoint : recordedAt);
+        }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONSENT_WITHDRAWN)) {
             Instant recordedAt = fact.recordedAt();
             accounts.withdrawConsentAgain(
                     RecoveryOrder.id(fact, "accountId"), recordedAt == null ? restorePoint : recordedAt);
         }
+        // Whatever the manifest lists: a backup cannot know which confirmations were withdrawn after it.
+        accounts.withdrawPersonalAiScopes();
+        for (var fact : RecoveryOrder.aiChoicesNewestFirst(replays))
+            accounts.narrowAiChoiceAgain(
+                    RecoveryOrder.id(fact, "accountId"),
+                    reach.accountsOrNew(fact),
+                    RecoveryOrder.text(fact, "choice"),
+                    RecoveryOrder.instant(fact, "decidedAt"),
+                    (String) fact.refs().get("wording"));
     }
 }

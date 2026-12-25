@@ -45,6 +45,9 @@ export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewTabCounts",
 	"listReviews",
 	"getReview",
+	"getReviewReport",
+	"listReviewReportItems",
+	"listReviewReportProblems",
 	"listReviewResults",
 	"getReviewResult",
 	"listResultMarks",
@@ -200,7 +203,7 @@ export function onePracticeQuery(search: {
 	return hasText(search.selectedPractice) ? search.selectedPractice : oneValue(search.practiceSlug);
 }
 
-function scopeQuery(search: Partial<ScopeSource>) {
+export function scopeQuery(search: Partial<ScopeSource>) {
 	return {
 		...dateWindowQuery(search),
 		reviewId: search.reviewId,

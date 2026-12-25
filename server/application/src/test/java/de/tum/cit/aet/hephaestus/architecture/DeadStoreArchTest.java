@@ -55,6 +55,13 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
             String migration = Files.readString(file).replaceAll("(?s)<!--.*?-->", "");
             inserted.addAll(insertedTables(migration));
         }
+        // A change set that the starting schema replaced (ADR 0195) filled this queue, and an installation can still
+        // have
+        // open rows. Operators queue rows again with docs/admin/correct-commit-links.mdx. The table goes with #7708.
+        inserted.add("commit_identity_resolution");
+        // Only an earlier release wrote the withdrawals and restorations of feedback. The rows stay (ADR 0121):
+        // they keep withdrawn feedback hidden, and staff and the person's export still read them.
+        inserted.add("feedback_decision");
         LegacyBoundaryBaseline.assertMatches(
                 "dead-stores",
                 deadStores(classes, inserted, HephaestusArchitectureTest::inProduction, Entity.class),

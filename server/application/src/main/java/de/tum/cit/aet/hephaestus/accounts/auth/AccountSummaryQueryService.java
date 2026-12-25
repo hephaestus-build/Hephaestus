@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;
@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class AccountSummaryQueryService implements AccountSummaryQuery {
     private final AccountRepository accounts;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     @Override
     @Transactional(readOnly = true)
@@ -27,7 +27,7 @@ class AccountSummaryQueryService implements AccountSummaryQuery {
         if (accountIds.isEmpty()) return Map.of();
         // Rows first: an erasure admitted between the two reads is then still caught by the suppression read.
         var matches = accounts.findAllById(accountIds);
-        var suppressed = suppression.suppressedAccountIds(accountIds);
+        var suppressed = removals.removedAccounts(accountIds);
         return summaries(matches.stream()
                 .filter(account -> !suppressed.contains(account.getId()))
                 .toList());

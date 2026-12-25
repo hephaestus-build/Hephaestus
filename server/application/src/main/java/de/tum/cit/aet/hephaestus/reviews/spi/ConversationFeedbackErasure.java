@@ -7,12 +7,10 @@ public interface ConversationFeedbackErasure {
     int eraseForThreads(long workspaceId, Collection<Long> slackThreadIds);
 
     /**
-     * As {@link #eraseForThreads}, when the threads reach the end of their retention. Advice from their results goes
-     * stale as a retention, which keeps the answers that read it.
+     * As {@link #eraseForThreads}, when the threads reach the end of their retention: the answers that showed feedback
+     * from their results stay, because each has its own retention.
      */
     int expireForThreads(long workspaceId, Collection<Long> slackThreadIds);
-
-    int eraseAllConversationForWorkspace(long workspaceId);
 
     int eraseConversationFeedbackAboutUser(long workspaceId, long aboutUserId);
 }

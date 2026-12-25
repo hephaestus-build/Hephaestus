@@ -1,9 +1,32 @@
-import type { FxRateInfo, LlmUsageByJobType, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type {
+	AdminWorkspaceLlmUsage,
+	FxRateInfo,
+	LlmUsageByJobType,
+	WorkspaceLlmUsageReport,
+} from "@/api/types.gen";
 
 import { daysBefore, STORY_NOW } from "@/stories/story-clock";
+import { addMonths, isCurrentMonthUtc } from "./usage-utils";
 
 /** The month the story clock falls in, as ISO `yyyy-MM`, so a report reads as "this month". */
 export const STORY_MONTH = new Date(STORY_NOW).toISOString().slice(0, 7);
+
+export function adminUsageReport(month: string, workspaces: AdminWorkspaceLlmUsage[]) {
+	return {
+		month,
+		workspaces,
+		installation: {
+			monthlyBudgetUsd: 25,
+			choice: "ADMIN",
+			confirmedCostUsd: 1.24,
+			unmeasured: { calls: 1, upperBoundUsd: 0.05 },
+			unknown: false,
+			resetsAt: isCurrentMonthUtc(month)
+				? new Date(`${addMonths(month, 1)}-01T00:00:00Z`)
+				: undefined,
+		},
+	};
+}
 
 /** Noon UTC on `day` of `month`: a day bucket, or a `now` a set number of days into the month. */
 export function dayOfMonth(month: string, day: number): Date {
@@ -24,6 +47,8 @@ export function usageReport(month: string = STORY_MONTH): WorkspaceLlmUsageRepor
 		instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		ownProviderTotalCostUsd: 0,
+		instanceBudgetChoice: "LIMIT",
+		ownProviderBudgetChoice: "NO_LIMIT",
 		instanceBudgetVerdict: "WITHIN",
 		ownProviderBudgetVerdict: "WITHIN",
 		ownProviderInUse: false,
@@ -113,6 +138,7 @@ export function withOwnProvider(report: WorkspaceLlmUsageReport): WorkspaceLlmUs
 		...report,
 		ownProviderInUse: true,
 		ownProviderMonthlyBudgetUsd: 10,
+		ownProviderBudgetChoice: "LIMIT",
 		ownProviderTotalCostUsd: 2.4,
 		byJobType: report.byJobType.map((row) => {
 			const ownProviderTotalCostUsd = OWN_PROVIDER_COST_BY_JOB_TYPE[row.jobType];

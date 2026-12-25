@@ -120,6 +120,11 @@ Dependency Dashboard approval. Native
 bound routine update concurrency. The hourly limit only restricts PR creation. Vulnerability alerts
 remain ungrouped and bypass those gates and limits.
 
+The [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot) and a Spring Boot patch open without a limit.
+While they are open, they count against the limit of the other updates.
+Routine updates open on Mondays, UTC. A checkbox on the Dependency Dashboard opens an update on another day.
+It also bypasses the limits, so select only a few at a time.
+
 Renovate rebases a pull request only when it conflicts with `main` (`rebaseWhen: conflicted`).
 The [merge queue](./ci-cd.mdx#merge-policy) tests each update on the current `main`.
 A rebase on each new commit of `main` adds no check.

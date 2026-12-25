@@ -6,7 +6,16 @@ import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { Minimatch } from "minimatch";
 import { isMap, isSeq, parseDocument } from "yaml";
 
-import { expandExpressions, jobRuns } from "./ci-contract-support.ts";
+import {
+	bashRunsRunnerSteps,
+	expandExpressions,
+	jobRuns,
+	jobsOf,
+	needsOf,
+	render,
+	runScript,
+	runStep,
+} from "./ci-contract-support.ts";
 
 // The Kubernetes legs and the release preflight install every image under the
 // run's commit. Jobs put an image there by building it, by reusing the merge group's build on a push,
@@ -16,21 +25,10 @@ import { expandExpressions, jobRuns } from "./ci-contract-support.ts";
 // resolve-alias-base.test.ts owns whether the resolver returns only such a commit.
 
 const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
-const docker = parseDocument(await readFile(".github/workflows/reusable-docker-build.yml", "utf8"));
-const reusableBuild = parseDocument(
+const building = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+const publishing = parseDocument(
 	await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 );
-
-function asImageInputs(): Record<string, string> {
-	const inputs = reusableBuild.getIn(["on", "workflow_call", "inputs"]);
-	assert.ok(isMap(inputs));
-	return Object.fromEntries(
-		inputs.items.map(({ key, value }) => {
-			assert.ok(isMap(value));
-			return [String(key), String(value.get("type"))];
-		}),
-	);
-}
 
 const functions = [
 	{ name: "cancelled", minArgs: 0, maxArgs: 0, call: () => new data.BooleanData(false) },
@@ -248,12 +246,26 @@ const SETTINGS: Settings[] = [
 	},
 ];
 
+/**
+ * One change for each distinct result of the filters. The workflow and the model read the filters, never
+ * the paths, so two changes with the same result are the same case.
+ */
+function distinctChanges(changed: readonly string[][]): Pick<Case, "paths" | "filters">[] {
+	const byFilters = new Map<string, Pick<Case, "paths" | "filters">>();
+	for (const paths of changed) {
+		const outputs = filterOutputs(paths);
+		const key = JSON.stringify(outputs);
+		if (!byFilters.has(key)) {
+			byFilters.set(key, { paths, filters: outputs });
+		}
+	}
+	return [...byFilters.values()];
+}
+
 function* cases(): Generator<Case> {
-	const changed = changes().map((paths) => ({ paths, filters: filterOutputs(paths) }));
-	const released = changed.map(({ paths }) => {
-		const withVersion = [...new Set([...paths, ...VERSION_FILES])];
-		return { paths: withVersion, filters: filterOutputs(withVersion) };
-	});
+	const all = changes();
+	const changed = distinctChanges(all);
+	const released = distinctChanges(all.map((paths) => [...new Set([...paths, ...VERSION_FILES])]));
 	for (const { event, aliasBase, images, releaseCandidate, queue, preflight, skips } of SETTINGS) {
 		const settings: Omit<Case, "event" | "paths" | "filters">[] = releaseCandidate.flatMap(
 			(candidate) =>
@@ -303,13 +315,16 @@ const READ = new Set(
 	[
 		...[
 			"server-package",
+			"server-test-classes",
 			"vulnerability-database",
+			"Image-build",
 			"Docker",
 			"Database-upgrade",
 			"Server-image",
 			...CONSUMERS,
 		].map((name) => String(cicd.getIn(["jobs", name, "if"]))),
 		JSON.stringify(buildInputs),
+		JSON.stringify(cicd.getIn(["jobs", "Image-build", "with"])),
 		JSON.stringify(cicd.getIn(["jobs", "Docker", "with"])),
 		JSON.stringify(cicd.getIn(["jobs", "Security", "with"])),
 	]
@@ -428,82 +443,110 @@ function run(entry: Case) {
 			) === "true"
 		);
 	};
-	// A merge group's heavy legs wait for its Security scan, which passes in this model.
+	// The image build waits for the Security scan, which passes in this model.
 	needs.Security = { result: job("Security") ? "success" : "skipped" };
 	let packageResult = "skipped";
 	if (job("server-package")) {
 		packageResult = entry.skip === "package-fails" ? "failure" : "success";
 	}
 	needs["server-package"] = { result: packageResult };
+	needs["server-test-classes"] = { result: job("server-test-classes") ? "success" : "skipped" };
 	needs["vulnerability-database"] = {
 		result: job("vulnerability-database") ? "success" : "skipped",
 	};
-	const dockerRuns = job("Docker");
-
-	const inputs: Record<string, string | boolean> = {};
-	const declaredInputs = cicd.getIn(["jobs", "Docker", "with"]);
-	assert.ok(isMap(declaredInputs));
-	const caller = dictionary({ needs, github });
-	for (const item of declaredInputs.items) {
-		const value = String(item.value);
-		inputs[String(item.key)] = /^\$\{\{.*\}\}$/su.test(value)
-			? evaluate(value, ["needs", "github"], caller)
-			: value;
-	}
-	const declarations = asImageInputs();
-	for (const [key, value] of Object.entries(inputs)) {
-		if (declarations[key] === "boolean") {
-			inputs[key] = value === "true";
-		}
-	}
-	const called = dictionary({ inputs, github });
-	const reusable = (path: string[]) =>
-		dockerRuns && evaluate(docker.getIn(path), ["inputs", "github"], called) === "true";
-	const aliases = reusable(["jobs", "tag-unchanged-images", "if"]);
-	const selected = Object.fromEntries(
-		Object.keys(IMAGES).map((image) => [image, dockerRuns && inputs[image] === true]),
-	);
-	const reuseImages = String(inputs["reuse-images"]);
-	const builds =
-		dockerRuns &&
-		evaluate(reusableBuild.getIn(["jobs", "build", "if"]), ["inputs", "github"], called) === "true";
-	const reuseList: unknown = JSON.parse(reuseImages);
+	const { "queue-images": queueImages } = outputs;
+	const reuseList: unknown = JSON.parse(queueImages ?? "");
 	assert.ok(Array.isArray(reuseList));
 	const reused = new Set<unknown>(reuseList);
 	const fails = entry.skip === "docker-fails";
-	// What the `images` job publishes, the one source of the digest output, and what the alias adds.
-	// A failed run may still have published some of them before a later job failed.
-	const published = Object.fromEntries(
+	/** Which jobs of a called workflow run, and the inputs that its caller gives it. */
+	const calling = (caller: string, workflow: typeof cicd) => {
+		const runs = job(caller);
+		const given = cicd.getIn(["jobs", caller, "with"]);
+		const accepted = workflow.getIn(["on", "workflow_call", "inputs"]);
+		assert.ok(isMap(given) && isMap(accepted));
+		const context = dictionary({ needs, github });
+		const inputs = Object.fromEntries(
+			given.items.map(({ key, value }) => {
+				const text = /^\$\{\{.*\}\}$/su.test(String(value))
+					? evaluate(String(value), ["needs", "github"], context)
+					: String(value);
+				return [
+					String(key),
+					accepted.getIn([String(key), "type"]) === "boolean" ? text === "true" : text,
+				];
+			}),
+		);
+		const called = (inner: Record<string, { result: string }> = {}) =>
+			dictionary({ inputs, github, needs: inner });
+		return {
+			inputs,
+			runs: (name: string, inner?: Record<string, { result: string }>) =>
+				runs &&
+				evaluate(
+					workflow.getIn(["jobs", name, "if"]),
+					["inputs", "github", "needs"],
+					called(inner),
+				) === "true",
+		};
+	};
+
+	const images = calling("Image-build", building);
+	const builds = images.runs("build");
+	const aliases = images.runs("tag-unchanged-images");
+	const built = Object.fromEntries(
 		Object.keys(IMAGES).map((image) => [
 			image,
-			inputs.publish === true && selected[image] === true && (reused.has(image) || builds),
+			builds &&
+				images.inputs.publish === true &&
+				images.inputs[image] === true &&
+				!reused.has(image),
 		]),
 	);
 	const aliased = Object.fromEntries(
 		Object.entries(IMAGES).map(([image, changed]) => [
 			image,
-			!fails && aliases && inputs[changed] !== "true",
+			!fails && aliases && images.inputs[changed] !== "true",
 		]),
 	);
+	// A called workflow whose jobs all skip is skipped too.
+	let buildResult = "skipped";
+	if (builds || aliases) {
+		buildResult = fails ? "failure" : "success";
+	}
+	const pushed = Object.entries(built).filter(([, produced]) => produced && !fails);
+	const digests =
+		pushed.length === 0
+			? ""
+			: JSON.stringify(
+					Object.fromEntries(pushed.map(([image]) => [image, `sha256:${"a".repeat(64)}`])),
+				);
+	needs["Image-build"] = { result: buildResult, outputs: { "amd64-digests": digests } };
+
+	const publication = calling("Docker", publishing);
+	const scans = publication.runs("scan");
+	const publishes = publication.runs("merge", {
+		scan: { result: scans ? "success" : "skipped" },
+	});
+	const published = Object.fromEntries(
+		Object.keys(IMAGES).map((image) => [image, publishes && publication.inputs[image] === true]),
+	);
+	needs.Docker = {
+		result: publishes ? "success" : "skipped",
+		outputs: Object.fromEntries(
+			Object.keys(IMAGES)
+				.filter((image) => published[image] === true)
+				.map((image) => [`${image}-digest`, `sha256:${"b".repeat(64)}`]),
+		),
+	};
+	// The images that a consumer finds: the digests of this run, the aliases, and on a push the tags of
+	// the merge group.
 	const present = Object.fromEntries(
 		Object.keys(IMAGES).map((image) => [
 			image,
-			published[image] === true || aliased[image] === true,
+			pushed.some(([name]) => name === image) || aliased[image] === true || reused.has(image),
 		]),
 	);
-
-	let dockerResult = "skipped";
-	if (dockerRuns) {
-		dockerResult = fails ? "failure" : "success";
-	}
-	needs.Docker = {
-		result: dockerResult,
-		outputs: Object.fromEntries(
-			Object.entries(published)
-				.filter(([, produced]) => produced && !fails)
-				.map(([image]) => [`${image}-digest`, `sha256:${"a".repeat(64)}`]),
-		),
-	};
 	needs.Kubernetes = { result: job("Kubernetes") ? "success" : "skipped" };
 	return {
 		github,
@@ -511,14 +554,18 @@ function run(entry: Case) {
 		present,
 		published,
 		aliased,
-		built: Object.fromEntries(
-			Object.keys(IMAGES).map((image) => [image, published[image] === true && !reused.has(image)]),
-		),
+		scans,
+		built,
 		packaged: needs["server-package"].result === "success",
 		expected: needed(entry),
 		consumers: Object.fromEntries(CONSUMERS.map((name) => [name, job(name)])),
 	};
 }
+
+let simulated: { entry: Case; result: ReturnType<typeof run> }[] | undefined;
+/** Every case with its run, evaluated once for the tests that read them all. */
+const everyRun = () =>
+	(simulated ??= Array.from(cases(), (entry) => ({ entry, result: run(entry) })));
 
 for (const event of ["pull_request", "merge_group"]) {
 	// The container helper also starts the images that the upgrade and startup checks run; the two wait
@@ -602,17 +649,42 @@ void test("the step ids this model sets are the workflow's", () => {
 	}
 });
 
+/** The publish job scans and signs what the build jobs pushed, and what a push reuses, and nothing else. */
+function assertPublication(
+	entry: Case,
+	{ needs, published, aliased, scans, built }: ReturnType<typeof run>,
+): void {
+	const build = needs["Image-build"]?.result;
+	const reused: unknown = JSON.parse(entry.queueImages);
+	assert.ok(Array.isArray(reused));
+	for (const image of Object.keys(IMAGES)) {
+		// An alias would overwrite the tag of the image this run built.
+		assert.ok(
+			!(published[image] === true && aliased[image] === true),
+			`${image} is both built and aliased on ${describeCase(entry)}`,
+		);
+		assert.equal(
+			published[image],
+			(built[image] === true && build === "success") ||
+				(reused.includes(image) && build !== "failure"),
+			`${image} on ${describeCase(entry)}`,
+		);
+	}
+	// Only the release evidence scans the images in place of the publish job.
+	assert.equal(
+		scans,
+		Object.values(built).includes(true) &&
+			build === "success" &&
+			needs["detect-changes"]?.outputs?.["release-preflight"] !== "true",
+		`the scan on ${describeCase(entry)}`,
+	);
+}
+
 void test("a job that installs every image runs exactly when its event needs it and the run has put every image there", () => {
 	const reached = new Set<string>();
-	for (const entry of cases()) {
-		const { present, published, aliased, built, packaged, expected, consumers } = run(entry);
-		for (const image of Object.keys(IMAGES)) {
-			// An alias would overwrite the tag of the image this run built.
-			assert.ok(
-				!(published[image] === true && aliased[image] === true),
-				`${image} is both built and aliased on ${describeCase(entry)}`,
-			);
-		}
+	for (const { entry, result } of everyRun()) {
+		assertPublication(entry, result);
+		const { present, built, packaged, expected, consumers } = result;
 		assert.ok(
 			built.server !== true || packaged,
 			`the App Server image is built without a packaged server on ${describeCase(entry)}`,
@@ -666,6 +738,110 @@ void test("a job that installs every image runs exactly when its event needs it 
 		"Sandbox-qualification on pull_request",
 		"Sandbox-qualification on workflow_dispatch",
 	]);
+});
+
+// What selects these stages in the gate. Every other output is off, so few of the runs differ.
+const SELECT_CONSUMERS = [
+	"publishable",
+	"should_skip",
+	"kubernetes",
+	"queue-run",
+	"release-preflight",
+	"chart-upgrade",
+	"sandbox-qualification",
+];
+
+// The gate must know every image stage that a run needs, and accept each one that the event leaves out on
+// purpose: on a fork, a draft, a rename-only head, and a push that reuses the images of its merge group.
+void test(
+	"the gate is green when every selected image stage passed, and red when one of them was skipped",
+	{ skip: !bashRunsRunnerSteps() },
+	async () => {
+		const verdict = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
+		const read = verdict
+			.matchAll(/needs\.detect-changes\.outputs\.(?<name>[\w-]+)/gu)
+			.map(({ groups }) => [String(groups?.name), "false"] as const);
+		const off = Object.fromEntries(read);
+		const gated = needsOf(cicd, "all-ci-passed");
+		interface Judged {
+			event: string;
+			outputs: Record<string, string>;
+			results: Record<string, string>;
+			digests: string;
+		}
+		const runs = new Map<string, Judged & { label: string }>();
+		for (const { entry, result } of everyRun()) {
+			if (entry.skip === "package-fails" || entry.skip === "docker-fails") {
+				continue;
+			}
+			const { needs, consumers } = result;
+			const detected = needs["detect-changes"]?.outputs ?? {};
+			const judged = {
+				event: entry.event,
+				outputs: Object.fromEntries(
+					SELECT_CONSUMERS.map((name) => {
+						assert.ok(detected[name] !== undefined, `${name} is a detect-changes output`);
+						return [name, detected[name]];
+					}),
+				),
+				results: Object.fromEntries(
+					["Image-build", "Docker", ...CONSUMERS].map((name) => [
+						name,
+						needs[name]?.result ?? (consumers[name] === true ? "success" : "skipped"),
+					]),
+				),
+				digests: needs["Image-build"]?.outputs?.["amd64-digests"] === "" ? "" : "digests",
+			};
+			runs.set(JSON.stringify(judged), { ...judged, label: describeCase(entry) });
+		}
+		const fails = async ({ event, outputs, results, digests }: Judged) => {
+			const all = { ...Object.fromEntries(gated.map((name) => [name, "success"])), ...results };
+			const shell = render(verdict, all, { ...off, ...outputs }, { event, digests });
+			const gate = await runStep(shell, {
+				NEEDS: JSON.stringify(jobsOf(all)),
+				MERGE_GROUP: String(event === "merge_group"),
+			});
+			return gate.failed;
+		};
+		const demanded = new Set<string>();
+		for (const { label, ...judged } of runs.values()) {
+			assert.equal(await fails(judged), false, label);
+			for (const stage of CONSUMERS.filter((name) => judged.results[name] === "success")) {
+				demanded.add(`${stage} on ${judged.event}`);
+				const skipped = { ...judged, results: { ...judged.results, [stage]: "skipped" } };
+				assert.equal(await fails(skipped), true, `${stage} skipped on ${label}`);
+			}
+		}
+		// Each of the four stages on a pull request, in a merge group and in a manual run, and Kubernetes on a
+		// push that no merge group tested.
+		assert.equal(demanded.size, 13, [...demanded].join(", "));
+		assert.ok(demanded.has("Kubernetes on push"));
+	},
+);
+
+// The Kubernetes stage skips itself without a digest of the server image. So the gate may ask a direct push for
+// the stage only if such a push builds that image for every change, also for a change to docs or to another image.
+void test("a push that no merge group tested builds the server image and runs Kubernetes for every change", () => {
+	const pushes = everyRun().filter(
+		({ entry }) => entry.event === "push" && entry.queueImages === "[]" && entry.skip === "",
+	);
+	for (const only of ["docs/user/index.mdx", "docker/agents/pi/Dockerfile"]) {
+		// One case stands for every change with the same filter results.
+		const filtered = JSON.stringify(filterOutputs([only]));
+		assert.ok(
+			pushes.some(({ entry }) => JSON.stringify(entry.filters) === filtered),
+			only,
+		);
+	}
+	for (const { entry, result } of pushes) {
+		assert.equal(result.needs["detect-changes"]?.outputs?.["queue-run"], "", describeCase(entry));
+		assert.match(
+			result.needs["Image-build"]?.outputs?.["amd64-digests"] ?? "",
+			/"server":"sha256:/u,
+			describeCase(entry),
+		);
+		assert.equal(result.consumers.Kubernetes, true, describeCase(entry));
+	}
 });
 
 void test("a new advisory snapshot builds every image on both platforms before it merges, and none after", () => {
@@ -725,8 +901,8 @@ void test("a docs-only eviction dispatch still has every image and its packaged 
 	assert.ok(Object.values(result.present).every(Boolean));
 });
 
-// The platform jobs scan every image they build against the run's advisory snapshot, and fail
-// without one. So `Image advisories` must run whenever `Images` builds and scans an image, whatever
+// The scan reads the run's advisory snapshot, and fails without one. So `Image advisories` must run
+// whenever `Image-build` builds an image that `Docker` scans, whatever
 // the detect-changes outputs and the package job's result. A rename-only head packages the server
 // but skips the snapshot, and the server image used to build anyway.
 void test("an image build scans only with the run's advisory snapshot", () => {
@@ -759,7 +935,7 @@ void test("an image build scans only with the run's advisory snapshot", () => {
 	}
 	const images = ["server", "agent", "postgres"];
 	for (const image of images) {
-		assert.ok(cicd.hasIn(["jobs", "Docker", "with", image]), image);
+		assert.ok(cicd.hasIn(["jobs", "Image-build", "with", image]), image);
 	}
 	let seed = 5075;
 	const coin = () => {
@@ -779,19 +955,21 @@ void test("an image build scans only with the run's advisory snapshot", () => {
 			"server-package": { result: packaged },
 			Security: { result: "success" },
 		};
-		if (!jobRuns(cicd, "Docker", event, needs)) {
+		if (!jobRuns(cicd, "Image-build", event, needs)) {
 			return false;
 		}
 		const built = images.filter(
 			(image) =>
-				expandExpressions(cicd.getIn(["jobs", "Docker", "with", image]), {
+				expandExpressions(cicd.getIn(["jobs", "Image-build", "with", image]), {
 					github: { event_name: event },
 					needs,
 				}) === "true",
 		);
-		// A complete queue run supplies every image, and a release preflight scans in its own job.
+		// A complete queue run supplies every image, a release preflight scans in its own job, and a fork
+		// publishes nothing that a scan could read.
 		const scanned =
 			built.length > 0 &&
+			outputs.publishable === "true" &&
 			outputs["queue-images-complete"] !== "true" &&
 			outputs["release-preflight"] !== "true";
 		if (scanned) {

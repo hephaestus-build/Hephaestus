@@ -32,6 +32,7 @@ erDiagram
         BIGINT authority_generation "NOT NULL"
         TIMESTAMPTZ first_agreement_answered_at
         TIMESTAMPTZ restore_notice_dismissed_at
+        VARCHAR(32) ai_choice_wording
     }
 
     AccountExport {
@@ -133,7 +134,7 @@ erDiagram
         BIGINT account_id FK "NOT NULL"
         BIGINT provider_id FK "NOT NULL"
         VARCHAR(255) provider_user_key "NOT NULL"
-        VARCHAR(255) team_key "NOT NULL"
+        VARCHAR(255) provider_team_id "NOT NULL"
         VARCHAR(16) linked_via "NOT NULL"
         TIMESTAMPTZ linked_at "NOT NULL"
         TIMESTAMPTZ last_login_at
@@ -153,7 +154,7 @@ erDiagram
         UUID id PK
         BIGINT provider_id FK,UK "NOT NULL"
         VARCHAR(255) provider_user_key UK "NOT NULL"
-        VARCHAR(255) team_key UK "NOT NULL"
+        VARCHAR(255) provider_team_id UK "NOT NULL"
         VARCHAR(16) kind UK "NOT NULL"
         UUID active_request_id FK
     }
@@ -285,13 +286,9 @@ erDiagram
         VARCHAR(32) waiting_for
         TIMESTAMPTZ waiting_since
         TIMESTAMPTZ delivered_at
-    }
-
-    PersonalGoal {
-        BIGINT account_id PK,FK
-        UUID goal_id UK
-        VARCHAR(500) words
-        BIGINT revision "NOT NULL"
+        XID8 open_writes_bound
+        TIMESTAMPTZ selected_again_at
+        TEXT listed_copies_json
     }
 
     PrivacyJournal {
@@ -322,9 +319,6 @@ erDiagram
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
-    %% One-to-One relationships
-    Account ||--|| PersonalGoal : has
-
     %% One-to-Many relationships
     Account ||--o{ AccountExport : has
     Account ||--o{ AccountFeature : has

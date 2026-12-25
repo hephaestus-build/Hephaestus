@@ -5,7 +5,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -15,6 +14,9 @@ public interface ReviewAssignmentQuery {
     /** Reads only the requested practices of one review and item, keyed by practice ID. */
     Map<Long, ReviewAssignmentSnapshot> findForItem(
             long workspaceId, UUID reviewId, long itemId, Collection<Long> practiceIds);
+
+    /** The accounts that the review is about, without those whose practices planning withheld before any job ran. */
+    List<Long> people(long workspaceId, UUID reviewId);
 
     List<ReviewAssignmentId> executable(long workspaceId, UUID reviewId, long itemId);
 
@@ -39,17 +41,10 @@ public interface ReviewAssignmentQuery {
     record RetainedRun(UUID reviewId, UUID jobId, Collection<ReviewAssignmentId> ids) {}
 
     /**
-     * What one read of many runs can say about each.
-     *
-     * @param byJob the attributed runs' assignments, keyed by job id. A run that {@link #retained} would leave
-     *     unattributed has no assignments here either
-     * @param teamJobs the jobs of project teams' reviews. Such a run is about no single developer, so it is never
-     *     attributed, and a reader of one person's runs leaves it out without calling its list incomplete
+     * {@link #retained} for many runs of the workspace, read in a fixed number of queries and keyed by job ID. A run that
+     * {@link #retained} would leave unattributed has no entry, or no assignments.
      */
-    record RetainedRuns(Map<UUID, List<Retained>> byJob, Set<UUID> teamJobs) {}
-
-    /** {@link #retained} for many runs of the workspace, read in a fixed number of queries. */
-    RetainedRuns retained(long workspaceId, Collection<RetainedRun> runs);
+    Map<UUID, List<Retained>> retained(long workspaceId, Collection<RetainedRun> runs);
 
     /** One review's reviewed item. */
     record ReviewedItem(UUID reviewId, long itemId) {}

@@ -6,7 +6,6 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -55,9 +55,6 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackRepository feedback;
-
-    @Autowired
-    private FeedbackBasisRepository bases;
 
     @Autowired
     private FeedbackQueryRepository queries;
@@ -110,7 +107,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         var at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
-        shown = data.result(scm, ResultOutcome.NOT_MET, at);
+        shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
         teamWork = data.onOtherWork(scm);
         ofTeam = data.result(teamWork, ResultOutcome.NOT_MET, at.plusSeconds(60));
         rows.readBy(ofTeam.getReviewId(), team);
@@ -218,7 +215,6 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWriteNothingForFeedbackOfATeamReview() {
         rows.join(ws, team, developer);
-        writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/decisions", Map.of("action", "WITHDRAW"));
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/retry", Map.of());
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/recheck", Map.of());
         writesAsUnknown(HttpMethod.PUT, "/practices/feedback/%s/response", Map.of("resolution", "ADDRESSED"));
@@ -250,18 +246,29 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .contains(shownOnWork)
                 .doesNotContain(restsOnTeam);
 
+        var ofPerson = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, shown.getRecordedAt());
+        // A private board review names no person and is always requested. This row differs from ofPerson only
+        // in the kind of version, so only the audience condition of the query can leave it out.
+        var ofPrivateBoard = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, shown.getRecordedAt());
+        rows.audience(ofPrivateBoard.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.PERSONAL, null);
         jdbc.sql("UPDATE review SET origin = 'EVENT', requested_by_id = NULL WHERE id IN (:ids)")
-                .param("ids", List.of(shown.getReviewId(), ofTeam.getReviewId()))
+                .param(
+                        "ids",
+                        List.of(
+                                shown.getReviewId(),
+                                ofTeam.getReviewId(),
+                                ofPerson.getReviewId(),
+                                ofPrivateBoard.getReviewId()))
                 .update();
-        assertThat(bases.findLaterOpportunities(
+        assertThat(results.findLaterOpportunities(
                         ws,
                         new Long[] {developer},
                         new Long[] {scm.practice().getId()},
                         Instant.EPOCH,
                         Instant.now().plusSeconds(60)))
                 .extracting(Result::getId)
-                .contains(shown.getId())
-                .doesNotContain(ofTeam.getId());
+                .contains(shown.getId(), ofPerson.getId())
+                .doesNotContain(ofTeam.getId(), ofPrivateBoard.getId());
     }
 
     @Test
@@ -405,12 +412,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
         var before = feedbackState(shownOnWork);
         for (var token : List.of(elevated, memberOnly))
-            for (var write : List.of("/decisions", "/retry", "/recheck"))
-                send(
-                                HttpMethod.POST,
-                                "/practices/reviews/feedback/" + shownOnWork + write,
-                                write.equals("/decisions") ? Map.of("action", "WITHDRAW") : Map.of(),
-                                token)
+            for (var write : List.of("/retry", "/recheck"))
+                send(HttpMethod.POST, "/practices/reviews/feedback/" + shownOnWork + write, Map.of(), token)
                         .expectStatus()
                         .isForbidden()
                         .expectBody(Void.class);
@@ -440,6 +443,89 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                     .expectStatus()
                     .isForbidden()
                     .expectBody(Void.class);
+    }
+
+    /**
+     * Staff read an observation behind feedback only where Practice reviews lists it (ADR 0125, amendment of
+     * 2026-12-06): one of an operational review, or of a team while they belong to it. The rest leaves no count, no
+     * history label, no practice and no gap in the order.
+     */
+    @Test
+    void shouldLeaveNoTraceOfAPersonalObservationBehindFeedback() {
+        var personal = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
+        var onWork = rows.feedback(personal.getReviewId(), personal, "ON_WORK", "DELIVERED", null, true);
+        var page = rows.feedback(personal.getReviewId(), personal, "PRACTICE_PAGE", "READY", null, false);
+        var mixed = rows.feedback(shown.getReviewId(), personal, "ON_WORK", "DELIVERED", null, true);
+        rows.basisAcrossTheBoundary(mixed, shown, 1);
+        var practice = "&practiceSlug=" + scm.practice().getSlug();
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        role(admin, "ADMIN");
+        for (var reader : List.of(ReviewIntegrationData.memberToken(scm), "mock-jwt-member-" + admin)) {
+            for (var id : List.of(onWork, page)) {
+                assertThat(body("/practices/reviews/feedback/" + id, reader))
+                        .doesNotContain(personal.getId().toString());
+                feedbackDetail(id, reader)
+                        .jsonPath("$.resultCount")
+                        .isEqualTo(0)
+                        .jsonPath("$.basis")
+                        .isEmpty();
+            }
+            feedbackDetail(mixed, reader)
+                    .jsonPath("$.resultCount")
+                    .isEqualTo(1)
+                    .jsonPath("$.basis.length()")
+                    .isEqualTo(1)
+                    .jsonPath("$.basis[0].resultId")
+                    .isEqualTo(shown.getId().toString())
+                    .jsonPath("$.basis[0].ordinal")
+                    .isEqualTo(0);
+            var personalReview = "/practices/reviews/feedback?reviewId=" + personal.getReviewId();
+            get(personalReview, reader)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(2)
+                    .jsonPath("$.content[?(@.resultCount!=0)]")
+                    .isEmpty();
+            get(personalReview + practice, reader)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(0);
+            assertThat(body("/practices/reviews/feedback?size=100" + practice, reader))
+                    .contains(shownOnWork.toString(), mixed.toString())
+                    .doesNotContain(onWork.toString(), page.toString(), teamOnWork.toString());
+        }
+
+        rows.join(ws, team, admin);
+        var member = "mock-jwt-member-" + admin;
+        feedbackDetail(teamOnWork, member)
+                .jsonPath("$.basis[0].resultId")
+                .isEqualTo(ofTeam.getId().toString());
+        assertThat(body("/practices/reviews/feedback?size=100" + practice, member))
+                .contains(teamOnWork.toString())
+                .doesNotContain(onWork.toString());
+        jdbc.sql(
+                        "DELETE FROM project_team_member WHERE workspace_id = :ws AND team_id = :team AND account_id = :account")
+                .param("ws", ws)
+                .param("team", team)
+                .param("account", admin)
+                .update();
+        get("/practices/reviews/feedback/" + teamOnWork, member)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(body("/practices/reviews/feedback?size=100" + practice, member))
+                .doesNotContain(teamOnWork.toString());
+    }
+
+    private WebTestClient.BodyContentSpec feedbackDetail(UUID id, String token) {
+        return get("/practices/reviews/feedback/" + id, token)
+                .expectStatus()
+                .isOk()
+                .expectBody();
     }
 
     /** Each count by location and by reason equals the list total with that filter. Returns the list total. */

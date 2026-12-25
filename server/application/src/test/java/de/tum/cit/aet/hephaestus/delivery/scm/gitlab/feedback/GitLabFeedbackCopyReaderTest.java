@@ -1,13 +1,18 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.FeedbackReadbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -16,8 +21,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +32,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -50,6 +53,7 @@ class GitLabFeedbackCopyReaderTest {
     private static final UUID OTHER_COPY = UUID.fromString("32000000-0000-4000-8000-000000000002");
     private static final String MARKER = "<!-- hephaestus-feedback-copy:" + COPY + " -->";
     private static final String HEAD = "b".repeat(40);
+    private static final String SERVER = "https://gitlab.example.test";
     private static final FeedbackAnchor CITED = new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.NEW);
     // GitLab writes one time in two ways: its REST answer keeps the milliseconds, its GraphQL answer cuts them off.
     private static final String REST_TIME = "2026-01-01T00:00:00.749Z";
@@ -62,6 +66,26 @@ class GitLabFeedbackCopyReaderTest {
         assertThat(actual.body()).isEqualTo("Actual provider text\n" + MARKER);
         assertThat(actual.renderedBody()).isEqualTo("<p>Actual rendered text</p>");
         assertThat(actual.anchor()).isEqualTo(new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.NEW));
+    }
+
+    @Test
+    void shouldNotReadThePositionsFromAnotherConnection() {
+        var connection = new ReplacedGitLabConnection(1L);
+        var graphQl = mock(GitLabCalls.Access.class);
+        when(graphQl.graphQl(any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
+        var reader = new GitLabFeedbackCopyReader(
+                ScmFeedbackFixtures.resolver(),
+                GitLabCallsFixture.withGraphQlOf(
+                        graphQl,
+                        GitLabCallsFixture.over(
+                                connection.credentials(),
+                                () -> connection.recorded(
+                                        WebClient.builder().exchangeFunction(request -> Mono.just(answer(rest())))))));
+
+        assertThat(reader.read(target(false), List.of(request(COPY, 1, CITED))))
+                .singleElement()
+                .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.UNAVAILABLE));
+        assertThat(connection.requests()).isEmpty();
     }
 
     @Test
@@ -204,19 +228,32 @@ class GitLabFeedbackCopyReaderTest {
                 .isLessThanOrEqualTo(ActionExecutor.LEASE.dividedBy(2));
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = HttpStatus.class,
-            names = {"TOO_MANY_REQUESTS", "SERVICE_UNAVAILABLE"})
-    void shouldEndTheReadWhenGitLabItselfFails(HttpStatus failure) {
+    @Test
+    void shouldEndTheReadWhenGitLabItselfFails() {
         var requests = new AtomicInteger();
 
         assertThat(readLargestPackage(request -> {
                     requests.incrementAndGet();
-                    return Mono.just(ClientResponse.create(failure).build());
+                    return Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
+                            .build());
                 }))
                 .hasSize(31)
                 .containsOnly(CopyReadback.Status.UNAVAILABLE);
+        // Each read asks three times during an outage.
+        assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS * 3);
+    }
+
+    @Test
+    void shouldTellTheCallerThatGitLabLimitsTheRead() {
+        var requests = new AtomicInteger();
+
+        assertThatThrownBy(() -> readLargestPackage(request -> {
+                    requests.incrementAndGet();
+                    return Mono.just(
+                            ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS).build());
+                }))
+                .satisfies(limit -> assertThat(ProviderReply.causeOf(limit, ProviderReply.ThrottleException.class))
+                        .isNotNull());
         assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS);
     }
 
@@ -229,9 +266,9 @@ class GitLabFeedbackCopyReaderTest {
         nodes.addObject().put("id", "gid://gitlab/DiscussionNote/87");
         nodes.addObject().put("id", "gid://gitlab/Note/1");
         var copy = new CopyReadRequest(COPY, "gid://gitlab/Note/1", "gid://gitlab/Discussion/1", MARKER, null);
-        var target =
-                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITLAB, 1, null), "group/repo!3", HEAD);
-        var command = new FeedbackTarget(target.item(), target.integration(), target.version(), 87L);
+        var target = ScmFeedbackFixtures.target(
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, null, 1L), "group/repo!3", HEAD);
+        var command = new FeedbackTarget(target.item(), target.integration(), target.version(), 87L, target.place());
         var reader = reader(data(note), request -> Mono.just(answer(rest())));
         assertThat(reader.read(command, List.of(copy)).getFirst().status()).isEqualTo(CopyReadback.Status.FOUND);
         var restored = new CopyReadRequest(COPY, "gid://gitlab/Note/1", null, MARKER, null);
@@ -256,6 +293,14 @@ class GitLabFeedbackCopyReaderTest {
         assertThat(read(data(note), rest()).status()).isEqualTo(CopyReadback.Status.HUMAN_EDITED);
         note = note().put("body", "No retained marker");
         assertThat(read(data(note), rest()).status()).isEqualTo(CopyReadback.Status.NOT_OWNED);
+    }
+
+    @Test
+    void shouldTellANoteOfAnotherAccountFromANoteThatIsNotTheRecordedOne() {
+        var note = note();
+        note.putObject("author").put("id", "gid://gitlab/User/2");
+        assertThat(read(data(note), rest()).status()).isEqualTo(CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
+        assertThat(read(data(note.put("internal", true)), rest()).status()).isEqualTo(CopyReadback.Status.NOT_OWNED);
     }
 
     @Test
@@ -342,21 +387,23 @@ class GitLabFeedbackCopyReaderTest {
 
     private static List<CopyReadback> read(
             ObjectNode data, ExchangeFunction rest, boolean issue, List<CopyReadRequest> copies) {
-        var reader = reader(data, rest);
-        var target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITLAB, 1, "https://scm.example.test"),
+        return reader(data, rest).read(target(issue), copies);
+    }
+
+    private static FeedbackTarget target(boolean issue) {
+        return ScmFeedbackFixtures.target(
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, "https://scm.example.test", 1L),
                 issue ? "group/repo#3" : "group/repo!3",
                 HEAD);
-        return reader.read(target, copies);
     }
 
     private static GitLabFeedbackCopyReader reader(ObjectNode data, ExchangeFunction rest) {
-        var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(1L)).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.getAccessToken(1L)).thenReturn("synthetic-test-credential");
-        var client = WebClient.builder().exchangeFunction(rest);
-        return new GitLabFeedbackCopyReader(provider, ScmFeedbackFixtures.resolver(), tokens, () -> client, MAPPER);
+        var graphQl = mock(GitLabCalls.Access.class);
+        when(graphQl.graphQl(any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
+        return new GitLabFeedbackCopyReader(
+                ScmFeedbackFixtures.resolver(),
+                GitLabCallsFixture.withGraphQlOf(
+                        graphQl, GitLabCallsFixture.answeredBy(1L, SERVER, "synthetic-test-credential", rest)));
     }
 
     private static ObjectNode data(ObjectNode note) {

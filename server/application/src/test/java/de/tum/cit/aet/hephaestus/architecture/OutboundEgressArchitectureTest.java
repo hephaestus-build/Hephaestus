@@ -2,25 +2,41 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.target;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.AccessTarget;
+import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubUserTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
+import java.time.Duration;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
@@ -38,6 +54,41 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     /** Package-private, so named here by its fully qualified name. */
     private static final String GITLAB_NOTES_API =
             "de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabNotesApi";
+
+    /** Package-private, like the notes API. */
+    private static final String PRODUCT_FEEDBACK_API =
+            "de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi";
+
+    private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(
+            "ask the writer's guard",
+            call -> call.getTargetOwner().isAssignableTo(ProviderWriteGuard.class)
+                    && call.getName().equals("requireAllowed"));
+
+    /** A client of a provider writes for others. It asks the writer's guard, and the writer is the gateway. */
+    private static final DescribedPredicate<JavaClass> ASKS_THE_WRITER = DescribedPredicate.describe(
+            "ask the writer's guard",
+            candidate -> candidate.getMethodCallsFromSelf().stream().anyMatch(ASKS));
+
+    /**
+     * The classes that may build a GraphQL client. Each is named, because a class that asks the guard for a REST write
+     * could send a mutation over a GraphQL client of its own unasked. Both are package-private.
+     */
+    private static final Set<String> GRAPHQL_CLIENTS = Set.of(
+            "de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubGraphQlClients",
+            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabGraphQl");
+
+    private static final DescribedPredicate<JavaClass> BUILDS_GRAPHQL_CLIENTS = DescribedPredicate.describe(
+            "be a GraphQL client of a provider that asks the writer's guard",
+            candidate -> GRAPHQL_CLIENTS.contains(candidate.getName()) && ASKS_THE_WRITER.test(candidate));
+
+    private static final Set<String> REST_WRITES = Set.of("post", "put", "patch", "delete", "method");
+
+    /** The method that writes must ask itself, so that a second method of the same client cannot write unasked. */
+    private static final DescribedPredicate<JavaMethodCall> WRITES_UNASKED = DescribedPredicate.describe(
+            "write over REST in a method that does not ask the writer's guard",
+            call -> call.getTargetOwner().isAssignableTo(WebClient.class)
+                    && REST_WRITES.contains(call.getName())
+                    && call.getOrigin().getMethodCallsFromSelf().stream().noneMatch(ASKS));
 
     @Test
     void shouldDeclareEveryScmWriterAsGateway() {
@@ -92,6 +143,9 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 // The REST exchange that GitLab's line note and thread resolution writers share; it holds every write.
                 .orShould()
                 .haveFullyQualifiedName(GITLAB_NOTES_API)
+                // The App transport that files product feedback; it defers a write that the guard refuses.
+                .orShould()
+                .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
@@ -99,7 +153,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .haveFullyQualifiedName(EmailAdapter.class.getName())
                 .because(
-                        "gateway status is limited to the reviewed SPI, GitLab notes, Slack and email client surfaces");
+                        "gateway status is limited to the reviewed SPI, GitLab notes, product feedback, Slack and email client surfaces");
 
         rule.check(classes);
     }
@@ -143,7 +197,19 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
-                .resideInAnyPackage("..work.scm.github.app..", "..scm.gitlab.common..", "..mentor.slack.connect..")
+                .resideInAnyPackage(
+                        "..connections.provider.github.credential..",
+                        "..connections.provider.github.webhook..",
+                        "..work.scm.github.app..",
+                        "..connections.provider.slack..")
+                .orShould()
+                .haveFullyQualifiedName(GitHubUserTokens.class.getName())
+                .orShould()
+                .haveFullyQualifiedName(GitHubAppCalls.class.getName())
+                .orShould()
+                .haveFullyQualifiedName(GitLabWebhookClient.class.getName())
+                .orShould()
+                .haveFullyQualifiedName(GitLabTokenRotationClient.class.getName())
                 .because("delivery writers must not self-exempt outside the declared control-plane allowlist");
 
         rule.check(classes);
@@ -170,35 +236,22 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     @Test
     @SuppressWarnings("removal") // The rule must keep naming the deprecated class.
     void shouldKeepScmRestWritesInsideGatewaysOrExemptions() {
-        for (String method : new String[] {"post", "put", "patch", "delete"}) {
-            noClasses()
-                    .that()
-                    .resideInAPackage("..scm..")
-                    .and()
-                    .areNotAnnotatedWith(OutboundEgressGateway.class)
-                    .and()
-                    .areNotAnnotatedWith(EgressExempt.class)
-                    .should()
-                    .callMethod(WebClient.class, method)
-                    .because("SCM REST writes must use a declared delivery gateway or control-plane exemption")
-                    .check(classes);
-        }
-
         noClasses()
                 .that()
-                .resideInAPackage("..scm..")
+                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
                 .areNotAnnotatedWith(EgressExempt.class)
                 .should()
-                .callMethod(WebClient.class, "method", HttpMethod.class)
-                .because("generic SCM HTTP methods could hide a write outside the reviewed egress surface")
+                .callMethodWhere(WRITES_UNASKED)
+                .because(
+                        "SCM REST writes must use a declared delivery gateway, a control-plane exemption or a client that asks the writer")
                 .check(classes);
 
         noClasses()
                 .that()
-                .resideInAPackage("..scm..")
+                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -211,7 +264,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..scm..")
+                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -223,11 +276,132 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
+    private static final DescribedPredicate<JavaAccess<?>> TAKES_A_WRITING_GRAPHQL_CLIENT = DescribedPredicate.describe(
+            "take the GraphQL client of a provider that can write",
+            access -> (access.getTargetOwner().isAssignableTo(GitLabCalls.Access.class)
+                            || access.getTargetOwner().isAssignableTo(GitHubCalls.Access.class))
+                    && access.getTarget() instanceof AccessTarget.CodeUnitAccessTarget method
+                    && method.getName().equals("graphQl")
+                    && method.getRawParameterTypes().stream()
+                            .anyMatch(type -> type.isEquivalentTo(ProviderWriteGuard.class)));
+
+    /**
+     * The client of a provider asks the guard that the caller hands over, so the caller must be one that owns the
+     * answer. The access of the client itself only hands the guard on.
+     */
+    private static final ArchRule ONLY_WRITERS_WRITE_TO_A_PROVIDER = noClasses()
+            .that()
+            .areNotAnnotatedWith(OutboundEgressGateway.class)
+            .and()
+            .areNotAnnotatedWith(EgressExempt.class)
+            .and()
+            .areNotAssignableTo(GitHubCalls.Access.class)
+            .should()
+            .callMethodWhere(target(owner(assignableTo(GitLabCalls.Access.class)
+                            .or(assignableTo(GitHubCalls.Rest.class))
+                            .or(assignableTo(GitHubAppCalls.class))))
+                    .and(target(name("send"))))
+            .because(
+                    "a write to GitLab or GitHub is feedback of a declared gateway or a reviewed control-plane exemption");
+
     @Test
-    void shouldBuildGraphQlClientsOnlyWithFailClosedFactory() {
+    void shouldWriteToAProviderOnlyFromAFeedbackWriter() {
+        ONLY_WRITERS_WRITE_TO_A_PROVIDER.check(classes);
+    }
+
+    @Test
+    void shouldSeeAClassThatWritesToAProviderWithAGuardOfItsOwn() {
+        var imported = new ClassFileImporter()
+                .importClasses(
+                        WritesToGitLab.class, WritesToGitHub.class, WritesAsTheGitHubApp.class, ReadsGitLab.class);
+
+        assertThat(ONLY_WRITERS_WRITE_TO_A_PROVIDER
+                        .evaluate(imported)
+                        .getFailureReport()
+                        .getDetails())
+                .hasSize(3)
+                .anyMatch(found -> found.contains(WritesAsTheGitHubApp.class.getSimpleName()))
+                .anyMatch(found -> found.contains(WritesToGitLab.class.getSimpleName()))
+                .anyMatch(found -> found.contains(WritesToGitHub.class.getSimpleName()));
+    }
+
+    private record WritesToGitLab(GitLabCalls.Access gitlab) implements Runnable {
+        @Override
+        public void run() {
+            gitlab.send(
+                    Duration.ofSeconds(1), operation -> {}, "note", HttpMethod.POST, null, String.class, "/projects");
+        }
+    }
+
+    private record WritesToGitHub(GitHubCalls.Rest github) implements Runnable {
+        @Override
+        public void run() {
+            github.send(Duration.ofSeconds(1), operation -> {}, "issue", HttpMethod.POST, "", String.class, "/repos");
+        }
+    }
+
+    private record WritesAsTheGitHubApp(GitHubAppCalls github) implements Runnable {
+        @Override
+        public void run() {
+            github.send(Duration.ofSeconds(1), HttpMethod.DELETE, String.class, "/app/installations/1");
+        }
+    }
+
+    private record ReadsGitLab(GitLabCalls.Access gitlab) implements Runnable {
+        @Override
+        public void run() {
+            gitlab.read(Duration.ofSeconds(1), String.class, "/projects");
+        }
+    }
+
+    @Test
+    void shouldNotTakeAClassForAClientThatAsksBecauseItHoldsAGuard() {
+        var imported = new ClassFileImporter().importClasses(AsksTheGuard.class, OnlyHoldsTheGuard.class);
+
+        assertThat(ASKS_THE_WRITER.test(imported.get(AsksTheGuard.class))).isTrue();
+        assertThat(ASKS_THE_WRITER.test(imported.get(OnlyHoldsTheGuard.class))).isFalse();
+    }
+
+    @Test
+    void shouldNotLetAClassBuildAGraphQlClientBecauseItAsksTheGuard() {
+        var asks = new ClassFileImporter().importClass(AsksTheGuard.class);
+
+        assertThat(BUILDS_GRAPHQL_CLIENTS.test(asks)).isFalse();
+    }
+
+    @Test
+    void shouldSeeAMethodThatWritesUnaskedBesideOneThatAsks() {
+        var client = new ClassFileImporter().importClass(WritesTwice.class);
+
+        assertThat(client.getMethodCallsFromSelf().stream().filter(WRITES_UNASKED))
+                .extracting(call -> call.getOrigin().getName())
+                .containsExactly("unasked");
+    }
+
+    record WritesTwice(WebClient http, ProviderWriteGuard guard) {
+        WebClient.RequestBodyUriSpec asked() {
+            guard.requireAllowed("operation");
+            return http.post();
+        }
+
+        WebClient.RequestBodyUriSpec unasked() {
+            return http.method(HttpMethod.POST);
+        }
+    }
+
+    private record AsksTheGuard(ProviderWriteGuard guard) implements Runnable {
+        @Override
+        public void run() {
+            guard.requireAllowed("operation");
+        }
+    }
+
+    private record OnlyHoldsTheGuard(ProviderWriteGuard guard) {}
+
+    @Test
+    void shouldBuildAGraphQlClientOnlyWhereTheWriteGuardIsAsked() {
         noClasses()
-                .that()
-                .doNotHaveFullyQualifiedName(SilentModeGraphQlClientFactory.class.getName())
+                .that(DescribedPredicate.not(BUILDS_GRAPHQL_CLIENTS))
                 .should()
                 .callMethod(HttpGraphQlClient.class, "builder")
                 .orShould()
@@ -237,12 +411,12 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .callMethod(HttpGraphQlClient.class, "create", WebClient.class)
                 .because(
-                        "the sole GraphQL client factory installs both request and per-attempt Silent Mode enforcement")
+                        "the GraphQL client of a provider recognizes a mutation and asks the write guard before it leaves")
                 .check(classes);
 
         noClasses()
                 .that()
-                .resideInAPackage("..scm..")
+                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebSocketGraphQlClient.class)
@@ -253,44 +427,45 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
 
         noClasses()
-                .that()
-                .doNotHaveFullyQualifiedName(SilentModeGraphQlClientFactory.class.getName())
+                .that(DescribedPredicate.not(BUILDS_GRAPHQL_CLIENTS))
                 .should()
                 .callMethod(HttpGraphQlClient.class, "mutate")
                 .orShould()
                 .callMethod(HttpGraphQlClient.Builder.class, "webClient", Consumer.class)
-                .because("only the fail-closed factory may derive or customize guarded clients")
+                .because("only the client that asks the writer may derive or customize another one")
                 .check(classes);
 
         noClasses()
-                .that()
-                .doNotHaveFullyQualifiedName(SilentModeGraphQlClientFactory.class.getName())
+                .that(DescribedPredicate.not(BUILDS_GRAPHQL_CLIENTS))
                 .should()
                 .callMethod(HttpGraphQlClient.Builder.class, "interceptor", GraphQlClientInterceptor[].class)
                 .orShould()
                 .callMethod(HttpGraphQlClient.Builder.class, "interceptors", Consumer.class)
-                .because("only the fail-closed factory may configure the GraphQL interceptor chain")
+                .because("only the client that asks the writer may configure the GraphQL interceptor chain")
                 .check(classes);
 
-        classes()
+        noClasses()
                 .that()
-                .haveFullyQualifiedName(SilentModeGraphQlClientFactory.class.getName())
+                .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .should()
-                .callMethod(SilentModeGraphQlInterceptor.class, "httpAttemptFilter")
-                .andShould()
-                .callMethod(HttpGraphQlClient.Builder.class, "interceptor", GraphQlClientInterceptor[].class)
-                .because("the sole client factory must install both mutation tagging and per-attempt enforcement")
+                .callMethodWhere(TAKES_A_WRITING_GRAPHQL_CLIENT)
+                .because("only a declared delivery gateway may take a client that can send a mutation")
                 .check(classes);
 
         classes()
-                .that()
-                .haveSimpleNameEndingWith("GraphQlConfig")
+                .that(new DescribedPredicate<>("take a client that can send a mutation") {
+                    @Override
+                    public boolean test(JavaClass type) {
+                        return type.getMethodCallsFromSelf().stream().anyMatch(TAKES_A_WRITING_GRAPHQL_CLIENT);
+                    }
+                })
                 .and()
-                .resideInAnyPackage("..work.scm.github.graphql..", "..work.scm.gitlab.common.graphql..")
+                // It holds its own write as ProductFeedbackIssues.Held, which carries no feedback about a person's
+                // work.
+                .doNotHaveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 .should()
-                .dependOnClassesThat()
-                .areAssignableTo(SilentModeGraphQlClientFactory.class)
-                .because("SCM GraphQL configurations must use the sole fail-closed client factory")
+                .callMethodWhere(target(owner(type(GraphQlWrite.class))).and(target(name("send"))))
+                .because("a refused write must reach its record as held, not as a failed transport")
                 .check(classes);
     }
 }

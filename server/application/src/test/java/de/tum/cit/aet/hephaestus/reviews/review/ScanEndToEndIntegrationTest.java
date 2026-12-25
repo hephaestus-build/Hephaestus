@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +40,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -50,6 +54,8 @@ import tools.jackson.databind.JsonNode;
  */
 @Tag("integration")
 class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
+
+    private static final Logger log = LoggerFactory.getLogger(ScanEndToEndIntegrationTest.class);
 
     @Autowired
     private WebTestClient http;
@@ -95,8 +101,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                 .isEqualTo(upstream.commit());
         assertThat(run.path("invocations").path(0).path("executionSuccessful").asBoolean())
                 .isTrue();
-        assertThat(run.path("properties").path("hephaestus").path("scanId").asString())
-                .isEqualTo("scanId");
+        assertThat(run.path("properties").path("hephaestus").path("reviewId").asString())
+                .isEqualTo("reviewId");
         assertThat(run.path("results")).singleElement().satisfies(result -> {
             assertThat(result.path("ruleId").asString()).isEqualTo("clear-files");
             assertThat(result.path("message").path("text").asString()).isEqualTo("Name what the helper is for");
@@ -107,6 +113,61 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(result.path("properties").path("problemId").asString()).isEqualTo("problemId");
             assertThat(result.path("properties").path("resultId").asString()).isEqualTo("resultId");
         });
+    }
+
+    /**
+     * The export reads the scan in batches inside one transaction. A scan of 2,000 files still exports each problem once.
+     */
+    @Test
+    void shouldExportEachProblemOnceWhenTheScanReviewedManyFiles() throws Exception {
+        int copies = 1_999;
+        int problemsPerCopy = 10;
+        var upstream = upstream(Map.of("src/Util.java", "class Util {}\n"));
+        var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the helper is for"));
+        var scan = scan(upstream, false, practice);
+        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        copyJudgedFile(scan, "src/Util.java", copies, problemsPerCopy);
+
+        long started = System.nanoTime();
+        byte[] sarif = rawSarif(scan);
+        var elapsed = Duration.ofNanos(System.nanoTime() - started);
+
+        var exported = mapper.readTree(sarif).path("runs").path(0).path("results");
+        log.info("Scan export problems={} bytes={} elapsed={}", exported.size(), sarif.length, elapsed);
+        assertThat(exported)
+                .extracting(
+                        result -> result.path("properties").path("problemId").asString())
+                .hasSize(1 + copies * problemsPerCopy)
+                .doesNotHaveDuplicates();
+        assertThat(exported)
+                .extracting(result -> result.path("locations")
+                        .path(0)
+                        .path("physicalLocation")
+                        .path("artifactLocation")
+                        .path("uri")
+                        .asString())
+                .contains("src/Util.java", "copies/00001.java", "copies/01999.java");
+    }
+
+    @Test
+    void shouldScanWithoutAStoppedPracticeAndRefuseAScanThatNamesOnlyIt() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        var stopped = practice(upstream.workspace(), "stopped-files", List.of("src/**"), List.of());
+        jdbc.update("UPDATE practice SET state='STOPPED', stopped_at=now() WHERE id=?", stopped.getId());
+        sandbox.judgeFiles((slug, path) -> Judgement.met());
+
+        assertThatThrownBy(() -> scan(upstream, false, stopped)).isInstanceOf(ReviewRequestRejected.class);
+        var scan = scan(upstream, false);
+
+        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        assertThat(sandbox.judged).containsExactly(new Judged("clear-files", "src/Main.java"));
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM review WHERE workspace_id = ? AND kind = 'SCAN'",
+                        UUID.class,
+                        upstream.workspace().getId()))
+                .hasSize(1);
     }
 
     @Test
@@ -335,7 +396,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         }
 
         private static String reportPath(Scan scan) {
-            return "/practices/scans/" + scan.id() + "/report";
+            return "/practices/reviews/" + scan.id() + "/report";
         }
 
         private <T> T read(Upstream upstream, String path, Class<T> type) {

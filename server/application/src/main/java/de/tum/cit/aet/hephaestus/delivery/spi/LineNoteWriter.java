@@ -1,15 +1,18 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 
-public interface LineNoteWriter {
-    IntegrationKind kind();
+public interface LineNoteWriter extends CapabilityImplementation {
+    @Override
+    default Capability capability() {
+        return Capability.INLINE_FEEDBACK;
+    }
 
     /**
      * Reads the work's head from the provider, not from this server's copy, which can miss a push: an event still
@@ -20,12 +23,16 @@ public interface LineNoteWriter {
     CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence);
 
     /** One event for the whole package, even when it contains many copies. */
-    default CopyWriteResult notSent(
-            FeedbackTarget target, OnWorkPackage publication, CopyNotSentReason reason, Level level) {
-        LoggerFactory.getLogger(getClass())
+    static CopyWriteResult notSent(
+            LineNoteWriter writer,
+            FeedbackTarget target,
+            OnWorkPackage publication,
+            CopyNotSentReason reason,
+            Level level) {
+        LoggerFactory.getLogger(writer.getClass())
                 .atLevel(level)
                 .addKeyValue("event.name", "feedback.package.not_sent")
-                .addKeyValue("integration.kind", kind().name())
+                .addKeyValue("integration.kind", writer.kind().name())
                 .addKeyValue("workspace.id", target.item().workspaceId())
                 .addKeyValue("item.id", target.item().itemId())
                 .addKeyValue("feedback.reason", reason.name())
@@ -37,6 +44,12 @@ public interface LineNoteWriter {
     List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication);
 
     List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies);
+
+    /**
+     * Deletes these comments of Hephaestus, the summary too. A deleted comment is {@code GONE}, also when it was gone
+     * before. {@code UNSUPPORTED} means that the provider cannot delete it, as for the text of a submitted GitHub review.
+     */
+    List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies);
 
     /** Writes each retracted note's words back into the same provider note. Never posts another note. */
     List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes);

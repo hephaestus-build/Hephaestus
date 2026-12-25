@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewReadinessBlocker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -29,9 +29,9 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAiRefusal;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -95,7 +95,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     void shouldReportTheInactiveWorkspaceFirstWhenEveryRuleRefuses() {
         workspace.suspend();
         workspace.getFeatures().setPracticesEnabled(false);
-        refuseEveryMemberRule(AiRefusalReason.NO_AI);
+        refuseEveryMemberRule(ReviewAiRefusal.NO_AI);
 
         assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.WORKSPACE_INACTIVE);
     }
@@ -103,7 +103,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     @Test
     void shouldReportReviewsOffWhenPracticesAreDisabled() {
         workspace.getFeatures().setPracticesEnabled(false);
-        refuseEveryMemberRule(AiRefusalReason.NO_AI);
+        refuseEveryMemberRule(ReviewAiRefusal.NO_AI);
 
         assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.REVIEWS_OFF);
     }
@@ -126,14 +126,14 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     @Test
     void shouldReportTheMembersNoAiBeforeOnRequestOnlyBecauseARequestWouldBeRefusedToo() {
         workspace.getFeatures().setPracticeReviewEventEnabled(false);
-        refuseEveryMemberRule(AiRefusalReason.NO_AI);
+        refuseEveryMemberRule(ReviewAiRefusal.NO_AI);
 
         assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.NO_AI);
     }
 
     @Test
     void shouldReportOutsideReviewScopeBeforeTheModelWhenTheRolloutLeavesTheMemberOut() {
-        refuseEveryMemberRule(AiRefusalReason.UNAVAILABLE);
+        refuseEveryMemberRule(ReviewAiRefusal.UNAVAILABLE);
 
         assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.OUTSIDE_REVIEW_SCOPE);
     }
@@ -154,7 +154,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
         lenient().when(selection.eligibleAccountIds(anyLong(), anyCollection())).thenReturn(Set.of());
         lenient()
                 .when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT))
-                .thenReturn(Optional.of(AiRefusalReason.UNAVAILABLE));
+                .thenReturn(Optional.of(ReviewAiRefusal.UNAVAILABLE));
 
         assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.NOT_ELIGIBLE);
     }
@@ -165,10 +165,10 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
 
         lenient()
                 .when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT))
-                .thenReturn(Optional.of(AiRefusalReason.PERSON_ERASED));
+                .thenReturn(Optional.of(ReviewAiRefusal.PERSON_ERASED));
         assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.PERSON_ERASED);
 
-        lenient().when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT)).thenReturn(Optional.of(AiRefusalReason.NO_AI));
+        lenient().when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT)).thenReturn(Optional.of(ReviewAiRefusal.NO_AI));
         assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.NO_AI);
     }
 
@@ -177,9 +177,20 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
         stored.clear();
         lenient()
                 .when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT))
-                .thenReturn(Optional.of(AiRefusalReason.UNAVAILABLE));
+                .thenReturn(Optional.of(ReviewAiRefusal.UNAVAILABLE));
 
         assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.NO_MODEL);
+    }
+
+    @Test
+    void shouldReportTheMissingInHouseModelOnlyToAMemberWhomTheReviewScopeAdmits() {
+        lenient()
+                .when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT))
+                .thenReturn(Optional.of(ReviewAiRefusal.IN_HOUSE_ONLY));
+        assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.NO_IN_HOUSE_MODEL);
+
+        refuseEveryMemberRule(ReviewAiRefusal.IN_HOUSE_ONLY);
+        assertThat(blocker()).isEqualTo(ReviewReadinessBlocker.OUTSIDE_REVIEW_SCOPE);
     }
 
     @Test
@@ -224,7 +235,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     }
 
     /** The rollout leaves the member out, eligibility drops them, and the AI rule refuses them. */
-    private void refuseEveryMemberRule(AiRefusalReason reason) {
+    private void refuseEveryMemberRule(ReviewAiRefusal reason) {
         lenient()
                 .when(coverage.scope(any()))
                 .thenReturn(

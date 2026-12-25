@@ -2,18 +2,19 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.user;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -62,18 +63,21 @@ public class GitLabUserService {
 
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabInstance gitLabInstance;
+    private final GitLabSyncProperties gitLabProperties;
     private final ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider;
     private final ObjectProvider<GitLabGraphQlResponseHandler> responseHandler;
 
     public GitLabUserService(
             UserRepository userRepository,
             ErasedScmPeople erased,
-            GitLabProperties gitLabProperties,
+            GitLabInstance gitLabInstance,
+            GitLabSyncProperties gitLabProperties,
             ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider,
             ObjectProvider<GitLabGraphQlResponseHandler> responseHandler) {
         this.userRepository = userRepository;
         this.erased = erased;
+        this.gitLabInstance = gitLabInstance;
         this.gitLabProperties = gitLabProperties;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -88,30 +92,24 @@ public class GitLabUserService {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        GitLabGraphQlClientProvider clients = graphQlClientProvider.getObject();
+        var client = graphQlClientProvider.getObject().forScope(scopeId, gitLabProperties.graphqlTimeout());
         GitLabGraphQlResponseHandler handler = responseHandler.getObject();
         Map<Long, GitLabUserLookup> users = new HashMap<>();
         for (int start = 0; start < ids.size(); start += GitLabSyncConstants.LARGE_PAGE_SIZE) {
             List<Long> page = ids.subList(start, Math.min(ids.size(), start + GitLabSyncConstants.LARGE_PAGE_SIZE));
             List<String> globalIds = new ArrayList<>(page.size());
             page.forEach(id -> globalIds.add(USER_GLOBAL_ID_PREFIX + id));
-            clients.acquirePermission();
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    clients.forScope(scopeId)
-                            .documentName(GET_USERS_BY_IDS_DOCUMENT)
-                            .variable("ids", globalIds)
-                            .variable("first", globalIds.size()),
-                    gitLabProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_USERS_BY_IDS_DOCUMENT)
+                    .variable("ids", globalIds)
+                    .variable("first", globalIds.size()));
             if (handler.handle(response, "users", log).action()
                             != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE
                     || !Objects.requireNonNull(response).getErrors().isEmpty()
                     || response.field("users.nodes").getValue() == null) {
                 GitLabSyncException failure =
                         GitLabSyncException.unanswered("GitLab did not report the requested users", response);
-                clients.recordFailure(failure);
                 throw failure;
             }
-            clients.recordSuccess();
             List<UserNode> nodes =
                     Objects.requireNonNull(response).field("users.nodes").toEntityList(UserNode.class);
             for (UserNode node : nodes) {
@@ -147,7 +145,7 @@ public class GitLabUserService {
             return "";
         }
         if (avatarUrl.startsWith("/")) {
-            return gitLabProperties.defaultServerUrl() + avatarUrl;
+            return gitLabInstance.defaultServerUrl() + avatarUrl;
         }
         return avatarUrl;
     }
@@ -162,7 +160,7 @@ public class GitLabUserService {
         if (dto == null || dto.id() == null) {
             return null;
         }
-        if (GitLabRouteAdmission.current().isEmpty()) {
+        if (GitLabEventInterceptor.current().isEmpty()) {
             log.warn("Skipped user: reason=noAdmittedRoute");
             return null;
         }
@@ -182,7 +180,7 @@ public class GitLabUserService {
     }
 
     private @Nullable User storeReportedUser(long nativeId, Long providerId) {
-        Optional<GitLabUserLookup> reported = GitLabRouteAdmission.reportedUser(nativeId);
+        Optional<GitLabUserLookup> reported = GitLabEventInterceptor.reportedUser(nativeId);
         String login = reported.map(GitLabUserLookup::username).orElse(null);
         if (reported.isEmpty() || login == null) {
             log.warn("Skipped user: reason=notReportedByGitLab");
@@ -256,7 +254,7 @@ public class GitLabUserService {
         String resolvedName = lookup.name() != null ? lookup.name() : username;
         String resolvedAvatarUrl = resolveAvatarUrl(lookup.avatarUrl());
         String resolvedHtmlUrl =
-                lookup.webUrl() != null ? lookup.webUrl() : (gitLabProperties.defaultServerUrl() + "/" + username);
+                lookup.webUrl() != null ? lookup.webUrl() : (gitLabInstance.defaultServerUrl() + "/" + username);
         String resolvedEmail =
                 (lookup.publicEmail() != null && !lookup.publicEmail().isBlank()) ? lookup.publicEmail() : null;
 

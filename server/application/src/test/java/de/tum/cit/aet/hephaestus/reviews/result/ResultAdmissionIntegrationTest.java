@@ -22,11 +22,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -40,6 +42,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswersDTO;
@@ -61,6 +64,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -83,13 +87,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -181,6 +186,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ReviewAdmissionData admissions;
 
     @Autowired
+    MeetingTransactions meetings;
+
+    @Autowired
     ResultStore store;
 
     @Autowired
@@ -223,6 +231,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     EndedVersionAssignments endedVersions;
 
     @Autowired
+    ReviewSummaryQueryService summaries;
+
+    @Autowired
     ReviewItemRepository memberRows;
 
     @Autowired
@@ -235,7 +246,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ReviewPracticeRepository pinnedPractices;
 
     @Autowired
-    ReviewSnapshotQuery snapshots;
+    CompositionRecords compositionRecords;
+
+    @Autowired
+    PublicReviewTimes publicReviewTimes;
 
     @Autowired
     ReviewAssignmentQuery executable;
@@ -773,6 +787,42 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(identitiesOf(first)).containsExactly("key:problem-1");
     }
 
+    /**
+     * The seal gives the identity of the ended result's problem, which changes that result, and it holds the open result
+     * then. A text holds both in id order. So the seal must lock the ended result with the open one.
+     */
+    @Test
+    void shouldLockTheEndedResultWhoseProblemHasNoIdentityInIdOrderToo() {
+        long ws = scenario.workspace().getId();
+        UUID ended;
+        UUID open;
+        int round = 0;
+        // The ids are random, and the ended result must come first.
+        do {
+            ended = sealed("k" + round, 60 - round, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+            store.endCurrent(ws, scenario.item().getId(), ResultEndReason.WORK_CHANGED, Instant.now());
+            var colleague = new ReviewIntegrationData.Scenario(
+                    scenario.workspace(), data.member(ws), scenario.practice(), scenario.item());
+            open = data.result(colleague, ResultOutcome.NOT_MET, Instant.now()).getId();
+            round++;
+        } while (open.toString().compareTo(ended.toString()) < 0);
+        jdbcTemplate.update("UPDATE problem SET identity = NULL WHERE workspace_id = ? AND result_id = ?", ws, ended);
+        var inIdOrder = List.of(ended, open);
+
+        var outcome = meetings.meet(
+                Tx.stopping(
+                        () -> new TransactionTemplate(transactions).execute(status -> {
+                            for (var id : inIdOrder)
+                                jdbcTemplate.queryForList("SELECT id FROM result WHERE id=? FOR SHARE", id);
+                            return "held";
+                        }),
+                        "FOR SHARE"),
+                Tx.running(() -> sealed("newer", 1, ResultOutcome.NOT_MET, CapturedTextProbe.NONE)));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(identitiesOf(ended)).containsExactly("key:problem-1");
+    }
+
     private List<@Nullable String> identitiesOf(UUID result) {
         return jdbc.sql("SELECT identity FROM problem WHERE workspace_id = ? AND result_id = ? ORDER BY position")
                 .params(scenario.workspace().getId(), result)
@@ -794,6 +844,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var replacement = admit(next, ResultOutcome.MET).resultIds().getFirst();
         assertThat(results.findById(current).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.REPLACED);
         assertThat(results.findById(replacement).orElseThrow().getEndedAt()).isNull();
+        assertThat(proof.ended(scenario.workspace().getId(), List.of(current, replacement)))
+                .containsExactly(current);
     }
 
     @Test
@@ -995,7 +1047,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     void shouldFinishTheTrialPracticeExactlyWhenItsRunProducedACandidate(TrialEnd end) {
         var pending = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        if (end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING) teamAudience(pending);
+        boolean team = end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING;
+        if (team) teamAudience(pending);
         running(pending, 1);
         long ws = pending.review().getWorkspaceId();
         var id = new ReviewAssignmentId(
@@ -1082,6 +1135,32 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(practice.admitted()).isEqualTo(end == TrialEnd.KEPT_AT_ADMISSION);
         assertThat(practice.status()).isEqualTo(end.practice);
         assertThat(practice.reason()).isEqualTo(end.reason);
+        // A done practice whose candidate was refused shows the refusal's reason, read from the membership.
+        var member = memberStateAndReason(pending);
+        var refusal = end.practice.equals("DONE") && end != TrialEnd.KEPT_AT_ADMISSION
+                ? member.substring("WITHHELD ".length())
+                : null;
+        if (refusal != null)
+            assertThat(CandidateRefusal.isWireValue(refusal)).as(member).isTrue();
+        if (end == TrialEnd.REFUSED_AT_VERIFICATION) assertThat(refusal).isEqualTo("quote_unverified");
+        // A team review may hide its list of practices, so only the other paths read it here.
+        if (!team) assertThat(shownReason(ws, id.reviewId())).isEqualTo(refusal != null ? refusal : end.reason);
+        // An erasure that removes the membership removes the shown refusal with it.
+        assertThat(jdbc.sql("DELETE FROM review_item WHERE workspace_id = :ws AND review_id = :review")
+                        .param("ws", ws)
+                        .param("review", id.reviewId())
+                        .update())
+                .isOne();
+        if (!team) assertThat(shownReason(ws, id.reviewId())).isEqualTo(end.reason);
+    }
+
+    /** The reason that the review's list of practices shows for its one practice. */
+    private @Nullable String shownReason(long ws, UUID review) {
+        return summaries
+                .summary(reviews.findByIdAndWorkspaceId(review, ws).orElseThrow())
+                .practices()
+                .getFirst()
+                .reason();
     }
 
     private record PracticeEnd(
@@ -1329,29 +1408,24 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     void shouldKeepTheFirstPublicAcceptanceOnTheProductReview() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         admit(pending, ResultOutcome.MET);
+        var workspaceId = scenario.workspace().getId();
+        var reviewId = pending.review().getId();
         var acceptedAt = Instant.now();
-        assertThat(assignments.publicReviewed(
-                        scenario.workspace().getId(), pending.review().getId(), pending.jobId(), 1, acceptedAt))
-                .isTrue();
-        var recorded = snapshots
-                .publicReviewedAt(scenario.workspace().getId(), pending.review().getId())
-                .orElseThrow();
-        assertThat(assignments.publicReviewed(
-                        scenario.workspace().getId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        acceptedAt.plusSeconds(60)))
-                .isFalse();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
+                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt, "a".repeat(64)));
+        var recorded =
+                publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId)).get(reviewId);
+        assertThat(recorded).isNotNull();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
+                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt.plusSeconds(60), "b".repeat(64)));
+        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
         admissions.removeRuntime(pending);
-        assertThat(snapshots.publicReviewedAt(
-                        scenario.workspace().getId(), pending.review().getId()))
-                .contains(recorded);
-        assertThat(snapshots.publicReviewedAt(
-                        scenario.workspace().getId() + 1, pending.review().getId()))
+        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
+        assertThat(publicReviewTimes.acceptedAt(workspaceId + 1, List.of(reviewId)))
                 .isEmpty();
-        assertThat(reviews.findById(pending.review().getId()).orElseThrow().getCompletedAt())
-                .isNull();
+        assertThat(reviews.findById(reviewId).orElseThrow().getCompletedAt()).isNull();
     }
 
     @Test
@@ -1359,6 +1433,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         // About 90 identities filled the 8 KiB detail of a review item before they moved to their own rows.
         var copies = IntStream.range(0, 100)
                 .mapToObj(n -> new PersonCopyIdentity("GITHUB", "https://github.com", "copied-" + n, null))
+                .map(copy -> copy.subject().endsWith("7") ? copy.named() : copy)
+                .map(copy -> copy.subject().endsWith("1") ? copy : copy.withMadeChange(copy.onlyNamed()))
                 .toList();
         var member = capturedMember(copies);
 
@@ -1566,7 +1642,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var ref = productItems.require(workspace, scenario.item().getId());
         var pinned = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion("selected-version", null))
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, workspace, "https://github.com", null))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, "https://github.com", 1L))
                 .label(ItemFixtures.label()
                         .itemId(ref.itemId())
                         .title("Selected pull request")
@@ -1799,7 +1875,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var version = new ItemVersion("event-version", null);
         var snapshot = ItemFixtures.snapshot(ref, Map.of())
                 .version(version)
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, workspace, "https://github.com", null))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, "https://github.com", 1L))
                 .label(ItemFixtures.label()
                         .itemId(ref.itemId())
                         .title("Event pull request")
@@ -2097,8 +2173,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var wanted = new ItemVersion(Objects.requireNonNull(input.itemVersion()), null);
         var mismatch = ItemFixtures.snapshot(ref, Map.of())
                 .version(new ItemVersion("different-version", null))
-                .integration(
-                        new IntegrationRef(IntegrationKind.GITHUB, input.workspaceId(), "https://github.com", null))
+                .integration(new WorkspaceConnectionRef(
+                        IntegrationKind.GITHUB, input.workspaceId(), "https://github.com", 1L))
                 .label(ItemFixtures.label()
                         .itemId(ref.itemId())
                         .title("Event work")
@@ -2366,6 +2442,26 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .as("the follow-up reads the review's own occasion, under that occasion's expiry")
                 .isEqualTo(itemEvents.evidence(workspace, item, occasion).record())
                 .contains("the occasion's own record");
+    }
+
+    /** A stop ends what the reviews from before it owe, so none of them asks again, also after the resume. */
+    @ParameterizedTest
+    @EnumSource(
+            value = PracticeState.class,
+            names = {"STOPPED", "ACTIVE"})
+    void shouldAskForNoFollowUpOfAPracticeThatWasStoppedAfterItsReviewWasAskedFor(PracticeState now) {
+        String version = "item-version-" + UUID.randomUUID();
+        var owing = eventReviewOwing(version, occasionAt(version));
+        // The minute keeps the stop after the review when the clock of the database is behind.
+        jdbcTemplate.update(
+                "UPDATE practice SET state=?, stopped_at=now() + interval '1 minute' WHERE id IN"
+                        + " (SELECT practice_id FROM review_item WHERE review_id=? AND state='WITHHELD')",
+                now.name(),
+                owing.review().getId());
+
+        close(owing);
+
+        assertThat(followUps(version)).isEmpty();
     }
 
     /**
@@ -2639,8 +2735,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         var followUps = followUps(version);
         assertThat(followUps).hasSize(expectedFollowUps);
-        var carried =
-                memberRows.lastWithheldPracticeIds(workspace, scenario.item().getId(), ReviewWithholdings.CARRIED);
+        var carried = memberRows.lastWithheld(workspace, scenario.item().getId(), ReviewWithholdings.CARRIED).stream()
+                .map(ReviewItemRepository.OwedPractice::getPracticeId)
+                .toList();
         if (expectedFollowUps == 0) {
             assertThat(carried).doesNotContain(practice);
             return;
@@ -2653,6 +2750,37 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isEqualTo(itemEvents
                         .evidence(workspace, scenario.item().getId(), occasion)
                         .record());
+    }
+
+    /** The model has run and is paid, so only a scope that no longer covers the work or its author withholds a result. */
+    @ParameterizedTest
+    @CsvSource({"another setting, ''", "repository, OUTSIDE_REVIEW_SCOPE", "person, OUTSIDE_REVIEW_SCOPE"})
+    void shouldAdmitTheResultOfARunningReviewUnlessTheChangedReviewSettingForbidsIt(String changed, String reason) {
+        long workspace = scenario.workspace().getId();
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        // An item never changes its parent, so the test sets it past the guard.
+        new TransactionTemplate(transactions).executeWithoutResult(ignored -> {
+            jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbcTemplate.update("""
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
+                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
+                """, workspace, workspace, scenario.item().getId());
+        });
+
+        jdbcTemplate.update(
+                switch (changed) {
+                    case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
+                    case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
+                    default -> "UPDATE workspace SET practice_rollout_revision=practice_rollout_revision+1 WHERE id=?";
+                },
+                workspace);
+        var receipt = admit(pending, ResultOutcome.MET);
+
+        assertThat(receipt.resultIds()).hasSize(reason.isEmpty() ? 1 : 0);
+        assertThat(receipt.withheldItems())
+                .extracting(withheld -> withheld.reason())
+                .containsExactlyElementsOf(reason.isEmpty() ? List.of() : List.of(reason));
     }
 
     /** A third review that still selects the practice can measure it, so only the last review to end asks. */
@@ -2722,8 +2850,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         endWith(failed, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
 
         assertThat(followUps(version)).isEmpty();
-        assertThat(memberRows.lastWithheldPracticeIds(
+        assertThat(memberRows.lastWithheld(
                         scenario.workspace().getId(), scenario.item().getId(), ReviewWithholdings.CARRIED))
+                .extracting(ReviewItemRepository.OwedPractice::getPracticeId)
                 .doesNotContain(scenario.practice().getId());
     }
 

@@ -24,7 +24,7 @@ public record SlackMonitoredChannelDTO(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String id,
 
-        @NonNull @Schema(description = "Slack team (workspace) id the channel belongs to")
+        @NonNull @Schema(description = "ID of the Slack workspace that the channel belongs to")
         String slackTeamId,
 
         @NonNull @Schema(description = "Slack channel id (stable C…/G… id; the natural key)")

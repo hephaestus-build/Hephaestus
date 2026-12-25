@@ -7,8 +7,8 @@ import java.util.UUID;
 
 /**
  * The mentor's named admission of feedback for a review that its seal closed (ADR 0160): an item review pinned to the
- * mentor, sealed, and complete or partial. It prepares the package as a running review's is prepared, then the gate,
- * approval and the delivery queue take it, with the copy deadline counted from the seal. The same package returns its
+ * mentor, sealed, and complete or partial. It prepares the package as a running review's is prepared, then the gate
+ * and the delivery queue take it, with the copy deadline counted from the seal. The same package returns its
  * receipt; a different package for the same feedback is refused. MANDATORY: it runs in the caller's transaction, which
  * a refusal rolls back.
  */
@@ -23,7 +23,10 @@ public interface OnWorkFeedback {
      */
     boolean hold(long workspaceId, UUID reviewId);
 
-    /** Whether a newer review of the review's item, not a trial, has sealed: its feedback speaks for the work now. */
+    /**
+     * Whether newer sealed reviews of the review's item, not trials, measured each of its practices: their feedback
+     * speaks for the work now.
+     */
     boolean superseded(long workspaceId, UUID reviewId);
 
     /** The review's status, read without a lock; empty when the review is gone. */
@@ -32,11 +35,17 @@ public interface OnWorkFeedback {
     /**
      * Prepares the package.
      *
-     * @throws Refused when the review is not a sealed mentor review, a newer review of its item has sealed, the
+     * @throws Refused when the review is not a sealed mentor review, newer reviews superseded it, the
      *     recipient's processing is suppressed, the feedback already has other content, or a piece is no longer
      *     publishable
      */
     PreparedPackage submit(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts);
+
+    /**
+     * Reports that the mentor decided about the review's work, or never will, so that a comment that requested the
+     * review gets its answer when nothing is posted. Call it after what the decision submits.
+     */
+    void decided(long workspaceId, UUID reviewId);
 
     /** Why a package was refused; the caller's transaction is already marked to roll back. */
     final class Refused extends RuntimeException {
@@ -56,7 +65,7 @@ public interface OnWorkFeedback {
 
     enum Reason {
         NOT_SEALED,
-        /** A newer review of the same item has sealed; its feedback speaks for the work now. */
+        /** {@link OnWorkFeedback#superseded}. */
         SUPERSEDED,
         RECIPIENT_UNAVAILABLE,
         OTHER_CONTENT,

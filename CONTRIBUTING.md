@@ -101,12 +101,13 @@ bullet of that issue is met.
 
 After a pull that changes the lockfile, run `vp install`.
 The [local verification guide](https://docs.hephaestus.build/contributor/local-verification) explains its changes to your Git hooks.
-Use `vp run check:affected` for fast feedback.
-Before you push, the hook runs `check:push`: the checks that pull request CI runs for the changed trees.
-The local verification guide defines its scope and when to run the complete `vp run check`.
-Before you request review, run `vp run verify`.
 
-The [local verification guide](https://docs.hephaestus.build/contributor/local-verification) defines the scope and exclusions.
+Run the tests of your change.
+Before you push, run `vp run format`.
+The hook then runs `check:push`: only checks that take seconds. It compiles nothing and runs no test.
+CI compiles, builds and tests.
+
+The local verification guide defines the scope and exclusions of each command, and when to run the complete `vp run check`.
 
 1. **External contributors only**: Fork the Repository and create a branch.
 2. **Create a feature branch**: Work on your changes in a separate branch.
@@ -162,25 +163,31 @@ The [compatibility policy](https://docs.hephaestus.build/admin/compatibility-pol
 
 ### Types and Scopes
 
-A title with a type or scope outside `commitlint.config.ts` fails, and the message lists the allowed values.
-Pick the scope by where the change lives: a service, runtime infrastructure, tooling, or a product area.
-Use `config` only for tooling configuration.
-Runtime configuration such as `application.yml` uses `server`, and a Dockerfile uses its service scope.
+A title with a type or scope that `commitlint.config.ts` does not list fails.
+Pick the scope with these questions, in this order:
+
+1. Is it a change to CI or to the docs only? Use `ci:` or `docs:` without a scope.
+2. Does one module own the behavior that changes? Use its name, also when the code is in the web app.
+   For example, a change to the Connections pages is `connections`.
+3. If not, where does the code live?
+   Use `webapp` for the shared interface, and `server` for a change that spans several modules.
+   Use `deploy` for Compose files, the chart, images and the database service.
+
+A migration takes the scope of the module that owns the table.
+Leave the scope out if none fits.
 
 ### Examples
 
 **Valid pull request titles:**
 
-- `fix(activity): keep the time range when switching workspaces`
-- `feat(teams): show sub-teams under their parent`
-- `feat(conversation): reply to an answer in a thread`
-- `feat(server): add an open-work endpoint`
+- `fix(connections): a workspace holds one Outline connection`
+- `feat(mentor): each answer says what Hephaestus used`
+- `fix(webapp): feedback list no longer jumps while it loads`
+- `refactor(server): reviews read practices through a published query`
+- `fix(deploy): the PostgreSQL upgrade reserves disk space for each database`
+- `ci: a type check never replays a cached pass after an edit`
 - `docs: update installation instructions`
-- `refactor(conversation): speed up the answer to a question`
-- `fix(deps): update vulnerable dependency`
-- `fix(security): patch authentication bypass`
-- `fix(db): add missing index for performance`
-- `chore(deps-dev): update test dependencies`
+- `chore(deps): update test dependencies`
 
 **Draft Pull Requests:**
 
@@ -190,11 +197,12 @@ Do not add `[WIP]` to the title.
 
 ### Guidelines
 
-- Use lowercase for the description
+- Start the description in lowercase, except for a name such as GitHub
 - Do not end the description with a period
-- Use the imperative mood in the description (e.g., "add" not "adds" or "added")
-  - Think of it as completing the sentence: "If applied, this commit will ..."
-  - ✅ "fix authentication bug" → "If applied, this commit will fix authentication bug"
-  - ❌ "fixed authentication bug" or "fixes authentication bug"
+- Say what is different for the reader after the change, not which mechanism changed
+  - ✅ "feedback list no longer jumps while it loads"
+  - ❌ "add useDeferredValue to FeedbackList"
+- Use an instruction such as "update test dependencies" if nothing is different for a reader
+- Describe a security fix by the new behavior, not by how someone could use the fault
 - Keep the entire title to at most 100 characters.
   Commitlint rejects a longer one

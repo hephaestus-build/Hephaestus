@@ -137,11 +137,11 @@ public class ItemEventReviewListener {
                 .toList();
         if (window.isEmpty()) return Optional.empty();
         var newest = window.getLast();
-        if (newest.reason() == ReviewRequestReason.CONSENT_WITHHELD) return Optional.of(new ReadyWindow(kind, window));
-        // Consent-held occasions already reached a readiness edge. They join selection but keep their wait reason
+        if (OccasionSettlement.keeps(newest.reason())) return Optional.of(new ReadyWindow(kind, window));
+        // Occasions that wait for people already reached a readiness edge. They join selection but keep their reason
         // if a newer occasion opens a quiet window.
         var joining = window.stream()
-                .filter(waiting -> waiting.reason() != ReviewRequestReason.CONSENT_WITHHELD)
+                .filter(waiting -> !OccasionSettlement.keeps(waiting.reason()))
                 .toList();
         var closes = events.windowCloses(kind, joining);
         if (closes.isAfter(clock.instant())) {
@@ -212,6 +212,10 @@ public class ItemEventReviewListener {
         } catch (ReviewRequestRejected | ItemCaptureException stopped) {
             refusal = stopped;
         }
+        // Nothing is decided: the ledger offers the open occasions again until the tool accepts this server.
+        if (refusal instanceof ItemCaptureException unread
+                && unread.code() == ItemCaptureCode.SOURCE_NOT_READY
+                && items.find(workspaceId, itemId).filter(items::refusedForNow).isPresent()) return;
         var settlement = settlement(refusal);
         if (refusal instanceof ItemCaptureException invalid && invalid.code() == ItemCaptureCode.STORED_RECORD_INVALID)
             events.reportInvalidRecord(workspaceId, itemId, newest.id(), invalid);
@@ -247,6 +251,9 @@ public class ItemEventReviewListener {
         if (moved.isEmpty()) return;
         transactions.run(() -> {
             lockWorkspace(workspaceId);
+            // An erasure locks the reviews of its work before the workspace row, so nobody waits for it here. It ends
+            // those reviews itself. One of other work is replaced at its claim, or when the event is offered again.
+            if (!transactions.tryShareContext(workspaceId)) return;
             for (var reviewId : moved) {
                 var stop = starts.replaceByNewerOccasion(workspaceId, reviewId);
                 if (stop != null) publisher.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, stop));
@@ -288,14 +295,13 @@ public class ItemEventReviewListener {
             case WORKSPACE_INACTIVE -> ReviewRequestReason.WORKSPACE_INACTIVE;
             case BUDGET_UNAVAILABLE -> ReviewRequestReason.BUDGET_EXHAUSTED;
             case MODEL_UNAVAILABLE -> ReviewRequestReason.MODEL_UNAVAILABLE;
-            case MEMBER_AI_DECLINED -> ReviewRequestReason.MEMBER_AI_DECLINED;
             case SOURCE_UNAVAILABLE ->
                 throw new IllegalStateException("Only a scan can lack a default branch", refusal);
             case ITEM_INELIGIBLE ->
                 Objects.requireNonNullElse(refusal.eventReason(), ReviewRequestReason.NO_ACTIVE_PRACTICE);
             case REQUEST_CONFLICT -> ReviewRequestReason.VERSION_SUPERSEDED;
             // Nothing is decided: the event's publication fails, and the event is offered again.
-            case PRACTICES_CHANGED -> throw refusal;
+            case PRACTICES_CHANGED, ERASURE_RUNNING -> throw refusal;
             case SCAN_ACTIVE, REF_UNSUPPORTED, VERSION_CHANGED ->
                 throw new IllegalStateException("An item review cannot compete with a scan", refusal);
             case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
@@ -303,10 +309,14 @@ public class ItemEventReviewListener {
                 throw new IllegalStateException("An event review has no review setup", refusal);
             case REQUESTER_QUOTA_EXHAUSTED ->
                 throw new IllegalStateException("Only a team's request counts its requester's quota so", refusal);
+            case MEMBER_AI_DECLINED ->
+                throw new IllegalStateException("Only the person who asks reads their own AI choice", refusal);
         };
         // A refusal that can pass keeps the whole window waiting, so its occasions still select when it is retried. A
         // conflict concerns the newest occasion's version only.
         var outcome = refusal.reason().transientReason()
+                        || reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
+                        || reason == ReviewRequestReason.COMMITS_UNREADABLE
                 ? OccasionSettlement.Outcome.WAIT
                 : refusal.reason() == ReviewRequestRejected.Reason.REQUEST_CONFLICT
                         ? OccasionSettlement.Outcome.REFUSED_NEWEST

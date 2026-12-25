@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -32,20 +30,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.dao.TransientDataAccessResourceException;
 
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ActivityEventListenerTest extends BaseUnitTest {
 
     @Mock
     private ActivityEventService activityEventService;
-
-    @Mock
-    private ActivityFactDelivery activityFacts;
 
     @Mock
     private ActivityScmFacts scm;
@@ -57,7 +50,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        listener = new ActivityEventListener(activityEventService, activityFacts, scm);
+        listener = new ActivityEventListener(activityEventService, scm);
 
         testUser = new User();
         testUser.setId(100L);
@@ -92,16 +85,6 @@ class ActivityEventListenerTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldRollBackSourceWhenFactPublicationFails() {
-            var failure = new TransientDataAccessResourceException("database unavailable");
-            doThrow(failure).when(activityFacts).publish(any());
-            var event = new ScmDomainEvent.PullRequestCreated(
-                    createPullRequestData(createPullRequest(1L)), createContext());
-
-            assertThatThrownBy(() -> listener.onPullRequestCreated(event)).isSameAs(failure);
-        }
-
-        @Test
         void noOpWhenAuthorIdMissing() {
             PullRequest pullRequest = createPullRequest(1L);
             pullRequest.setAuthor(null); // No author
@@ -110,7 +93,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onPullRequestCreated(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
     }
 
@@ -155,7 +138,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onPullRequestMerged(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
     }
 
@@ -190,7 +173,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onPullRequestClosed(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
     }
 
@@ -250,7 +233,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
             listener.onReviewEdited(
                     new ScmDomainEvent.ReviewEdited(createReviewData(review), Set.of("body"), createContext()));
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
 
         @Test
@@ -284,7 +267,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onReviewSubmitted(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
     }
 
@@ -317,7 +300,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onIssueCreated(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
 
         @Test
@@ -361,7 +344,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onIssueClosed(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
 
         @Test
@@ -434,7 +417,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onCommitCreated(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
     }
 
@@ -528,7 +511,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onReviewCommentCreated(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
 
         @Test
@@ -549,7 +532,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             listener.onReviewCommentCreated(event);
 
-            verifyNoInteractions(activityFacts);
+            verifyNoInteractions(activityEventService);
         }
     }
 
@@ -596,27 +579,16 @@ class ActivityEventListenerTest extends BaseUnitTest {
             ActivityTargetType targetType,
             Long targetId,
             @Nullable String sourceKey) {
-        var captured = ArgumentCaptor.forClass(ActivityFact.class);
-        verify(activityFacts).publish(captured.capture());
-        var fact = captured.getValue();
-        assertThat(fact)
-                .extracting(
-                        ActivityFact::workspaceId,
-                        ActivityFact::eventType,
-                        ActivityFact::actorId,
-                        ActivityFact::repositoryId,
-                        ActivityFact::targetType,
-                        ActivityFact::targetId,
-                        ActivityFact::sourceKey)
-                .containsExactly(
-                        workspaceId,
-                        type,
-                        actor != null ? actor.getId() : null,
-                        repository != null ? repository.getId() : null,
-                        targetType,
-                        targetId,
-                        sourceKey);
-        assertThat(fact.occurredAt()).isNotNull();
+        verify(activityEventService)
+                .record(
+                        eq(workspaceId),
+                        eq(type),
+                        any(Instant.class),
+                        eq(actor != null ? actor.getId() : null),
+                        eq(repository != null ? repository.getId() : null),
+                        eq(targetType),
+                        eq(targetId),
+                        eq(sourceKey));
     }
 
     private Commit createCommit(Long id) {

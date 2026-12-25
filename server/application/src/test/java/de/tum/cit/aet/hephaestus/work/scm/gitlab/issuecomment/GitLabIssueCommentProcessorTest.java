@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -42,11 +43,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Objects;
@@ -107,6 +106,9 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     @Mock
     private EntityManager entityManager;
 
+    @Mock
+    private DeletedItems deletedItems;
+
     @BeforeEach
     void setUp() {
         processor = new GitLabIssueCommentProcessor(
@@ -117,16 +119,11 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 pullRequestRepository,
                 userRepository,
                 labelRepository,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ofMillis(200),
-                        Duration.ofMinutes(5)),
                 eventPublisher,
                 entityManager,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                new GitLabItemIdentity(new SimpleMeterRegistry()));
+                new GitLabItemIdentity(new SimpleMeterRegistry()),
+                deletedItems);
 
         IdentityProvider provider = new IdentityProvider();
         provider.setId(PROVIDER_ID);
@@ -135,8 +132,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         repository.setId(REPO_ID);
         repository.setNativeId(246765L);
         repository.setNameWithOwner("hephaestustest/demo-repository");
-        repository.setProvider(provider);
-        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update");
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update", IdentityProviderType.GITLAB);
     }
 
     @ParameterizedTest
@@ -253,7 +250,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     void shouldStoreEmptyWordsWhenASyncedNewNoteCarriesNone() {
         Issue parent = new Issue();
         parent.setId(100L);
-        parent.setProvider(Objects.requireNonNull(context.provider()));
+        parent.setProviderId(Objects.requireNonNull(context.providerId()));
         parent.setRepository(Objects.requireNonNull(context.repository()));
         when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
         when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
@@ -371,7 +368,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     }
 
     /**
-     * Note ids are instance-wide, so a hook that names an erased author and the note of another issue or merge request
+     * Note ids are instance-wide, so a webhook that names an erased author and the note of another issue or merge request
      * blanks nothing: the parent guard runs before any write.
      */
     @ParameterizedTest
@@ -415,7 +412,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         verifyNoInteractions(eventPublisher);
     }
 
-    /** An erased author's hook must not blank a stored note with no parent. */
+    /** An erased author's webhook must not blank a stored note with no parent. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldTreatAStoredNoteWithNoParentAsAnotherParentsNote(boolean mergeRequest) {
@@ -631,7 +628,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     private Issue syncParent() {
         Issue parent = new Issue();
         parent.setId(100L);
-        parent.setProvider(Objects.requireNonNull(context.provider()));
+        parent.setProviderId(Objects.requireNonNull(context.providerId()));
         parent.setRepository(Objects.requireNonNull(context.repository()));
         when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
         return parent;
@@ -681,7 +678,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         if (mergeRequest) {
             PullRequest pullRequest = new PullRequest();
             pullRequest.setId(101L);
-            pullRequest.setProvider(Objects.requireNonNull(context.provider()));
+            pullRequest.setProviderId(Objects.requireNonNull(context.providerId()));
             pullRequest.setNativeId(334_047L);
             when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(pullRequest));
@@ -689,7 +686,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         }
         Issue issue = new Issue();
         issue.setId(100L);
-        issue.setProvider(Objects.requireNonNull(context.provider()));
+        issue.setProviderId(Objects.requireNonNull(context.providerId()));
         issue.setNativeId(422_296L);
         when(issueRepository.lockByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(100L));
         when(issueRepository.findById(100L)).thenReturn(Optional.of(issue));
@@ -748,6 +745,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 false,
                 false,
                 null,
+                null,
                 "update",
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5#note_" + NOTE_ID,
                 "2026-01-31 19:03:37 +0100",
@@ -777,7 +775,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                     "2026-01-31 19:03:56 +0100",
                     null,
                     parentAuthorId,
-                    246765L);
+                    246765L,
+                    null);
             return new GitLabNoteEventDTO("note", "note", actor, project, note, null, parent);
         }
         var parent = new EmbeddedIssue(

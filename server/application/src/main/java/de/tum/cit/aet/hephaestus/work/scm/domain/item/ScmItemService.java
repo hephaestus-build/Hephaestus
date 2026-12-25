@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ModelItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.time.Clock;
@@ -70,7 +71,7 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmItemService implements ItemSource {
+public class ScmItemService implements ItemSource, ModelItemLabels {
     // Bound both blob volume and manifest entries before the runner loads them into its fixed heap.
     static final long MAX_SCAN_BYTES = 8 * 1024 * 1024;
     static final int MAX_SCAN_FILES = 2_000;
@@ -105,6 +106,15 @@ public class ScmItemService implements ItemSource {
         return items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList());
     }
 
+    /** The labels of {@link #labels}, without the words that {@link ScmWorkCapture#modelLabels} leaves out. */
+    @Transactional(readOnly = true)
+    @Override
+    public Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> refs) {
+        items.requireAll(workspaceId, refs);
+        return workCapture.modelLabels(
+                items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()), refs);
+    }
+
     /** Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. */
     @Override
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested) {
@@ -125,7 +135,7 @@ public class ScmItemService implements ItemSource {
             return Optional.empty();
         items.require(item);
         Long sourceId = item.sourceId();
-        if (sourceId == null) throw invisible();
+        if (sourceId == null) throw ScmItemAccess.invisible();
         if (item.kind().equals(ScmItemEvents.ISSUE)) {
             Issue work = workLookup.find(item.kind(), sourceId).orElseThrow(ScmItemService::gone);
             authorize(item, work);
@@ -153,14 +163,14 @@ public class ScmItemService implements ItemSource {
         if (item.kind().equals(ScmItemEvents.REPOSITORY) || item.kind().equals(ScmItemEvents.FILE)) {
             items.require(item);
             if (item.kind().equals(ScmItemEvents.FILE) ? item.path() == null : item.sourceId() == null)
-                throw invisible();
+                throw ScmItemAccess.invisible();
             snapshot =
                     item.kind().equals(ScmItemEvents.REPOSITORY) ? repository(item, requested) : file(item, requested);
         } else
             // The work as stored now does not depend on the requested version, which is compared below on every call.
             snapshot = observed.get(item, () -> {
                 items.require(item);
-                if (item.sourceId() == null) throw invisible();
+                if (item.sourceId() == null) throw ScmItemAccess.invisible();
                 var current = observe(item, true);
                 return new ItemSnapshot(
                         item,
@@ -193,19 +203,22 @@ public class ScmItemService implements ItemSource {
             review = workLookup.review(Objects.requireNonNull(item.sourceId()));
             work = Objects.requireNonNull(review.getPullRequest(), "Provider review has no pull request");
             workItem = items.parent(item, ScmItemEvents.PULL_REQUEST);
-            if (!Objects.equals(workItem.sourceId(), work.getId())) throw invisible();
+            if (!Objects.equals(workItem.sourceId(), work.getId())) throw ScmItemAccess.invisible();
         } else {
             work = workLookup
                     .find(item.kind(), Objects.requireNonNull(item.sourceId()))
                     .orElseThrow(ScmItemService::gone);
         }
-        IntegrationRef integration = authorize(workItem, work);
+        WorkspaceConnectionRef integration = authorize(workItem, work);
         Repository repository = Objects.requireNonNull(work.getRepository());
         List<RoleHolder> roles = new ArrayList<>();
         // The descriptor declares these review-state dimensions; practices match reviewOn.state against them.
         Map<String, String> state = new HashMap<>(work.reviewState());
-        if (work instanceof PullRequest pull && !pull.getBaseRefName().isBlank())
-            state.put("baseBranch", pull.getBaseRefName());
+        // A comment can store its pull request first. The branches then come with a later payload of the pull request
+        // or a review.
+        if (work instanceof PullRequest pull
+                && pull.getBaseRefName() != null
+                && !pull.getBaseRefName().isBlank()) state.put("baseBranch", pull.getBaseRefName());
         ItemVersion version;
         String linkedContext = null;
         if (review != null) {
@@ -260,7 +273,7 @@ public class ScmItemService implements ItemSource {
             @Nullable PullRequestReview review,
             @Nullable ItemVersion version,
             @Nullable String linkedContext,
-            IntegrationRef integration,
+            WorkspaceConnectionRef integration,
             Map<String, String> state,
             List<RoleHolder> roles,
             ItemLabel label) {}
@@ -291,12 +304,13 @@ public class ScmItemService implements ItemSource {
         if (pull.getAuthor() != null) copied.add(pull.getAuthor());
         if (pull.getMergedBy() != null) copied.add(pull.getMergedBy());
         if (review != null && review.getAuthor() != null) copied.add(review.getAuthor());
+        var contributor = workCapture.contributorsFor(copied);
         var participants = copied.stream()
                 .collect(Collectors.toMap(User::getId, user -> user, (first, second) -> first, LinkedHashMap::new))
                 .values()
                 .stream()
                 .sorted(Comparator.comparing(User::getId))
-                .map(ScmOccasionEvidence.Participant::of)
+                .map(user -> ScmOccasionEvidence.Participant.of(user, contributor.apply(user)))
                 .toList();
         Instant observedAt = clock.instant();
         var work = ScmCapturedWork.of(pull, review);
@@ -354,7 +368,7 @@ public class ScmItemService implements ItemSource {
             review = workLookup.review(Objects.requireNonNull(item.sourceId()));
             work = Objects.requireNonNull(review.getPullRequest(), "Provider review has no pull request");
             workItem = items.parent(item, ScmItemEvents.PULL_REQUEST);
-            if (!Objects.equals(workItem.sourceId(), work.getId())) throw invisible();
+            if (!Objects.equals(workItem.sourceId(), work.getId())) throw ScmItemAccess.invisible();
         } else
             work = workLookup
                     .find(item.kind(), Objects.requireNonNull(item.sourceId()))
@@ -384,7 +398,7 @@ public class ScmItemService implements ItemSource {
     private ItemSnapshot repository(ItemRef item, @Nullable ItemVersion requested) {
         Repository repository =
                 repositoryRows.findById(Objects.requireNonNull(item.sourceId())).orElseThrow(ScmItemService::gone);
-        IntegrationRef integration = repositories.authorize(item.workspaceId(), repository);
+        WorkspaceConnectionRef integration = repositories.authorize(item.workspaceId(), repository);
         var key = repositories.remote(item.workspaceId(), repository).key();
         if (requested == null && repository.getDefaultBranch() == null) throw versionUnavailable();
         String sha = requested == null
@@ -444,7 +458,7 @@ public class ScmItemService implements ItemSource {
         }
         // SCM work always arrives through a connection; a repository without one is not this source's.
         var integration = holder.integration();
-        if (integration == null) throw invisible();
+        if (integration == null) throw ScmItemAccess.invisible();
         return new ItemSnapshot(
                 item,
                 version,
@@ -482,7 +496,7 @@ public class ScmItemService implements ItemSource {
         if (workCapture.readsDiscussion(item.kind(), request)) {
             // An unpinned integration never equals the authorized one below.
             var integration = pinned.integration();
-            if (integration == null) throw invisible();
+            if (integration == null) throw ScmItemAccess.invisible();
             var target = transactions.read(() -> {
                 items.require(item);
                 // A submitted review shares its pull request's discussion, even for a retained occasion.
@@ -490,7 +504,7 @@ public class ScmItemService implements ItemSource {
                         ? items.parent(item, ScmItemEvents.PULL_REQUEST)
                         : item;
                 var work = workLookup.current(parent).work();
-                if (!authorize(parent, work).equals(integration)) throw invisible();
+                if (!authorize(parent, work).equals(integration)) throw ScmItemAccess.invisible();
                 return workCapture.missingDiscussion(work, integration.kind());
             });
             target.ifPresent(work -> workLookup.readDiscussion(item.workspaceId(), integration.kind(), work));
@@ -555,7 +569,7 @@ public class ScmItemService implements ItemSource {
         if (!treeRecord
                 && !kind.equals(ScmItemEvents.ISSUE)
                 && !kind.equals(ScmItemEvents.PULL_REQUEST)
-                && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW)) throw invisible();
+                && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW)) throw ScmItemAccess.invisible();
         byte[] bytes = capturedFiles.get(treeRecord ? "context/item.json" : "context/metadata.json");
         if (bytes == null)
             throw new ItemCaptureException(
@@ -621,10 +635,7 @@ public class ScmItemService implements ItemSource {
         }
         var record = mapper.createObjectNode();
         record.put("repositoryId", Long.toString(repository.getId()));
-        record.put(
-                "providerId",
-                Long.toString(Objects.requireNonNull(
-                        repository.getProvider().getId(), "Persisted SCM provider requires an id")));
+        record.put("providerId", Long.toString(repository.getProviderId()));
         if (pinned.item().path() != null) {
             var entry = inventory.stream()
                     .filter(e -> e.path().equals(pinned.item().path()))
@@ -672,10 +683,7 @@ public class ScmItemService implements ItemSource {
         if (user != null)
             roles.add(new RoleHolder(
                     role,
-                    new PersonIdentity(
-                            Objects.requireNonNull(user.getProvider().getId(), "Persisted SCM provider requires an id"),
-                            Long.toString(user.getNativeId()),
-                            null),
+                    new PersonIdentity(user.getProviderId(), Long.toString(user.getNativeId()), null),
                     user.getType() == User.Type.USER,
                     user.getType() == User.Type.BOT));
     }
@@ -701,16 +709,16 @@ public class ScmItemService implements ItemSource {
                 LinkedWorkItemContentSource.currentClosingMaterialVersion(pull).orElse(null)));
     }
 
-    private IntegrationRef authorize(ItemRef workItem, Issue work) {
+    private WorkspaceConnectionRef authorize(ItemRef workItem, Issue work) {
         if (work.getDeletedAt() != null) throw gone();
         Repository repository = work.getRepository();
         if (repository == null) throw gone();
         return authorize(workItem, repository);
     }
 
-    private IntegrationRef authorize(ItemRef workItem, Repository repository) {
+    private WorkspaceConnectionRef authorize(ItemRef workItem, Repository repository) {
         ItemRef holder = items.parent(workItem, ScmItemEvents.REPOSITORY);
-        if (!Objects.equals(holder.sourceId(), repository.getId())) throw invisible();
+        if (!Objects.equals(holder.sourceId(), repository.getId())) throw ScmItemAccess.invisible();
         return repositories.authorize(workItem.workspaceId(), repository);
     }
 
@@ -721,11 +729,6 @@ public class ScmItemService implements ItemSource {
 
     static ItemCaptureException gone() {
         return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
-    }
-
-    static ItemCaptureException invisible() {
-        return new ItemCaptureException(
-                ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
     }
 
     // A pin labels the work with its title, so work without one has no version either.

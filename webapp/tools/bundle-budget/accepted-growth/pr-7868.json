@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"growthBytes": 2567,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7868",
+			"reason": "The page of a piece of work lists its reviews with what each one observed, and the history of a review shows long waits and the first delivery. All sheets of Practice reviews are in the chunk of its layout. Loading the list on demand saved less than 1 kB and added a request."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 2108,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7868",
+			"reason": "The page of a piece of work lists its reviews with what each one observed, and the history of a review shows long waits and the first delivery. All sheets of Practice reviews are in the chunk of its layout. Loading the list on demand saved less than 1 kB and added a request."
+		}
+	]
+}

@@ -1,17 +1,23 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Optional;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.Nullable;
 
 /** The instance's one product feedback destination setting. With no repository set, reports stay saved for the admins. */
 @Entity
+// A filed issue changes only the snapshot, without a lock. It must not write back the rest over an admin's save.
+@DynamicUpdate
 @Table(name = "product_feedback_destination")
 @Getter
 @Setter
@@ -27,8 +33,16 @@ public class ProductFeedbackDestination {
     private @Nullable String publicRepository;
 
     /** {@code owner/name} of the private repository, or null for none. */
+    @Setter(AccessLevel.NONE)
     @Column(name = "private_repository", length = 200)
     private @Nullable String privateRepository;
+
+    /** A new repository of the same name does not have this ID. */
+    @Setter(AccessLevel.NONE)
+    @Column(
+            name = "private_repository_native_id",
+            comment = "ID of private_repository at GitHub. A rename keeps it. Null until the server has read it.")
+    private @Nullable Long privateRepositoryNativeId;
 
     /** The instance-level chat model that drafts issues, or null for none. */
     @Column(name = "llm_model_id")
@@ -57,6 +71,25 @@ public class ProductFeedbackDestination {
 
     @Column(name = "updated_by_account_id")
     private @Nullable Long updatedByAccountId;
+
+    /** The name and the ID change together, so the ID never belongs to an earlier name. */
+    void setPrivateRepository(@Nullable String nameWithOwner, @Nullable Long nativeId) {
+        privateRepository = nameWithOwner;
+        privateRepositoryNativeId = nativeId;
+    }
+
+    /**
+     * The private repository as GitHub reports it now. Empty when none is set, when the app cannot reach it, and when
+     * its name leads to another repository: no report may go there, and nothing found there proves anything.
+     */
+    Optional<ProductFeedbackIssues.Repository> reachPrivateRepository(ProductFeedbackIssues issues) {
+        if (privateRepository == null) return Optional.empty();
+        return issues.repository(privateRepository).filter(found -> !isAnotherRepository(found));
+    }
+
+    boolean isAnotherRepository(ProductFeedbackIssues.Repository found) {
+        return privateRepositoryNativeId != null && privateRepositoryNativeId != found.id();
+    }
 
     boolean configured() {
         return publicRepository != null || privateRepository != null;

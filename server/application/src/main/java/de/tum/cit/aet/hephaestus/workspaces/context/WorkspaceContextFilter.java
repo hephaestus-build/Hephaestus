@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProf
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
@@ -40,6 +41,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -54,7 +56,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Scopes slugged workspace routes after authentication. Inactive workspaces are hidden except on
- * lifecycle routes that must inspect or change their status.
+ * lifecycle routes that must inspect or change their status, and while an instance admin appoints an owner of a closed one.
  */
 @ConditionalOnServerRole
 @Component
@@ -145,13 +147,14 @@ public class WorkspaceContextFilter implements Filter {
         String method = httpRequest.getMethod();
         String remainingPath = matcher.group(2) != null ? matcher.group(2) : "";
         boolean isBasePath = remainingPath.isBlank() || "/".equals(remainingPath);
-        boolean isStatusPath = remainingPath.startsWith("/status");
+        boolean isStatusPath = "/status".equals(remainingPath) || remainingPath.startsWith("/status/");
 
         try {
             var workspaceOpt = workspaceRepository.findAnyKindByWorkspaceSlug(slug);
 
             // An editor host's request keeps the workspace that its authenticator verified. A rename, a suspension or
-            // a leave that landed since then answers like an unknown team, and a slug in the history never redirects.
+            // a leave that landed since then answers like an unknown team or workspace, and a slug in the history never
+            // redirects.
             var authentication = SecurityContextHolder.getContext().getAuthentication();
             AccountPrincipal hostAccount =
                     authentication != null && authentication.getPrincipal() instanceof AccountPrincipal principal
@@ -159,7 +162,7 @@ public class WorkspaceContextFilter implements Filter {
                             : null;
             boolean host = hostAccount != null;
             if (hostAccount != null && !hostWorkspaceStands(hostAccount, workspaceOpt.orElse(null))) {
-                sendNotFound(httpResponse, slug, true);
+                sendNotFound(httpResponse, slug, true, remainingPath);
                 return;
             }
 
@@ -172,6 +175,9 @@ public class WorkspaceContextFilter implements Filter {
             }
 
             var workspace = workspaceOpt.get();
+            // The filter's own records name the workspace too, such as a refusal. Only the operator reads them: the
+            // answer to a caller who is neither a member nor an instance admin stays the one for an unknown workspace.
+            MDC.put(StructuredLogKeys.WORKSPACE_ID, String.valueOf(workspace.getId()));
 
             boolean isReadRequest = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
             boolean allowLifecycleDelete = isBasePath && "DELETE".equalsIgnoreCase(method);
@@ -180,12 +186,14 @@ public class WorkspaceContextFilter implements Filter {
             boolean allowNonActive =
                     isStatusPath || (isBasePath && isReadRequest) || allowLifecycleDelete || isOwnMembershipRead;
 
-            if (!WorkspaceAdmission.serves(workspace) && !allowNonActive) {
+            if (!WorkspaceAdmission.serves(workspace)
+                    && !allowNonActive
+                    && !isOwnerAppointment(workspace, method, remainingPath)) {
                 log.debug(
                         "Denied workspace access: reason=nonActiveStatus, workspaceId={}," + " status={}",
                         workspace.getId(),
                         workspace.getStatus());
-                sendNotFound(httpResponse, slug, host);
+                sendNotFound(httpResponse, slug, host, remainingPath);
                 return;
             }
 
@@ -197,7 +205,7 @@ public class WorkspaceContextFilter implements Filter {
                             .filter(account -> !account.equals(workspace.getPersonalAccountId()))
                             .isPresent()) {
                 log.debug("Denied workspace access: reason=notPersonalOwner, workspaceId={}", workspace.getId());
-                sendNotFound(httpResponse, slug, host);
+                sendNotFound(httpResponse, slug, host, remainingPath);
                 return;
             }
             var currentUsers = currentAccountUsers.resolve();
@@ -205,13 +213,14 @@ public class WorkspaceContextFilter implements Filter {
             Set<WorkspaceRole> roles = membership.roles();
 
             // Instance admins may enter a team workspace without membership, but elevation never grants ownership.
-            if (roles.isEmpty() && SecurityUtils.isSuperAdmin() && !workspace.isPersonal()) {
+            Set<WorkspaceRole> elevated = WorkspaceAdmission.elevatedRoles(workspace, SecurityUtils.isSuperAdmin());
+            if (roles.isEmpty() && !elevated.isEmpty()) {
                 // A route that reads the caller's own membership answers like for any other non-member, before a
                 // passkey challenge or an elevation record.
                 if (elevationRefusingRoutes.refuse(httpRequest)) {
                     log.debug(
                             "Denied workspace access: reason=routeRefusesElevation, workspaceId={}", workspace.getId());
-                    sendNotFound(httpResponse, slug, host);
+                    sendNotFound(httpResponse, slug, host, remainingPath);
                     return;
                 }
                 try {
@@ -227,7 +236,7 @@ public class WorkspaceContextFilter implements Filter {
                         "Granted workspace access via instance-admin elevation: accountId={}," + " workspaceId={}",
                         SecurityUtils.getCurrentAccountId().orElse(null),
                         workspace.getId());
-                roles = Set.of(WorkspaceRole.ADMIN);
+                roles = elevated;
                 // Both audit trails read this elevation marker.
                 WorkspaceElevationContext.set(workspace.getId());
                 SecurityUtils.getCurrentAccountId()
@@ -242,7 +251,7 @@ public class WorkspaceContextFilter implements Filter {
                     // A non-member gets the answer for a workspace that does not exist, as GitHub and GitLab
                     // do, so a signed-in account cannot learn which workspaces exist.
                     log.debug("Denied workspace access: reason=notMember, workspaceId={}", workspace.getId());
-                    sendNotFound(httpResponse, slug, host);
+                    sendNotFound(httpResponse, slug, host, remainingPath);
                 }
                 return;
             }
@@ -269,6 +278,20 @@ public class WorkspaceContextFilter implements Filter {
             WorkspaceElevationContext.clear();
             CurrentScmIdentityHolder.clear();
         }
+    }
+
+    /**
+     * Whether an instance admin appoints an owner of a closed workspace, or lists the members to choose from while it has
+     * none. The appointment itself answers whether the workspace has an owner.
+     */
+    private boolean isOwnerAppointment(Workspace workspace, String method, String remainingPath) {
+        if (!SecurityUtils.isSuperAdmin() || !WorkspaceAdmission.admitsOwnerAppointment(workspace)) return false;
+        if ("POST".equalsIgnoreCase(method)) return "/members/owner".equals(remainingPath);
+        return "GET".equalsIgnoreCase(method)
+                && "/members".equals(remainingPath)
+                && workspaceMembershipRepository
+                        .findOwnerAccountIds(workspace.getId())
+                        .isEmpty();
     }
 
     /** Whether the workspace is the one that the host's authenticator verified, active, and the account still a member. */
@@ -321,6 +344,9 @@ public class WorkspaceContextFilter implements Filter {
         }
 
         var history = historyOpt.get();
+        MDC.put(
+                StructuredLogKeys.WORKSPACE_ID,
+                String.valueOf(history.getWorkspace().getId()));
         var workspace =
                 workspaceRepository.findById(history.getWorkspace().getId()).orElse(null);
 
@@ -366,11 +392,18 @@ public class WorkspaceContextFilter implements Filter {
 
     /**
      * A refusal after the host guard. An editor host that loses its membership between the guard's read and the role
-     * resolution's read still gets the unknown-team body, never the body of a missing workspace (ADR 0175 rule 4).
+     * resolution's read still gets the body of an unknown team, or of an unknown workspace on a route that
+     * names no team, never the body that the app reads (ADR 0175 rule 4).
      */
-    private void sendNotFound(HttpServletResponse response, String slug, boolean host) throws IOException {
+    private void sendNotFound(HttpServletResponse response, String slug, boolean host, String remainingPath)
+            throws IOException {
         if (host) {
-            ProblemResponse.write(response, RefusalProblem.UNKNOWN_TEAM.create());
+            ProblemResponse.write(
+                    response,
+                    (remainingPath.startsWith("/host/teams/")
+                                    ? RefusalProblem.UNKNOWN_TEAM
+                                    : RefusalProblem.UNKNOWN_WORKSPACE)
+                            .create());
             return;
         }
         sendWorkspaceNotFoundError(response, slug);

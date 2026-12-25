@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.domain;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -109,6 +110,13 @@ public class Account {
     private @Nullable Instant aiChoiceAt;
 
     /**
+     * The version of the wording that the person saw when they made {@link #aiChoice}. {@code null} for a choice from
+     * before Hephaestus recorded it.
+     */
+    @Column(name = "ai_choice_wording", length = 32)
+    private @Nullable String aiChoiceWording;
+
+    /**
      * When the person confirmed that their AI choice also covers personal conversations, which have no workspace.
      * {@code null} until they confirm, and cleared by any later write of the choice without a new confirmation.
      */
@@ -179,9 +187,13 @@ public class Account {
         moveTo(Status.BLOCKED);
     }
 
-    public void unblock() {
+    /**
+     * Back to where the block found the account. A restore recovery also blocks an account that nobody has signed in to
+     * yet, and that one must stay open for the person's first sign-in or link.
+     */
+    public void unblock(boolean neverClaimed) {
         require(Status.BLOCKED);
-        moveTo(Status.ACTIVE);
+        moveTo(neverClaimed ? Status.UNCLAIMED : Status.ACTIVE);
     }
 
     /** Sessions end and sign-in stops now; the purge erases the rest. */
@@ -218,6 +230,7 @@ public class Account {
 
     /** The trigger {@code guard_account} keeps a deletion moving forward in the database too. */
     @NamedInterface("auth-types")
+    @OpenWireCode
     public enum Status implements Lifecycle<Status> {
         UNCLAIMED,
         ACTIVE,
@@ -228,9 +241,9 @@ public class Account {
         DELETED;
 
         private static final Map<Status, Set<Status>> LEGAL = Map.of(
-                UNCLAIMED, Set.of(ACTIVE, DELETING),
+                UNCLAIMED, Set.of(ACTIVE, BLOCKED, DELETING),
                 ACTIVE, Set.of(BLOCKED, DELETING),
-                BLOCKED, Set.of(ACTIVE, DELETING),
+                BLOCKED, Set.of(ACTIVE, UNCLAIMED, DELETING),
                 DELETING, Set.of(DELETED),
                 DELETED, Set.of());
 

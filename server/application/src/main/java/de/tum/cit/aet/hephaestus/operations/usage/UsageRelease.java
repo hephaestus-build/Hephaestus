@@ -14,7 +14,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * One released half-year of the public usage page (ADR 0153 decision 16). Insert-only: {@link UsageReleaseRepository}
+ * One released half-year of the public usage page (ADR 0153 decision 16). Insert-only: {@link UsageReleaseStore}
  * writes a row once, and the database refuses to change or delete it. It holds only figures that passed every
  * disclosure rule, never a raw count. Global, listed in {@code WorkspaceScopedTables.GLOBAL_TABLES}: it names no
  * workspace.

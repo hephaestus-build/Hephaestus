@@ -21,11 +21,15 @@ import { daysBefore } from "@/stories/story-clock";
 
 import { periodLabel } from "./activity-period";
 import { ActivityPage } from "./ActivityPage";
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 
 const onRetry = fn();
-const onCopy = fn(async () => {
-	/* the copy is the route's */
-});
+const copy: CopyWorkActionProps = {
+	open: false,
+	onOpenChange: fn(),
+	state: { status: "loading" },
+	onCopy: fn(),
+};
 
 const readyTimeline = (items = WORK_LOG) => ({
 	status: "ready" as const,
@@ -34,7 +38,7 @@ const readyTimeline = (items = WORK_LOG) => ({
 	hasMore: false,
 	isLoadingMore: false,
 	onLoadMore: fn(),
-	onCopy,
+	copy,
 });
 
 /** The standard workspace page width (`PageLayout`), shared with Workspace activity. */
@@ -81,8 +85,8 @@ export const Default = meta.story({
 		]);
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
-		await userEvent.click(canvas.getByRole("button", { name: "Copy as Markdown" }));
-		await expect(onCopy).toHaveBeenCalledOnce();
+		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
 	},
 });
 
@@ -108,9 +112,7 @@ export const FirstWeek = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
-		await expect(
-			canvas.queryByRole("button", { name: "Copy as Markdown" }),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
 	},
 });
 
@@ -176,6 +178,23 @@ export const Loading = meta.story({
 		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Activity" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
+	},
+});
+
+/** Each read of the page fails on its own, and says which part is missing. */
+export const ReadsFailed = meta.story({
+	args: {
+		openWork: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
+		overview: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
+		timeline: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load open work")).toBeVisible();
+		await expect(canvas.getByText("We could not load the summary")).toBeVisible();
+		await expect(canvas.getByText("We could not load activity")).toBeVisible();
+		// A failed read is no claim that there is nothing.
+		await expect(canvas.queryByText("Nothing needs you")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No activity in this range")).not.toBeInTheDocument();
 	},
 });
 

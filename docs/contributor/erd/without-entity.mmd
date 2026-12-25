@@ -19,6 +19,18 @@ erDiagram
         BIGINT expires_at
     }
 
+    CardCommand {
+        UUID operation_id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        UUID copy_feedback_id FK "NOT NULL"
+        VARCHAR(16) command "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        VARCHAR(16) reason
+        TIMESTAMPTZ confirmed_at "NOT NULL"
+        TIMESTAMPTZ settled_at
+    }
+
     EventPublication {
         UUID id PK
         TEXT listener_id "NOT NULL"
@@ -44,6 +56,7 @@ erDiagram
         TIMESTAMPTZ held_since
         TIMESTAMPTZ lifted_at
         JSONB lift_counts
+        TIMESTAMPTZ raised_for_restore_point
     }
 
     Shedlock {
@@ -53,15 +66,49 @@ erDiagram
         VARCHAR(255) locked_by "NOT NULL"
     }
 
+    SupportShare {
+        UUID id PK
+        BIGINT account_id FK "NOT NULL"
+        BIGINT recipient_account_id FK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        UUID turn_id "NOT NULL"
+        VARCHAR(64) text_digest
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+        INTEGER read_count "NOT NULL"
+        TIMESTAMPTZ last_read_at
+    }
+
+    WorkspacePracticeRepository {
+        BIGINT workspace_id PK,FK
+        VARCHAR(255) directory "NOT NULL"
+        BIGINT repository_item_id "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        VARCHAR(64) sync_commit
+        JSONB sync_report
+        TIMESTAMPTZ synced_at
+    }
+
     Account["Account · Accounts"]
+    Feedback["Feedback · Mentor"]
     MentorRequest["MentorRequest · Mentor"]
+    Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     Account ||--|| AccountPublicActivityHiddenByDefault : has
+    Workspace ||--|| WorkspacePracticeRepository : has
 
     %% One-to-Many relationships
+    Feedback ||--o{ CardCommand : copy_feedback_id
+    Feedback ||--o{ CardCommand : feedback_id
+    Workspace ||--o{ CardCommand : has
     MentorRequest ||--o{ ReplyCoverage : references
+    Account ||--o{ SupportShare : account_id
+    Account ||--o{ SupportShare : recipient_account_id
+    Workspace ||--o{ SupportShare : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -70,4 +117,6 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Feedback referenceEntity
     class MentorRequest referenceEntity
+    class Workspace referenceEntity

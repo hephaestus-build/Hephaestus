@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.withProviderAccountId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -9,23 +12,23 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackNotSentException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -33,18 +36,22 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescr
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -57,21 +64,35 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     @Override
     public abstract IntegrationManifest manifest();
 
-    private final ConnectionService connections = mock(ConnectionService.class);
+    private final SourceConnections connections = mock(SourceConnections.class, CALLS_REAL_METHODS);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
-    private final ScmRepositoryAccess access =
-            new ScmRepositoryAccess(connections, items, repositories, List.of(), mock(GitRepositoryManager.class));
+    private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
+    private final ScmRepositoryAccess access = new ScmRepositoryAccess(
+            connections,
+            items,
+            repositories,
+            new GitCredentials(List.of()),
+            mock(GitRepositoryManager.class),
+            providers);
 
     record Summary(SummaryWriter writer, SummaryHandle handle) {}
 
     abstract Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client);
 
+    private static SourceConnection source(Connection connection, String serverUrl) {
+        return withProviderAccountId(
+                token(connection.getKind(), connection.getId(), serverUrl), connection.getProviderAccountId());
+    }
+
     private Repository monitoredRepository(Connection connection) {
         var repository = TestEntities.repository(SOURCE, "owner/repo");
-        repository.setProvider(new IdentityProvider(IdentityProviderType.from(connection.getKind()), origin()));
+        repository.setProviderId(1L);
+        when(providers.findById(1L))
+                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
+                        1L, connection.getKind().scmProviderType(), origin())));
         when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(true);
-        when(connections.findActive(WORKSPACE, connection.getKind())).thenReturn(Optional.of(connection));
+        when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(source(connection, origin())));
         return repository;
     }
 
@@ -86,7 +107,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 mock(PullRequestReviewRepository.class),
                 access,
                 mock(ScmPersonSourceIdentityContributor.class),
-                mock(PersonProcessingSuppression.class),
+                mock(Removals.class),
+                mock(SourceSuppressions.class),
                 mock(PersonIdentityResolver.class),
                 mock(AccountDirectory.class));
         return new Read(
@@ -96,12 +118,12 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                     switch (denial) {
                         case ITEM_WITHDRAWN ->
                             when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(false);
-                        case SUSPENDED ->
-                            when(connections.findActive(WORKSPACE, connection.getKind()))
-                                    .thenReturn(Optional.empty());
+                        case DISCONNECTED ->
+                            when(connections.findActive(WORKSPACE)).thenReturn(Optional.empty());
                         case FOREIGN_INSTANCE ->
-                            repository.setProvider(new IdentityProvider(
-                                    IdentityProviderType.from(connection.getKind()), "https://other.example"));
+                            when(providers.findById(1L))
+                                    .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
+                                            1L, connection.getKind().scmProviderType(), "https://other.example")));
                         case OTHER_WORKSPACE ->
                             when(repositories.isMonitored(WORKSPACE + 1, SOURCE))
                                     .thenReturn(false);
@@ -111,23 +133,41 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     }
 
     @Test
+    void shouldRefuseARepositoryWhenTheActiveSourceHasNoOrigin() {
+        var connection = activeConnection(11L);
+        var repository = monitoredRepository(connection);
+        when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(source(connection, "not a server")));
+
+        assertThatThrownBy(() -> access.authorize(WORKSPACE, repository))
+                .isInstanceOf(ItemCaptureException.class)
+                .hasMessage("Repository belongs to another provider instance");
+
+        var row = mock(ScmItemQueryRepository.MonitorRow.class);
+        when(row.getServerUrl()).thenReturn(origin());
+        var queries = mock(ScmItemQueryRepository.class);
+        when(queries.monitored(
+                        WORKSPACE,
+                        ScmItemEvents.REPOSITORY.value(),
+                        manifest().kind().name()))
+                .thenReturn(List.of(row));
+        assertThat(new ScmMonitoredRepositoryQuery(queries, connections).repositories(WORKSPACE))
+                .isEmpty();
+        verify(row).getServerUrl();
+    }
+
+    @Test
     void shouldRefuseToRepeatAnUnconfirmedEditThroughAReplacementConnection() {
-        var repository = monitoredRepository(activeConnection(11L));
+        var original = activeConnection(11L);
+        var repository = monitoredRepository(original);
         var integration = access.authorize(WORKSPACE, repository);
-        var pull = TestEntities.pullRequest(31L, 42, "Change");
-        pull.setRepository(repository);
-        var pulls = mock(PullRequestRepository.class);
-        when(pulls.findByIdWithAuthorAndRepository(31L)).thenReturn(Optional.of(pull));
+        assertThat(integration).isEqualTo(original.toRef());
         var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L, null);
-        var target = new FeedbackTarget(
-                item, integration, ScmVersion.pullRequest("a".repeat(40), "b".repeat(40), "Change", null));
-        var targets = new ScmFeedbackTargetResolver(
-                items,
-                mock(IssueRepository.class),
-                pulls,
-                mock(PullRequestReviewRepository.class),
-                repositories,
-                connections);
+        String base = "a".repeat(40), head = "b".repeat(40);
+        String subject = "owner/repo" + (manifest().kind() == IntegrationKind.GITLAB ? "!" : "#") + 42;
+        var target = new FeedbackTarget(item, integration, ScmVersion.pullRequest(base, head, "Change", null))
+                .at(new FeedbackTarget.Place(origin(), subject, 42L, base, head));
+        var targets = new ScmFeedbackTargetResolver(connections);
+        assertThat(targets.serverUrl(target, manifest().kind())).isEqualTo(origin());
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
         when(client.documentName(any())).thenReturn(request);
@@ -142,7 +182,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         assertThat(receipt.externalRef()).isNull();
 
         // Same workspace, provider, instance key and origin. Only the connection row changed.
-        when(connections.findActive(WORKSPACE, manifest().kind())).thenReturn(Optional.of(activeConnection(12L)));
+        when(connections.findActive(WORKSPACE))
+                .thenReturn(Optional.of(withProviderAccountId(token(manifest().kind(), 12L, origin()), "T1")));
         assertThatThrownBy(() -> summary.writer().updateSummary(target, summary.handle(), content))
                 .isInstanceOf(FeedbackNotSentException.class)
                 .hasMessageContaining("connection changed");

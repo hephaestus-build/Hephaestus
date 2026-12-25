@@ -76,7 +76,10 @@ export function DeleteWorkspaceAlertDialog({
 								messages and comments Hephaestus posted to external providers, including GitHub,
 								GitLab, and Slack
 							</li>
-							<li>GitHub, GitLab, and Outline access tokens at their providers</li>
+							<li>
+								GitHub access tokens, Outline API keys, and each GitLab access token that Hephaestus
+								does not revoke, at their providers
+							</li>
 							<li>the Slack app installation</li>
 							<li>security, audit, and accounting records for prior activity</li>
 							<li>
@@ -85,9 +88,12 @@ export function DeleteWorkspaceAlertDialog({
 							</li>
 						</ul>
 						<p>
-							Revoke the access tokens at their providers if you no longer need them. Hephaestus
-							revokes the Slack bot token only when no other workspace uses it.
+							Hephaestus revokes the GitLab access token only if it is a group or project access
+							token that no other workspace uses. Everything else that uses a revoked token loses
+							access. Revoke the other tokens and keys at their providers if you no longer need
+							them.
 						</p>
+						<p>Hephaestus revokes the Slack bot token only when no other workspace uses it.</p>
 					</div>
 				</AlertDialogHeader>
 

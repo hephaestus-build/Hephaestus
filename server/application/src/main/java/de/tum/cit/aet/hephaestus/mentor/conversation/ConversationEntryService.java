@@ -1,20 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -29,16 +27,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Appends to and changes the Hephaestus conversation ledger: sequence numbers, votes, Slack edits, redaction and
- * past-conversation search. Callers authorize the developer before they call.
+ * Appends to and changes the Hephaestus conversation ledger: sequence numbers, votes, Slack edits and redaction.
+ * Callers authorize the developer before they call.
  */
 @Service
 @RequiredArgsConstructor
 public class ConversationEntryService {
     private static final Logger log = LoggerFactory.getLogger(ConversationEntryService.class);
-
-    /** The most hits {@code search_conversation} returns. */
-    public static final int MAX_SEARCH_HITS = 20;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -52,42 +47,12 @@ public class ConversationEntryService {
     private final ConversationTurnRepository turns;
     private final ConversationRedaction redaction;
     private final ConversationContextPathBuilder paths;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final ApplicationEventPublisher events;
     private final TurnRuns runs;
     private final Clock clock;
     private final ConversationSlackReplies slackReplies;
     private final PrivacyJournal journal;
-    private final ConversationBasis basis;
-
-    public enum SearchScope {
-        MAIN,
-        /** The conversation the search runs in. */
-        THIS,
-        /** The main conversation and all its threads. */
-        ALL,
-    }
-
-    /**
-     * What {@code search_conversation} asks for.
-     *
-     * @param query websearch syntax; {@code null} or blank lists the newest messages
-     * @param limit capped at {@link #MAX_SEARCH_HITS}
-     */
-    public record SearchQuery(
-            @Nullable String query,
-            SearchScope scope,
-            @Nullable Instant before,
-            @Nullable Instant after,
-            int limit) {}
-
-    public record SearchHit(
-            UUID entryId,
-            UUID conversationId,
-            Instant createdAt,
-            ConversationEntry.Surface surface,
-            ConversationEntry.Kind kind,
-            String excerpt) {}
 
     /**
      * Appends an entry with the conversation's next sequence number, under the locks of {@link #lockWithTree}.
@@ -140,9 +105,10 @@ public class ConversationEntryService {
 
     /**
      * Sets or clears the developer's vote on one of Hephaestus's messages. The update itself refuses an erased message, so
-     * a vote cannot write over a redaction that committed first.
+     * a vote cannot write over a redaction that committed first. A refused vote writes nothing, so the caller's
+     * transaction can still commit: the row of a click in Slack does.
      */
-    @Transactional
+    @Transactional(noRollbackFor = {EntityNotFoundException.class, ConversationRejectedException.class})
     public ConversationEntry vote(long workspaceId, UUID entryId, ConversationEntry.@Nullable Vote vote) {
         ConversationEntry entry = require(workspaceId, entryId);
         long accountId = holdWrite(workspaceId, entry.getConversationId());
@@ -199,7 +165,7 @@ public class ConversationEntryService {
         long accountId = conversations
                 .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
-        ConversationService.holdWrite(writeFence, accountId);
+        ConversationService.holdWrite(removals, accountId);
         return accountId;
     }
 
@@ -261,7 +227,8 @@ public class ConversationEntryService {
                 turns.findActiveByWorkspaceIdAndSurface(workspaceId, ConversationTurn.Surface.SLACK)) {
             turns.lockById(turn.getId()).ifPresent(this::stop);
         }
-        redaction.redactWithDerived(
+        // redactCopyingToolResults takes the later answers that could have used a channel message.
+        redaction.redactWithReaders(
                 entries.findIdsByWorkspaceIdAndSurface(workspaceId, ConversationEntry.Surface.SLACK));
     }
 
@@ -271,94 +238,26 @@ public class ConversationEntryService {
      * have read leaves the workspace. No record says which source a result copied.
      *
      * @param cutoff the recorded copy-erasure cutoff on replay, or null to erase all existing results
-     * @param withDerivedAnswers whether the answers that may have used the results go too, with what derives from them:
-     *     only when the source held data that a result could have copied
+     * @param answersSince since when a result could have copied the source, or null if none could. The answers after a
+     *     result from then on go too, with what derives from them, also when an earlier redaction erased the result
+     *     itself. The answers after an older result stay.
      * @return the latest creation time of the selected results, if any
      */
     @Transactional
     public Optional<Instant> redactCopyingToolResults(
-            long workspaceId, @Nullable Instant cutoff, boolean withDerivedAnswers) {
-        var results = entries.findUnredactedCopyingToolResults(workspaceId, cutoff);
-        var ids = results.stream()
+            long workspaceId, @Nullable Instant cutoff, @Nullable Instant answersSince) {
+        var results = entries.findCopyingToolResults(workspaceId, cutoff, answersSince);
+        redaction.redact(results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getId)
-                .toList();
-        if (withDerivedAnswers) redaction.redactWithDerived(ids);
-        else redaction.redact(ids);
+                .toList());
+        if (answersSince != null)
+            redaction.redactWithDerived(results.stream()
+                    .filter(result -> !result.getCreatedAt().isBefore(answersSince))
+                    .map(ConversationEntryRepository.CopyingToolResult::getId)
+                    .toList());
         return results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getCreatedAt)
                 .max(Instant::compareTo);
-    }
-
-    /**
-     * {@code search_conversation} of a turn's started attempt: {@link #search} in the turn's conversation, over the
-     * surfaces the turn can read ({@link ConversationTurn.Surface#readable}), with each hit
-     * bound to the attempt's basis before the hits leave ({@link ConversationBasis}). It reads under a shared lock of
-     * the tree's main conversation row, as the turn's context does, so no redaction commits between the read and the
-     * binding. An attempt that started before attempts recorded their basis has none: it searches unbound, and what it
-     * stores has unknown sources ({@link ConversationEntryRepository#UNPROVEN}).
-     */
-    @Transactional
-    public List<SearchHit> searchForTurn(long workspaceId, UUID turnId, SearchQuery search) {
-        ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
-        UUID attemptBasis = turn.getBasisId();
-        Conversation conversation = conversations
-                .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Conversation", turn.getConversationId().toString()));
-        conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
-        List<SearchHit> hits = search(
-                workspaceId, turn.getConversationId(), search, turn.getSurface().readable());
-        if (attemptBasis != null) {
-            basis.bind(
-                    workspaceId,
-                    attemptBasis,
-                    hits.stream().map(SearchHit::entryId).toList());
-        }
-        return hits;
-    }
-
-    /**
-     * Full-text search over the entries on these surfaces of a conversation tree ({@link
-     * ConversationEntryRepository#searchByWorkspaceId}). It reads in the caller's transaction, if there is one: {@link
-     * #searchForTurn} holds the tree's lock through it.
-     */
-    public List<SearchHit> search(
-            long workspaceId, UUID conversationId, SearchQuery search, Set<ConversationEntry.Surface> surfaces) {
-        Conversation conversation = conversations
-                .findByIdAndWorkspaceId(conversationId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
-        List<UUID> scoped = new ArrayList<>();
-        switch (search.scope()) {
-            case MAIN -> scoped.add(conversation.rootId());
-            case THIS -> scoped.add(conversation.getId());
-            case ALL -> {
-                scoped.add(conversation.rootId());
-                conversations.findByWorkspaceIdAndParentConversationId(workspaceId, conversation.rootId()).stream()
-                        .map(Conversation::getId)
-                        .forEach(scoped::add);
-            }
-        }
-        String asked = search.query();
-        String query = asked == null || asked.isBlank() ? null : asked;
-        return entries
-                .searchByWorkspaceId(
-                        workspaceId,
-                        scoped,
-                        surfaces.stream().map(Enum::name).toList(),
-                        query,
-                        search.before(),
-                        search.after())
-                .stream()
-                .limit(Math.clamp(search.limit(), 1, MAX_SEARCH_HITS))
-                .map(hit -> new SearchHit(
-                        hit.getId(),
-                        hit.getConversationId(),
-                        hit.getCreatedAt(),
-                        ConversationEntry.Surface.valueOf(hit.getSurface()),
-                        ConversationEntry.Kind.valueOf(hit.getKind()),
-                        hit.getExcerpt()))
-                .toList();
     }
 
     ConversationEntry require(long workspaceId, UUID entryId) {

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
@@ -125,9 +125,8 @@ class FeedbackCopyWalk {
         var others =
                 reviewIds.stream().filter(review -> !onWork.containsKey(review)).toList();
         if (!others.isEmpty()) {
-            var actionable = FeedbackStopReason.PERSON_ACTIONABLE.stream()
-                    .map(Enum::name)
-                    .toList();
+            var actionable =
+                    FeedbackStopReason.SHOWN_TO_PERSON.stream().map(Enum::name).toList();
             feedback.findNewestOnWork(workspaceId, others, developerId, actionable)
                     .forEach(row -> onWork.put(row.getReviewId(), row));
         }
@@ -192,7 +191,7 @@ class FeedbackCopyWalk {
     /**
      * The on-work feedback among these whose send a newer send outran: a send of the same copy lane took a higher
      * generation before any of their copies started a write. The send fence then refuses their send when it runs
-     * ({@code FeedbackSendTransactions#belowFloor}), so it never writes.
+     * ({@code FeedbackSendQueue#overtaken}), so it never writes.
      */
     Set<UUID> outrun(long workspaceId, long developerId, Collection<UUID> unwritten) {
         if (unwritten.isEmpty()) return Set.of();

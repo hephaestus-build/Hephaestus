@@ -137,6 +137,13 @@ public class FeedbackCopy {
     @Column(name = "edited_url", nullable = true, columnDefinition = "TEXT")
     private @Nullable String editedUrl;
 
+    /**
+     * When the developer asked to have this comment removed from the work. Nothing clears it, so no later write puts the
+     * comment back.
+     */
+    @Column(name = "removal_asked_at", nullable = true)
+    private @Nullable Instant removalAskedAt;
+
     /** The Hephaestus turn whose attempt claimed this conversation copy ({@code show_feedback}). */
     @Column(name = "conversation_turn_id", nullable = true, columnDefinition = "UUID")
     private @Nullable UUID conversationTurnId;
@@ -151,4 +158,49 @@ public class FeedbackCopy {
 
     @Column(name = "posted_at", nullable = true)
     private @Nullable Instant postedAt;
+
+    /**
+     * Whether another try can still remove this copy from the work: the provider did not confirm the removal, or it
+     * kept a copy of another account from the current one, which ends when the workspace uses that account again. A
+     * retracted copy needs another try only after a restore that the provider did not confirm.
+     */
+    boolean removalRetryable() {
+        if (externalRef == null) return false;
+        return state == FeedbackCopyState.POSTED ? correctionRetryable() : restoreUnconfirmed();
+    }
+
+    /**
+     * Whether the words of this retracted copy can still be on the work: the provider did not confirm a restore, or the
+     * developer asked to remove a comment that was only edited before.
+     */
+    public boolean restoreUnconfirmed() {
+        return state == FeedbackCopyState.RETRACTED && readback == FeedbackCopyReadback.TRANSIENT;
+    }
+
+    /** Whether a write of this copy may have reached the provider and nothing has settled it: only a check can. */
+    boolean visibilityUnknown() {
+        return state == FeedbackCopyState.WRITE_STARTED
+                && postedAt == null
+                && externalRef == null
+                && readback != FeedbackCopyReadback.ABSENT;
+    }
+
+    /**
+     * Whether a write of this new comment started and a complete read then did not find it. The comment can have been
+     * on the work, and a person can have removed it, so nobody knows whether the developer saw it. An edit is not such
+     * a copy: its comment was there before the edit.
+     */
+    public boolean postNotFound() {
+        return state == FeedbackCopyState.FAILED
+                && kind != FeedbackCopyKind.CHAT_TURN
+                && writeStartedAt != null
+                && readback == FeedbackCopyReadback.ABSENT
+                && editedRef == null;
+    }
+
+    /** Whether the last correction of this copy ended without an answer that is final. */
+    boolean correctionRetryable() {
+        return readback == FeedbackCopyReadback.TRANSIENT
+                || stopReason == FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT;
+    }
 }

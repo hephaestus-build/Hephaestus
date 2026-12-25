@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -22,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** {@code get_practice}: one practice with its full definition, as {@code PracticeCatalogController.get} reads it. */
 @Component
-@McpToolFor(controller = PracticeCatalogController.class, method = "get")
+@McpToolFor(controller = PracticeCatalogController.class, method = "get", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetPracticeTool implements McpTool {
@@ -64,10 +65,10 @@ class GetPracticeTool implements McpTool {
             practice = practices.getPractice(context, McpTools.requiredString(arguments, "slug"));
         } catch (EntityNotFoundException missing) {
             // The handler's answer sends a web reader to reload the page, and a draft is hidden from every read but
-            // the draft list.
+            // the list of proposals.
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "This workspace has no practice with that slug, or the practice is a draft. list_practice_drafts"
+                    "This workspace has no practice with that slug, or the practice is a draft. list_practice_proposals"
                             + " lists the drafts.",
                     missing);
         }

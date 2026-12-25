@@ -5,9 +5,10 @@ import { useState } from "react";
 import {
 	adoptGitHubInstallationMutation,
 	declineGitHubInstallationMutation,
+	getProvidersOptions,
 	listGitHubInstallationsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+import type { GitHubInstallation, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { AdminGitHubInstallationsTable } from "@/areas/connections/admin/github-installations/AdminGitHubInstallationsTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
@@ -28,7 +29,14 @@ export const Route = createFileRoute("/_authenticated/admin/github-installations
 
 const DECISION_MUTATION_KEY = ["adminDecideGitHubInstallation"];
 
-const path = (installation: GitHubInstallationRequest) => ({
+const DESCRIPTIONS: Record<WorkspacePropertiesCreationPolicy, string> = {
+	ADMIN_ONLY:
+		"A new installation of the GitHub App waits here until an instance admin adopts it. Adopting it creates its workspace, with you as its owner. If an installation shows “Already has a workspace”, Hephaestus creates no second one, and the owners of that workspace stay the same.",
+	SELF_SERVICE:
+		"A new installation of the GitHub App gets its own workspace, unless it belongs to the one that its GitHub account already has. While someone connects GitHub to a workspace, it waits here for about 20 minutes. If an admin disconnected GitHub from its workspace, it waits until an admin connects GitHub there again.",
+};
+
+const path = (installation: GitHubInstallation) => ({
 	path: { installationId: installation.installationId },
 });
 
@@ -36,6 +44,8 @@ function AdminGitHubInstallationsPage() {
 	const queryClient = useQueryClient();
 	const listOptions = listGitHubInstallationsOptions();
 	const listQuery = useQuery(listOptions);
+	const providers = useQuery(getProvidersOptions());
+	const creationPolicy = providers.data?.creationPolicy;
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
 	// A retryable failed refresh keeps the installations this key last read, with the failure beside
 	// them. A refusal, or a read that never succeeded, shows none.
@@ -96,7 +106,11 @@ function AdminGitHubInstallationsPage() {
 			<PageHeader
 				icon={<GitHubIcon />}
 				title="GitHub installations"
-				description="A new installation of the GitHub App waits here until an instance admin adopts it. Adopting it creates its workspace, with you as its owner."
+				description={
+					creationPolicy === undefined
+						? "Installations of the GitHub App that wait, and the decisions on them."
+						: DESCRIPTIONS[creationPolicy]
+				}
 			/>
 
 			<AdminGitHubInstallationsTable

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Globe } from "lucide-react";
+import { useId } from "react";
 
 import type { ActivityCoverage, ActivityRepository } from "@/api/types.gen";
 import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
@@ -72,6 +73,7 @@ export function PublicActivityPage({
 	detail,
 	personActivity,
 }: PublicActivityPageProps) {
+	const headingId = useId();
 	const terms = getProviderTerms(providerType);
 	const pullRequests = itemKindNoun(ITEM_KIND.pullRequest, 2, providerType);
 	const note = coverage && coverageNote(coverage);
@@ -80,6 +82,7 @@ export function PublicActivityPage({
 	return (
 		<PageLayout className="space-y-8">
 			<PageHeader
+				headingId={headingId}
 				icon={<Globe />}
 				title={workspaceName === undefined ? "Public activity" : `${workspaceName} activity`}
 				description={
@@ -140,10 +143,12 @@ export function PublicActivityPage({
 						people.status === "ready" ? { ...people, stale: people.stale || updating } : people
 					}
 					providerType={providerType}
+					audience="public"
 					order={order}
 					onOrderChange={onOrderChange}
 					repo={repo}
 					personLink={personLevelLink}
+					removedFocusId={headingId}
 				/>
 			</Section>
 			<PublicPersonDrawer

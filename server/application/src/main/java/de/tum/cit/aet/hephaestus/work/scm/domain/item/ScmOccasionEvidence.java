@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedOccasion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -38,7 +38,7 @@ public record ScmOccasionEvidence(
         @Nullable String itemVersion,
         @Nullable String baseVersion,
         @Nullable String linkedContextVersion,
-        IntegrationRef integration,
+        WorkspaceConnectionRef integration,
         Map<String, String> state,
         List<RoleHolder> roles,
         ItemLabel label,
@@ -56,8 +56,7 @@ public record ScmOccasionEvidence(
      * so it still finds a person whose mirror row is gone; capture checks consent and records the copy by them.
      */
     public record Participant(long userId, PersonIdentity identity, PersonCopyIdentity copy) {
-        static Participant of(User user) {
-            var contributor = ScmCaptureConsent.Contributor.of(user);
+        static Participant of(User user, ScmCaptureConsent.Contributor contributor) {
             return new Participant(user.getId(), contributor.identity(), contributor.copy());
         }
 
@@ -96,6 +95,16 @@ public record ScmOccasionEvidence(
     @Override
     public @Nullable ObjectNode decision() {
         return decision == null ? null : decision.deepCopy();
+    }
+
+    /** Whether this occasion is about {@code participant}'s own work: the reviewer of a review, else the author. */
+    boolean subject(Participant participant) {
+        return decision == null ? authored(participant) : Objects.equals(work.reviewerUserId(), participant.userId());
+    }
+
+    /** Whether {@code participant} wrote the title and description that {@code record} retains. */
+    boolean authored(Participant participant) {
+        return participant.identity().subject().equals(record.path("author_id").asString());
     }
 
     /** Whether this record is of {@code item} at all; a record of other work is corrupt, not a version mismatch. */

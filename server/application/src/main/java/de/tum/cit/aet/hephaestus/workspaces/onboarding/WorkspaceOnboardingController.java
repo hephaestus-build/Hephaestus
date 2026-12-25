@@ -11,11 +11,17 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -30,7 +36,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class WorkspaceOnboardingController {
     private final WorkspaceOnboardingService service;
 
-    public record AiChoiceRequestDTO(@NonNull @NotNull AiChoice choice) {}
+    /**
+     * @param wordingVersion the version of the wording that the screen showed with the choice. A page from before this
+     *     field sends none, and its choice counts too: a person can always answer No AI.
+     */
+    public record AiChoiceRequestDTO(
+            @NonNull @NotNull AiChoice choice,
+
+            @Nullable @Pattern(regexp = AiChoice.WORDING_VERSION)
+            String wordingVersion) {}
+
+    public record GetStartedRequestDTO(@NonNull @NotNull Boolean hidden) {}
 
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
@@ -42,9 +58,17 @@ public class WorkspaceOnboardingController {
     @PutMapping("/me/ai-choice")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Change your AI choice without changing workspace membership")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The choice is saved",
+            content = @Content(schema = @Schema(implementation = WorkspaceOnboardingDTO.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The choice is saved and its recovery record is pending (journal-pending)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public WorkspaceOnboardingDTO updateAiChoice(
             WorkspaceContext context, @Valid @RequestBody AiChoiceRequestDTO request) {
-        return service.choose(context, CurrentAccount.requireId(), request.choice());
+        return service.choose(context, CurrentAccount.requireId(), request.choice(), request.wordingVersion());
     }
 
     @PutMapping("/me/dismissal")
@@ -52,6 +76,14 @@ public class WorkspaceOnboardingController {
     @Operation(summary = "Skip first-visit setup for now without treating that as an AI choice")
     public WorkspaceOnboardingDTO dismissMemberOnboarding(WorkspaceContext context) {
         return service.dismiss(context, CurrentAccount.requireId());
+    }
+
+    @PutMapping("/me/get-started")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Hide or show Get started in this workspace, on each of your devices")
+    public WorkspaceOnboardingDTO updateGetStarted(
+            WorkspaceContext context, @Valid @RequestBody GetStartedRequestDTO request) {
+        return service.setGetStartedHidden(context, CurrentAccount.requireId(), request.hidden());
     }
 
     // Readable by every workspace admin; changing the settings stays with owners.

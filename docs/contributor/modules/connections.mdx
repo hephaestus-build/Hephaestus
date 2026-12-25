@@ -1,0 +1,87 @@
+---
+title: Connections, the target
+description: The target for the Connections module. What changes at its border, compared with the five parts that main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+The five parts and their packages are on main. [Connections](../connections.mdx) describes them as they are today, and a test compares that picture with the code.
+This page shows only what is different in the target. The work is in [#7278](https://github.com/hephaestus-build/Hephaestus/issues/7278).
+
+- Connections knows which provider a workspace is connected to, and it keeps the credential. Every call to that provider gets its access here.
+- Every webhook enters here. Connections checks who sent it, stores the event once and hands it on.
+- Work and the Mentor decide what a pull request or a message means. Workspaces decides what a workspace is.
+
+## The picture
+
+The other modules and the web app are at the left border. The providers are at the right border.
+Active Connections and Event Handling appear twice: at the border for the other modules, and inside for another part.
+
+<SystemDiagram name="module-connections" title="Component view: Connections, the target" alt="Component diagram of the target for Connections: Connection, Provider Adapter, Provider Resource Cleanup, Webhook Receiver and Event Inbox.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Provider Calls | Provider Adapter | Work, Delivery, Mentor, Instance |
+| Workspace of Account | Workspaces | Connection |
+| Connected Provider | Connection | Workspaces |
+| Connections API | Connection | The web app |
+| Connection Events | Connection | Work, Delivery, Reviews |
+| Active Connections | Connection | Work, Delivery, Mentor, Event Inbox |
+| Followed Repositories | Work | Connection |
+| Data Erasure | Work, Reviews, Mentor | Connection |
+| Provider Write Guard | Delivery | Connection |
+| Event Handling | Work, Mentor, Provider Adapter | Event Inbox |
+| Stored Events | Event Inbox | Work |
+| Provider API | The provider | Provider Adapter |
+| Provider Webhooks | Webhook Receiver | The provider |
+| Stored Credentials | Connection | Provider Adapter |
+| Connection Setup | Provider Adapter | Connection |
+| Access Changes | Connection | Provider Adapter |
+| Cleanup Requests | Provider Resource Cleanup | Connection |
+| Token Holders | Connection | Provider Resource Cleanup |
+| Resource Deletion | Provider Adapter | Provider Resource Cleanup |
+| Event Intake | Event Inbox | Webhook Receiver |
+| Webhook Verification | Provider Adapter | Webhook Receiver |
+
+</SystemDiagram>
+
+## What is different from today
+
+An interface that is not in this table is the same on main.
+
+| Interface | The case that needs it | On main |
+| --- | --- | --- |
+| Workspace of Account | An organization installs the GitHub App and has no workspace yet. Connection asks Workspaces to find or create it. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)). Work offers it, and the GitHub adapter asks |
+| Connected Provider | Workspaces asks if the people of a workspace come from this provider. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
+| Followed Repositories | An admin replaces a GitLab token. Connection asks which projects the new token must reach. | **Yes.** The rows are still in Workspaces ([#7512](https://github.com/hephaestus-build/Hephaestus/issues/7512)) |
+| Connections API | An admin connects GitLab, replaces a token, or disconnects. | **Yes.** A part of it goes through Workspaces today ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
+| Active Connections | The sync asks which connections it must read. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)). Many types become one question |
+| Connection Events | An admin connects GitLab, and Work starts to read. | **Changes** ([#7519](https://github.com/hephaestus-build/Hephaestus/issues/7519)). Several types become a few facts. The Mentor listens too today |
+| Provider Write Guard | A restored copy of the server runs in silent mode. It must not renew a token of the real server. | **Yes.** The renewal asks silent mode directly today |
+| Event Handling | Somebody opens a pull request. The inbox hands the event to Work. | **Yes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501)). The sender and the subject become fields of the event |
+| Stored Events | An admin removes a Slack channel. The inbox erases what it still holds of it. | **Yes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501), [#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)). The Mentor asks today |
+| Data Erasure | An admin disconnects Outline, and Work erases the documents. | **Yes** ([#7517](https://github.com/hephaestus-build/Hephaestus/issues/7517)). Each module gets a transaction of its own |
+| Provider Calls | Work reads a pull request. The client adds the token. | **Yes** ([#7500](https://github.com/hephaestus-build/Hephaestus/issues/7500)) |
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**An organization installs the GitHub App and has no workspace.**
+
+1. The webhook of GitHub comes to the Webhook Receiver. The GitHub adapter checks it (*Webhook Verification*), and the receiver hands it to the inbox (*Event Intake*).
+2. The inbox gives the event to the adapter (*Event Handling*). The adapter asks GitHub about the installation (*Provider API*).
+3. If the server demands an approval, the adapter waits for an instance admin. Then it reports the new access (*Access Changes*).
+4. Connection asks Workspaces to find or create the workspace (*Workspace of Account*), and starts the connection in the same transaction.
+5. Work hears that a connection began (*Connection Events*) and starts to read.
+
+**An admin disconnects GitLab, and the server stops in the middle.**
+
+1. Connection ends the connection and requests the removal of the webhook in one transaction (*Cleanup Requests*). It tells the other modules (*Connection Events*). Now the server stops.
+2. After the start, the cleanup reads its own list. The adapter gets the credential that is kept for this (*Stored Credentials*), and GitLab deletes the webhook (*Resource Deletion*).
+3. Reviews, the Mentor and Work erase what came from GitLab (*Data Erasure*). Connection asks them again until nothing is left.
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

@@ -11,8 +11,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -31,6 +33,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -62,6 +65,9 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     @Mock
     private WorkspaceSourceConnection sourceConnection;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private Workspace workspace;
 
     private WorkspaceSyncTargetProvider provider;
@@ -75,11 +81,11 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 workspaceRepository,
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
-                mock(PersonDataWriteFence.class),
+                mock(Removals.class),
                 workspaceScopeFilter,
                 sourceConnection,
                 mock(ReviewScopeRepositoryRepository.class),
-                mock(ApplicationEventPublisher.class),
+                eventPublisher,
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(RepositoryObservationStore.class));
@@ -102,6 +108,13 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         ReflectionTestUtils.setField(provider, "entityManager", entityManager);
     }
 
+    /** The one event that the provider published. */
+    private Object published() {
+        var event = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        return event.getValue();
+    }
+
     private RepositoryToMonitor monitor(Long nativeId, String nameWithOwner) {
         RepositoryToMonitor rtm = new RepositoryToMonitor();
         rtm.setNativeId(nativeId);
@@ -119,6 +132,20 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         assertThat(rtm.getNameWithOwner()).isEqualTo(NEW_NAME);
         verify(repositoryToMonitorRepository).saveAndFlush(rtm);
+        assertThat(published()).isInstanceOf(MonitoredRepositoriesConfirmedEvent.class);
+    }
+
+    /** Every sync comes here for every repository, and a changed event ends the workspace's running answers. */
+    @Test
+    void shouldNotAnnounceAChangeWhenTheRepositoryIsAsItWas() {
+        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID))
+                .thenReturn(Optional.of(monitor(NATIVE_ID, OLD_NAME)));
+        when(repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(SYNC_TARGET_ID))
+                .thenReturn(List.of(9L));
+
+        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
+
+        assertThat(published()).isEqualTo(new MonitoredRepositoriesConfirmedEvent(WORKSPACE_ID, List.of(9L)));
     }
 
     @Test
@@ -133,6 +160,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         assertThat(rtm.getNativeId()).isEqualTo(NATIVE_ID);
         verify(repositoryToMonitorRepository).saveAndFlush(rtm);
+        assertThat(published()).isInstanceOf(RepositoryMonitoringChangedEvent.class);
     }
 
     @Test
@@ -155,7 +183,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         first.setId(SYNC_TARGET_ID);
         RepositoryToMonitor second = monitor(NATIVE_ID, OLD_NAME);
         second.setId(SYNC_TARGET_ID + 1);
-        when(repositoryToMonitorRepository.findByNativeIdOnSourceProvider(NATIVE_ID, PROVIDER_ID))
+        when(repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(List.of(NATIVE_ID), PROVIDER_ID))
                 .thenReturn(List.of(first, second));
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(first));
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID + 1)).thenReturn(Optional.of(second));
@@ -170,7 +198,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     void shouldNotRekeyByNameWhenTheWebhookCarriesNoStableId() {
         provider.reconcileMonitorsOfRepository(PROVIDER_ID, null, NEW_NAME);
 
-        verify(repositoryToMonitorRepository, never()).findByNativeIdOnSourceProvider(any(), any());
+        verify(repositoryToMonitorRepository, never()).findByNativeIdsOnSourceProvider(any(), any());
         verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
     }
 

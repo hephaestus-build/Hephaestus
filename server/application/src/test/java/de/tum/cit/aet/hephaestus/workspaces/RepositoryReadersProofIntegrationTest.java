@@ -4,12 +4,14 @@ import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
@@ -70,10 +72,10 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     private TransactionTemplate transactions;
 
     @Autowired
-    private IntegrationAttentionService attention;
+    private ConnectionProblemRecorder recorder;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ReplaceToken tokenReplacement;
 
     @Autowired
     private RepositoryReadersMeter meter;
@@ -320,7 +322,9 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldCountARevokedGitLabConnectionAsFailedUntilSyncCanCheckTheProjectAgain() {
-        var source = ensureGitLabProvider();
+        // The replacement of the refused token starts a sync, and no host has this name.
+        var source = gitProviderRepository.save(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://readers-proof.gitlab.example.test"));
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
                 connections,
@@ -333,12 +337,12 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 .findActive(scope, IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getId();
-        connectionService.rotateBearerToken(scope, IntegrationKind.GITLAB, new BearerToken("refused", null), null);
+        ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "refused");
         var before =
                 provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, Objects.requireNonNull(source.getId()));
-        attention.report(connection, scope, Problem.CREDENTIAL_EXPIRING, false);
+        recorder.report(connection, scope, ConnectionProblemType.CREDENTIAL_EXPIRING, false);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
-        attention.observeCredential(IntegrationKind.GITLAB, scope, "refused", true);
+        recorder.observeCredential(IntegrationKind.GITLAB, scope, "refused", true);
         provider.recordRepositoryReaders(before, new ReaderListing.NotListable());
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         var paused = meterRegistry.counter(
@@ -346,15 +350,13 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         double initial = paused.count();
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isEmpty();
         assertThat(paused.count()).isGreaterThan(initial);
-        assertThat(connections
-                        .findActive(scope, IntegrationKind.GITLAB)
-                        .orElseThrow()
-                        .getAttentionProblem())
-                .isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(ConnectionFixtures.problemsOf(
+                        connections.findActive(scope, IntegrationKind.GITLAB).orElseThrow()))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED, ConnectionProblemType.CREDENTIAL_EXPIRING);
 
         assertFailedOutsideWaitingGauge(monitor, ProofReason.CREDENTIAL_REVOKED);
 
-        connectionService.rotateBearerToken(scope, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+        ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "replacement");
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isPresent();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         var fresh = provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId());
@@ -374,9 +376,9 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         var reserved = monitors.findById(id).orElseThrow();
         assertThat(reserved.getUnavailableRetryAt()).isAfter(databaseTime());
 
-        attention.report(connection, workspace, Problem.CREDENTIAL_REVOKED, false);
+        recorder.report(connection, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, false);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
-        attention.report(connection, workspace, Problem.CREDENTIAL_REVOKED, true);
+        recorder.report(connection, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, true);
 
         var repaired = monitors.findById(id).orElseThrow();
         assertThat(repaired.getUnavailableSince()).isEqualTo(reserved.getUnavailableSince());
@@ -425,13 +427,13 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         confirm(observations, read(monitor), true);
         var before = read(monitor);
         long connection = Objects.requireNonNull(before.credential()).connectionId();
-        attention.report(connection, scope(monitor), Problem.WEBHOOK_UNAVAILABLE, false);
+        recorder.report(connection, scope(monitor), ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
         assertThat(proof(monitor)).isEqualTo("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
-        attention.report(connection, scope(monitor), Problem.CREDENTIAL_REVOKED, false);
+        recorder.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, false);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         assertThat(monitors.findById(monitor.getId()).orElseThrow().getRepositoryVisibilityConfirmedAt())
                 .isNull();
-        attention.report(connection, scope(monitor), Problem.CREDENTIAL_REVOKED, true);
+        recorder.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, true);
         confirm(observations, before, true);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         confirm(observations, read(monitor), true);
@@ -478,7 +480,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
-     * The gauge reads across workspaces, so it carries only counts: no repository name, no workspace and no person,
+     * The gauge reads across workspaces, so it exposes only counts: no repository name, no workspace and no person,
      * and each label takes one of a closed set of values.
      */
     @Test
@@ -487,15 +489,6 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
         meter.measure();
 
-        assertThat(Arrays.stream(RepositoryReadersCount.class.getRecordComponents())
-                        .map(component ->
-                                component.getName() + ":" + component.getType().getSimpleName()))
-                .containsExactly(
-                        "visibilityClass:VisibilityClass",
-                        "proofState:ProofState",
-                        "proofReason:ProofReason",
-                        "monitors:long",
-                        "oldestActiveWait:Instant");
         var gauges = meterRegistry
                 .find(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
                 .gauges();

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -162,6 +164,37 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                         PracticeLevel.MEMBER,
                         new ReviewItemCountsDTO(3, 1, 1, 1, 0),
                         null));
+    }
+
+    @Test
+    void shouldGiveARefusalOnlyWhereTheScanKeptNoObservation() {
+        var earlier = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var reusable = scans.result(scenario, earlier);
+        var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        long refused = file("src/Refused.java");
+        long unread = file("src/Unread.java");
+        pair(scan, refused);
+        pair(scan, unread);
+        withhold(scan, unread, "NOT_RUN");
+        assertThat(refusals(scan, null)).isEmpty();
+
+        withhold(scan, refused, CandidateRefusal.QUOTE_UNVERIFIED.wireValue());
+        assertThat(refusals(scan, null)).containsExactly(CandidateRefusal.QUOTE_UNVERIFIED.wireValue());
+        assertThat(refusals(scan, refused)).containsExactly(CandidateRefusal.QUOTE_UNVERIFIED.wireValue());
+        // Another file's refusal is no reason for a file that produced no observation.
+        assertThat(refusals(scan, unread)).isEmpty();
+        assertThat(refusals(scan, scenario.file().getId())).isEmpty();
+
+        // The practice kept an observation of one file, and the refused file keeps its own reason.
+        reuse(scan, Objects.requireNonNull(scenario.file().getId()), reusable.getId());
+        assertThat(refusals(scan, null)).isEmpty();
+        assertThat(refusals(scan, refused)).containsExactly(CandidateRefusal.QUOTE_UNVERIFIED.wireValue());
+    }
+
+    private Collection<String> refusals(Review scan, @Nullable Long item) {
+        return members.candidateRefusals(id(), List.of(scan.getId()), item)
+                .getOrDefault(scan.getId(), Map.of())
+                .values();
     }
 
     @Test

@@ -6,20 +6,26 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { settleByHand } from "./move-vertical.ts";
 import { movedTree, writeChanges } from "./vertical-trees.ts";
+import { application } from "./verticals/paths.ts";
 import { inventory } from "./verticals/persistence.ts";
 import {
 	packageName,
 	placed,
 	plan,
+	renamed,
 	root,
 	type Sources,
 	typeName,
 	unmatchedHomes,
+	withNestedNames,
 } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { javadocLinks } from "./verticals/references.ts";
 import { rewrite, sortImports } from "./verticals/rewrite.ts";
+
+import homes from "./verticals/homes.json" with { type: "json" };
 
 const java = `server/application/src/main/java/${root.replaceAll(".", "/")}/`;
 const tests = java.replace("/main/", "/test/");
@@ -115,6 +121,135 @@ void test("practice definitions, team decisions and item capabilities stay with 
 	assert.equal(
 		home("workspace/context/WorkspaceContextFilterHostTest", "test"),
 		"workspaces/context",
+	);
+});
+
+void test("Connections publishes contracts and keeps its beans inside", () => {
+	assert.equal(home("connections/spi/IntegrationRef"), "connections/provider");
+	assert.equal(home("connections/events/ConnectionLifecycleEvent"), "connections/connection");
+	assert.equal(home("connections/spi/ConnectionStrategy"), "connections/provider");
+	assert.equal(home("connections/handler/IntegrationMessageHandler"), "connections/inbox");
+	assert.equal(home("connections/handler/EventPayloadDeserializer"), "connections/inbox");
+	assert.equal(home("connections/consumer/DeliveryInbox"), "connections/inbox");
+	assert.equal(home("connections/connection/api/ConnectionController"), "connections/connection");
+	assert.equal(
+		home("connections/connection/api/ProviderResourceRepairController"),
+		"connections/cleanup",
+	);
+	assert.equal(
+		home("connections/scm/gitlab/webhook/GitLabRouteCredential"),
+		"connections/provider/gitlab/webhook",
+	);
+	assert.equal(home("connections/outline/client/OutlineAccess"), "connections/provider/outline");
+});
+
+void test("each class of the former frameworks has the owner that uses it", () => {
+	assert.equal(home("delivery/framework/IntegrationFrameworkBootstrap"), "work/registry");
+	assert.equal(home("work/framework/IntegrationManifestRegistry"), "work/registry");
+	assert.equal(home("work/framework/CronSchedules"), "work/sync");
+	assert.equal(home("workspaces/framework/SyncSchedulerProperties"), "workspaces/resource");
+	assert.equal(home("workspaces/handler/IntegrationDispatchScope"), "workspaces/resource");
+});
+
+void test("a class that moved twice follows each step to its last place", () => {
+	// mapping.json, then the home of the first move, then the home of this one.
+	assert.equal(home("integration/core/framework/IntegrationFrameworkBootstrap"), "work/registry");
+	assert.equal(home("integration/core/spi/ConnectionStrategy"), "connections/provider");
+	assert.equal(home("integration/core/consumer/DeliveryInbox"), "connections/inbox");
+});
+
+void test("a debt list follows a class, and a type inside it, to the new name that homes.json gives", () => {
+	const names = new Map([
+		["billing.invoice.Bill", "Invoice"],
+		["billing.invoice.Bill$Row", "Line"],
+	]);
+	assert.equal(renamed("billing/invoice/Bill.java", names), "billing/invoice/Invoice.java");
+	assert.equal(renamed("billing/invoice/Billing.java", names), "billing/invoice/Billing.java");
+	assert.equal(
+		withNestedNames(
+			`${root}.billing.invoice.Bill$Row x1\n${root}.billing.invoice.Bill$Rows x2`,
+			() => undefined,
+			names,
+		),
+		`${root}.billing.invoice.Bill$Line x1\n${root}.billing.invoice.Bill$Rows x2`,
+	);
+});
+
+void test("a debt list follows a nested type to a class of its own only when it left its old class", () => {
+	const names = new Map([["billing.invoice.Bill$Tax", "billing.tax.Tax"]]);
+	const listed = `${root}.billing.invoice.Bill$Tax x1\n${root}.billing.invoice.Bill$TaxCode x1`;
+	const followed = (files: ReadonlyMap<string, string>) =>
+		withNestedNames(listed, (file) => files.get(file), names);
+	const old = "billing/invoice/Bill.java";
+	const own = "billing/tax/Tax.java";
+	assert.equal(
+		followed(
+			new Map([
+				[own, "public record Tax() {}"],
+				[old, "class Bill { record TaxCode() {} }"],
+			]),
+		),
+		`${root}.billing.tax.Tax x1\n${root}.billing.invoice.Bill$TaxCode x1`,
+	);
+	assert.equal(
+		followed(
+			new Map([
+				[own, "public record Tax() {}"],
+				[old, "class Bill { record Tax() {} }"],
+			]),
+		),
+		listed,
+	);
+	assert.equal(followed(new Map([[old, "class Bill {}"]])), listed);
+});
+
+void test("every home leads to a last place", () => {
+	for (const type of [
+		...Object.keys(homes.types),
+		...Object.keys(homes.packages).map((pkg) => `${pkg}.Any`),
+	]) {
+		assert.doesNotThrow(() => home(type.replaceAll(".", "/")), type);
+	}
+	for (const type of Object.keys(homes.tests)) {
+		assert.doesNotThrow(() => home(type.replaceAll(".", "/"), "test"), type);
+	}
+});
+
+void test("a decision settles one open name, and stops the move once nothing asks for it", () => {
+	const open = ["ArchUnit package .a.. in A.java", "stored name b in b.xml"];
+	assert.deepEqual(settleByHand(open, { "stored name b in b.xml": "It stays." }), {
+		blocked: ["ArchUnit package .a.. in A.java"],
+		entries: ["settle by hand stored name b in b.xml: It stays."],
+	});
+	assert.deepEqual(settleByHand([], { "stored name b in b.xml": "It stays." }), {
+		blocked: ["settled by hand, but not open: stored name b in b.xml"],
+		entries: [],
+	});
+	assert.deepEqual(settleByHand(open, {}), { blocked: open, entries: [] });
+});
+
+void test("the name that an earlier publication move wrote stays, and another changelog stops", () => {
+	const dir = `${application}src/main/resources/db/changelog/next/`;
+	const row = `<sql>'${root}.core.authority.spi.AccountGenerations'</sql>`;
+	const earlier = `${dir}20261220123710-move-pilot.xml`;
+	assert.equal(moved(new Map([...before, [earlier, row]])).get(earlier), row);
+	const other = `${dir}20261220123710-fix-move-pilot-rows.xml`;
+	assert.equal(plan(new Map([...before, [other, row]])).names.blocked.length, 1);
+});
+
+void test("the imports of a package description can end the file", () => {
+	const file = `${java}account/export/package-info.java`;
+	const source = `@NullMarked\npackage ${root}.account.export;\n\nimport org.jspecify.annotations.NullMarked;\n`;
+	const after = moved(
+		new Map([
+			...before,
+			[file, source],
+			[`${java}account/export/Part.java`, `package ${root}.account.export;\n\nclass Part {}\n`],
+		]),
+	);
+	assert.equal(
+		after.get(`${java}accounts/export/package-info.java`),
+		source.replace(".account.", ".accounts."),
 	);
 });
 
@@ -631,6 +766,16 @@ void test("the move updates external files and rejects names with no single safe
 	}
 });
 
+void test("the usage counts and the start of the review history move from each previous home", () => {
+	for (const pkg of ["practices/usage", "operations/practices/usage", "operations/usage"]) {
+		assert.equal(home(`${pkg}/UsageReleaseRepository`), "reviews/adapter");
+		assert.equal(home(`${pkg}/UsageCount`), "operations/usage/spi");
+		assert.equal(home(`${pkg}/UsageReleaser`), "operations/usage");
+	}
+	assert.equal(home("reviews/spi/ReviewHistoryStart"), "operations/settings/spi");
+	assert.equal(home("reviews/spi/ResultOutcome"), "reviews/spi");
+});
+
 void test("ports of the former core and of product feedback have one owner each", () => {
 	for (const [pkg, target] of [
 		["core/instance", "workspaces/instance"],
@@ -644,6 +789,29 @@ void test("ports of the former core and of product feedback have one owner each"
 		["productfeedback", "operations/productfeedback"],
 	] as const) {
 		assert.equal(home(`${pkg}/Port`), target);
+	}
+});
+
+void test("telemetry and evaluation move directly from both previous homes", () => {
+	for (const owner of ["core", "operations"]) {
+		for (const [pkg, recorder, dtos] of [
+			["browserfaults", "BrowserFaultRecorder", "BrowserFaultsDTOs"],
+			["webvitals", "WebVitalsMetrics", "WebVitalsDTOs"],
+		] as const) {
+			const from = `${owner}/${pkg}`;
+			assert.equal(home(`${from}/${recorder}`), "platform/telemetry");
+			assert.equal(home(`${from}/${dtos}`), "platform/telemetry");
+			assert.equal(home(`${from}/${recorder}Test`, "test"), "platform/telemetry");
+		}
+		for (const type of ["EvaluationObserver", "EvaluationProperties", "EvaluationSnapshot"]) {
+			assert.equal(home(`${owner}/evaluation/${type}`), "platform/evaluation");
+		}
+		assert.equal(
+			home(`${owner}/browserfaults/BrowserFaultsController`),
+			"operations/browserfaults",
+		);
+		assert.equal(home(`${owner}/webvitals/WebVitalsController`), "operations/webvitals");
+		assert.equal(home(`${owner}/evaluation/EvaluationController`), "operations/evaluation");
 	}
 });
 
@@ -717,6 +885,27 @@ void test("only a proved reference may change an external name", () => {
 		const files = new Map([...before, [file, line] as const]);
 		assert.ok(inventory(files, plan(files)).blocked.length > 0, line);
 	}
+});
+
+void test("the name of a nested class in test data follows its class", () => {
+	const guard = `${tests}platform/persistence/StoredMigrationTest.java`;
+	const event = "connections.events.ConnectionLifecycleEvent";
+	const after = moved(
+		new Map([
+			[
+				`${java}${event.replaceAll(".", "/")}.java`,
+				`package ${root}.connections.events;\n\npublic interface ConnectionLifecycleEvent {}\n`,
+			],
+			[
+				guard,
+				`package ${root}.platform.persistence;\n\nclass StoredMigrationTest { String id = "on(" + "${root}.${event}$Activated)"; }\n`,
+			],
+		]),
+	);
+	assert.match(
+		after.get(guard) ?? "",
+		/connections\.connection\.ConnectionLifecycleEvent\$Activated\)/u,
+	);
 });
 
 void test("proof refuses an unchanged qualified use when its target moved", () => {

@@ -16,8 +16,9 @@ import { ghApi } from "./resolve-server-build.ts";
  * The legs that a draft runs in full and that read nothing of the pull request but its merge commit. A
  * leg that also reads the network or the date passes again only in the merge group. Each one names itself
  * in its own condition, and ci-contract-draft-tier.test.ts ties that condition to this list.
- * `Webapp stories` is missing because a draft skips its browser checks. Security, Release notes and
- * Server package run again: advisories and the pull request can change, and the ready legs need the package.
+ * Both halves of `Webapp stories` are missing because a draft does not run them, and `Webapp Storybook build`
+ * because a draft skips its browser checks. Security, Release notes, Server package and Server test classes run
+ * again: advisories and the pull request can change, and the ready legs need the package and the classes.
  */
 export const REUSABLE_LEGS = [
 	"Build / Generated API",

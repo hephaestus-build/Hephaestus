@@ -21,16 +21,19 @@ public interface RunModelRoutes {
     /** Whether any assignment of the workspace for this use is ready, whoever it may serve. */
     boolean hasReadyModel(long workspaceId, RunModelUse use);
 
-    /** Whether a person's choice, not an outage, rules out every ready assignment for this use. */
+    /**
+     * Whether a person's choice rules out every ready assignment for this use. For a team's review, a choice that limits
+     * its models is also the cause if nothing is ready and no assignment is within the choice.
+     */
     boolean choiceExcludesEveryReadyModel(long workspaceId, RunModelUse use, List<@Nullable Long> people);
 
     /**
-     * Whether a call for {@code developerId} alone may go to {@code model}: their conversation, or mentor work for them.
-     * A null id is work of nobody in particular, which needs a model with a declared data-handling tier.
+     * Whether a call of a conversation for {@code developerId} may go to {@code model}. A null id is work of nobody in
+     * particular, which needs a model with a declared data-handling tier.
      */
     boolean allows(long workspaceId, @Nullable Long developerId, ModelTarget model);
 
-    /** Whether a review's call for {@code developerId} may go to {@code model}. */
+    /** Whether a call for {@code developerId} of a review, or of the mentor's work on it, may go to {@code model}. */
     boolean allowsInReview(long workspaceId, @Nullable Long developerId, ModelTarget model);
 
     /** Whether {@code model} is the workspace's model for team work. */

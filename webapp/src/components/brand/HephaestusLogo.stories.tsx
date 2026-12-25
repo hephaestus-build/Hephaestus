@@ -1,7 +1,7 @@
 import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { HephaestusLogoMark, HephaestusLogo, HephaestusWordmark } from "./HephaestusLogo";
+import { HephaestusLogo, HephaestusWordmark } from "./HephaestusLogo";
 
 const meta = preview.meta({
 	component: HephaestusLogo,
@@ -28,46 +28,6 @@ export const LightAndDark = meta.story({
 			await waitFor(async () => expect(mark.naturalWidth).toBeGreaterThan(0));
 		}
 	},
-});
-
-export const PlatformFit = meta.story({
-	render: () => (
-		<div className="flex flex-wrap items-end gap-8">
-			{[
-				{ label: "Slack mobile · 36px", shape: "size-9 rounded-lg" },
-				{ label: "GitHub profile · circle", shape: "size-24 rounded-full" },
-				{ label: "App icon · squircle", shape: "size-24 rounded-[22%]" },
-			].map(({ label, shape }) => (
-				<div key={label} className="text-center">
-					<div className={`mx-auto overflow-hidden ${shape}`}>
-						<HephaestusLogoMark className="size-full" />
-					</div>
-					<p className="mt-3 text-xs text-muted-foreground">{label}</p>
-				</div>
-			))}
-		</div>
-	),
-});
-
-export const MarkScale = meta.story({
-	render: () => (
-		<div className="flex items-end gap-6">
-			{[
-				{ size: 16, className: "size-4" },
-				{ size: 24, className: "size-6" },
-				{ size: 32, className: "size-8" },
-				{ size: 48, className: "size-12" },
-				{ size: 64, className: "size-16" },
-			].map(({ size, className }) => (
-				<div key={size} className="text-center">
-					<span className={`mx-auto block ${className}`}>
-						<HephaestusLogoMark className="size-full" />
-					</span>
-					<p className="mt-2 text-xs text-muted-foreground">{size}px</p>
-				</div>
-			))}
-		</div>
-	),
 });
 
 export const Wordmark = meta.story({

@@ -38,6 +38,19 @@ class OpenWireEnumTest {
     }
 
     @Test
+    void shouldKeepThePublishedSyncRequestValuesWithoutClosingTheJobHistory() throws IOException {
+        var specification = read(Files.readString(Path.of("..", "openapi.yaml")));
+        var command = specification.at("/components/schemas/TriggerSyncJobRequest/properties/type");
+
+        // INITIAL is a recognized request. The controller rejects a manual attempt with a conflict.
+        assertThat(command.has("$ref")).isFalse();
+        assertThat(command.path("enum")).isEqualTo(read("[INITIAL, RECONCILIATION, BACKFILL]"));
+        var history = specification.at("/components/schemas/SyncJobType");
+        assertThat(history.path("type").asString()).isEqualTo("string");
+        assertThat(history.has("enum")).isFalse();
+    }
+
+    @Test
     void shouldDetectAClosedEnumInsideAReferencedPublicResponse() {
         var specification = read("""
             openapi: 3.1.0

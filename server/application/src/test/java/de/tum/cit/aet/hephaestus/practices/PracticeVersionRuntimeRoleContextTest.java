@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.curated.PracticeIdentities;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -36,7 +36,6 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
             .withBean(WorkspaceReviewDefaultsProvider.class, () -> mock(WorkspaceReviewDefaultsProvider.class))
             .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
             .withBean(PracticeRepository.class, () -> mock(PracticeRepository.class))
-            .withBean(PracticeDrafts.class, () -> mock(PracticeDrafts.class))
             .withBean(PracticeIdentities.class, PracticeIdentities::new)
             .withBean(PracticeVersionRepository.class, () -> mock(PracticeVersionRepository.class))
             .withBean(SourceContractPins.class, () -> mock(SourceContractPins.class))
@@ -44,7 +43,7 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
             .withBean(AccountDirectory.class, () -> accounts)
             .withBean(AccountIdentityQuery.class, () -> identities)
             .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
-            .withBean(PersonProcessingSuppression.class, () -> mock(PersonProcessingSuppression.class));
+            .withBean(Removals.class, () -> mock(Removals.class));
 
     @ParameterizedTest
     @ValueSource(strings = {"server", "none"})

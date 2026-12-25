@@ -5,7 +5,6 @@ activity_event
 agent_action
 agent_run
 agent_sandbox
-basis_advice_edge
 basis_edge
 basis_source_edge
 client_session
@@ -15,7 +14,7 @@ config_audit_event
 connection
 connection_activity
 connection_audit
-connection_provider_repair
+provider_resource_operation_owner
 conversation
 conversation_entry
 conversation_turn
@@ -44,10 +43,6 @@ passkey_credential
 passkey_recovery_code
 person_evidence_copy
 practice
-practice_advice
-practice_advice_receipt
-practice_advice_revision
-practice_advice_source
 practice_group
 practice_version
 problem
@@ -82,7 +77,6 @@ review_scope_repository
 review_setup
 review_setup_practice
 review_setup_team
-slack_binding_guard
 slack_channel_consent_event
 slack_message
 slack_monitored_channel
@@ -98,7 +92,6 @@ team_advice_source
 team_context
 team_decision
 team_element
-team_feedback
 team_item
 team_item_version
 team_join_block

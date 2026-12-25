@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ScmPersonWriteListener;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import io.micrometer.core.instrument.Counter;
@@ -60,10 +60,16 @@ import tools.jackson.databind.JsonNode;
  * sweep removes it with the erasure's own stores when a pass sees it.
  *
  * <p>An erased identity's rows that an ERASING or FAILED request froze stay that request's to erase, so its receipts
- * stay true. Every other row of the identity is repaired, also while the request runs or stopped. The profile and each
- * membership store are repaired in separate short transactions: no transaction holds a user row and a membership row
- * together. A store that cannot be repaired waits for the next pass, and the pass that left it fails: only a finished
- * pass resets the age that the stale alert reads, and erasure recovery keeps access closed.
+ * stay true. A request that has not selected the person's data again yet does not know the rows of the writes that were
+ * open at its admission (#6793). Until that selection, the sweep leaves every membership, item link and authored item
+ * of the identity, so that the request finds and counts them. A request that stopped before it keeps them until an
+ * administrator resumes it, as it keeps its frozen rows. The profile, which names the person, is removed at once. A
+ * left row is not a failed pass. After that selection, the sweep repairs every row that the request did not freeze,
+ * also while the request runs or stopped.
+ *
+ * <p>The profile and each membership store are repaired in separate short transactions: no transaction holds a user row
+ * and a membership row together. A store that cannot be repaired waits for the next pass, and the pass that left it
+ * fails: only a finished pass resets the age that the stale alert reads, and erasure recovery keeps access closed.
  */
 @Component
 @ConditionalOnServerRole
@@ -74,7 +80,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private static final Pattern NATIVE_ID = Pattern.compile("[0-9]{1,19}");
     static final List<String> MEMBERSHIPS =
             List.of("organization_membership", "team_membership", "repository_collaborator");
-    /** The item event actor store. The integration core owns its table, so the sweep finds its rows by the store. */
+    /** The item event actor store. The sweep uses the same predicate as the erasure request. */
     static final String ACTOR = "item_event";
     /** The stores that link a person to an item: assignee, reviewer, merger, thread resolver and actor (#6188). */
     static final List<String> LINKS = List.of(
@@ -111,7 +117,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     public ScmRestrictedIdentitySweep(
             JdbcTemplate jdbc,
             ScmPersonDataCatalog scmCatalog,
-            IntegrationCoreConnectionPersonDataCatalog coreCatalog,
+            ItemEventPersonDataCatalog itemEventCatalog,
             ErasureRequestRows requests,
             PlatformTransactionManager transactions,
             MeterRegistry meters,
@@ -122,7 +128,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         this.clock = clock;
         // Only the two catalogs that own the repaired stores: some other catalogs depend on the SCM writers that notify
         // this sweep, so taking every catalog would make a bean cycle.
-        this.stores = Stream.<PersonDataCatalog>of(scmCatalog, coreCatalog)
+        this.stores = Stream.<PersonDataCatalog>of(scmCatalog, itemEventCatalog)
                 .flatMap(catalog -> catalog.contributors().stream())
                 .filter(store -> store.store().equals(PROFILE)
                         || MEMBERSHIPS.contains(store.store())
@@ -293,9 +299,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     }
 
     /**
-     * The users that an item event names as actor, read for all of them at once. The table belongs to the integration
-     * core, so its own store finds the rows. A read that fails counts as a deferred store repair: this pass still
-     * repairs every other candidate and fails, and the next pass reads again.
+     * Read all actors through the same store as an erasure request. On a read failure, finish the other
+     * repairs and fail this pass so the next pass reads the actors again.
      */
     private Set<Long> actors(List<Long> userIds, AtomicInteger deferred) {
         if (userIds.isEmpty()) return Set.of();
@@ -336,10 +341,10 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
 
     /**
      * Erases the store's rows of the candidate in one short transaction. A deleted row would be missing from the step of
-     * the request that froze it, so for a {@code frozenFor} identity the rows that an unfinished request froze stay. They
-     * are read inside this transaction while it holds the requests' rows, so a Resume cannot freeze a row between the
-     * read and the delete. A lock conflict retries this transaction; a pass that still cannot repair it counts it as
-     * deferred for the next pass.
+     * the request that froze it, so for a {@code frozenFor} identity the rows that an unfinished request holds stay. They
+     * are read inside this transaction while it holds the requests' rows, so no Resume and no pass of the request can
+     * select a row between the read and the delete. A lock conflict retries this transaction; a pass that still cannot
+     * repair it counts it as deferred for the next pass.
      */
     private boolean erase(
             String storeName,
@@ -355,7 +360,9 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 if (frozenFor != null) {
                     // A request's step holds its row only while it erases one store.
                     jdbc.execute("SET LOCAL lock_timeout = '30s'");
-                    held = requests.frozenRows(frozenFor).getOrDefault(storeName, Set.of());
+                    var request = requests.held(frozenFor);
+                    if (request.everyRow()) return 0L;
+                    held = request.frozen().getOrDefault(storeName, Set.of());
                 }
                 Set<PersonDataSelection.RowKey> frozenHere = held;
                 var outside = new PersonDataSelection(store.select(scope).rows().stream()

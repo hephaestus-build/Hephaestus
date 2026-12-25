@@ -3,7 +3,7 @@
 The maintainer publishes from the Figma desktop app.
 An imported development plugin does not show the published icon.
 Use the [128 × 128 PNG](../docs/public/img/brand/figma-plugin-icon-128.png) for the listing.
-The [brand exporter](../docs/contributor/brand-assets.mdx) renders the [source SVG](../webapp/brand/hephaestus-mark.svg) at the full size of the icon.
+The [brand exporter](../docs/contributor/brand-assets.mdx) makes it. The panel and the widget show the same image.
 
 ## Listing
 
@@ -37,8 +37,8 @@ Attach the evidence to the pull request or the release issue. Do not commit it.
 | 1. Import [the plugin](README.md#build-and-import-for-development) and [the widget](README.md#put-the-launcher-card-on-a-figjam-board) from the built folder. | **Plugins → Development** and **Widgets → Development** show them with the name of the instance. | A screenshot of each menu                                 |
 | 2. Select each fixture as its section in the fixture file says, and open the plugin.                                                                          | Each fixture shows its preview, and the console shows no error.                                  | A screenshot of each preview, and the console export      |
 | 3. Choose **Connect to Hephaestus**, then choose the code in the browser.                                                                                     | The panel shows your teams.                                                                      | A screenshot of the panel                                 |
-| 4. Select `table-in-section`, choose the team and choose **Get feedback**.                                                                                    | The panel shows the review, with the elements that each finding cites.                           | A screenshot of the review                                |
-| 5. Choose **Show in file** under a finding.                                                                                                                   | Figma selects the cited elements.                                                                | A screenshot of the selection                             |
+| 4. Select `table-in-section`, choose the team and choose **Get feedback**.                                                                                    | The panel shows the review, with the elements that each observation cites.                           | A screenshot of the review                                |
+| 5. Choose **Show in file** under an observation.                                                                                                                   | Figma selects the cited elements.                                                                | A screenshot of the selection                             |
 | 6. Close the plugin. Open it again, choose the team and the item, then **Show latest feedback**.                                                              | The panel shows the same review.                                                                 | A screenshot of the review                                |
 | 7. Select the reviewed item and choose **Review with Hephaestus** in Figma's relaunch bar.                                                                    | The plugin opens on that item and shows its latest feedback.                                     | A screenshot of the button and the panel                  |
 | 8. Put the launcher card into a section, then click it.                                                                                                       | The section is selected, and the panel opens for it.                                             | A screenshot of the panel                                 |
@@ -48,6 +48,7 @@ To export the console, right-click in it and choose **Save as…**.
 
 ## Release checklist
 
+- [ ] Before the first publication, add the operations of the plugin to the API check, as [First release of another client](../docs/contributor/release-management.mdx#first-release-of-another-client) describes.
 - [ ] Choose the audience first. Use [an internal plugin](https://help.figma.com/hc/en-us/articles/4404228629655) for one organization.
       Choose [Community](https://help.figma.com/hc/en-us/articles/360042293394) only for an approved public release.
 - [ ] Check the publisher and the plugin ID. The manifest has the ID that Figma assigned to this plugin, `1715679490644501769`.

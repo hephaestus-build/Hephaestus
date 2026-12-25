@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync.activity;
 
 import java.time.Instant;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -9,6 +10,8 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionActivityRepository extends JpaRepository<ConnectionActivity, Long> {
+    Optional<ConnectionActivity> findByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
+
     /**
      * Upsert the webhook-liveness watermark for one connection. Native (not JPQL — Postgres
      * {@code ON CONFLICT} has no JPQL equivalent) so the throttled recorder can write without a

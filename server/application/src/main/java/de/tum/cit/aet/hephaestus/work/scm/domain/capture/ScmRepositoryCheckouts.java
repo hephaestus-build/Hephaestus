@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
@@ -24,6 +25,7 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -31,7 +33,7 @@ import org.springframework.stereotype.Component;
 /**
  * Checkouts of a monitored repository for a reader that must not hold the Git credential. The workspace sees the
  * repository only when {@link ReviewRepositoryPreparer#permittedRepositories} names it and no team hides it from
- * contributions. The token goes only to {@link GitRepositoryManager}; the checkout has no remote and no credential.
+ * contributions. The credential goes only to {@link GitRepositoryManager}; the checkout has no remote and no credential.
  *
  * <p>Not {@code @Transactional}: each read is one repository call with its own read-only transaction, so no database
  * connection is held while Git fetches.
@@ -48,12 +50,12 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     private final GitRepositoryManager git;
     private final GitTreeSnapshots snapshots;
     private final ReviewRepositoryPreparer preparer;
+    private final GitCredentials credentials;
     private final PullRequestRepository pullRequests;
     private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
 
-    /** What the Git calls need; the token stays in this class. */
-    private record Remote(
-            RepositoryKey key, Repository repository, String cloneUrl, ScmTokenSource source, String token) {}
+    /** What the Git calls need. */
+    private record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind, GitCredential credential) {}
 
     @Override
     public boolean enabled() {
@@ -66,7 +68,7 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
         var remote = remote(workspaceId, repository);
         try {
             // Checked again once the mirror's lock is taken: a reader that stopped waiting fetches nothing.
-            git.ensureRepository(remote.key(), remote.cloneUrl(), remote.token(), abandoned);
+            git.ensureRepository(remote.key(), remote.cloneUrl(), remote.credential(), abandoned);
             String head = resolve(remote, ref);
             @Nullable String baseSha = base == null ? null : resolve(remote, base);
             if (abandoned.getAsBoolean())
@@ -93,23 +95,30 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     }
 
     private Remote remote(long workspaceId, String path) {
-        var repository = preparer.permittedRepositories(workspaceId).stream()
-                .filter(candidate -> candidate.getNameWithOwner().equals(path))
+        var permitted = preparer.permittedRepositories(workspaceId).orElseThrow(ScmRepositoryCheckouts::notVisible);
+        var repository = permitted.repositories().stream()
+                .filter(candidate -> candidate.path().equals(path))
                 .findFirst()
                 .filter(candidate -> !teamRepositorySettings
                         .findHiddenRepositoryIdsByWorkspace(workspaceId)
-                        .contains(candidate.getId()))
-                .orElseThrow(() -> new RepositoryCheckoutException(
-                        RepositoryCheckoutException.Code.REPOSITORY_NOT_VISIBLE, NOT_VISIBLE));
+                        .contains(candidate.id()))
+                .orElseThrow(ScmRepositoryCheckouts::notVisible);
         if (!git.isEnabled()) throw unavailable("Git mirrors are disabled");
-        var source =
-                preparer.activeTokenSource(workspaceId).orElseThrow(() -> unavailable("SCM connection is unavailable"));
-        String cloneUrl = source.serverUrl(workspaceId)
-                .flatMap(serverUrl -> GitCloneUrl.of(serverUrl, path))
-                .orElseThrow(() -> unavailable("SCM server is unavailable"));
-        String token =
-                source.accessToken(workspaceId).orElseThrow(() -> unavailable("SCM credentials are unavailable"));
-        return new Remote(new RepositoryKey(workspaceId, repository.getId()), repository, cloneUrl, source, token);
+        String cloneUrl =
+                GitCloneUrl.of(permitted.serverUrl(), path).orElseThrow(() -> unavailable("SCM server is unavailable"));
+        try {
+            var credential = credentials
+                    .find(workspaceId, permitted.kind(), cloneUrl)
+                    .orElseThrow(() -> unavailable("SCM credentials are unavailable"));
+            return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, permitted.kind(), credential);
+        } catch (RepositoryFetchException e) {
+            throw new RepositoryCheckoutException(
+                    RepositoryCheckoutException.Code.MIRROR_UNAVAILABLE, "The SCM gave no access token now", e);
+        }
+    }
+
+    private static RepositoryCheckoutException notVisible() {
+        return new RepositoryCheckoutException(RepositoryCheckoutException.Code.REPOSITORY_NOT_VISIBLE, NOT_VISIBLE);
     }
 
     /** A commit id, a review of this repository's provider, a branch, then a tag. */
@@ -120,10 +129,7 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
             throw refNotFound();
         }
         var review = REVIEW.matcher(ref);
-        if (review.matches()
-                && Objects.equals(
-                        review.group(1),
-                        reviewPrefix(remote.repository().getProvider().kind()))) {
+        if (review.matches() && Objects.equals(review.group(1), reviewPrefix(remote.kind()))) {
             return reviewHead(remote, Integer.parseInt(review.group(2)));
         }
         String branch = git.resolveBranchHead(remote.key(), ref);
@@ -136,15 +142,15 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     /** The stored head of the review; a mirror without it fetches the provider's review ref, as a review does. */
     private String reviewHead(Remote remote, int number) {
         String head = pullRequests
-                .findByRepositoryIdAndNumber(remote.repository().getId(), number)
+                .findByRepositoryIdAndNumber(remote.key().repositoryId(), number)
                 .filter(pullRequest -> pullRequest.getDeletedAt() == null)
                 .flatMap(pullRequest -> Optional.ofNullable(pullRequest.getHeadRefOid()))
                 .orElseThrow(ScmRepositoryCheckouts::refNotFound);
         if (!git.commitExists(remote.key(), head)) {
-            remote.source()
-                    .reviewHeadRef(number)
-                    .ifPresent(
-                            ref -> git.fetchRemoteCommit(remote.key(), remote.cloneUrl(), ref, head, remote.token()));
+            credentials
+                    .reviewHead(remote.kind(), number)
+                    .ifPresent(ref ->
+                            git.fetchRemoteCommit(remote.key(), remote.cloneUrl(), ref, head, remote.credential()));
         }
         if (!git.commitExists(remote.key(), head)) throw refNotFound();
         return head;
@@ -163,8 +169,7 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
      * works there as in the developer's clone. A commit id needs no name, and a name the checkout already has stays.
      */
     private static void name(Path checkout, String ref, String sha) {
-        if (COMMIT.matcher(ref).matches() || !org.eclipse.jgit.lib.Repository.isValidRefName(Constants.R_HEADS + ref))
-            return;
+        if (COMMIT.matcher(ref).matches() || !Repository.isValidRefName(Constants.R_HEADS + ref)) return;
         try (var repository = new FileRepositoryBuilder()
                 .setGitDir(checkout.resolve(Constants.DOT_GIT).toFile())
                 .setMustExist(true)

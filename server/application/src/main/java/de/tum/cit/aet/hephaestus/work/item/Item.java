@@ -50,6 +50,18 @@ public class Item {
     @Column(name = "source_id")
     private Long sourceId;
 
+    /**
+     * The provider of the source and its ID there. Written once, when the workspace stops using the source: the source
+     * row can then go, and a later deletion in the tool names only this ID.
+     */
+    @Nullable
+    @Column(name = "source_provider_id")
+    private Long sourceProviderId;
+
+    @Nullable
+    @Column(name = "source_native_id")
+    private Long sourceNativeId;
+
     @Nullable
     @Column(name = "path", columnDefinition = "text")
     private String path;

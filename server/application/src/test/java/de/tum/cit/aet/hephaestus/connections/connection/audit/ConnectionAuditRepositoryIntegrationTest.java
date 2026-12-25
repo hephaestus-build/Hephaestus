@@ -1,0 +1,152 @@
+package de.tum.cit.aet.hephaestus.connections.connection.audit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLogWriter;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.Objects;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionAuditRepository audits;
+
+    @Autowired
+    private ConnectionChangeLogWriter history;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private ConnectionAuditRetentionJob retention;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void shouldRemoveTheActorOfEveryWorkspacesConnectionAuditAfterItsRetention() {
+        var owner = persistUser("retention-owner");
+        Workspace first = createWorkspace("retention-first", "First", "retention-first", AccountType.ORG, owner);
+        Workspace second = createWorkspace("retention-second", "Second", "retention-second", AccountType.ORG, owner);
+        Connection firstConnection = connection(first, "TRETAIN1");
+        Connection secondConnection = connection(second, "TRETAIN2");
+        long expired = recordedDaysAgo(
+                event(firstConnection, "INSTALL_BIND", "install-bind-1", "Bound by an admin"),
+                ConnectionAuditRetentionJob.RETENTION_DAYS + 1);
+        long otherExpired = recordedDaysAgo(
+                event(secondConnection, "DISCONNECT", "disconnect-2", "Left by an admin"),
+                ConnectionAuditRetentionJob.RETENTION_DAYS + 1);
+        long inside = recordedDaysAgo(
+                event(firstConnection, "PAT_ROTATED", "rotated-1", "Rotated by an admin"),
+                ConnectionAuditRetentionJob.RETENTION_DAYS - 1);
+        // An admin's own action names the admin's account.
+        jdbc.update(
+                "UPDATE connection_audit SET actor_account_id=? WHERE id IN (?,?)", accountId(owner), expired, inside);
+
+        ScheduledLocks.free(jdbc, ConnectionAuditRetentionJob.class, "sweep");
+        retention.sweep();
+
+        assertThat(jdbc.queryForList(
+                        "SELECT id||':'||coalesce(actor_ref,'-')||':'||coalesce(detail,'-')||':'||actor_kind"
+                                + " FROM connection_audit WHERE id IN (?,?,?)",
+                        String.class,
+                        expired,
+                        otherExpired,
+                        inside))
+                .containsExactlyInAnyOrder(
+                        expired + ":-:-:ADMIN",
+                        otherExpired + ":-:-:ADMIN",
+                        inside + ":retention-owner:Rotated by an admin:ADMIN");
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM connection_audit WHERE actor_account_id=? AND id IN (?,?)",
+                        Long.class,
+                        accountId(owner),
+                        expired,
+                        inside))
+                .containsExactly(inside);
+    }
+
+    /** The row stores names, so only this test says that the table takes a new state of a connection. */
+    @ParameterizedTest
+    @EnumSource(ConnectionState.class)
+    void shouldRecordEveryStateOfAConnection(ConnectionState state) {
+        var owner = persistUser("states-owner");
+        Workspace workspace = createWorkspace("states", "States", "states", AccountType.ORG, owner);
+        Connection connection = connection(workspace, "TSTATES");
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> history.record(
+                        connection, state, state, Cause.byAccount("CHANGED", "ADMIN", accountId(owner), "c-1", "Why")));
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT connection_id, from_state, to_state, actor_kind, actor_account_id, detail"
+                                + " FROM connection_audit WHERE workspace_id = ?",
+                        workspace.getId()))
+                .containsEntry("connection_id", connection.getId())
+                .containsEntry("from_state", state.name())
+                .containsEntry("to_state", state.name())
+                .containsEntry("actor_kind", "ADMIN")
+                .containsEntry("actor_account_id", accountId(owner))
+                .containsEntry("detail", "Why");
+    }
+
+    /** A stored row keeps the name of a state that no connection has now, so a check without that name stops an upgrade. */
+    @ParameterizedTest
+    @ValueSource(strings = {"PENDING", "SUSPENDED"})
+    void shouldStillAcceptTheEarlierStatesOfAConnection(String state) {
+        var owner = persistUser("earlier-owner");
+        Workspace workspace = createWorkspace("earlier", "Earlier", "earlier", AccountType.ORG, owner);
+        Connection connection = connection(workspace, "TEARLIER");
+
+        audits.save(new ConnectionAudit(
+                connection.getWorkspaceId(), connection.getId(), "CHANGED", state, state, "SYSTEM", null, "c-1", null));
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT from_state, to_state FROM connection_audit WHERE workspace_id = ?", workspace.getId()))
+                .containsEntry("from_state", state)
+                .containsEntry("to_state", state);
+    }
+
+    private ConnectionAudit event(Connection connection, String type, String correlationId, String detail) {
+        return audits.save(new ConnectionAudit(
+                connection.getWorkspaceId(),
+                connection.getId(),
+                type,
+                null,
+                "ACTIVE",
+                "ADMIN",
+                "retention-owner",
+                correlationId,
+                detail));
+    }
+
+    private long recordedDaysAgo(ConnectionAudit audit, int days) {
+        long id = Objects.requireNonNull(audit.getId());
+        jdbc.update(
+                "UPDATE connection_audit SET occurred_at = now() - make_interval(days => ?) WHERE id = ?", days, id);
+        return id;
+    }
+
+    private Connection connection(Workspace workspace, String teamId) {
+        return connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, teamId, null)));
+    }
+}

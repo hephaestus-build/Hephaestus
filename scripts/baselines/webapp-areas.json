@@ -6,18 +6,6 @@
 		"removeWhen": "HephaestusSays moves to the shared base."
 	},
 	{
-		"id": "accounts>mentor:SupportSharesSection.stories>fixtures",
-		"owner": "accounts",
-		"reason": "A story, test or fixture of accounts uses fixtures from mentor.",
-		"removeWhen": "SupportSharesSection.stories no longer renders or reads fixtures."
-	},
-	{
-		"id": "accounts>mentor:SupportSharesSection>support-share-words",
-		"owner": "accounts",
-		"reason": "A product module of accounts uses support-share-words from mentor.",
-		"removeWhen": "support-share-words moves to the shared base."
-	},
-	{
 		"id": "accounts>operations:account-labels.test>research-labels",
 		"owner": "accounts",
 		"reason": "A story, test or fixture of accounts uses research-labels from operations.",
@@ -66,24 +54,6 @@
 		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
-		"id": "base>accounts:use-workspace-access>account-labels",
-		"owner": "base",
-		"reason": "A product module of the shared base uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
-	},
-	{
-		"id": "base>connections:open-enum-registries.test>WorkspaceIntegrationOverviewCard",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses WorkspaceIntegrationOverviewCard from connections.",
-		"removeWhen": "open-enum-registries.test no longer renders or reads WorkspaceIntegrationOverviewCard."
-	},
-	{
-		"id": "base>connections:open-enum-registries.test>sync-format",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses sync-format from connections.",
-		"removeWhen": "open-enum-registries.test no longer renders or reads sync-format."
-	},
-	{
 		"id": "base>mentor:Header.stories>ConversationPanel",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses ConversationPanel from mentor.",
@@ -126,12 +96,6 @@
 		"removeWhen": "unknown-wire-values.test no longer renders or reads review-events."
 	},
 	{
-		"id": "base>reviews:open-enum-registries.test>FeedbackLevel",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses FeedbackLevel from reviews.",
-		"removeWhen": "open-enum-registries.test no longer renders or reads FeedbackLevel."
-	},
-	{
 		"id": "base>reviews:open-enum-registries.test>TraceStepFacts",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses TraceStepFacts from reviews.",
@@ -154,12 +118,6 @@
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses trace-verdict from reviews.",
 		"removeWhen": "open-enum-registries.test no longer renders or reads trace-verdict."
-	},
-	{
-		"id": "base>reviews:review-status-defs.test>scan-display",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses scan-display from reviews.",
-		"removeWhen": "review-status-defs.test no longer renders or reads scan-display."
 	},
 	{
 		"id": "base>reviews:unknown-wire-values.test>AppliedFacetPills",
@@ -204,18 +162,6 @@
 		"removeWhen": "open-enum-registries.test no longer renders or reads AdminWorkspacesTable."
 	},
 	{
-		"id": "mentor>reviews:WeeklyDigestCard>compose-overview",
-		"owner": "mentor",
-		"reason": "A product module of mentor uses compose-overview from reviews.",
-		"removeWhen": "A route passes the part of reviews in, or compose-overview moves to the shared base."
-	},
-	{
-		"id": "mentor>reviews:WeeklyDigestCard>practice-profile-search",
-		"owner": "mentor",
-		"reason": "A product module of mentor uses practice-profile-search from reviews.",
-		"removeWhen": "practiceLevel moves to the shared base."
-	},
-	{
 		"id": "operations:admin/product-feedback<>product-feedback",
 		"owner": "operations",
 		"reason": "The two folders import each other.",
@@ -226,12 +172,6 @@
 		"owner": "practices",
 		"reason": "The two folders import each other.",
 		"removeWhen": "CatalogOriginNote and currentDefinition move to admin/practice-editor."
-	},
-	{
-		"id": "practices>accounts:use-practice-repository>ConfirmAccessDialog",
-		"owner": "practices",
-		"reason": "A product module of practices uses ConfirmAccessDialog from accounts.",
-		"removeWhen": "ConfirmAccessDialog moves to the shared base."
 	},
 	{
 		"id": "practices>reviews:PracticeIntro>practice-profile-blocks",
@@ -250,24 +190,6 @@
 		"owner": "reviews",
 		"reason": "The two folders import each other.",
 		"removeWhen": "AppliedFacetPills moves to the shared base, and ReviewDayTime and reviewLevel move to practice-trace."
-	},
-	{
-		"id": "reviews>accounts:FeedbackLevel>account-labels",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
-	},
-	{
-		"id": "reviews>accounts:ResultLevel>account-labels",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
-	},
-	{
-		"id": "reviews>accounts:scan-display>account-labels",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
 		"id": "reviews>ai-models:ReviewLevel>usage-utils",
@@ -336,12 +258,6 @@
 		"removeWhen": "A route passes the part of practices in, or WorkspacePracticeDetailHoverCard moves to the shared base."
 	},
 	{
-		"id": "reviews>practices:ReviewPracticeScriptTable.stories>practice-definition-fields",
-		"owner": "reviews",
-		"reason": "A story, test or fixture of reviews uses practice-definition-fields from practices.",
-		"removeWhen": "ReviewPracticeScriptTable.stories no longer renders or reads practice-definition-fields."
-	},
-	{
 		"id": "reviews>practices:fixtures>fixtures",
 		"owner": "reviews",
 		"reason": "A story, test or fixture of reviews uses fixtures from practices.",
@@ -408,12 +324,6 @@
 		"removeWhen": "STALE moves to the shared base."
 	},
 	{
-		"id": "work>accounts:CheckInsSection>TimeZoneCombobox",
-		"owner": "work",
-		"reason": "A product module of work uses TimeZoneCombobox from accounts.",
-		"removeWhen": "TimeZoneCombobox moves to the shared base."
-	},
-	{
 		"id": "workspaces>accounts:WorkspaceDangerZoneSettings>ConfirmAccessDialog",
 		"owner": "workspaces",
 		"reason": "A product module of workspaces uses ConfirmAccessDialog from accounts.",
@@ -436,18 +346,6 @@
 		"owner": "workspaces",
 		"reason": "A product module of workspaces uses StepMarker from accounts.",
 		"removeWhen": "StepMarker moves to the shared base."
-	},
-	{
-		"id": "workspaces>accounts:use-workspace-mcp-client-grants>account-labels",
-		"owner": "workspaces",
-		"reason": "A product module of workspaces uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
-	},
-	{
-		"id": "workspaces>accounts:workspace-members>account-labels",
-		"owner": "workspaces",
-		"reason": "A product module of workspaces uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
 		"id": "workspaces>mentor:TeamAnswerUse>AnswerUseDisclosure",

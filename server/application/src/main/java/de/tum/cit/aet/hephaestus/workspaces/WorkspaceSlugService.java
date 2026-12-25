@@ -109,6 +109,12 @@ public class WorkspaceSlugService {
         reservations.reserve(erasedNamespaces.slugToken(slug));
     }
 
+    /** Deletes the earlier slugs of a purged workspace, in the caller's transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void forgetEarlier(long workspaceId) {
+        workspaceSlugHistoryRepository.deleteAllByWorkspaceId(workspaceId);
+    }
+
     /** The slug that a name normalizes to, before a suffix that avoids a collision. */
     public String label(String name) {
         String normalized = Objects.requireNonNull(normalize(name)).replaceAll("[^a-z0-9-]", "-");

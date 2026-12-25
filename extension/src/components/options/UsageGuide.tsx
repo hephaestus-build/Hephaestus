@@ -16,8 +16,7 @@ export function UsageGuide() {
 					<h3 className="text-sm font-medium">On the work itself</h3>
 					<p className="text-xs text-muted-foreground">
 						Open a pull request, merge request or issue to see its review status and your comments.
-						Expand the practice review to go to a comment or see your observations. On a list,
-						select the Hephaestus button after a title to preview that work.
+						Expand the practice review to go to a comment or see your observations.
 					</p>
 				</div>
 			</li>
@@ -29,8 +28,7 @@ export function UsageGuide() {
 					<h3 className="text-sm font-medium">You confirm every change</h3>
 					<p className="text-xs text-muted-foreground">
 						Requesting a review opens a small Hephaestus window that names the work and the
-						workspace. Nothing changes until you confirm there. You approve feedback in Hephaestus,
-						not in the extension.
+						workspace. Nothing changes until you confirm there.
 					</p>
 				</div>
 			</li>

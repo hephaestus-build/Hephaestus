@@ -2,25 +2,27 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
 import org.springframework.web.reactive.function.client.WebClient;
 
 class GitLabDiffVersionReaderTest extends BaseUnitTest {
@@ -31,21 +33,19 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
     private static final String OTHER = "d".repeat(40);
     private static final String VERSIONS = "/api/v4/projects/group%2Fproject/merge_requests/42/versions";
     private static final GitLabMrResolver.MrCoordinates MR = new GitLabMrResolver.MrCoordinates("group/project", 42);
-    private static final ItemVersion PINNED = ScmVersion.pullRequest(BASE, HEAD, "title", null);
-
-    @Mock
-    private GitLabTokenService tokenService;
 
     private MockWebServer gitlab;
+    private GitLabCalls.Access access;
     private GitLabDiffVersionReader reader;
 
     @BeforeEach
     void setUp() throws IOException {
         gitlab = new MockWebServer();
         gitlab.start();
-        when(tokenService.resolveServerUrl(1L)).thenReturn(gitlab.url("/").toString());
-        when(tokenService.getAccessToken(1L)).thenReturn("glpat-secret");
-        reader = new GitLabDiffVersionReader(tokenService, () -> WebClient.builder());
+        var calls = GitLabCallsFixture.over(
+                GitLabCallsFixture.connected(1L, gitlab.url("/").toString(), "glpat-secret"), WebClient::builder);
+        access = calls.ofWorkspace(1L);
+        reader = new GitLabDiffVersionReader(calls);
     }
 
     @AfterEach
@@ -65,6 +65,36 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotReadTheNextPageFromAnotherConnection() {
+        var connections = GitLabCallsFixture.connected(1L, gitlab.url("/").toString(), "glpat-secret");
+        var calls = GitLabCallsFixture.over(connections, WebClient::builder);
+        gitlab.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                connections.disconnect(1L);
+                return new MockResponse.Builder()
+                        .addHeader("Content-Type", "application/json")
+                        .body(page(100, OTHER))
+                        .build();
+            }
+        });
+
+        assertThatThrownBy(() -> new GitLabDiffVersionReader(calls).capture(1L, "group/project", 42, BASE, HEAD))
+                .isInstanceOf(ItemCaptureException.class);
+        assertThat(gitlab.getRequestCount()).isOne();
+    }
+
+    @Test
+    void shouldSendNothingWithoutAnActiveGitLabConnection() {
+        var reader =
+                new GitLabDiffVersionReader(GitLabCallsFixture.over(mock(StoredCredentials.class), WebClient::builder));
+
+        assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
+                .isInstanceOf(ItemCaptureException.class);
+        assertThat(gitlab.getRequestCount()).isZero();
+    }
+
+    @Test
     void shouldRefuseAnIncompleteStartShaAtCapture() {
         answer("[" + entry(7, HEAD).replace(START, "incomplete") + "]");
         assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
@@ -78,7 +108,7 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
         answer(detail(
                 7, START, "[{\"old_path\":\"a.java\",\"new_path\":\"a.java\",\"diff\":\"@@ -1 +1 @@\\n-x\\n+y\\n\"}]"));
 
-        var version = Objects.requireNonNull(reader.read(1L, MR, PINNED));
+        var version = Objects.requireNonNull(reader.read(1L, access, MR, BASE, HEAD));
 
         assertThat(version.id()).isEqualTo(7);
         assertThat(version.diffs())
@@ -95,49 +125,59 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
     @Test
     void shouldFailWhenACompleteReadLacksThePinnedPair() {
         answer("[" + entry(3, OTHER) + "]");
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
 
         answer("[]");
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
 
         answer(page(100, OTHER));
         answer("[]");
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
         assertThat(gitlab.getRequestCount()).isEqualTo(4);
     }
 
     @Test
     void shouldFailWhenTheProviderAnswersWithAnError() {
-        gitlab.enqueue(new MockResponse.Builder().code(503).build());
+        for (int attempt = 0; attempt < 3; attempt++)
+            gitlab.enqueue(new MockResponse.Builder().code(503).build());
 
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
+    }
+
+    @Test
+    void shouldKeepALimitOfGitLabAsTheCause() {
+        gitlab.enqueue(new MockResponse.Builder().code(429).build());
+
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD))
+                .isInstanceOf(FeedbackDeliveryException.class)
+                .hasCauseInstanceOf(ProviderReply.ThrottleException.class);
     }
 
     @Test
     void shouldFailWhenTheAnswerIsMalformedOrEmpty() {
         answer("{\"message\":\"not a list\"}");
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
 
         gitlab.enqueue(new MockResponse.Builder().code(200).build());
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
     }
 
     @Test
     void shouldFailWhenTheVersionDetailIsIncompleteOrDisagreesWithItsEntry() {
         answer("[" + entry(7, HEAD) + "]");
         answer(detail(7, OTHER, "[]"));
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
 
         answer("[" + entry(7, HEAD) + "]");
         answer(detail(7, START, null));
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
     }
 
     @Test
     void shouldFailWhenEveryPageIsFullUpToThePageBudget() {
         for (int page = 0; page < 50; page++) answer(page(100, OTHER));
 
-        assertThatThrownBy(() -> reader.read(1L, MR, PINNED)).isInstanceOf(FeedbackDeliveryException.class);
+        assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
         assertThat(gitlab.getRequestCount()).isEqualTo(50);
     }
 

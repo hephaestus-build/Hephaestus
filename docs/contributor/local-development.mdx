@@ -33,7 +33,7 @@ Install and configure the following tools before you attempt a local build:
 
    After `vp install`, `vp --version` prints the pinned `vite-plus`.
 
-4. **Helm CLI** – Required by `vp run check` and the pre-push hook: the tooling tests render the
+4. **Helm CLI** – Required by `vp run check`: the tooling tests render the
    chart with the real `helm` on your PATH. Install the version that
    [`.github/actions/setup-helm/action.yml`](https://github.com/hephaestus-build/Hephaestus/blob/main/.github/actions/setup-helm/action.yml)
    pins. That file is the one home of the version and its checksums. CI installs the same version.
@@ -79,9 +79,9 @@ vp run format:java:check
 ```
 
 If `vp run format` cannot find the merge base of your change with `origin/main`, it runs `format:java`.
-Otherwise, it runs `format:java` only when your change touches one of these files:
+Otherwise, it formats the changed Java sources directly, without Gradle.
+It runs `format:java` when the formatter is not in the Gradle cache, or when your change touches one of these files:
 
-- a Java source
 - a Gradle build script (`*.gradle.kts`)
 - `server/gradle/libs.versions.toml`
 - `server/buildscript-gradle.lockfile`
@@ -194,7 +194,8 @@ One command writes it: `vp run dev:env`.
 It is safe to run again: it never replaces a value that is set.
 
 1. If `server/.env` does not exist, the command creates it from `server/.env.example`.
-2. It adds each of these values that the file and your shell do not set:
+2. It gives each connection setting with an old name its new name, and keeps the value.
+3. It adds each of these values that the file and your shell do not set:
 
    | Value | Added | Why |
    |---|---|---|
@@ -203,7 +204,7 @@ It is safe to run again: it never replaces a value that is set.
    | `SPRING_LIQUIBASE_PASSWORD` | Always | Liquibase uses it to connect as the database owner. |
    | `SPRING_DATASOURCE_PASSWORD` | Always | The server uses it to connect as the application role. |
    | `HEPHAESTUS_SECURITY_ENCRYPTION_KEY`, `HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY` | For a new database | The server encrypts stored secrets with them and does not start without them. |
-   | `WEBHOOK_SECRET` | Always | GitHub signs its webhooks with it ([Webhook receiver](#webhook-receiver)). |
+   | `GITHUB_WEBHOOK_SECRET` | Always | GitHub signs its webhooks with it ([Webhook receiver](#webhook-receiver)). |
 
 Edit `server/.env` to add your own settings. Do not copy `server/.env.example` over it.
 A copy removes the generated values that your database needs.
@@ -559,18 +560,19 @@ The webhook receiver lives in the Java server (`connections.webhook` package).
 Production runs the receiver in the server too — [Server runtime](../admin/runtime-roles#reception-during-a-restart).
 
 GitHub signature checks need the webhook secret.
-In the native stack, `vp run dev:env` writes a random `WEBHOOK_SECRET` to `server/.env` ([Local settings](#local-settings)).
+In the native stack, `vp run dev:env` writes a random `GITHUB_WEBHOOK_SECRET` to `server/.env` ([Local settings](#local-settings)).
 To use a secret of your own, replace the value in the file.
 
 `vp run dev:kubernetes` generates it in the release Secret.
 
 The value must match the secret configured on your GitHub webhooks, which `X-Hub-Signature-256` validates.
-GitLab group hooks use `WEBHOOK_ROUTING_SECRET` instead — see [Routing secret](../admin/secret-custody#routing-secret).
+GitLab group webhooks use `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` instead — see [Webhook signing key](../admin/secret-custody#webhook-signing-key).
 
-Before enabling GitLab or Outline registration with a routing secret, set `HEPHAESTUS_AUTH_ISSUER` to your public HTTPS tunnel's root origin.
+Before enabling GitLab or Outline registration with a webhook signing key, set `HEPHAESTUS_AUTH_ISSUER` to your public HTTPS tunnel's root origin.
 Forward `/webhooks/` to the local receiver.
 Registration uses the issuer even outside production.
 The default loopback issuer cannot receive provider deliveries through that tunnel.
+If this origin or `SERVER_PORT` changes and you keep the database, [confirm the new address](../admin/new-public-address#move-the-instance) before you register webhooks.
 
 For Slack app setup, use [Connect Slack](../admin/connect-slack) and the manifest template in
 [`docs/admin/slack-app-manifest-template.yml`](../admin/slack-app-manifest-template.yml).
@@ -606,7 +608,7 @@ vp run --filter webapp storybook:dev           # Local playground on http://loca
 vp run --filter webapp build-storybook         # Static Storybook build
 ```
 
-- Every new UI component ships with at least one story covering empty, loading, and error states.
+- A component ships one story for each empty, loading, or error state in its props.
 - Reference [ui.shadcn.com](https://ui.shadcn.com/) for composition patterns. A new widget builds on the primitives under `src/components/ui/**`.
 
 ### Review a UI change
@@ -615,10 +617,11 @@ Chromatic hosts the Storybook preview, and the Chromatic project is not public.
 Before you open a preview link, sign in to Chromatic with an account that can see the Hephaestus project.
 If you are not signed in, your browser goes to the Chromatic sign-in page.
 
-1. Open the **Storybook preview** comment on the pull request.
-2. Select **Open visual review**.
-3. Check each changed story in the variants shown on the review page.
-4. Open the story in Storybook and check how it works.
+1. Add the `visual-review` label to the pull request.
+2. When the **Visual review** job ends, open the **Storybook preview** comment on the pull request.
+3. Select **Open visual review**.
+4. Check each changed story in the variants shown on the review page.
+5. Open the story in Storybook and check how it works.
 
 See [Visual review](./ci-cd.mdx#visual-review) for coverage and status details.
 
@@ -642,15 +645,14 @@ Check that the component fits at 320 px, with text at 200%, and in forced colors
 the server. After an API change, from the repository root:
 
 ```bash
-vp run generate:api   # regenerates server/openapi.yaml from the packaged JAR, then the client
+vp run generate:api   # regenerates server/openapi.yaml and server/agent-gateway.yaml from the packaged JAR, then the clients
 ```
 
 `vp run generate:api:client` regenerates the clients alone from the committed
 spec: this one, the Chrome extension's `extension/src/api/**`, and the Figma plugin's `figma-plugin/src/api/**`.
 It empties the three `src/api/` directories first, so nothing hand-written survives there.
 Commit the spec and the three clients with the change.
-CI fails a change that breaks a client of the previous release.
-See [API compatibility](./ci-cd.mdx#api-compatibility).
+[API compatibility](./ci-cd.mdx#api-compatibility) says which changes to the API fail in CI.
 
 The three clients use the generator in `scripts/api-generator/`.
 That workspace supplies the TypeScript 6 compiler API required by the stable generator.

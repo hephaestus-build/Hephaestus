@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.target;
 import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.targetOwner;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -11,6 +12,7 @@ import com.slack.api.Slack;
 import com.slack.api.methods.AsyncMethodsClient;
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.util.http.SlackHttpClient;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -31,16 +33,30 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldCreateSlackClientsOnlyInTheSendFence() {
+    void shouldCreateSlackClientsOnlyInTheTransport() {
         noClasses()
                 .that()
-                .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendFence")
+                .doNotHaveFullyQualifiedName(
+                        "de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTransport")
                 .should()
                 .accessTargetWhere(targetOwner(assignableTo(Slack.class).or(assignableTo(SlackHttpClient.class)))
                         .and(target(name("<init>").or(name("getInstance")).or(name("buildSlackHttpClient"))))
                         .or(targetOwner(assignableTo(MethodsClient.class).or(assignableTo(AsyncMethodsClient.class)))
                                 .and(target(name("<init>")))))
                 .because("Slack SDK clients must use the transport that checks admission at the HTTP write boundary")
+                .check(classes);
+    }
+
+    @Test
+    void shouldKeepTheSlackTokenInsideConnections() {
+        noClasses()
+                .that()
+                .resideInAPackage("..hephaestus.mentor..")
+                .should()
+                .dependOnClassesThat(assignableTo(CredentialBundle.class)
+                        .or(resideInAnyPackage(
+                                "..connections.provider.slack.credential..", "..connections.provider.slack.client..")))
+                .because("Mentor names a connection, and SlackCalls reads its token for each call")
                 .check(classes);
     }
 

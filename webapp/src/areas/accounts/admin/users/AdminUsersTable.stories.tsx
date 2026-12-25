@@ -99,6 +99,14 @@ export const UnblockABlockedAccount = meta.story({
 	},
 });
 
+/** A restore can leave an account without a name until the person signs in. */
+export const NoName = meta.story({
+	args: { users: [admin, { ...unclaimed, displayName: "" }], totalLoaded: 2 },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByRole("button", { name: "Actions for —" })).toBeVisible();
+	},
+});
+
 /** Acting on another account fires the role-change callback. */
 export const ChangeAnotherUsersRole = meta.story({
 	play: async ({ args, canvas }) => {

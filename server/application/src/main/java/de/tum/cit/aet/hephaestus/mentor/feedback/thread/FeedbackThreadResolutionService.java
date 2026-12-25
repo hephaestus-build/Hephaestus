@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
@@ -65,7 +65,8 @@ public class FeedbackThreadResolutionService {
                 attempt,
                 plan.feedback().getDeveloperId());
         if (refused != null) return refused;
-        return steps.settle(workspaceId, ask, writer.resolveThread(target, plan.copy(), plan.resolved(), actor));
+        return steps.settle(
+                workspaceId, ask, writer.resolveThread(targets.current(target), plan.copy(), plan.resolved(), actor));
     }
 
     CheckResult check(long workspaceId, FeedbackThreadResolver.Payload ask) {

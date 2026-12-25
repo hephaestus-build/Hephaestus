@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,14 @@ class RestoredPersonErasuresTest extends BaseUnitTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final AccountDeletion accounts = mock(AccountDeletion.class);
     private final RestoredPersonErasures restored = new RestoredPersonErasures(
-            service, requests, jdbc, accounts, new TransactionTemplate(mock(PlatformTransactionManager.class)));
+            service,
+            requests,
+            jdbc,
+            accounts,
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            mock(PersonDataScopeResolver.class),
+            mock(PersonDataRegistry.class),
+            mock(RestoredPeople.class));
 
     @Test
     void shouldMarkTheAccountThroughAccountsAfterTheRestoredRequestIsLocked() {

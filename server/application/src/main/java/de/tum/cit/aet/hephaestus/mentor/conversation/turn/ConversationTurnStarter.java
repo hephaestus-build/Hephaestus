@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetExhaustedException;
+import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmUnpricedUsageBlockedException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -56,7 +57,7 @@ public class ConversationTurnStarter {
     private final ConversationTurnService turns;
     private final ConversationAdmission admission;
     private final ConversationTurnAccess turnRows;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final MeterRegistry meters;
     private final RunModelStarts models;
 
@@ -109,7 +110,7 @@ public class ConversationTurnStarter {
             llm = admission.admit(turn.getWorkspaceId(), accountId);
         } catch (ConversationRefusedException refused) {
             return decline(turn, refused.reason().userMessage());
-        } catch (LlmBudgetExhaustedException | LlmUnpricedUsageBlockedException blocked) {
+        } catch (LlmBudgetExhaustedException | LlmUnpricedUsageBlockedException | LlmBudgetNotChosenException blocked) {
             return decline(turn, Objects.requireNonNullElse(blocked.getMessage(), PERSON_DATA_HELD));
         }
         if (models.isPaused(llm.target())) {
@@ -156,7 +157,7 @@ public class ConversationTurnStarter {
         if (turnRows.find(turn.getWorkspaceId(), turn.getId()).isEmpty())
             throw new ConversationLeaseLostException(turn.getId(), turn.getAttempt());
         boolean writable = turnRows.findAccountId(turn.getWorkspaceId(), turn.getId())
-                .map(writeFence::holdForAccountWrite)
+                .map(account -> removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
                 .orElse(false);
         if (!writable) return false;
         turns.admit(turn.getWorkspaceId(), turn.getId(), turn.getAttempt(), turn.getRunId(), admitted.toJson());

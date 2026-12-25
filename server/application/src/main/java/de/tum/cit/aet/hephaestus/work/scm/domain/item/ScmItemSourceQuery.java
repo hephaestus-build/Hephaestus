@@ -3,9 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("SCM mirror changes fan out to each explicitly registered workspace item")
 public interface ScmItemSourceQuery extends Repository<Issue, Long> {
@@ -19,19 +22,27 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         SELECT p.id AS sourceId, p.repository.id AS repositoryId
         FROM PullRequest p JOIN p.closingIssues i
         JOIN RepositoryToMonitor pm ON pm.nameWithOwner = p.repository.nameWithOwner
-            AND monitor_covers_repository(pm.workspace.id, pm.nativeId, p.repository.nativeId, p.repository.provider.id) = true
+            AND monitor_covers_repository(pm.workspace.id, pm.nativeId, p.repository.nativeId, p.repository.providerId) = true
         JOIN RepositoryToMonitor im ON im.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(im.workspace.id, im.nativeId, i.repository.nativeId, i.repository.provider.id) = true
+            AND monitor_covers_repository(im.workspace.id, im.nativeId, i.repository.nativeId, i.repository.providerId) = true
         WHERE pm.workspace.id = :workspaceId AND im.workspace.id = :workspaceId
           AND i.id = :issueId AND p.deletedAt IS NULL AND i.deletedAt IS NULL
         ORDER BY p.repository.id, p.id
         """)
     List<LinkedWork> closingPullRequests(@Param("workspaceId") long workspaceId, @Param("issueId") long issueId);
 
-    @Query(
-            value = "SELECT workspace_id FROM repository_to_monitor WHERE name_with_owner=:name ORDER BY workspace_id",
-            nativeQuery = true)
-    List<Long> monitoredWorkspaces(@Param("name") String name);
+    /**
+     * The workspaces that monitor this path, or {@code workspaceId} alone if it does. Their monitors stay until the
+     * transaction ends: a removal that starts later waits and then finds what this transaction indexed, and one that
+     * committed before is not in the answer. NOWAIT, because a removal that runs now can wait for a row of the caller.
+     */
+    @Query(value = """
+        SELECT workspace_id FROM repository_to_monitor
+        WHERE name_with_owner=:name AND workspace_id=COALESCE(CAST(:workspaceId AS bigint), workspace_id)
+        ORDER BY workspace_id FOR KEY SHARE NOWAIT
+        """, nativeQuery = true)
+    @Transactional(propagation = Propagation.MANDATORY)
+    List<Long> claimMonitoringWorkspaces(@Param("name") String name, @Param("workspaceId") @Nullable Long workspaceId);
 
     interface LinkedWork {
         long getSourceId();

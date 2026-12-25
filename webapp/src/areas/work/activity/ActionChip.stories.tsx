@@ -37,10 +37,11 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("img", { name: "82 comments on code" })).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "1 issue opened" })).toBeVisible();
 		await userEvent.hover(canvas.getByText("11"));
+		// UI SDK takes `hidden` off before React writes `data-open`, so the query waits for both.
 		const tooltip = await screen.findByText("11 approvals", {
-			selector: "[data-slot=tooltip-content]",
+			selector: "[data-slot=tooltip-content][data-open]",
 		});
-		await expect(tooltip).toHaveAttribute("data-open");
+		await expect(tooltip).toBeVisible();
 	},
 });
 

@@ -65,10 +65,24 @@ public class JdbcPersonDataStore implements PersonDataContributor {
                                 .toList()) + ")";
     }
 
+    /**
+     * Native identities in this scope with the exact source origin that issued each subject.
+     * Join in the store's statement so selection, live export and erasure each see a single database snapshot.
+     */
+    public static String identitiesWithOrigins() {
+        return """
+                SELECT i.subject, i."teamId", lower(p.type) AS provider, p.server_url AS origin
+                FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("providerId" bigint, subject text, "teamId" text)
+                JOIN identity_provider p ON p.id = i."providerId"
+                """;
+    }
+
     public static Map<String, Object> parameters(PersonScope scope, ObjectMapper mapper) {
         return Map.of(
                 "derivedJobs",
                 new SqlArrayValue("uuid", scope.derivedJobIds().toArray()),
+                "derivedResults",
+                new SqlArrayValue("uuid", scope.derivedResultIds().toArray()),
                 "users",
                 new SqlArrayValue("bigint", scope.userIds().toArray()),
                 "conversations",
@@ -156,8 +170,13 @@ public class JdbcPersonDataStore implements PersonDataContributor {
 
     /** Erases the selected rows that still match the person when the statement runs ({@link StillMatchingErasure}). */
     protected final long eraseSelectedStillMatching(PersonDataSelection selection, PersonScope scope) {
+        return eraseSelectedWhere(selection, scope, predicate);
+    }
+
+    /** Erases the selected rows for which {@code condition} holds when the statement runs. */
+    protected final long eraseSelectedWhere(PersonDataSelection selection, PersonScope scope, String condition) {
         if (selection.rows().isEmpty()) return 0;
-        return eraseWhere(selection, scope, "(" + selected() + ") AND (" + predicate + ")");
+        return eraseWhere(selection, scope, "(" + selected() + ") AND (" + condition + ")");
     }
 
     protected long eraseIncludingCurrentMatches(PersonDataSelection selection, PersonScope frozenScope) {

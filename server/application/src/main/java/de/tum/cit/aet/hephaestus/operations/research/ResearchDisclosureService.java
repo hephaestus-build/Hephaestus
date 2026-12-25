@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit.Days;
 import de.tum.cit.aet.hephaestus.operations.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.BundledStandards;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -12,6 +11,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -38,10 +38,8 @@ public class ResearchDisclosureService {
     /** The bundled catalogue's location in the public source tree, resolvable at the exporting release. */
     static final String CATALOG_RESOURCE = "server/application/src/main/resources/practices/default-catalog.json";
 
-    private final RecoveredResearchPeriods periods;
-    private final ResearchDatasetSource source;
+    private final ResearchDatasetReader source;
     private final ResearchDisclosureRecorder recorder;
-    private final BundledStandards bundled;
     private final RunningRelease release;
     private final ResearchProperties research;
     private final JsonMapper mapper;
@@ -49,18 +47,14 @@ public class ResearchDisclosureService {
     private final SecureRandom random = new SecureRandom();
 
     public ResearchDisclosureService(
-            RecoveredResearchPeriods periods,
-            ResearchDatasetSource source,
+            ResearchDatasetReader source,
             ResearchDisclosureRecorder recorder,
-            BundledStandards bundled,
             RunningRelease release,
             ResearchProperties research,
             JsonMapper mapper,
             Clock clock) {
-        this.periods = periods;
         this.source = source;
         this.recorder = recorder;
-        this.bundled = bundled;
         this.release = release;
         this.research = research;
         this.mapper = mapper;
@@ -95,12 +89,11 @@ public class ResearchDisclosureService {
         Instant now = clock.instant();
         requireWindow(firstDay, lastDay);
         requireFutureUse(useUntil, now);
-        if (periods.overlaps(workspaceId, firstDay, lastDay.plusDays(1))) {
-            throw ResearchDisclosureRecorder.overlap();
-        }
         Instant from = firstDay.atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant to = lastDay.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 
+        // Refuses taken days before the dataset is read. The recorder checks again under the release lock.
+        recorder.requireUnusedDays(workspaceId, from, to);
         ResearchSnapshot snapshot = source.read(workspaceId, from, to);
         UUID datasetId = UUID.randomUUID();
         var assembled = ResearchDatasetAssembler.assemble(
@@ -110,7 +103,6 @@ public class ResearchDisclosureService {
                 to,
                 useUntil,
                 research.minPeople(),
-                bundled.bySlug(),
                 standardSource(),
                 ResearchPseudonyms.fresh(random));
         byte[] content = mapper.writeValueAsBytes(assembled.dataset());
@@ -151,6 +143,68 @@ public class ResearchDisclosureService {
 
     public void close(UUID datasetId, ResearchDisclosure.Closure closure, long adminId) {
         recorder.close(datasetId, closure, adminId, clock.instant());
+    }
+
+    public List<ResearchDisclosureRecorder.ReservedDays> reservedDays() {
+        return recorder.reservedDays();
+    }
+
+    public void reserveDays(long workspaceId, Days days, long adminId) {
+        requireReservable(days);
+        recorder.reserveDays(workspaceId, days, adminId);
+    }
+
+    /** @param keep the parts that stay reserved; empty makes every one of these days available */
+    public void narrowReservedDays(long workspaceId, Days reserved, List<Days> keep, long adminId) {
+        requireReservable(reserved);
+        for (Days part : keep) {
+            requireReservable(part);
+            boolean startsEarlier = reserved.firstDay() != null
+                    && (part.firstDay() == null || part.firstDay().isBefore(reserved.firstDay()));
+            if (startsEarlier || part.lastDay().isAfter(reserved.lastDay())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Keep only days that are reserved now. Reserve other days separately.");
+            }
+        }
+        if (coversAll(reserved, keep)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "These are all the reserved days. Keep only a part of them.");
+        }
+        recorder.narrowReservedDays(workspaceId, reserved, keep, adminId);
+    }
+
+    /** @param parts lie inside {@code period} */
+    private static boolean coversAll(Days period, List<Days> parts) {
+        LocalDate uncovered = beginning(period);
+        for (Days part : parts.stream()
+                .sorted(Comparator.comparing(ResearchDisclosureService::beginning))
+                .toList()) {
+            if (beginning(part).isAfter(uncovered)) {
+                return false;
+            }
+            LocalDate next = part.lastDay().plusDays(1);
+            uncovered = next.isAfter(uncovered) ? next : uncovered;
+        }
+        return uncovered.isAfter(period.lastDay());
+    }
+
+    private static LocalDate beginning(Days days) {
+        LocalDate first = days.firstDay();
+        return first == null ? LocalDate.MIN : first;
+    }
+
+    /** Recovery reserves days up to the one after a release, so tomorrow is the latest day that can be reserved. */
+    private void requireReservable(Days days) {
+        LocalDate first = days.firstDay();
+        if (days.lastDay()
+                        .isAfter(LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC)
+                                .plusDays(1))
+                || days.lastDay().isBefore(LocalDate.EPOCH)
+                || (first != null && (first.isBefore(LocalDate.EPOCH) || first.isAfter(days.lastDay())))) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Choose days from 1970 through tomorrow, with the first day on or before the last day.");
+        }
     }
 
     ResearchDataset.StandardSource standardSource() {

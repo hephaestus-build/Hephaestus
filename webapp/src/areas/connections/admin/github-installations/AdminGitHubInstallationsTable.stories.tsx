@@ -1,54 +1,60 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+import type { GitHubInstallation } from "@/api/types.gen";
 import { STORY_NOW } from "@/stories/story-clock";
 
 import { AdminGitHubInstallationsTable } from "./AdminGitHubInstallationsTable";
 
 const at = new Date(STORY_NOW);
 
-const pending: GitHubInstallationRequest = {
+const pending: GitHubInstallation = {
 	installationId: 101,
 	accountLogin: "octo-org",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "PENDING",
+	waitsFor: "APPROVAL",
+	joinsWorkspace: false,
 	receivedAt: at,
 };
 
-const declined: GitHubInstallationRequest = {
+const declined: GitHubInstallation = {
 	installationId: 102,
 	accountLogin: "mona",
-	accountKind: "USER",
+	accountType: "USER",
 	status: "DECLINED",
+	joinsWorkspace: false,
 	receivedAt: at,
 	decidedAt: at,
 };
 
-const adopted: GitHubInstallationRequest = {
+const adopted: GitHubInstallation = {
 	installationId: 103,
 	accountLogin: "design-lab",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "ADOPTED",
+	joinsWorkspace: false,
 	receivedAt: at,
 	decidedAt: at,
 	workspaceSlug: "design-lab",
 };
 
 /** A personal account's adopted installation whose workspace was deleted: its login is removed. */
-const removedPersonalAccount: GitHubInstallationRequest = {
+const removedPersonalAccount: GitHubInstallation = {
 	installationId: 105,
-	accountKind: "USER",
+	accountType: "USER",
 	status: "ADOPTED",
+	joinsWorkspace: false,
 	receivedAt: at,
 	decidedAt: at,
 };
 
-const adoptedWorkspaceDeleted: GitHubInstallationRequest = {
+const adoptedWorkspaceDeleted: GitHubInstallation = {
 	installationId: 104,
 	accountLogin: "old-course",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "ADOPTED",
+	joinsWorkspace: false,
 	receivedAt: at,
 	decidedAt: at,
 };
@@ -98,10 +104,40 @@ export const Default = meta.story({
 		await expect(within(removedRow).getByText("Workspace deleted")).toBeVisible();
 		// Statuses and account types in words, never the constants the wire carries.
 		canvas.getByText("Waiting for approval");
+		await expect(canvas.queryByText("Already has a workspace")).toBeNull();
 		within(declinedRow).getByText("Personal account");
 		await expect(
 			canvas.queryByText(/^(?:PENDING|DECLINED|ADOPTED|USER|ORGANIZATION)$/u),
 		).toBeNull();
+	},
+});
+
+/**
+ * An installation on an account that already has a workspace needs no approval. The row says so, because adopting
+ * it continues that workspace instead of creating one.
+ */
+export const WaitingForAConnection = meta.story({
+	args: {
+		installations: [{ ...pending, waitsFor: "CONNECTION", joinsWorkspace: true }],
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Waiting for a connection");
+		canvas.getByText("Already has a workspace");
+		await expect(
+			canvas.getByRole("button", { name: "Adopt the installation on octo-org" }),
+		).toBeEnabled();
+	},
+});
+
+/** The server refuses an adoption while the organization's workspace is being deleted, so only Decline is offered. */
+export const WaitingForADeletion = meta.story({
+	args: { installations: [{ ...pending, waitsFor: "DELETION" }] },
+	play: async ({ canvas }) => {
+		canvas.getByText("Waiting for a deletion");
+		await expect(canvas.queryByRole("button", { name: /Adopt/u })).toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: "Decline the installation on octo-org" }),
+		).toBeEnabled();
 	},
 });
 

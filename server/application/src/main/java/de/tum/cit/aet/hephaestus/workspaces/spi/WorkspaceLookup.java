@@ -13,9 +13,6 @@ public interface WorkspaceLookup {
     /** The workspace, unlocked, for a source provider's sync to hand on. */
     Optional<Workspace> find(long workspaceId);
 
-    /** The active workspaces. */
-    List<Workspace> active();
-
     /** Contexts for system work in active team workspaces. */
     List<WorkspaceContext> activeContexts();
 

@@ -5,7 +5,7 @@ page_type: feature
 ---
 
 Connect Slack so that members can talk with Hephaestus in direct messages, and choose the channels that Hephaestus reads.
-Connect Outline so that practice reviews can use your design documents and decision records.
+Connect Outline so that Hephaestus can use your design documents and decision records in its answers in the app, and can review the documents themselves.
 Workspace admins and owners do these tasks under **Administration → Integrations**.
 
 ## What connects to a workspace
@@ -30,6 +30,24 @@ Workspace admins see their connections under **Administration → Integrations**
   alt="The Integrations page: GitHub shows Healthy and a recent sync. Slack and Outline show Not connected, each with a Connect button."
 />
 
+## What each integration can do
+
+A workspace can connect GitHub, GitLab, Slack, and Outline.
+No workspace connects to Figma: each person pairs the plugin with their own account.
+
+Where the answer is no, the table says why.
+
+| What Hephaestus can do | GitHub | GitLab | Slack | Outline | Figma |
+| --- | --- | --- | --- | --- | --- |
+| Hear about changes as they happen | Yes | Yes | Yes | Yes | No. A person submits each selection, so Figma reports no changes. |
+| Renew its own access | Yes | Yes | No. The Slack app uses a token that does not expire. | No. Hephaestus cannot renew an Outline API key. A workspace admin replaces it. | No. Hephaestus stores no Figma token for a workspace. |
+| Post feedback on the work | Yes | Yes | No. Hephaestus posts no feedback in a thread that it reviewed. | No. Hephaestus only reads Outline documents. | No. Feedback appears in the plugin. The file can hold a button and a source key, but no feedback. |
+| Post feedback on a line | Yes | Yes | No. A Slack message has no lines to comment on. | No. Hephaestus only reads Outline documents. | No. A Figma selection has no lines to comment on. |
+| Write messages | No. Hephaestus answers in comments and sends no other messages on GitHub. | No. Hephaestus answers in comments and sends no other messages on GitLab. | Yes | No. Outline has no conversations. | No. Figma has no conversations. |
+
+For GitHub, Hephaestus renews its access only when the workspace uses the GitHub App.
+If your workspace uses a GitHub personal access token or a GitLab access token, replace the token before it expires.
+
 ## Slack and Outline in a workspace
 
 Your instance operator turns on Slack and Outline for the whole instance.
@@ -43,7 +61,11 @@ The workspace connection does not change the AI choice of a member.
 
 An Outline connection mirrors the collections that you choose.
 Hephaestus reads them and posts no feedback in Outline.
-It writes to Outline only to manage its own webhook subscription.
+Any member of the workspace can get content from these collections in an answer, even if they cannot open them in Outline.
+Add only collections that the whole workspace may read.
+A review of a pull request, a merge request or an issue does not read Outline documents.
+
+Hephaestus writes to Outline only to manage its own webhook subscription.
 It tries to add the subscription when you connect, and it can replace it while the connection is active.
 When you disconnect, it asks Outline to remove the subscription.
 
@@ -73,7 +95,7 @@ Hephaestus posts a visible announcement in the channel.
 While Slack confirms the announcement, the channel shows **Activating**, and Hephaestus reads no messages.
 When Slack confirms it, the channel shows **Monitoring**.
 Hephaestus then reads the channel's messages, including earlier ones within the [message retention period](../admin/data-retention.mdx).
-Hephaestus adds only full members of the Slack team to the workspace through channel monitoring.
+Hephaestus adds only full members of the Slack workspace to your Hephaestus workspace through channel monitoring.
 It skips messages from guests.
 
 It reads earlier messages in the background, within Slack's request limits.
@@ -92,10 +114,17 @@ An announcement that Slack is already posting can still appear, but monitoring s
 Hephaestus posts no practice feedback in monitored channels or their threads.
 A review of a channel thread records its observations on the Practice profile of the author.
 Hephaestus writes no feedback about a thread.
+In an answer in the app, Hephaestus uses a thread only for people who wrote in it.
 
 In the actions menu of a channel, **Pause** stops reading and **Resume** starts again.
 Messages from the pause stay unread.
+
 **Remove and erase…** removes the channel and erases the messages that Hephaestus stored from it.
+It also erases the answers from Hephaestus that could have used those messages.
+Hephaestus does not record which channel an answer used.
+So everyone in the workspace can lose answers from after you activated the channel, up to 400 days back unless your operator sets another period.
+Everyone keeps their own questions.
+
 Replies that Hephaestus already sent in Slack direct messages stay in Slack.
 If you see a channel message in an older reply, ask your instance admin to delete the reply.
 If you add and activate the channel again, Hephaestus reads its earlier messages again.
@@ -114,17 +143,27 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 
 ## Connect Outline
 
-1. In Outline, create an API key for a dedicated bot user under **Settings → API Keys**.
+1. In Outline, create an API key for a dedicated bot user under **Settings → API keys**.
 2. In Hephaestus, under **Administration → Integrations**, open **Outline**.
 3. Enter the address of your Outline in **Server URL**.
-4. Enter the key in **API token**.
+4. Enter the key in **API key**.
 5. Select **Connect Outline**.
 6. Select **Add collection**.
-7. Select the collections to mirror, then select the **Add** button.
+7. Choose only collections that the whole workspace may read. Select the collections to mirror, then select the **Add** button.
 
 The documents of each collection appear after its first sync.
 In the actions menu of a collection, **Pause** and **Resume** stop and start its sync.
-**Remove and erase…** removes the collection and erases its mirrored documents.
+**Remove and erase…** removes the collection. It erases its mirrored documents, the feedback on them and each answer that used them.
+A result about other work that quotes a document stays.
+A collection that someone deletes in Outline stays in the list as **Deleted in Outline**, without its documents, until you remove it.
+
+A workspace holds one Outline connection at a time.
+To use another Outline server or team, disconnect the current one first.
+The disconnect erases its mirrored documents, the practice results and feedback that came from them, and the answers from Hephaestus that used them.
+
+If your Outline has a new address, ask your instance operator to approve it and to keep the old one approved.
+Then disconnect Outline.
+You can connect there after Hephaestus has tried to remove its webhook from the old address. This can take up to an hour.
 
 Your instance operator approves each Outline address.
 If Hephaestus does not accept your address, ask your instance operator to approve it.
@@ -135,60 +174,142 @@ Outline API keys do not renew.
 The **Outline** page shows when the key expires, and says so when Outline no longer accepts it.
 Replace the key on the connection you have. Do not use **Disconnect Outline**, which erases the mirror.
 
-1. In Outline, create an API key for the same Outline team under **Settings → API Keys**.
+1. In Outline, create an API key in the same Outline workspace under **Settings → API keys**.
 2. In Hephaestus, under **Administration → Integrations**, open **Outline**.
 3. Enter the key in **Replace API key**, then select **Replace key**.
 4. Check that the page shows **Outline accepts this key**.
-5. Select **Sync now** and check that the collections refresh.
-6. Revoke the old key in Outline.
+5. Revoke the old key in Outline.
 
 The connection, its collections and its mirrored documents stay.
-Hephaestus refuses a key of another Outline team.
-**Replace API key** shows only while the connection is active. Resume a suspended connection first.
+If Outline no longer accepted the old key, Hephaestus starts a sync by itself.
+Hephaestus refuses a key of another Outline workspace.
+**Replace API key** shows only while the connection is active.
+
+## When a connection needs attention
+
+When something is wrong with an active connection, its card under **Administration → Integrations** says what happened and what to do.
+The page of the integration shows the same notice.
+When Hephaestus recorded the time, the notice also says when it found the problem.
+The health badge then shows **Degraded**, or **Failed** if the last sync failed.
+If more than one thing is wrong, you see the one to fix first.
+If someone suspends the GitHub App, Hephaestus suspends the workspace instead: [resume it](./workspace#resume-a-suspended-workspace).
+
+| The notice says | What to do |
+| --- | --- |
+| The stored token or API key cannot be read | Replace the token or key, or reconnect Slack. If the server key was changed by mistake, ask your instance operator to restore it. |
+| GitHub, GitLab or Outline no longer accepts the token or key | [Replace the token](./workspace#replace-a-refused-token), or [replace the Outline API key](#replace-the-outline-api-key). |
+| Another workspace uses the same GitLab token | Create a separate token for this workspace in GitLab, then [replace the token](./workspace#replace-a-refused-token). |
+| Slack did not confirm this token | If someone removed the app in Slack, select **Disconnect Slack**. If not, [reconnect Slack](#reconnect-slack), or ask your instance operator to check [the allowed addresses of the Slack app](/admin/connect-slack#undo). |
+| The GitLab token is about to expire | [Replace the token](./workspace#replace-a-refused-token) before it expires. |
+| New work shows only after a sync, or new work in some projects does | For GitLab, [give the token more access](#gitlab-shows-new-work-shows-only-after-a-sync). For Outline, check that the owner of the API key can manage webhooks. If they can, ask your instance operator to check the server log. |
+| New work shows only after a sync, because the webhook uses another address | Ask your instance operator which address is right. |
+| GitLab reported a failed webhook delivery | Ask your instance operator to fix it, then test the webhook again in GitLab. |
+
+Hephaestus finds a refused Outline key at the next sync.
 
 ## Disconnect an integration
 
 Disconnecting erases the data that Hephaestus stored for the integration in this workspace.
-Reconnecting does not restore it, and starts a new first sync.
+You cannot undo it. Reconnecting does not restore the erased practice results and feedback, and starts a new first sync.
+Access ends first, then Hephaestus erases the data.
+If the erasure does not finish, Hephaestus tries again every ten minutes.
+Until then, you cannot connect the integration again, and its page says that Hephaestus still erases the data.
 
-| Integration | Hephaestus erases | Hephaestus removes at the provider |
-| --- | --- | --- |
-| GitHub | The repository mirror and the work synced from it | The GitHub App installation. This happens when GitHub is disconnected through the API, or when an owner deletes the workspace. For a token-managed workspace, revoke the token in GitHub yourself. |
-| GitLab | The repository mirror and the work synced from it | The group webhook, or the webhook of each project. Revoke the access token in GitLab yourself. |
-| Slack | Stored messages, threads, channels and their consent records. Every question from Slack and its answer. | The bot token, if no other Hephaestus workspace uses the same Slack workspace |
-| Outline | Mirrored documents, collections and document events | The webhook subscription. Revoke the API key in Outline yourself. |
+| Integration | Hephaestus erases | Hephaestus removes at the provider | You still do |
+| --- | --- | --- | --- |
+| GitHub | The issues, pull requests, comments and commits. The followed repositories and who can read them. Teams and memberships from GitHub. The activity history of the workspace. | The GitHub App installation, if the workspace uses the app | For a token-managed workspace, revoke the token in GitHub. |
+| GitLab | The issues, merge requests, comments and commits. The followed projects and who can read them. Teams and memberships from GitLab. The activity history of the workspace. | The group webhook, or the webhook of each project. The access token, if it is a group or project access token that no other workspace uses. | Revoke any other access token in GitLab, if no other workspace uses it. The dialog says if you need to. |
+| Slack | Stored messages and threads. The list of monitored channels. Every question from Slack and its answer. Each person's permission to use their personal context in Slack. | The bot token, if no other Hephaestus workspace uses the same Slack workspace | Remove the Hephaestus app in Slack if no other workspace uses it. |
+| Outline | Mirrored documents and the list of collections | The webhook subscription | Revoke the API key in Outline. |
 
 Hephaestus also erases the practice results and the feedback that came from this data.
-Repositories, messages, and documents at the provider stay.
-So does feedback that Hephaestus already posted on pull requests and merge requests.
+It erases its answers that used the erased Outline documents or feedback.
+After a Slack disconnect, it erases every answer that could have used a Slack message.
+A person can lose answers that used their own direct messages with Hephaestus in Slack.
+Everyone in the workspace can lose answers from after the first channel was activated, up to 400 days back unless your operator sets another period.
 
-To disconnect GitLab, Slack or Outline:
+This stays:
 
-1. Under **Administration → Integrations**, open **GitLab**, **Slack** or **Outline**.
-2. Select **Disconnect GitLab…**, **Disconnect Slack…** or **Disconnect Outline…**.
-3. Read the dialog, then select **Disconnect GitLab**, **Disconnect Slack** or **Disconnect Outline**.
+- Repositories, messages, and documents at the provider, with the feedback that Hephaestus already posted there
+- The workspace, its members, its practices, and all other messages in conversations with Hephaestus
+- The practice results and feedback about work in other tools
+- The record that a review ran, and the history of the connection
+- For GitHub and GitLab, synced work that another workspace also uses
+- For Slack, each person's choice about their channel messages, and the record of who activated or removed a channel
 
-Disconnect shows only while the connection is active. Resume a suspended connection first.
-To use GitLab again, [reconnect it with a new token](./workspace#replace-a-refused-token).
+After you connect again, set up what the disconnect erased:
+
+- **GitHub**: if the workspace uses a token, add each repository again.
+- **GitLab**: if you used selected projects, select them again.
+- **Slack**: add and activate each channel again.
+- **Outline**: add each collection again.
+
+To disconnect GitHub, GitLab, Slack or Outline:
+
+1. Under **Administration → Integrations**, open the integration.
+2. Select its disconnect button, for example **Disconnect GitHub…**.
+3. Read what is erased, what stays and what you still do. Then confirm, for example with **Disconnect GitHub**.
+
+The dialog closes, and the button shows that the disconnect runs. If it fails, a message says why, and you can try again.
+
+Disconnect shows only while the connection is active.
+
+To use GitHub or GitLab again, open its page under **Administration → Integrations**:
+
+- **GitHub with the app**: select **Reconnect GitHub** and install the app again on the same organization or account. You must own it. Hephaestus refuses an installation on another one. If it stored no ID of the account, it also refuses the same account under a new name. To connect it, give the account its old name back on GitHub first.
+- **GitHub or GitLab with a token**: enter a new token of the same organization, account or group. Then select **Reconnect GitHub** or **Reconnect GitLab**. The page names the organization, account or group.
+
+If the GitHub organization or account gets a new name, a workspace that uses a token keeps the old name until you reconnect GitHub. Then Hephaestus finds the account by its ID and takes the new name. Hephaestus stores this ID when a workspace is created or reconnected with a GitHub token, and when it syncs the members of an organization. Without the ID, Hephaestus looks only for the old name.
+
+While the workspace is suspended, you cannot disconnect an integration. You have these ways:
+
+1. [Resume the workspace](./workspace#resume-a-suspended-workspace), then disconnect the integration. If GitHub suspended the app, end the suspension in the GitHub settings of the organization or account first. You cannot resume a [closed workspace](./workspace#a-closed-workspace).
+2. For Slack, remove the Hephaestus app in Slack. When Slack confirms the removal, Hephaestus erases the Slack data 7 days later. If Slack does not confirm it, resume the workspace and disconnect Slack.
+3. Ask an owner to [delete the workspace](./workspace#delete-a-workspace).
+
+A token or key that you revoke in GitHub, GitLab or Outline erases nothing.
 
 To replace only the Slack token, use [Reconnect Slack](#reconnect-slack) instead.
+If someone removes the Hephaestus app in Slack, or Slack revokes its token, Hephaestus asks Slack if the token has ended.
+When Slack confirms it, Hephaestus disconnects Slack at once and stops using the Slack data of the workspace.
+It erases the same Slack data as a disconnect 7 days after Slack told it about the removal.
+It emails the workspace admins who receive integration alerts, and the **Slack** page shows the date.
+Hephaestus does this also while the workspace is suspended.
+
+If Slack does not accept the token and does not say that it has ended, Hephaestus cannot know if the app was removed.
+The **Slack** page then shows **Token not confirmed**.
+Hephaestus stops using the Slack data and emails the same admins.
+This alone erases nothing.
+Messages are still deleted when their retention period ends.
+
+Hephaestus asks Slack again every 10 minutes and uses the data again when Slack accepts the token.
+If someone removed the app, select **Disconnect Slack**, which erases the data now.
+If not, reconnect Slack, or ask your instance operator to check [the allowed addresses of the Slack app](/admin/connect-slack#undo).
+
+Until that date, an admin can:
+
+- **Keep the data.** Select **Connect Slack** and choose the same Slack workspace.
+- **Erase the data now.** Select **Erase now**, read the dialog, and confirm.
+
+To connect a different Slack workspace before that date, erase the data first.
+If the workspace is suspended, resume it before you do any of this.
+
 If your instance operator turned the integration off, you cannot disconnect it until it is on again.
 
-**Administration → Integrations** has no disconnect for GitHub.
+To stop using GitHub but keep the workspace open, disconnect it in Hephaestus. Do not uninstall the app on GitHub.
 If you uninstall the Hephaestus GitHub App that the workspace uses on GitHub, Hephaestus closes the workspace.
-If GitHub was disconnected before, or the workspace uses another GitHub installation or GitLab now, the uninstall changes nothing.
+If you disconnected GitHub first, or the workspace uses another GitHub installation or GitLab now, the uninstall changes nothing.
 
 A closed workspace syncs nothing, and its members cannot open it. Its data stays.
-If the workspace belongs to a GitHub organization, install the app again on that organization to reopen it.
-A workspace of a personal GitHub account does not reopen: a new installation there makes a new workspace.
+To reopen it, install the app again on the same GitHub organization or personal account ([when this does not work](./workspace#a-closed-workspace)).
 To remove its data, an owner deletes the workspace in **Administration → Settings**, or has it erased in 30 days ([A closed workspace](./workspace#a-closed-workspace)).
 
-## Provider removals [#confirm-a-provider-removal]
+## Provider resource cleanup [#confirm-a-provider-removal]
 
-When a connection ends, Hephaestus removes what it created at the provider.
+Hephaestus removes the webhooks and access that it created at a provider and no longer needs, for example when a connection ends.
 If Hephaestus cannot be sure that a removal finished, it blocks the old resource, so that a new connection cannot use it.
-Each integration page lists these blocks under **Provider removals**.
-Only an instance admin can release a block, as [Provider removals](/admin/instance-admin#provider-removals) describes.
+Each integration page lists these blocks under **Provider resource cleanup**.
+Only an instance admin can release a block, as [Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) describes.
 Releasing a block does not restore erased work.
 
 ## Troubleshooting
@@ -202,15 +323,39 @@ Ask them to follow [Connect Slack](/admin/connect-slack) or [Connect Outline](/a
 
 Read [A connection shows a sync error](./workspace#a-connection-shows-a-sync-error).
 
+### Integrations says "Hephaestus could not handle some events"
+
+GitHub, GitLab, Slack or Outline reported a change, and Hephaestus stopped trying to handle it.
+What the event reported can be missing in your workspace.
+
+Select **Sync now** on the integration first.
+It reads your work from the tool again, so it brings back most changes.
+It can miss something that was deleted, such as a comment, and it does not answer a message to Hephaestus.
+For those, replay the event:
+
+1. In the warning, select **Review failed events**.
+2. Give your instance operator the number and the error type of the event. They look for the cause in the server log.
+3. When the cause is fixed, select **Replay**.
+
+If the event fails again, the page marks it as **Failed again**.
+Hephaestus deletes a failed event 30 days after it failed, unless your instance operator changed this time.
+The warning stays until you replay the event or Hephaestus deletes it, also after a sync.
+If the page says "We could not check for failed events", select **Retry**.
+
 ### GitLab shows "New work shows only after a sync"
 
-GitLab refused every webhook that Hephaestus tried to register.
+Hephaestus could not confirm the webhook that sends new work from GitLab. GitLab refused it, or did not answer.
 Hephaestus still syncs your GitLab work, but changes show only after the scheduled sync or **Sync now**.
+For some projects, the title is "New work in some projects shows only after a sync".
+For one project, it is "New work in 1 project shows only after a sync".
+In both cases, only the webhooks of these projects are affected, and changes there may show only after a sync.
 
 1. In GitLab, give the account of the workspace token the Owner role on the group.
    GitLab Community Edition and the Free tier have no group webhooks.
    There, the Maintainer role on each project is enough, and Hephaestus adds a webhook to each project.
-2. Wait up to 6 hours: Hephaestus then tries again.
-   The notice goes away when a webhook works.
+2. Wait up to an hour: Hephaestus then tries again. If you enter a new token, it tries at once.
+   The notice goes away when each project has a webhook, and a sync then brings the changes that you missed.
+3. If the notice names a project that you do not need, stop monitoring the project.
+4. If the notice stays, ask your instance operator to check the server log.
 
 Your instance operator can read more in [GitLab without group webhooks](/admin/connect-gitlab#gitlab-without-group-webhooks).

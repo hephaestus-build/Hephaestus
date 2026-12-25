@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
@@ -66,6 +67,7 @@ public class ScmWorkspaceController {
         return ResponseEntity.ok(repositories);
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/repositories")
     @Operation(summary = "Add a repository to a workspace monitor list")
     @ApiResponse(responseCode = "201", description = "Repository added to the monitor list")
@@ -105,12 +107,11 @@ public class ScmWorkspaceController {
     @DeleteMapping("/repositories/stopped/{repositoryItemId}")
     @Operation(summary = "Remove the synced work a workspace keeps from a stopped GitLab project")
     @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "STOPPED_PROJECT_WORK")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeStoppedGitLabProject(
             WorkspaceContext workspaceContext, @PathVariable long repositoryItemId, @RequestParam UUID stopReceipt) {
-        gitLabStoppedProjectService.removeStoppedProject(
-                workspaceContext.id(), repositoryItemId, stopReceipt, CurrentAccount.requireId());
+        gitLabStoppedProjectService.removeStoppedProject(workspaceContext.id(), repositoryItemId, stopReceipt);
     }
 
     @GetMapping("/repositories/selection")
@@ -127,12 +128,12 @@ public class ScmWorkspaceController {
             summary = "Choose whether a GitLab workspace follows every project of its group or only the projects"
                     + " it monitors")
     @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PROJECT_SELECTION")
     public ResponseEntity<GitLabRepositorySelectionDTO> updateGitLabRepositorySelection(
             WorkspaceContext workspaceContext, @Valid @RequestBody GitLabRepositorySelectionDTO request) {
         return ResponseEntity.ok(
                 new GitLabRepositorySelectionDTO(gitLabRepositorySelectionService.updateGitLabRepositorySelection(
-                        workspaceContext, request.repositorySelection(), CurrentAccount.requireId())));
+                        workspaceContext, request.repositorySelection())));
     }
 
     @GetMapping("/users")

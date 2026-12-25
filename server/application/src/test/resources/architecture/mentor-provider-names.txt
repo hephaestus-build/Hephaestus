@@ -17,16 +17,11 @@ field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn$Surface#SLA
 field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService$Question#slackTs | The question carries its message timestamp into the turn.
 field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationUsedSourceDTO$ContextDocument#OUTLINE_DOCS | The source contract identifies the Outline document collection.
 field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationUsedSourceDTO$ContextDocument#SLACK_CONVERSATIONS | The source contract identifies the Slack conversation collection.
-field de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog#outline | The privacy catalog must locate stored Outline context.
 field de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataStore#OUTLINE_SOURCES | The copy inventory identifies tool results from Outline.
 field de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataStore#outline | The copy store resolves Outline data for erasure.
 field de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion#SLACK_PARTLY | The completion of a turn names a reply that Slack took only in part.
 field de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion#SLACK_UNCERTAIN | The completion of a turn names a reply whose delivery Slack did not confirm.
 field de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization#SLACK | Authorization checks the existing Slack binding.
-field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Reason#SLACK_REPLY | Contact policy distinguishes replies from unsolicited notices.
-field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Route#SLACK_DM | The contact route identifies a direct message.
-field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Transport#SLACK_DM | The transport code identifies direct messages.
-field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Transport#SLACK_NOTICE | The transport code distinguishes notices from direct replies.
 field de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace$Kind#SLACK_DM | A stored place distinguishes a direct message history.
 field de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace$Kind#SLACK_DM_THREAD | A stored place distinguishes a thread from its parent history.
 field de.tum.cit.aet.hephaestus.mentor.runtime.MentorSource$Transport#SLACK | The source records the original transport for later lookup.

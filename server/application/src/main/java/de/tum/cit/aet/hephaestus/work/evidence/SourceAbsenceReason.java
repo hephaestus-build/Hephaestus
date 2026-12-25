@@ -33,6 +33,4 @@ public enum SourceAbsenceReason {
      * stored its current words yet.
      */
     WORDS_ERASED,
-    /** {@code COLLECTION_ERROR}: the collector failed; the source's true content is unknown. */
-    PROVIDER_FAILURE,
 }

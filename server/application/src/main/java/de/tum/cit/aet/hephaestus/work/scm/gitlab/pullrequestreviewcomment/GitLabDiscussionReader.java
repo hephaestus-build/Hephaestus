@@ -1,23 +1,26 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -26,7 +29,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class GitLabDiscussionReader implements ScmDiscussionSource {
     private final GitLabGraphQlClientProvider clients;
-    private final GitLabProperties properties;
+    private final GitLabSyncProperties properties;
     private final GitLabProjectAdmission admission;
     private final GitLabDiscussionSyncService discussions;
     private final GitLabNoteSyncService notes;
@@ -38,46 +41,51 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
     }
 
     @Override
-    public Outcome read(long workspaceId, Target target) {
-        if (clients.isRateLimitCritical(workspaceId)) return Outcome.RATE_LIMITED;
+    public ScmDiscussionRead read(long workspaceId, Target target) {
         // The merge request sync needs the repository and its provider after the query closes.
         Issue work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
-        if (work == null || !target.equals(Target.of(work))) return Outcome.NOT_ADMITTED;
+        if (work == null || !target.equals(Target.of(work))) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
         var repository = work.requireRepository();
         var read = admission.capture(workspaceId, repository).orElse(null);
-        if (read == null) return Outcome.NOT_ADMITTED;
+        if (read == null) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
         if (work instanceof PullRequest pull) {
             try {
                 return discussions
                         .syncDiscussionsForMergeRequest(workspaceId, repository, target.number(), pull, read)
-                        .outcome();
+                        .read();
             } catch (RefusedReviewRetry.Failed missing) {
-                return Outcome.NOTE_NOT_STORED;
+                return ScmDiscussionRead.of(Outcome.NOTE_NOT_STORED);
             }
         }
-        var response = clients.forScope(workspaceId)
-                .documentName("GetIssueNotes")
-                .variable("fullPath", target.repositoryPath())
-                .variable("iid", String.valueOf(target.number()))
-                .variable("first", 50)
-                .execute()
-                .block(properties.graphqlTimeout());
-        if (response == null) return Outcome.PROVIDER_ERROR;
-        if (!response.isValid() || !response.getErrors().isEmpty())
-            return ScmGraphQlRead.rateLimited(response) ? Outcome.RATE_LIMITED : Outcome.PROVIDER_ERROR;
+        ClientGraphQlResponse response;
+        try {
+            response = ScmGraphQlRead.execute(clients.forScope(workspaceId, properties.graphqlTimeout())
+                    .documentName("GetIssueNotes")
+                    .variable("fullPath", target.repositoryPath())
+                    .variable("iid", String.valueOf(target.number()))
+                    .variable("first", 50));
+        } catch (ProviderReply.ThrottleException limited) {
+            return ScmDiscussionRead.failed(limited);
+        }
+        if (response == null) return ScmDiscussionRead.providerError("no response");
+        String refusal = ScmGraphQlRead.refusal(response);
+        if (refusal != null) return ScmDiscussionRead.providerError(refusal);
         if (!("gid://gitlab/Issue/" + work.getNativeId())
-                .equals(response.field("project.issue.id").getValue())) return Outcome.NOT_ADMITTED;
+                .equals(response.field("project.issue.id").getValue()))
+            return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
         String path = "project.issue.notes";
         if (!(response.field(path + ".pageInfo.hasNextPage").getValue() instanceof Boolean more))
-            return Outcome.PROVIDER_ERROR;
-        if (more) return Outcome.PARTIAL_MORE_PAGES;
+            return ScmDiscussionRead.providerError("unreadable notes.pageInfo.hasNextPage");
+        if (more) return ScmDiscussionRead.of(Outcome.PARTIAL_MORE_PAGES);
         var field = response.field(path + ".nodes");
-        if (!(field.getValue() instanceof List<?>)) return Outcome.PROVIDER_ERROR;
+        if (!(field.getValue() instanceof List<?>)) return ScmDiscussionRead.providerError("unreadable notes.nodes");
         var nodes = field.toEntityList(new ParameterizedTypeReference<Map<String, Object>>() {});
         if (!(response.field(path + ".count").getValue() instanceof Integer count) || count != nodes.size())
-            return Outcome.COUNT_MISMATCH;
-        return admission
+            return ScmDiscussionRead.of(Outcome.COUNT_MISMATCH);
+        return ScmDiscussionRead.of(admission
                 .write(read, () -> {
+                    // Locked before the authors below, in the order the note webhook and the issue sync take the locks.
+                    issues.lockByRepositoryIdAndNumber(target.repositoryId(), target.number());
                     boolean internal = false;
                     boolean refused = false;
                     for (var node : nodes) {
@@ -96,6 +104,6 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
                             != 1) return Outcome.NOT_ADMITTED;
                     return Outcome.forNotes(unstored);
                 })
-                .orElse(Outcome.NOT_ADMITTED);
+                .orElse(Outcome.NOT_ADMITTED));
     }
 }

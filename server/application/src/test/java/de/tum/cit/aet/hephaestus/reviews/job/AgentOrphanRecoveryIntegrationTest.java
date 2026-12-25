@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -59,11 +60,12 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentReposit
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -101,6 +103,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -131,6 +134,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.nio.charset.StandardCharsets;
@@ -331,7 +335,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        workspace = workspaceRepository.save(TestEntities.activeWorkspace("orphan-recovery-ws"));
+        workspace = TestEntities.activeWorkspace("orphan-recovery-ws");
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspace = workspaceRepository.save(workspace);
 
         LlmConnection connection = connectionRepository.save(LlmCatalogTestFixtures.connection("orphan-recovery"));
         instanceModel =
@@ -579,10 +585,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             case "suppressed person" -> {
                 keepOriginalInputs(jobId, 0, "READY", "COMPLETE", fresh);
                 jdbc.update(
-                        "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind) VALUES"
+                        "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES"
                                 + " (?,?,?,'','ERASED')",
                         UUID.randomUUID(),
-                        requireNonNull(developer.getProvider()).getId(),
+                        developer.getProviderId(),
                         "100");
             }
             case "receipt not indexing its copies" -> keepOriginalInputs(jobId, 0, "READY", "UNKNOWN", fresh);
@@ -645,14 +651,30 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("narrowed-before", Instant.now(), 0);
         // A sandbox reads only once its attempt's execution started; the claim bound the review's items to its job.
         UUID reviewId = jobRepository.findById(jobId).orElseThrow().getReviewId();
-        jdbc.update("UPDATE review_job SET execution_started_at = now() WHERE id = ?", jobId);
+        jdbc.update(
+                "UPDATE review_job SET execution_started_at = now(), output = '{\"rawOutput\": \"{}\"}',"
+                        + " measured_status = 'FAILED', measured_error = 'An earlier error.' WHERE id = ?",
+                jobId);
         jdbc.update("UPDATE review_item SET job_id=? WHERE review_id=?", jobId, reviewId);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
-        narrowAccess();
+        UUID colleaguesJob = runningJobOwnedBy("narrowed-colleague", Instant.now(), 0);
+        long reviewed = reviewedPerson(jobId);
+        long colleague = reviewedPerson(colleaguesJob);
+        jdbc.update("UPDATE membership SET role = 'ADMIN' WHERE account_id = ?", colleague);
+        AgentRunFence colleagues = RuntimeJobTestData.fence(
+                jdbc, jobRepository.findById(colleaguesJob).orElseThrow());
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", reviewed);
+        jdbc.update("UPDATE membership SET role = 'MEMBER' WHERE account_id = ?", colleague);
 
         assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
                 .isInstanceOf(AuthorityRefusedException.class);
+        assertThatCode(() -> authority.require(colleagues, AuthorityBoundary.CONTEXT_READ))
+                .as("the review of a colleague goes on, also when they lose a role")
+                .doesNotThrowAnyException();
         // A second refusal of the same claim, as a parallel call of the runner makes, finds the job ended already.
         assertThatCode(() -> transactionTemplate.executeWithoutResult(
                         status -> reviewRuns.ended(fence.run(), fence.epoch(), AgentRunStopReason.AUTHORITY_CHANGED)))
@@ -663,9 +685,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(ended.getOutput()).isNotNull();
-        assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                .isEqualTo("AUTHORITY_CHANGED");
+        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.AUTHORITY_CHANGED);
+        assertThat(ended.getOutput()).as("the outcome replaces the report").isNull();
+        assertThat(ended.getMeasuredStatus()).isNull();
+        assertThat(ended.getMeasuredError()).isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT state||'/'||stop_reason FROM agent_run WHERE id=?", String.class, fence.runId()))
                 .isEqualTo("ENDED/AUTHORITY_CHANGED");
@@ -679,13 +702,18 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("an admitted review whose access narrows before it composes keeps its results and closes as partial")
-    void shouldKeepTheResultsOfAnAdmittedReviewWhoseAccessNarrowed() {
+    @DisplayName(
+            "an admitted review whose workspace turns practices off before it composes keeps its results and closes as partial")
+    void shouldKeepTheResultsOfAnAdmittedReviewWhenItsWorkspaceTurnsPracticesOff() {
         UUID jobId = runningJobOwnedBy("narrowed-admitted", Instant.now(), 0);
         Result observed = admitWithResult(jobId);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
-        narrowAccess();
+        reviewedPerson(jobId);
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        jdbc.update("UPDATE workspace SET practices_enabled = false WHERE id = ?", workspace.getId());
 
         assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
                 .isInstanceOf(AuthorityRefusedException.class);
@@ -695,7 +723,82 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
         assertThat(jdbc.queryForObject(
                         "SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, ended.getReviewId()))
-                .isEqualTo("PARTIAL/AUTHORITY_CHANGED");
+                .isEqualTo("PARTIAL/PRACTICES_DISABLED");
+    }
+
+    /**
+     * Every cause that ends the running review of a person's work, with what the review records. {@code change} takes the
+     * workspace and the person. Only an admin's switch has a reason of its own: the review of a person has
+     * other readers, and a cause that lies with the person is theirs to tell.
+     */
+    private enum EndsAReview {
+        PRACTICES_OFF("UPDATE workspace SET practices_enabled = false WHERE id = %1$d"),
+        PAUSED("UPDATE workspace SET status = 'SUSPENDED' WHERE id = %1$d"),
+        CLOSING("UPDATE workspace SET status = 'SUSPENDED', closing_at = now() WHERE id = %1$d"),
+        WORKSPACE_REMOVED("UPDATE workspace SET status = 'PURGED' WHERE id = %1$d"),
+        LEFT("UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d"),
+        MEMBERSHIP_REMOVED("DELETE FROM membership WHERE workspace_id = %1$d AND account_id = %2$d"),
+        LEFT_AND_CAME_BACK("UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d"),
+        CHOSE_NO_AI("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = %2$d"),
+        BLOCKED("UPDATE account SET status = 'BLOCKED' WHERE id = %2$d"),
+        BEING_REMOVED("UPDATE account SET status = 'DELETING' WHERE id = %2$d");
+
+        private final String change;
+
+        EndsAReview(String change) {
+            this.change = change;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldEndAReviewWithAReasonAndASentenceThatAreTrueForItsCause(EndsAReview cause) {
+        UUID jobId = runningJobOwnedBy("cause-" + cause, Instant.now(), 0);
+        jdbc.update(
+                "UPDATE review_item SET job_id = ? WHERE review_id = ?",
+                jobId,
+                jobRepository.findById(jobId).orElseThrow().getReviewId());
+        long person = reviewedPerson(jobId);
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        jdbc.update(cause.change.formatted(workspace.getId(), person));
+        if (cause == EndsAReview.LEFT_AND_CAME_BACK)
+            jdbc.update("UPDATE membership SET left_at = NULL WHERE account_id = ?", person);
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+        settle();
+
+        boolean practicesOff = cause == EndsAReview.PRACTICES_OFF;
+        ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
+        assertThat(ended.getErrorMessage())
+                .isEqualTo(
+                        practicesOff
+                                ? "Practice reviews were turned off while the review ran, so it stopped."
+                                : "Something changed while the review ran, so it stopped.");
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, ended.getReviewId()))
+                .isEqualTo(practicesOff ? "CANCELLED/PRACTICES_DISABLED" : "CANCELLED/AUTHORITY_CHANGED");
+    }
+
+    /** The workspace's rule on team work names no person, so the job may say it. */
+    @Test
+    void shouldStoreThatTheTeamMentorIsOffWhenARunIsRefusedForIt() {
+        UUID jobId = runningJobOwnedBy("team-ai-off", Instant.now(), 0);
+        ReviewJob running = jobRepository.findById(jobId).orElseThrow();
+        var run = new AgentRunRef(requireNonNull(running.getRunId()), workspace.getId());
+
+        transactionTemplate.executeWithoutResult(status -> {
+            reviewRuns.refused(run, running.getAttempt(), ServingAnswer.EndReason.TEAM_AI_OFF);
+            RuntimeJobTestData.agree(jdbc, jobId);
+        });
+
+        ReviewJob refused = jobRepository.findById(jobId).orElseThrow();
+        assertThat(refused.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.TEAM_AI_NOT_PERMITTED);
     }
 
     /**
@@ -707,10 +810,155 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         completion.tick();
     }
 
-    /** A narrowing of the workspace's authority, as a membership that ends raises it. */
-    private void narrowAccess() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLetAReviewGoOnWhenAMemberLeavesWhomItIsNotAbout(boolean aboutAPerson) {
+        UUID jobId = runningJobOwnedBy("colleague-left", Instant.now(), 0);
+        if (aboutAPerson) reviewedPerson(jobId);
+        long colleague = member();
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+
+        leave(colleague);
+
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+        assertThat(jobRepository.findById(jobId).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEndAReviewAboutTwoPeopleWhenEitherOfThemLeftAndCameBack(boolean first) {
+        UUID jobId = runningJobOwnedBy("two-people", Instant.now(), 0);
+        withPrivateRecoverySibling(jobId);
+        long one = reviewedPerson(jobId);
+        long other = member();
         jdbc.update(
-                "UPDATE workspace SET authority_generation = authority_generation + 1 WHERE id = ?", workspace.getId());
+                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint)"
+                        + " WHERE review_id = ? AND practice_id <> ?",
+                other,
+                jobRepository.findById(jobId).orElseThrow().getReviewId(),
+                practice.getId());
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        leaveAndComeBack(first ? one : other);
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+    }
+
+    /** The assignments of a private review name nobody, so only its request tells for whom it runs. */
+    @Test
+    void shouldEndAPrivateReviewWhenTheMemberWhoAskedLeftAndCameBackButNotWhenAColleagueLeaves() {
+        UUID jobId = runningJobOwnedBy("private-review", Instant.now(), 0);
+        long requester = member();
+        long colleague = member();
+        privateReview(jobId, requester);
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+
+        leave(colleague);
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .doesNotThrowAnyException();
+
+        leaveAndComeBack(requester);
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .isInstanceOf(AuthorityRefusedException.class);
+    }
+
+    @Test
+    void shouldEndAPrivateReviewWhenAnErasureRemovedTheMemberWhoAsked() {
+        UUID jobId = runningJobOwnedBy("private-review-erased", Instant.now(), 0);
+        privateReview(jobId, null);
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .isInstanceOf(AuthorityRefusedException.class);
+    }
+
+    /** Makes the job's review a private one of {@code requester}; null as an erasure leaves it. */
+    private void privateReview(UUID jobId, @Nullable Long requester) {
+        transactionTemplate.executeWithoutResult(status -> {
+            // The audience of a review never changes and only an erasure removes its requester, so the guards refuse
+            // this fixture write.
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE review SET audience = 'PERSONAL', version_kind = 'SUBMITTED_VERSION', requested_by_id = ?"
+                            + " WHERE id = ?",
+                    requester,
+                    jobRepository.findById(jobId).orElseThrow().getReviewId());
+        });
+    }
+
+    @Test
+    void shouldEndACompositionWhenItsPersonLeftAndCameBackButNotWhenAColleagueLeaves() {
+        UUID jobId = runningJobOwnedBy("composition", Instant.now(), 0);
+        admitWithResult(jobId);
+        long person = reviewedPerson(jobId);
+        long colleague = member();
+        keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
+        ReviewJob measured = jobRepository.findById(jobId).orElseThrow();
+        assertThat(results()
+                        .measured(
+                                jobId, measured, RuntimeJobTestData.fence(jdbc, measured), 0, TIMED_OUT, Instant.now()))
+                .isNull();
+        ReviewJob composing = jobRepository.findById(jobId).orElseThrow();
+        String subject = requireNonNull(jdbc.queryForObject(
+                "SELECT concurrency_key FROM agent_run WHERE id=?", String.class, composing.getRunId()));
+        var claims = reviewClaims();
+        AgentRunFence fence = requireNonNull(transactionTemplate.execute(status -> {
+            var lease = agentRuns.claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW_COMPOSE));
+            return claims.claimLeased(lease.orElseThrow().fence()).orElseThrow().fence();
+        }));
+
+        leave(colleague);
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .doesNotThrowAnyException();
+
+        leaveAndComeBack(person);
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .isInstanceOf(AuthorityRefusedException.class);
+        assertThat(RuntimeJobTestData.runState(jdbc, composing)).isEqualTo("ENDED");
+    }
+
+    /** Makes the job's review one of the work of a new member. */
+    private long reviewedPerson(UUID jobId) {
+        long account = member();
+        jdbc.update(
+                "UPDATE review_item SET detail = coalesce(detail, '{}') || jsonb_build_object('developerId', ?::bigint)"
+                        + " WHERE review_id = ?",
+                account,
+                jobRepository.findById(jobId).orElseThrow().getReviewId());
+        return account;
+    }
+
+    private long member() {
+        long account = requireNonNull(
+                jdbc.queryForObject("INSERT INTO account (display_name) VALUES ('Member') RETURNING id", Long.class));
+        jdbc.update(
+                "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace.getId(),
+                account);
+        return account;
+    }
+
+    private void leave(long account) {
+        jdbc.update(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                account);
+    }
+
+    private void leaveAndComeBack(long account) {
+        leave(account);
+        jdbc.update(
+                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                account);
     }
 
     @Test
@@ -800,7 +1048,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     + " a replayed package stores nothing twice")
     void shouldReadPrivateProgressPerDestinationAndReplayALostReceipt() {
         TestUserFactory.ensureAccountForUser(privateAccounts, privateIdentities, developer);
-        long providerId = requireNonNull(requireNonNull(developer.getProvider()).getId());
+        long providerId = requireNonNull(developer.getProviderId());
         long accountId = requireNonNull(privateIdentities
                 .findActiveByProviderSubject(providerId, "100", null)
                 .orElseThrow()
@@ -862,7 +1110,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     owned,
                     new FeedbackPackage(
                             Arrays.stream(admitted).map(Result::getId).toList(), List.of(piece), false, null),
-                    rows,
+                    new AdmittedResultProjectionService.Admitted(rows, Set.of(), Map.of()),
                     new FeedbackCompositionService.Read(
                             new FeedbackCompositionContext(null, null),
                             List.of(),
@@ -871,7 +1119,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             Map.of(),
                             null,
                             null),
-                    Map.of(),
                     false);
             jobRepository.saveAndFlush(owned);
             return receipt;
@@ -919,18 +1166,13 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef privateRecoveryWork() {
-        var provider = requireNonNull(developer.getProvider());
         var now = Instant.now();
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "17",
-                new ConnectionConfig.GitHubAppConfig(17L, "private-recovery", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(17L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         privateConnections.saveAndFlush(connection);
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(developer.getProviderId());
         repository.setName("private-recovery");
         repository.setNameWithOwner("private-recovery/work");
         repository.setHtmlUrl("https://github.com/private-recovery/work");
@@ -945,7 +1187,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         privateMonitors.saveAndFlush(monitor);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
+        pull.setProviderId(developer.getProviderId());
         pull.setRepository(repository);
         pull.setNumber(17);
         pull.setTitle("Preserve failure context");
@@ -1080,7 +1322,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(0);
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.1.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));
@@ -1093,7 +1335,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("dead-replica-11", Instant.now().minus(Duration.ofMinutes(5)), 0);
         admitWithResult(jobId);
         acceptPublicReview(jobId);
-        if (privatePiece) jdbc.update("UPDATE review_job SET practice_page_prepared_at = now() WHERE id = ?", jobId);
+        if (privatePiece)
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update("UPDATE composition_record SET practice_page_prepared_at = now() WHERE job_id = ?", jobId);
         keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         expireLeasesOf("dead-replica-11");
 
@@ -1103,8 +1347,18 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         ReviewJob continuing = jobRepository.findById(jobId).orElseThrow();
         assertThat(continuing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(continuing.getAttempt()).isEqualTo(1);
-        assertThat(continuing.getPublicReviewDigest()).isEqualTo("b".repeat(64));
-        assertThat(continuing.getPracticePagePreparedAt() != null).isEqualTo(privatePiece);
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT public_review_digest FROM composition_record WHERE job_id = ?",
+                                String.class,
+                                jobId))
+                .isEqualTo("b".repeat(64));
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT practice_page_prepared_at IS NOT NULL FROM composition_record WHERE job_id = ?",
+                                Boolean.class,
+                                jobId))
+                .isEqualTo(privatePiece);
     }
 
     @Test
@@ -1114,6 +1368,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), attempt);
         keepOriginalInputs(jobId, attempt, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         spentBeforeItWasLost(jobId, 2);
+        jdbc.update(
+                "UPDATE review_job SET outcome = 'WORKSPACE_REFUSED', measured_status = 'FAILED',"
+                        + " measured_error = 'An earlier error.' WHERE id = ?",
+                jobId);
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
 
         assertThat(results()
@@ -1121,6 +1379,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ReviewJobStatus.TIMED_OUT);
 
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
+        assertThat(ended.getOutput()).as("the attempt's own report").isNotNull();
+        assertThat(ended.getOutcome())
+                .as("an earlier outcome goes with the output")
+                .isNull();
+        assertThat(ended.getMeasuredStatus()).isNull();
+        assertThat(ended.getMeasuredError()).isNull();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
         assertThat(ended.getAttempt()).isEqualTo(attempt);
         assertThat(ended.getErrorMessage()).isEqualTo("The container timed out.");
@@ -1696,7 +1960,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void acceptPublicReview(UUID jobId) {
-        jdbc.update("UPDATE review_job SET public_review_digest = ? WHERE id = ?", "b".repeat(64), jobId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO composition_record (id, workspace_id, review_id, job_id, public_review_digest)"
+                                + " SELECT gen_random_uuid(), workspace_id, review_id, id, ? FROM review_job WHERE id = ?",
+                        "b".repeat(64),
+                        jobId);
     }
 
     /** The state and verification of each call row of the job. */
@@ -1744,7 +2013,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(job.getAttempt());
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.1.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));

@@ -11,10 +11,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -27,23 +30,27 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 /** What proves that Slack no longer holds a stored message, and what must not. */
-class SlackHistoryReconcilerTest extends BaseUnitTest {
+class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract {
 
     private static final long WS = 42L;
     private static final String TEAM = "T1";
+    private static final Grant CONNECTION = new Grant(WS, 17L, TEAM, 1L);
     private static final String CHANNEL = "C1";
     private static final String OTHER_CHANNEL = "C2";
     private static final Instant NOW = Instant.parse("2026-07-10T04:00:00Z");
@@ -78,7 +85,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     private SlackIngestService ingest;
 
     @Mock
-    private ConnectionService connections;
+    private SlackConnections connections;
 
     private SlackChannelHistorySyncService service;
 
@@ -88,8 +95,11 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = serviceWith(properties(10, 5, 10));
-        lenient().when(connections.findSlackConfig(WS)).thenReturn(Optional.empty());
-        lenient().when(channels.findConsentState(eq(WS), anyString())).thenReturn(Optional.of(ConsentState.ACTIVE));
+        lenient().when(slack.connection(WS)).thenReturn(Optional.of(CONNECTION));
+        lenient().when(connections.retentionDays(WS)).thenReturn(30);
+        lenient()
+                .when(channels.findConsentState(eq(WS), eq(TEAM), anyString()))
+                .thenReturn(Optional.of(ConsentState.ACTIVE));
         lenient()
                 .when(channels.advanceHistoryWatermark(eq(WS), anyString(), any(), any()))
                 .thenReturn(1);
@@ -97,7 +107,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
                 .when(channels.findForHistorySync(WS, ConsentState.ACTIVE))
                 .thenReturn(List.of(channel(CHANNEL, null, null)));
         lenient()
-                .when(slack.fetchHistoryPage(eq(WS), anyString(), anyString(), anyString(), any(), anyInt()))
+                .when(slack.fetchHistoryPage(eq(CONNECTION), anyString(), anyString(), anyString(), any(), anyInt()))
                 .thenAnswer(read -> new HistoryPage(
                         history.stream()
                                 .filter(m -> SlackTs.compare(m.getTs(), read.getArgument(2)) >= 0
@@ -125,6 +135,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     private static SlackMonitoredChannel channel(
             String channelId, @Nullable String cursor, @Nullable Instant checkedAt) {
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
+        channel.setId(51L);
         channel.setWorkspaceId(WS);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(channelId);
@@ -171,31 +182,69 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     }
 
     private void verifyNothingRemoved() {
-        verify(ingest, never()).tombstoneMessage(any(), any(), any());
+        verify(ingest, never()).tombstoneMessage(any(), any(), any(), any());
     }
 
     private void verifyOlderReads(int count) {
-        verify(slack, times(count)).fetchHistoryPage(eq(WS), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt());
+        verify(slack, times(count))
+                .fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt());
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.SLACK;
+    }
+
+    @Override
+    public String unlistedCopy() {
+        return AFTER_WATERMARK_2;
+    }
+
+    @Override
+    public Set<String> removedCopies(Answer answer) {
+        Set<String> removed = new HashSet<>();
+        lenient()
+                .doAnswer(call -> {
+                    removed.add(call.getArgument(2));
+                    return null;
+                })
+                .when(ingest)
+                .tombstoneMessage(eq(TEAM), eq(CHANNEL), anyString(), any());
+        storedInWindow(row(AFTER_WATERMARK), row(AFTER_WATERMARK_2));
+        Message kept = inSlack(AFTER_WATERMARK);
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(kept), "next"))
+                .thenAnswer(call -> switch (answer) {
+                    case COMPLETE -> new HistoryPage(List.of(), null);
+                    // SlackMessageServiceTest proves that the client refuses a page with more to read and no cursor.
+                    case INCOMPLETE -> throw new SlackSendException(WS, CHANNEL, "history_truncated");
+                    case SLOW -> throw new SlackSendException(WS, CHANNEL, "transport_failure");
+                    case LIMITED -> throw new SlackSendException(WS, CHANNEL, "ratelimited");
+                });
+
+        service.syncWorkspace(WS);
+
+        return removed;
     }
 
     @Test
     void shouldRemoveAMessageDeletedDuringAnOutageWhenEveryPageOfItsWindowWasRead() {
         storedInWindow(row(AFTER_WATERMARK), row(AFTER_WATERMARK_2));
         Message kept = inSlack(AFTER_WATERMARK);
-        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(), "next"))
                 .thenReturn(new HistoryPage(List.of(kept), null));
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, AFTER_WATERMARK_2);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, AFTER_WATERMARK);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(AFTER_WATERMARK_2), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(AFTER_WATERMARK), any());
     }
 
     @Test
     void shouldRemoveNothingWhenTheWindowsLastPageFails() {
         storedInWindow(row(AFTER_WATERMARK));
-        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(), "next"))
                 .thenThrow(new SlackSendException(WS, CHANNEL, "ratelimited"));
 
@@ -212,17 +261,17 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_TWO);
-        verify(ingest, never()).ingestChannelMessage(any(), any(), any(), any(), any(), any());
-        verify(ingest, never()).editMessage(any(), any(), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
+        verify(ingest, never()).ingestChannelMessage(any(), any(), any(), any());
+        verify(ingest, never()).editMessage(any(), any(), any(), any());
         verify(channels).completeHistoryCheck(WS, CHANNEL, NOW);
     }
 
     @Test
     void shouldRemoveNothingWhenALaterPageIsRateLimited() {
         storedOlder(row(DAY_ONE), row(DAY_ONE_LATER));
-        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(), "next"))
                 .thenThrow(new SlackSendException(WS, CHANNEL, "ratelimited"));
 
@@ -236,6 +285,24 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldEndTheCheckAndMarkNoChannelWhenItsConnectionEnded() {
+        when(channels.findForHistorySync(WS, ConsentState.ACTIVE))
+                .thenReturn(List.of(channel(CHANNEL, null, null), channel(OTHER_CHANNEL, null, null)));
+        storedOlder(CHANNEL, row(DAY_ONE));
+        storedOlder(OTHER_CHANNEL, row(DAY_ONE));
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
+                .thenThrow(new SlackSendException(WS, CHANNEL, "no_active_slack_connection"));
+
+        var summary = service.syncWorkspace(WS);
+
+        verifyNothingRemoved();
+        assertThat(summary.failed()).isEqualTo(1);
+        verify(slack, never()).fetchHistoryPage(any(), eq(OTHER_CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt());
+        verify(channels, never()).recordHistorySyncError(anyLong(), anyString(), anyString());
+        verify(channels, never()).deferHistoryCheck(anyLong(), anyString(), any());
+    }
+
+    @Test
     void shouldContinueTheNextNightWhereTheBudgetStopped() {
         service = serviceWith(properties(10, 5, 1));
         storedOlder(row(DAY_ONE), row(DAY_TWO));
@@ -244,7 +311,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_TWO_START);
         verify(channels, never()).completeHistoryCheck(anyLong(), anyString(), any());
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_TWO);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
         verifyOlderReads(0);
         assertThat(summary.budgetExhausted())
                 .as("a pass that covers part of the history each night is planned, not a warning")
@@ -259,8 +326,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_TWO);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
         verify(channels).completeHistoryCheck(WS, CHANNEL, NOW);
     }
@@ -269,12 +336,12 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     void shouldRemoveNothingFromADayTheBudgetCouldNotFinish() {
         service = serviceWith(properties(10, 5, 2));
         storedOlder(row(DAY_ONE), row(DAY_TWO));
-        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(), "next"));
 
         service.syncWorkspace(WS);
 
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
         verify(channels, never()).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
     }
 
@@ -282,7 +349,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     void shouldPassADayThatAWholeNightsBudgetCannotRead() {
         service = serviceWith(properties(10, 5, 1));
         storedOlder(row(DAY_ONE));
-        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(), "next"));
 
         service.syncWorkspace(WS);
@@ -294,11 +361,11 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     @Test
     void shouldRemoveNothingWhenConsentChangesDuringTheRead() {
         storedOlder(row(DAY_ONE));
-        when(channels.findConsentState(WS, CHANNEL))
+        when(channels.findConsentState(WS, TEAM, CHANNEL))
                 .thenReturn(Optional.of(ConsentState.ACTIVE)) // the window's request
                 .thenReturn(Optional.of(ConsentState.ACTIVE)) // the first page of the older day
                 .thenReturn(Optional.of(ConsentState.PAUSED));
-        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(), "next"));
 
         service.syncWorkspace(WS);
@@ -312,16 +379,16 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
                 .thenReturn(List.of(channel(CHANNEL, null, null), channel(OTHER_CHANNEL, null, null)));
         storedOlder(CHANNEL, row(DAY_ONE), row(DAY_TWO));
         storedOlder(OTHER_CHANNEL, row(DAY_ONE));
-        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(DAY_TWO), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(DAY_TWO), anyString(), any(), anyInt()))
                 .thenThrow(new SlackSendException(WS, CHANNEL, "not_in_channel"));
 
         var summary = service.syncWorkspace(WS);
 
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_TWO);
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
         verifyOlderReads(0);
         verify(channels).recordHistorySyncError(WS, CHANNEL, "Deletion check failed (not_in_channel)");
-        verify(ingest).tombstoneMessage(TEAM, OTHER_CHANNEL, DAY_ONE);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(OTHER_CHANNEL), eq(DAY_ONE), any());
         assertThat(summary.failed()).isEqualTo(1);
     }
 
@@ -337,8 +404,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, OTHER_CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(OTHER_CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
     }
 
     @Test
@@ -347,7 +414,9 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
         service.syncWorkspace(WS);
 
-        verifyNoInteractions(slack, messages);
+        verify(slack).connection(WS);
+        verifyNoMoreInteractions(slack);
+        verifyNoInteractions(messages);
         verifyNothingRemoved();
     }
 
@@ -360,9 +429,9 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE_LATER);
-        verify(slack, never()).fetchRepliesPage(anyLong(), any(), any(), any(), any(), anyInt());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
+        verify(slack, never()).fetchRepliesPage(any(), any(), any(), any(), any(), anyInt());
     }
 
     @Test
@@ -373,15 +442,15 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
         root.setTs(DAY_ONE);
         Message kept = new Message();
         kept.setTs(DAY_ONE_LATER);
-        when(slack.fetchRepliesPage(WS, CHANNEL, DAY_ONE, DAY_ONE, null, 15))
+        when(slack.fetchRepliesPage(CONNECTION, CHANNEL, DAY_ONE, DAY_ONE, null, 15))
                 .thenReturn(new HistoryPage(List.of(root), "next"));
-        when(slack.fetchRepliesPage(WS, CHANNEL, DAY_ONE, DAY_ONE, "next", 15))
+        when(slack.fetchRepliesPage(CONNECTION, CHANNEL, DAY_ONE, DAY_ONE, "next", 15))
                 .thenReturn(new HistoryPage(List.of(kept), null));
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE_LATEST);
-        verify(ingest, times(1)).tombstoneMessage(any(), any(), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATEST), any());
+        verify(ingest, times(1)).tombstoneMessage(any(), any(), any(), any());
     }
 
     @Test
@@ -395,19 +464,19 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
         verify(channels).recordHistoryCheckCursor(WS, CHANNEL, DAY_TWO_START);
         verify(channels, never()).recordHistoryCheckCursor(WS, CHANNEL, DAY_ONE_START);
-        verify(ingest, never()).tombstoneMessage(TEAM, CHANNEL, DAY_ONE_LATER);
+        verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
     }
 
     @Test
     void shouldRemoveTheRepliesOfARootOnlyWhenSlackConfirmsTheThreadIsGone() {
         storedOlder(row(DAY_ONE), reply(DAY_ONE_LATER, DAY_ONE));
-        when(slack.fetchRepliesPage(WS, CHANNEL, DAY_ONE, DAY_ONE, null, 15))
+        when(slack.fetchRepliesPage(CONNECTION, CHANNEL, DAY_ONE, DAY_ONE, null, 15))
                 .thenThrow(new SlackSendException(WS, CHANNEL, "thread_not_found"));
 
         service.syncWorkspace(WS);
 
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE);
-        verify(ingest).tombstoneMessage(TEAM, CHANNEL, DAY_ONE_LATER);
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
+        verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE_LATER), any());
     }
 
     @Test
@@ -424,8 +493,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
         service.syncWorkspace(WS);
 
-        verify(ingest).refreshEdit(WS, CHANNEL, DAY_ONE, "edited", DAY_TWO);
-        verify(ingest, never()).refreshEdit(WS, CHANNEL, DAY_TWO, "text", DAY_TWO);
+        verify(ingest).refreshEdit(eq(WS), eq(CHANNEL), eq(DAY_ONE), eq("edited"), eq(DAY_TWO), any());
+        verify(ingest, never()).refreshEdit(eq(WS), eq(CHANNEL), eq(DAY_TWO), eq("text"), eq(DAY_TWO), any());
     }
 
     @Test
@@ -440,7 +509,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAConsentKickToItsChannelsWindow() {
-        service.syncChannel(WS, CHANNEL);
+        service.syncChannel(WS, 51L, () -> false);
 
         verify(messages, never()).findLiveInThreadRange(WS, CHANNEL, OLDER_FROM, WATERMARK);
     }

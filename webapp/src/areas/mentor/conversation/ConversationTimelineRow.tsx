@@ -1,11 +1,10 @@
-import { formatDistance } from "date-fns";
-import { PaperclipIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.gen";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
-import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
+import { Marker, MarkerContent } from "@/components/ui/marker";
+import { timeAgo } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { ConversationMessage } from "./ConversationMessage";
@@ -18,26 +17,8 @@ import { WeeklyDigestCard } from "./WeeklyDigestCard";
 
 type RowProps = Pick<
 	ConversationTimelineProps,
-	"developer" | "actions" | "threads" | "workspaceSlug" | "onCopy" | "carriedPages"
+	"developer" | "actions" | "threads" | "workspaceSlug" | "onCopy"
 >;
-
-/** Says that a question carried the page it was asked on, so the person sees what went with it. */
-function CarriedPage({ requestId, carriedPages }: { requestId: string | undefined } & RowProps) {
-	const page = requestId === undefined ? undefined : carriedPages?.get(requestId);
-	if (page === undefined) {
-		return null;
-	}
-	return (
-		<Marker>
-			<MarkerIcon>
-				<PaperclipIcon aria-hidden />
-			</MarkerIcon>
-			<MarkerContent>
-				Sent with the page <bdi>{page}</bdi>
-			</MarkerContent>
-		</Marker>
-	);
-}
 
 function copyText(entry: Pick<ConversationEntry, "text" | "links">): string {
 	return [entry.text, ...entry.links.map(({ text }) => text)].filter(hasText).join("\n\n");
@@ -66,7 +47,7 @@ function ThreadSummary({
 	const lastReply =
 		summary.lastReplyAt === undefined
 			? undefined
-			: `· Last reply ${formatDistance(summary.lastReplyAt, now, { addSuffix: true })}`;
+			: `· Last reply ${timeAgo(summary.lastReplyAt, now)}`;
 	const shown = lastReply === undefined ? replies : `${replies} ${lastReply}`;
 	return (
 		<Button
@@ -126,21 +107,8 @@ function messageActions(
 				actions?.ask && threads && topLevel ? () => threads.onOpen(entry.id, "composer") : undefined
 			}
 			onDelete={actions && entry.kind === "USER" ? () => onDelete(entry) : undefined}
-			onShareWithSupport={shareWithSupport(entry, actions?.onShareWithSupport)}
 		/>
 	);
-}
-
-/** A question or an answer shares the question it belongs to; a message of no question shares nothing. */
-function shareWithSupport(
-	entry: ConversationEntry,
-	share: ((turnId: string) => void) | undefined,
-): (() => void) | undefined {
-	const { turnId } = entry;
-	if (share === undefined || turnId === undefined) {
-		return undefined;
-	}
-	return () => share(turnId);
 }
 
 export function DayMarker({ date }: { date: Date }) {
@@ -205,7 +173,6 @@ export function ConversationTimelineRow({
 						actions={messageActions(entry, subject, props, onDelete)}
 						workspaceSlug={workspaceSlug}
 					>
-						{entry.kind === "USER" && <CarriedPage requestId={entry.requestId} {...props} />}
 						{entry.kind === "DIGEST" && !entry.deleted && (
 							<WeeklyDigestCard
 								digest={entry.digest}
@@ -270,7 +237,6 @@ export function ConversationTimelineRow({
 						grouped={row.grouped}
 						actions={failedActions}
 					>
-						<CarriedPage requestId={message.requestId} {...props} />
 						{message.status === "failed" && (
 							<MessageStatus
 								subject={subject}

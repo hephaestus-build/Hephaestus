@@ -203,8 +203,8 @@ name in the release namespace, so its certificate must name exactly that host.
 
 {{/*
 Each database purpose has its own login (docs/admin/helm-chart.mdx § Database roles). When the release Secret
-exists, a missing key fails the render, and so do the keys of the single superuser login before 1.0, which no
-Pod reads. Without a cluster, as in `helm template`, the kubelet refuses a Pod whose key is missing.
+exists, a missing key fails the render. Without a cluster, as in `helm template`, the kubelet refuses a Pod whose
+key is missing.
 */}}
 {{- define "hephaestus.databaseSecretCheck" -}}
 {{- $secret := lookup "v1" "Secret" .Release.Namespace .Values.secret.name -}}
@@ -222,12 +222,50 @@ Pod reads. Without a cluster, as in `helm template`, the kubelet refuses a Pod w
 {{- fail (printf "the Secret %s needs the key %s: see docs/admin/helm-chart.mdx § Database roles" $.Values.secret.name .) -}}
 {{- end -}}
 {{- end -}}
-{{- range list "DATABASE_USERNAME" "DATABASE_PASSWORD" -}}
-{{- if hasKey $data . -}}
-{{- fail (printf "the Secret %s still has the key %s: the administrator's login is DATABASE_ADMIN_USERNAME and DATABASE_ADMIN_PASSWORD, and no Hephaestus Pod uses it. Follow the 1.0 upgrade guide, then remove the key" $.Values.secret.name .) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The keys of the release Secret with a new name, as the old name and the new one. hephaestus-keys.sh copies the values,
+and scripts/hephaestus-keys.test.ts compares the lists.
+*/}}
+{{- define "hephaestus.renamedKeys" -}}
+GH_APP_CLIENT_SECRET: GITHUB_APP_CLIENT_SECRET
+GH_APP_PRIVATE_KEY: GITHUB_APP_PRIVATE_KEY
+WEBHOOK_SECRET: GITHUB_WEBHOOK_SECRET
+WEBHOOK_PREVIOUS_SECRET: GITHUB_WEBHOOK_SECRET_PREVIOUS
+WEBHOOK_PREVIOUS_SECRET_UNTIL: GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL
+WEBHOOK_ROUTING_SECRET: HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY
+WEBHOOK_ROUTING_PREVIOUS_SECRET: HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS
+HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET: HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY
+GH_AUTH_TOKEN: GITHUB_CONTRIBUTORS_TOKEN
+HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET: SLACK_CLIENT_SECRET
+HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET: SLACK_SIGNING_SECRET
+HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET: SLACK_SIGNING_SECRET_PREVIOUS
+HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET_UNTIL: SLACK_SIGNING_SECRET_PREVIOUS_UNTIL
+{{- end -}}
+
+{{/*
+An upgrade must not start a server without a value that the Secret has only under its old name. Without a cluster, as
+in `helm template`, the server makes this check itself: it gets the old keys as well (hephaestus.env.renamedKeys).
+*/}}
+{{- define "hephaestus.renamedKeyCheck" -}}
+{{- $secret := lookup "v1" "Secret" .Release.Namespace .Values.secret.name -}}
+{{- if $secret -}}
+{{- $data := $secret.data | default dict -}}
+{{- range $old, $new := include "hephaestus.renamedKeys" . | fromYaml -}}
+{{- if and (hasKey $data $old) (ne (get $data $old) (get $data $new)) -}}
+{{- fail (printf "the Secret %s has a value under %s that %s does not have. Run sh hephaestus-keys.sh --namespace %s --secret %s --rename-keys of this release, and then upgrade again" $.Values.secret.name $old $new $.Release.Namespace $.Values.secret.name) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+
+{{/* The old keys, so that the server can refuse a Secret in which one differs from its new name. */}}
+{{- define "hephaestus.env.renamedKeys" -}}
+{{- range $old, $new := include "hephaestus.renamedKeys" . | fromYaml }}
+{{ include "hephaestus.secretEnv" (dict "root" $ "env" $old "optional" true) }}
+{{- end }}
 {{- end -}}
 
 {{- define "hephaestus.databaseUrl" -}}
@@ -306,11 +344,11 @@ fails every pod, so each role is owed the lock's digest. */}}
 - name: HEPHAESTUS_AGENT_IMAGE_REFERENCE
   value: {{ include "hephaestus.image" (dict "root" . "name" "agent") | quote }}
 {{- /* Outline and Slack switches. */}}
-- name: HEPHAESTUS_INTEGRATION_OUTLINE_ENABLED
+- name: OUTLINE_ENABLED
   value: {{ .Values.config.outline.enabled | quote }}
-- name: HEPHAESTUS_INTEGRATION_OUTLINE_ALLOWED_ORIGINS
+- name: OUTLINE_ALLOWED_ORIGINS
   value: {{ .Values.config.outline.allowedOrigins | join "," | quote }}
-- name: HEPHAESTUS_INTEGRATION_SLACK_ENABLED
+- name: SLACK_ENABLED
   value: {{ .Values.config.slack.enabled | quote }}
 {{- end -}}
 
@@ -328,13 +366,22 @@ fails every pod, so each role is owed the lock's digest. */}}
   value: {{ .Values.config.systemKey.rotationEnabled | quote }}
 {{- end -}}
 
-{{/* The server verifies webhook deliveries and signs the state of integration connections in progress. */}}
+{{/*
+The server verifies webhook deliveries and signs the state of integration connections in progress. Every key is
+optional for the kubelet, because the server refuses to start without a required one and names it. The kubelet would
+stop a Pod before the server can say that the Secret has old names.
+*/}}
 {{- define "hephaestus.env.ingestion" -}}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "WEBHOOK_SECRET") }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "WEBHOOK_ROUTING_SECRET") }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "WEBHOOK_ROUTING_PREVIOUS_SECRET" "optional" true) }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET") }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_WEBHOOK_SECRET" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_WEBHOOK_SECRET_PREVIOUS" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET_PREVIOUS" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET_PREVIOUS_UNTIL" "optional" true) }}
+{{- include "hephaestus.env.renamedKeys" . }}
 {{- end -}}
 
 {{/* The server reaches the SCM. */}}
@@ -345,10 +392,10 @@ fails every pod, so each role is owed the lock's digest. */}}
   value: /tmp/.config
 - name: XDG_CACHE_HOME
   value: /tmp/.cache
-- name: GH_APP_ID
+- name: GITHUB_APP_ID
   value: {{ .Values.config.github.appId | int | quote }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "GH_APP_PRIVATE_KEY" "optional" true) }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "GH_AUTH_TOKEN" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_APP_PRIVATE_KEY" "optional" true) }}
+{{ include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_CONTRIBUTORS_TOKEN" "optional" true) }}
 - name: GIT_CHECKOUT_ENABLED
   value: "true"
 - name: GITLAB_ENABLED
@@ -378,6 +425,9 @@ server take traffic within seconds. The startup probe keeps the budget of .start
 The kubelet waits for each check to end before the next, so a check that times out stretches the
 period to its timeout. A timeout equal to the period keeps the budget for a server that accepts
 connections but does not answer.
+A restart helps only a dead or hung server. It cannot speed up a slow disk, and it ends the work in
+flight, such as an agent run. Thus the liveness probe waits for four failures, thirty seconds apart.
+A stall of the disk that lasts a minute restarts nothing. Readiness still reacts within seconds.
 */}}
 {{- define "hephaestus.probes" -}}
 {{- $startupPeriod := 2 }}
@@ -392,9 +442,9 @@ livenessProbe:
   httpGet:
     path: /actuator/health/liveness
     port: management
-  periodSeconds: 15
-  timeoutSeconds: 5
-  failureThreshold: 3
+  periodSeconds: 30
+  timeoutSeconds: 10
+  failureThreshold: 4
 readinessProbe:
   httpGet:
     path: /actuator/health/readiness

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextCheck;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -151,14 +152,10 @@ final class CompositionEvalCases {
                                             .map(error -> "- " + error)
                                             .toList()),
                     null);
-        var texts = new LinkedHashMap<String, String>();
-        var summary = composed.summary();
-        if (summary != null) texts.put("summary", summary.body());
-        for (int index = 0; index < composed.inline().size(); index++)
-            texts.put("notes[" + index + "]", composed.inline().get(index).body());
+        var texts = WorkPlaceComposer.texts(composed, scenario.turn().restable());
         var refused = FeedbackTextCheck.refusal(texts, quotes(scenario.response()), Set.of());
         if (refused == null) return new Checked(true, List.of(), null, null);
-        String reason = CompositionSessions.textRefusal(refused);
+        String reason = refused.correction();
         return new Checked(
                 false,
                 List.of("text: " + reason),
@@ -608,15 +605,7 @@ final class CompositionEvalCases {
         // What Hephaestus already delivered on this work.
         var history = (ObjectNode) json(golden("public-history.json"));
         history.put("readAt", READ_AT);
-        var historyItem = (ObjectNode) history.path("history").path("item");
-        historyItem.put("provider", gitlab ? "GITLAB" : "GITHUB");
-        historyItem.put(
-                "label",
-                work.path("repository").asString()
-                        + (gitlab ? "!" : "#")
-                        + work.path("number").asInt());
-        historyItem.put("title", work.path("title").asString());
-        historyItem.put("url", url);
+        ((ObjectNode) history.path("history").path("item")).put("url", url);
         var feedback = ((ObjectNode) history.path("history")).putArray("feedback");
         for (JsonNode said : item.path("alreadySaid")) {
             String feedbackId = uuid(id, said.path("id").asString());
@@ -704,13 +693,17 @@ final class CompositionEvalCases {
                 String why = outcome.text() + "; undecided: " + missing;
                 return new Checked(false, List.of(why), why, null);
             }
-            var texts = new LinkedHashMap<String, String>();
-            for (int i = 0; i < draft.feedback.size(); i++)
-                texts.put("feedback[" + i + "]", draft.feedback.get(i).feedbackBody());
+            var results = Evidence.byId(admission.results());
+            var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
+            for (int i = 0; i < draft.feedback.size(); i++) {
+                var piece = draft.feedback.get(i);
+                texts.put(
+                        "feedback[" + i + "]", WorkPlaceComposer.text(piece.feedbackBody(), piece.basedOn(), results));
+            }
             var verified = destination.equals("PRACTICE_PAGE") ? supportedItems(response) : Set.<String>of();
             var refused = FeedbackTextCheck.refusal(texts, quotes(response), verified);
             if (refused == null) return new Checked(true, List.of(), null, null);
-            String why = CompositionSessions.textRefusal(refused);
+            String why = refused.correction();
             return new Checked(false, List.of(why), why, refused.rule());
         }
     }
@@ -758,7 +751,7 @@ final class CompositionEvalCases {
         envelope.putObject("destinations").putObject(destination).put("maxPieces", 3);
         envelope.putArray("onWorkCopyForms");
         var files = ComposerTurns.workspace(scenario.inputs(), json(envelope), state);
-        PrivateFeedback.stageHistory(state.privateHistory(), files);
+        PrivateFeedback.stageHistory(state, files);
         var routes = PrivateFeedback.closeUnrouted(request, state, new ArrayList<>());
         var captured = new CapturedWork(files, MAPPER);
         var turn = ComposerTurns.privateTurn(files, captured, request, state, null, routes, List.of());
@@ -836,7 +829,6 @@ final class CompositionEvalCases {
         JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, MAPPER).orElseThrow();
         JsonNode practiceIndex =
                 files.json(ComposerFiles.PRACTICE_INDEX, MAPPER).orElseThrow();
-        var notReached = ComposerTurns.notReached(practiceIndex, state);
         var captured = new CapturedWork(files, MAPPER);
         return ComposerTurns.reviewTurn(
                 files,
@@ -846,7 +838,6 @@ final class CompositionEvalCases {
                 state,
                 request,
                 history,
-                notReached,
                 PrimarySource.captured(files, folderIndex, ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
     }
 

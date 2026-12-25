@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -44,7 +45,7 @@ public class CommitAuthorResolver {
      * @return the user's database ID, or {@code null} if no match is found
      */
     @Nullable
-    public Long resolveByEmail(@Nullable String email, Long providerId) {
+    public Long resolveByEmail(@Nullable String email, Long providerId, IdentityProviderType type) {
         if (email == null || email.isBlank()) {
             return null;
         }
@@ -52,7 +53,7 @@ public class CommitAuthorResolver {
         if (users.size() == 1) {
             return users.get(0).getId();
         }
-        if (!users.isEmpty()) {
+        if (!users.isEmpty() || type != IdentityProviderType.GITHUB) {
             return null;
         }
         Long nativeId = extractNativeIdFromNoreply(email);
@@ -60,7 +61,7 @@ public class CommitAuthorResolver {
         return nativeId == null || erased.erased(providerId, nativeId)
                 ? null
                 : userRepository
-                        .findGitHubUserIdByNativeId(nativeId, providerId)
+                        .findIdByNativeIdAndProviderId(nativeId, providerId)
                         .orElse(null);
     }
 

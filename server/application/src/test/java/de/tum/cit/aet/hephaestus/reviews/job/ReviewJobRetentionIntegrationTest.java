@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRow;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -38,6 +39,9 @@ import tools.jackson.databind.ObjectMapper;
 class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private ReviewJobRepository jobRepository;
@@ -283,13 +287,26 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("payload-retention"));
         var pending = oldTerminalJob(workspace);
         pending.setProcessingStatus(ProcessingStatus.PENDING);
-        pending.setOutput(objectMapper.createObjectNode().put("receipt", "needed"));
+        pending.keepReport(objectMapper.createObjectNode().put("receipt", "needed"));
         var unsettled = oldTerminalJob(workspace);
         unsettled.setProcessingStatus(ProcessingStatus.NONE);
-        unsettled.setOutput(objectMapper.createObjectNode().put("receipt", "not yet settled"));
+        unsettled.keepReport(objectMapper.createObjectNode().put("receipt", "not yet settled"));
         var finished = oldTerminalJob(workspace);
-        finished.setOutput(objectMapper.createObjectNode().put("receipt", "delivered"));
-        jobRepository.saveAllAndFlush(List.of(pending, unsettled, finished));
+        finished.keepReport(objectMapper.createObjectNode().put("receipt", "delivered"));
+        var refused = oldTerminalJob(workspace);
+        refused.dropReport(RefusalOutcome.AUTHORITY_CHANGED);
+        var measured = oldTerminalJob(workspace);
+        jobRepository.saveAllAndFlush(List.of(pending, unsettled, finished, refused, measured));
+        runtimeJdbc.update(
+                "UPDATE review_job SET measured_status='TIMED_OUT', measured_error='It timed out.' WHERE id=?",
+                measured.getId());
+        owners.ofWorkspaceJob(workspace.getId());
+        var recordId = UUID.randomUUID();
+        runtimeJdbc.update("""
+                INSERT INTO composition_record (id, workspace_id, review_id, job_id,
+                    public_review_digest, practice_page_prepared_at, conversation_prepared_at)
+                VALUES (?, ?, ?, ?, repeat('a', 64), now(), now())
+                """, recordId, workspace.getId(), finished.getReviewId(), finished.getId());
         Instant cutoff = Instant.now().minus(Duration.ofDays(90));
         jobRepository.stripTerminalPayloads(cutoff, 500);
         assertThat(jobRepository.findById(pending.getId()).orElseThrow().getOutput())
@@ -298,10 +315,22 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                 .isNotNull();
         assertThat(jobRepository.findById(finished.getId()).orElseThrow().getOutput())
                 .isNull();
+        assertThat(runtimeJdbc.queryForList(
+                        "SELECT id FROM review_job WHERE id IN (?, ?)"
+                                + " AND num_nonnulls(output, outcome, measured_status, measured_error) > 0",
+                        UUID.class,
+                        refused.getId(),
+                        measured.getId()))
+                .as("an outcome or a measurement's end goes with its job's payload, also without an output")
+                .isEmpty();
+        assertThat(runtimeJdbc.queryForList("SELECT id FROM composition_record WHERE id=?", UUID.class, recordId))
+                .containsExactly(recordId);
         assertThat(jobRepository.deleteUnreferencedTerminalRowsOlderThan(cutoff, 500))
                 .extracting(ReviewJobRepository.DeletedJob::getRunId)
                 .contains(finished.getRunId())
                 .doesNotContain(pending.getRunId(), unsettled.getRunId());
+        assertThat(runtimeJdbc.queryForList("SELECT id FROM composition_record WHERE id=?", UUID.class, recordId))
+                .isEmpty();
         assertThat(runtimeJdbc.queryForList(
                         "SELECT id FROM review_job WHERE id IN (?, ?, ?)",
                         UUID.class,

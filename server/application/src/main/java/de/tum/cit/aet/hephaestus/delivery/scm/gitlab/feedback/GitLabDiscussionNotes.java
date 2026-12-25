@@ -1,19 +1,17 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
-import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -26,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Reads GitLab's notes, discussions and diff positions, builds note paths, and builds the receipts of an edited or
- * unsupported note, for {@link GitLabLineNoteWriter} and {@link GitLabThreadResolutionWriter}, without a provider call.
+ * unsupported note, for the GitLab writers of this package, without a provider call.
  */
 public final class GitLabDiscussionNotes {
 
@@ -84,9 +82,9 @@ public final class GitLabDiscussionNotes {
     }
 
     static @Nullable CopyForm copyForm(Map<?, ?> note, String body, LineNote item, FeedbackTarget target) {
-        ItemVersion version = target.version();
+        var place = target.reachable();
         FeedbackAnchor diff = item.anchor();
-        String revision = diff.side() == CitationSide.OLD ? version.baseVersion() : ScmVersion.reviewedHead(version);
+        String revision = diff.side() == CitationSide.OLD ? place.base() : place.reviewedHead();
         if (diff.endLine() != null && diff.side() == null) return null;
         // Only a position the response answered with null proves an ordinary comment; a missing one
         // proves nothing.
@@ -102,8 +100,8 @@ public final class GitLabDiscussionNotes {
                 && position.get(diff.side() == CitationSide.OLD ? "oldLine" : "newLine") instanceof Number line
                 && line.intValue() == diff.endLine()
                 && position.get("diffRefs") instanceof Map<?, ?> diffRefs
-                && Objects.equals(version.baseVersion(), diffRefs.get("baseSha"))
-                && Objects.equals(ScmVersion.reviewedHead(version), diffRefs.get("headSha"))
+                && Objects.equals(place.base(), diffRefs.get("baseSha"))
+                && Objects.equals(place.reviewedHead(), diffRefs.get("headSha"))
                 && diffRefs.get("startSha") instanceof String startSha
                 && GitLabLineNoteWriter.COMMIT_SHA.matcher(startSha).matches();
         return lineCopy ? CopyForm.LINE_NOTE : null;
@@ -122,17 +120,28 @@ public final class GitLabDiscussionNotes {
                 .collect(Collectors.joining("/"));
     }
 
-    // A reply can turn a plain Note into a DiscussionNote without changing its identity or author.
     static boolean ownNote(JsonNode note, long id, String type, long author) {
+        return sameNote(note, id, type)
+                && note.path("author").path("id").isIntegralNumber()
+                && note.path("author").path("id").longValue() == author;
+    }
+
+    /** Whether this is the recorded note, and GitLab names another account than {@code account} as its author. */
+    static boolean writtenByAnother(JsonNode note, long id, String type, long account) {
+        return sameNote(note, id, type)
+                && note.path("author").path("id").isIntegralNumber()
+                && note.path("author").path("id").longValue() != account;
+    }
+
+    // A reply can turn a plain Note into a DiscussionNote without changing its identity or author.
+    private static boolean sameNote(JsonNode note, long id, String type) {
         return note.path("id").isIntegralNumber()
                 && note.path("id").longValue() == id
                 && ("Note".equals(type)
                         ? note.path("type").isNull() || "DiscussionNote".equals(text(note, "type"))
                         : type.equals(text(note, "type")))
                 && note.path("system").isBoolean()
-                && !note.path("system").booleanValue()
-                && note.path("author").path("id").isIntegralNumber()
-                && note.path("author").path("id").longValue() == author;
+                && !note.path("system").booleanValue();
     }
 
     // The receipt keeps the identity and address the copy was delivered under.

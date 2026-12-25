@@ -8,22 +8,18 @@ import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.request;
 import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.string;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
 @Component
@@ -33,8 +29,7 @@ import tools.jackson.databind.JsonNode;
 class GitLabWorkMarkerReader implements WorkMarkerReader {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    private final GitLabGraphQlClientProvider gitlab;
-    private final GitLabWebClients webClients;
+    private final GitLabCalls gitlab;
 
     @Override
     public IntegrationKind kind() {
@@ -42,8 +37,9 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
     }
 
     @Override
-    public void read(ActiveScm credential, Target target, Consumer<NativePart> consume) {
-        var client = gitlab.forRestoreRead(credential);
+    public void read(long workspaceId, SourceConnection connection, Target target, Consumer<NativePart> consume) {
+        var access = gitlab.afterRestore(workspaceId, connection);
+        var client = access.graphQl(REQUEST_TIMEOUT);
         long projectId = target.repositoryId();
         int number = target.number();
         String document = """
@@ -89,7 +85,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
                 "hasPreviousPage",
                 "startCursor",
                 note -> {});
-        if (target.mergeRequest()) readDrafts(credential, projectId, number, consume);
+        if (target.mergeRequest()) readDrafts(access, projectId, number, consume);
     }
 
     private static boolean onLine(Map<?, ?> note) {
@@ -104,30 +100,15 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
         return user instanceof Map<?, ?> fields && fields.get("id") instanceof String id && !id.isBlank() ? id : null;
     }
 
-    private void readDrafts(ActiveScm credential, long projectId, int number, Consumer<NativePart> consume) {
-        if (!(credential.config() instanceof ConnectionConfig.GitLabConfig config) || credential.bearer() == null)
-            throw new ReadFailure("no-binding");
-        var uri = UriComponentsBuilder.fromUriString(config.serverUrl())
-                .pathSegment(
-                        "api",
-                        "v4",
-                        "projects",
-                        Long.toString(projectId),
-                        "merge_requests",
-                        Integer.toString(number),
-                        "draft_notes")
-                .build()
-                .toUri();
-        var rows = webClients
-                .builder()
-                .build()
-                .get()
-                .uri(uri)
-                .headers(headers -> headers.setBearerAuth(
-                        Objects.requireNonNull(credential.bearer()).token()))
-                .retrieve()
-                .bodyToMono(JsonNode.class)
-                .block(REQUEST_TIMEOUT);
+    private static void readDrafts(
+            GitLabCalls.Access access, long projectId, int number, Consumer<NativePart> consume) {
+        var rows = access.read(
+                        REQUEST_TIMEOUT,
+                        JsonNode.class,
+                        "/projects/{project}/merge_requests/{iid}/draft_notes",
+                        projectId,
+                        number)
+                .getBody();
         if (rows == null || !rows.isArray()) throw new ReadFailure("incomplete-page");
         for (var draft : rows) {
             if (!draft.path("id").isIntegralNumber() || !draft.path("note").isString())

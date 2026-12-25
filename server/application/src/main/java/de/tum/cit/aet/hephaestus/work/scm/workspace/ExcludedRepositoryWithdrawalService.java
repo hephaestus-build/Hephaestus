@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,7 @@ public class ExcludedRepositoryWithdrawalService {
 
     private final RepositoryMonitorQuery monitors;
     private final RepositoryRepository repositories;
+    private final IdentityProviderLookup identityProviders;
     private final ItemIndexService items;
     // Absent in a role without Activity; that role holds no Activity to withdraw.
     private final List<RepositoryHoldings> holdings;
@@ -48,28 +52,24 @@ public class ExcludedRepositoryWithdrawalService {
     private final TransactionTemplate transactionTemplate;
 
     /**
-     * Takes an excluded repository out of every workspace with what they hold of it. A GitLab project is a different
-     * repository that can share the path, so its workspace keeps it.
+     * Takes an excluded repository out of every workspace with what they hold of it. Another repository that has its
+     * name, or its ID at another provider, stays with its workspace.
      */
     @TransactionalEventListener(fallbackExecution = true)
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void onExcludedFromWorkspaces(RepositoryExcludedFromWorkspacesEvent event) {
         // Each workspace in its own transaction: one that fails must not keep the repository in all the others.
-        int failed = withdrawHoldings(event.nameWithOwner());
-        for (var found : monitors.findByNameIgnoringCase(event.nameWithOwner())) {
-            long workspaceId = found.workspaceId();
-            long monitorId = found.monitorId();
+        int failed = withdrawHoldings(event);
+        for (long workspaceId : monitors.workspacesMonitoring(event.nativeId())) {
             try {
                 ownTransaction()
                         .executeWithoutResult(
-                                status -> repositoryMonitors.withdrawExcludedRepository(workspaceId, monitorId));
+                                status -> repositoryMonitors.withdrawExcludedRepository(workspaceId, event.nativeId()));
             } catch (RuntimeException failure) {
                 failed++;
                 log.error(
-                        "Could not remove an excluded repository from a workspace: workspaceId={}, syncTargetId={},"
-                                + " errorType={}",
+                        "Could not remove an excluded repository from a workspace: workspaceId={}, errorType={}",
                         workspaceId,
-                        monitorId,
                         failure.getClass().getSimpleName());
             }
         }
@@ -80,12 +80,15 @@ public class ExcludedRepositoryWithdrawalService {
 
     /**
      * Stopping a monitor keeps the workspace's Activity and the work under the removed repository item, so monitors
-     * alone do not find every holder. The ids name GitHub mirrors only: a GitLab project on the same path is another
-     * repository. This runs before the monitors go, because the last one deletes the mirror row, and Activity then
-     * loses the repository id that finds it.
+     * alone do not find every holder. The rows are those of the event's own provider, so each proves where it came
+     * from, also in a workspace whose source is another provider now. This runs before the monitors go, because the
+     * last one deletes the mirror row, and Activity then loses the repository id that finds it.
      */
-    private int withdrawHoldings(String nameWithOwner) {
-        List<Long> repositoryIds = repositories.findGitHubIdsByNameIgnoringCase(nameWithOwner);
+    private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event) {
+        List<Long> repositoryIds = identityProviders
+                .findId(IdentityProviderType.valueOf(event.kind().name()), event.serverUrl())
+                .map(providerId -> repositories.findIdsByProvider(providerId, Set.of(event.nativeId())))
+                .orElseGet(List::of);
         if (repositoryIds.isEmpty()) return 0;
         SortedSet<Long> holders =
                 new TreeSet<>(items.workspacesHoldingSources(ScmItemEvents.REPOSITORY.value(), repositoryIds));
@@ -96,7 +99,7 @@ public class ExcludedRepositoryWithdrawalService {
                 ownTransaction().executeWithoutResult(status -> {
                     if (workspaces.findByIdForUpdate(workspaceId).isEmpty()) return;
                     // Asked again under the workspace lock: the destination may have been replaced since.
-                    if (!scopeFilter.isExcluded(nameWithOwner)) return;
+                    if (scopeFilter.exclusionsOf(event.nativeId()).isEmpty()) return;
                     eventPublisher.publishEvent(new RepositoryWithdrawnFromWorkspaceEvent(workspaceId, repositoryIds));
                     for (long repositoryId : repositoryIds) {
                         journal.record(

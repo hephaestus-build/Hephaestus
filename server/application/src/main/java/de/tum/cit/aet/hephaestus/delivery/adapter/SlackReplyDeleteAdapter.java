@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -22,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -60,6 +62,18 @@ public class SlackReplyDeleteAdapter implements ActionAdapter {
     @Override
     public ActionVariants variants() {
         return ActionVariants.one(SlackReplyDeleteQueue.Payload.class);
+    }
+
+    /** A delete removes Hephaestus's own reply for a person's erasure, which nothing takes back. */
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return true;
+    }
+
+    /** A person's erasure reaches Slack also while the workspace is not active. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.ADAPTER_DECIDES;
     }
 
     @Override
@@ -125,7 +139,7 @@ public class SlackReplyDeleteAdapter implements ActionAdapter {
         if (wait.compareTo(left) > 0) wait = left;
         if (wait.isNegative() || wait.isZero()) wait = Duration.ofSeconds(1);
         // A pace never spends an attempt; the cap still ends it.
-        return rateLimited ? new ActionResult.Defer(wait) : new ActionResult.Retry(wait);
+        return rateLimited ? new ActionResult.NotWritten(wait) : new ActionResult.Retry(wait);
     }
 
     /** 30 s, doubling, at most an hour. */

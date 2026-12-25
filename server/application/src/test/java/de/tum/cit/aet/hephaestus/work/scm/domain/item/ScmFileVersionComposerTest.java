@@ -7,10 +7,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -30,8 +30,7 @@ class ScmFileVersionComposerTest extends BaseUnitTest {
         var file = new ItemRef(1, 2, ScmItemEvents.FILE, null, 3L, "src/a.ts");
         var key = new RepositoryKey(1, 4);
         var pinned = new ItemVersion("a".repeat(40), null);
-        var remote =
-                new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repo.git", mock(ScmTokenSource.class));
+        var remote = new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repo.git", IntegrationKind.GITHUB);
         when(access.remote(file)).thenReturn(remote);
         when(access.sync(remote)).thenReturn(key);
         var self = new ScmFileVersions.Entry("src/a.ts", "100644", "b".repeat(40));
@@ -86,8 +85,7 @@ class ScmFileVersionComposerTest extends BaseUnitTest {
         var first = selected.getFirst();
         var key = new RepositoryKey(1, 4);
         var pinned = new ItemVersion("a".repeat(40), null);
-        var remote =
-                new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repo.git", mock(ScmTokenSource.class));
+        var remote = new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repo.git", IntegrationKind.GITHUB);
         when(access.remote(first)).thenReturn(remote);
         when(access.sync(remote)).thenReturn(key);
         when(tree.index(key, pinned.value()))

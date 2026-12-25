@@ -7,6 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { changedPaths } from "./check-affected.ts";
+import { isFormattedJava } from "./check-java-format.ts";
 import { touchesJavaFormat } from "./format-java-changed.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
@@ -42,6 +43,8 @@ void test("every Spotless target is a file the selection counts", () => {
 				glob.replaceAll("**/", "").replaceAll("*", "Example"),
 			);
 			assert.equal(touchesJavaFormat([example]), true, `${build} formats ${glob}`);
+			// Only these files skip Gradle, so each Java target must be one of them.
+			assert.equal(isFormattedJava(example), glob.endsWith(".java"), example);
 		}
 	}
 });

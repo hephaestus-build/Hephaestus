@@ -12,7 +12,7 @@ import type {
 /**
  * End the pending restore checks as unproven
  *
- * Needs an instance admin with a recent sign-in. Each pending check of the named barrier ends as unproven, and its send is not sent. The stop is final. A check under a live attempt stays pending and counts in stillPending: wait for the attempt to end, then stop again.
+ * Needs an instance admin with a recent sign-in. Each pending check of the named barrier ends as unproven, and its send is not sent. A new hold leaves stopped sends alone. A check under a live attempt stays pending and counts in stillPending: wait for the attempt to end, then stop again.
  */
 export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
 	options: Options<AdminStopRestoreChecksData, ThrowOnError>,

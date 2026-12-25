@@ -5,11 +5,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import java.time.Instant;
 import java.util.UUID;
-import org.hibernate.LazyInitializationException;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** The event actor initiated the action and need not be the developer whose work is reviewed. */
 public record EventContext(
@@ -23,7 +20,6 @@ public record EventContext(
         @Nullable IdentityProviderType providerType,
         @Nullable Long actorUserId,
         @Nullable String sourceKey) {
-    private static final Logger log = LoggerFactory.getLogger(EventContext.class);
 
     public EventContext(
             @NonNull UUID eventId,
@@ -61,21 +57,6 @@ public record EventContext(
     }
 
     public static EventContext from(ProcessingContext ctx) {
-        // ProcessingContext.provider() may hold a detached JPA proxy when the
-        // surrounding transaction has already committed. Best-effort eager-resolve;
-        // fall back to a null provider type rather than propagating the proxy
-        // (which would explode again the next time a downstream listener touched it).
-        IdentityProviderType resolvedType = null;
-        if (ctx.provider() != null) {
-            try {
-                resolvedType = ctx.provider().getType();
-            } catch (LazyInitializationException e) {
-                log.debug(
-                        "Could not resolve provider type from detached proxy, correlationId={}: {}",
-                        ctx.correlationId(),
-                        e.getClass().getSimpleName());
-            }
-        }
         return new EventContext(
                 UUID.randomUUID(),
                 ctx.observedAt(),
@@ -84,7 +65,7 @@ public record EventContext(
                 ctx.source(),
                 ctx.webhookAction(),
                 ctx.correlationId(),
-                resolvedType,
+                ctx.providerType(),
                 ctx.actorUserId());
     }
 

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -59,6 +60,9 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             @Param("visibility") @Nullable String visibility,
             @Param("patch") @Nullable String patch);
 
+    @Query("SELECT r.nativeId FROM Repository r WHERE r.id = :repositoryId")
+    Optional<Long> nativeIdOf(@Param("repositoryId") long repositoryId);
+
     // The mirror trigger invalidates the matching public proofs in the same transaction.
     @WorkspaceAgnostic(
             "A verified provider-wide loss narrows one shared mirror identified by provider and repository id")
@@ -89,7 +93,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
     @Query("""
             UPDATE Repository r SET r.readersGeneration = r.readersGeneration + 1,
                 r.readersListedAt = CASE WHEN :clearProof = true THEN NULL ELSE r.readersListedAt END
-            WHERE r.provider.id = :providerId AND r.nativeId IN :nativeIds
+            WHERE r.providerId = :providerId AND r.nativeId IN :nativeIds
             """)
     void invalidateReaderListings(
             @Param("providerId") long providerId,

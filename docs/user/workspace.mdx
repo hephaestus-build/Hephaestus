@@ -18,6 +18,9 @@ A workspace connects to GitHub or GitLab in one of two ways:
 - A **GitHub App** workspace mirrors the repositories, members, and teams that the Hephaestus GitHub App can see.
 - A **token-managed** workspace uses an access token. A workspace admin chooses the monitored repositories.
 
+A workspace cannot connect to GitHub and GitLab at the same time.
+If your team has code on both GitHub and GitLab, create a workspace for each.
+
 ## Create a workspace
 
 Creation permissions depend on the deployment.
@@ -40,13 +43,14 @@ For GitLab:
 1. Select **Create workspace**, then **GitLab**.
 2. Connect your account on the GitLab instance that your deployment uses.
 3. In **Access token**, enter a group access token with the **Owner** role and the **api** scope, then select **Validate token**.
-4. Choose a group.
+4. Choose a group. If it is not on the first page, search for its name or open the next page.
 5. Choose the projects to monitor: **All projects**, or **Selected projects** and then each project.
 6. Finish the creation wizard.
 
 Hephaestus uses the token to read the group and to register its webhook, which needs the **Owner** role.
 Before the token expires, Hephaestus rotates it, which needs the **api** or **self_rotate** scope.
-A rotation revokes the old token at once, so use the token only for Hephaestus.
+A rotation revokes the old token at once, so use the token only for this workspace.
+If another workspace already uses the token, Hephaestus refuses it.
 
 The workspace belongs to that GitLab account.
 With **All projects**, the workspace monitors every project of the group and its subgroups, including projects added later.
@@ -162,6 +166,12 @@ A workspace always keeps at least one owner.
 A member who leaves loses access, and their history stays recorded.
 Members can [leave a workspace](./user-settings#workspaces) in **User settings**.
 Members also leave when GitHub or GitLab no longer lists them, and they return when it lists them again.
+
+If the workspace uses a GitHub token of someone who is not in the organization, GitHub does not list all members.
+Then nobody leaves the workspace through a sync, admins included.
+Such a sync also changes no role. A person whom GitHub lists again returns as a member.
+Use the token of a member of the organization, or remove people who left by hand.
+
 A member who left in **User settings** stays out at every sync, until an admin selects **Add back to workspace** in their row under **Members**.
 
 To remove a member:
@@ -241,20 +251,39 @@ If your workspace had it on, the upgrade turned it off and recorded that once in
 
 ## Replace a refused token
 
-Hephaestus checks GitLab tokens daily and rotates them, as [Create a workspace](#create-a-workspace) describes.
+Hephaestus checks GitLab tokens every 6 hours and rotates them, as [Create a workspace](#create-a-workspace) describes.
 The connection page shows the expiry date, or says that the token has no expiry.
-When GitHub or GitLab refuses a token, **Administration → Integrations** says, for example, **GitHub no longer accepts this token**.
+When GitHub or GitLab refuses a token, its card under **Administration → Integrations** and its page say, for example, **GitHub no longer accepts this token**.
+[When a connection needs attention](./integrations#when-a-connection-needs-attention) lists the other notices.
 Sync cannot continue until you replace the token.
 
-1. Under **Administration → Integrations**, open GitHub or GitLab.
-2. Enter the token in **New personal access token**.
+Use a token of the same account as before.
+Comments on GitHub and GitLab belong to the account that posted them.
+With a token of another account, Hephaestus may be unable to change or remove comments that it already posted.
+A new GitLab group token always has a new account. To keep the account, rotate the group token in GitLab while it is still active.
+If you must change the account, first mark the observations that are wrong, while the old token still works.
+
+If another workspace uses the same GitLab token, do not rotate it in GitLab, because that ends it for every workspace that uses it.
+Create a separate token for this workspace instead.
+
+1. Under **Administration → Integrations**, select **Replace token** on the card of GitHub or GitLab.
+   If the card has no **Replace token**, open the page of GitHub or GitLab.
+2. Enter the token in **New personal access token** for GitHub, or **New access token** for GitLab.
 3. Select **Replace token**.
 
+Hephaestus checks the new token with GitHub or GitLab first.
+If the token is refused, or cannot reach your group or repositories, the page says why and the stored token stays.
+A GitLab token must read at least one private project that your workspace monitors, or all of them if none is private.
+If a project was deleted in GitLab and stands in the way, [stop monitoring it](#stop-monitoring-a-repository) first.
+The same happens if another workspace already uses the GitLab token.
+
 Your repositories and synced work stay.
-If the GitLab connection was disconnected, the button reads **Reconnect GitLab**.
-Then Hephaestus syncs the work again, and you select your projects again.
+If the old token no longer worked, Hephaestus starts a sync by itself.
+If GitHub or GitLab was disconnected, the button reads **Reconnect GitHub** or **Reconnect GitLab**.
+Then Hephaestus syncs the work again, and you add your repositories or select your projects again.
 
 Owners and admins get an email when a token needs replacement.
+Its link opens the page where you replace the token.
 You can turn it off with **Workspace connection alerts** in **User settings → Email notifications**.
 GitHub App tokens renew automatically.
 Hephaestus does not track the expiry of GitHub personal access tokens.
@@ -278,8 +307,30 @@ If the workspace does not need the repository, remove it as [Repositories](#repo
 ## Resume a suspended workspace
 
 A suspended workspace syncs nothing, runs no practice reviews, and sends no feedback.
+In Slack, Hephaestus sends nothing for it, except to confirm that someone stopped the use of their messages.
+Feedback and answers that were still waiting are not sent after the workspace resumes.
+The removal of feedback from your work waits, and continues after the resume.
+
 Its members cannot open it, and its data stays.
+Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
+An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
+It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
+
+If someone deletes a message in Slack, Hephaestus still erases the stored text of the message.
+If someone deletes a channel in Slack, it erases what it stored of the channel.
+If an admin suspended the workspace, Hephaestus also erases what it stored of an issue, a comment or a repository that someone deletes in GitHub.
+While the app installation is suspended in GitHub, GitHub does not report such a deletion.
+
+If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. The notice from Outline must show that the document is deleted and when it last changed. If it does not, Hephaestus erases the text only after the workspace resumes.
+
+If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
+
+Hephaestus does not collect the work that the connected tools report in the meantime.
+After the workspace resumes, the next sync brings the current work.
+What a tool reported before the suspension, and Hephaestus did not handle yet, waits for up to 30 days.
+A Slack direct message that waited for more than 6 hours gets no answer, and Hephaestus does not store it.
+If such a message uses clear English words about self-harm, Hephaestus still sends its [fixed reply](./ask-hephaestus) after the workspace resumes.
 
 Only its admins and owners still see it in the workspace switcher.
 Any page of it opens its **Workspace settings**, which say that it is suspended.
@@ -292,16 +343,25 @@ If an admin also suspended the workspace, select **Resume workspace** after GitH
 Otherwise the workspace resumes by itself.
 Until then, Hephaestus refuses **Resume workspace** and says why.
 
+When the workspace resumes, Hephaestus reads the repositories of the GitHub App installation again.
+It monitors the ones that were added, and stops monitoring the ones that were removed.
+
 ### A closed workspace
 
 A workspace closes when someone uninstalls the Hephaestus app in GitHub.
 A closed workspace is suspended, and its settings say that it is closed. They offer no **Resume workspace**.
+If the instance sends email, every owner with a verified address gets one about it, usually within one hour.
+The email comes again every 30 days while the workspace is closed and has no erasure date.
+You cannot turn this email off.
 
-- If the workspace belongs to a GitHub organization, install the Hephaestus app again on that organization to reopen it. The workspace resumes by itself, unless an admin also suspended it.
-- A workspace of a personal GitHub account does not reopen. A new installation on that account makes a new workspace.
+- To reopen it, install the Hephaestus app again on the same GitHub organization or personal account. The workspace resumes by itself, unless an admin also suspended it.
+- If you left the workspace, your personal account does not reopen it. The same is true if the app on the account now belongs to another workspace.
+- To use your personal account in another workspace instead, connect GitHub from that workspace. The closed one then stays closed.
+- The workspace of a personal account waits while someone on your instance connects GitHub. It can then take 20 minutes or longer to reopen.
 - To remove its data at once, delete it as [Delete a workspace](#delete-a-workspace) describes.
 - To have it erased later, an owner selects **Erase in 30 days** and confirms. If you have not signed in recently, Hephaestus asks you to sign in again first. The settings then show the erasure date to every admin.
-  Until that date, an owner can select **Keep workspace**. A new installation on the organization also reopens it.
+  Until that date, an owner can select **Keep workspace**. A new installation on the same organization or personal account can also reopen it.
+  If an owner deletes the workspace in the meantime, neither of the two stops the deletion.
   On or soon after that date, Hephaestus erases the workspace as a deletion does. First, GitHub must confirm that the app is gone.
 
 ## Remove saved support resources
@@ -320,7 +380,7 @@ If your workspace still has a saved text, **Workspace settings** shows it under 
 - [Connect Slack or Outline](./integrations) to a workspace.
 - [Set up member onboarding](./ai-models.mdx#set-up-member-onboarding) for a workspace.
 - [Publish a public activity page](./publish-public-activity.mdx).
-- [Scan repositories](./scans.mdx) on a schedule.
+- [Review repositories](./repository-reviews.mdx), once or on a schedule.
 
 ## Delete a workspace
 
@@ -343,13 +403,18 @@ A suspended workspace can be deleted too.
 
 Hephaestus also removes what it installed at each provider: the GitHub App installation, the GitLab webhooks and the Outline webhook subscription.
 It removes the Slack bot token too, if no other Hephaestus workspace uses the same Slack workspace.
-If a provider does not confirm a removal, an instance admin sees it under **Provider removals**.
-If Hephaestus then refuses the deletion, the integrations stay disconnected. Delete the workspace again.
+It also revokes a GitLab group or project access token that no other workspace uses. Everything else that uses the token then loses access.
+
+If a provider does not confirm a removal, an instance admin sees it under **Provider resource cleanup**.
+If Hephaestus cannot finish the deletion after that, it says so and tries again by itself. You do not have to delete the workspace again.
+
+Until the deletion ends, nobody can use or resume the workspace.
+A new installation of the GitHub App does not stop the deletion.
 
 These survive the deletion:
 
 - Comments and messages that Hephaestus posted on GitHub, GitLab, or Slack.
-- Access tokens at GitHub, GitLab, and Outline. Revoke them there if you no longer need them.
+- Other access tokens at GitHub and GitLab, and API keys at Outline. Revoke them there if you no longer need them.
 - The Slack app installation.
 - Security, audit, and accounting records.
 - The short name. No new workspace can use it.

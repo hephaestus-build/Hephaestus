@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
@@ -20,7 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -38,6 +40,8 @@ import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -96,15 +100,16 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(true)
                 .jsonPath("$.body")
                 .isEmpty()
-                .jsonPath("$.contentDigest")
-                .isEmpty()
                 .jsonPath("$.answer")
                 .doesNotExist()
                 .jsonPath("$.basis")
                 .isArray();
     }
 
-    /** The detail shows each edge of the basis in its order, so a result that two edges name shows twice. */
+    /**
+     * The detail shows each edge of an operational basis in its order, so a result that two edges name shows twice. It
+     * shows no edge while the review is personal.
+     */
     @Test
     @WithAdminUser
     void shouldShowEachEdgeOfTheBasisInItsOrderWithARepeatedResult() {
@@ -118,6 +123,12 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         edge(parent, repeated.getId(), null, 0);
         edge(parent, other.getId(), null, 1);
         edge(parent, repeated.getId(), problem, 2);
+        detail(parent)
+                .jsonPath("$.resultCount")
+                .isEqualTo(0)
+                .jsonPath("$.basis")
+                .isEmpty();
+        new TeamReviewRows(jdbcClient).audience(reviewId, ReviewAudience.OPERATIONAL, null);
         var order = List.of(
                 repeated.getId().toString(),
                 other.getId().toString(),
@@ -175,6 +186,44 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("Evidence no longer available");
+    }
+
+    /** The upgrade marks feedback that an admin approved with an entry that has no check, because no check ran. */
+    @Test
+    @WithAdminUser
+    void shouldShowNoCheckForAStoredApprovalThatHasNone() {
+        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        summary(parent, FeedbackCopyState.POSTED);
+        var composed = new FeedbackCheck(
+                FeedbackCheckStage.COMPOSITION,
+                true,
+                null,
+                AT,
+                new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false));
+        parent.setChecks(Map.of(FeedbackCheckStage.COMPOSITION, new FeedbackChecks(List.of(composed), AT)));
+        feedback.saveAndFlush(parent);
+        jdbcClient
+                .sql("UPDATE feedback SET checks = checks ||"
+                        + " '{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}'::jsonb"
+                        + " WHERE id = ?")
+                .param(parent.getId())
+                .update();
+
+        assertThat(feedback.findById(parent.getId()).orElseThrow().getChecks())
+                .containsOnlyKeys(FeedbackCheckStage.COMPOSITION, FeedbackCheckStage.APPROVED)
+                .containsEntry(
+                        FeedbackCheckStage.APPROVED,
+                        new FeedbackChecks(List.of(), Instant.parse("2026-10-01T00:01:00Z")));
+        detail(parent).jsonPath("$.checks[*].stage").isEqualTo("COMPOSITION");
+        client.get()
+                .uri(checks(reviewId))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[*].stage")
+                .isEqualTo("COMPOSITION");
     }
 
     private String checks(UUID review) {
@@ -328,6 +377,98 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         }
     }
 
+    /**
+     * Staff see whether the comment is on the work. The request to remove it, its send and how the provider answered are
+     * the developer's answer, so they change no byte on any route.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackCopyState.class,
+            names = {"WRITE_STARTED", "POSTED", "RETRACTED"})
+    @WithAdminUser
+    void shouldGiveStaffTheSameAnswersWhetherOrNotTheDeveloperAskedToRemoveTheComment(FeedbackCopyState state) {
+        var sent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var copy = summary(sent, state);
+        endedSend(sent);
+        var expected = staffAnswers(sent);
+
+        askedToRemove(sent, copy, state);
+
+        assertThat(staffAnswers(sent)).isEqualTo(expected);
+    }
+
+    /** Staff withdrew the feedback before, so they follow how the correction goes and can try it again. */
+    @Test
+    @WithAdminUser
+    void shouldStillShowStaffHowTheirOwnWithdrawalGoesWhenTheDeveloperAskedToRemoveTheComment() {
+        var sent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var copy = summary(sent, FeedbackCopyState.POSTED);
+        withdrawByStaff(sent);
+        endedSend(sent);
+        askedToRemove(sent, copy, FeedbackCopyState.POSTED);
+
+        detail(sent)
+                .jsonPath("$.sends[0].action")
+                .isEqualTo("RETRACT")
+                .jsonPath("$.sends[0].state")
+                .isEqualTo("PENDING")
+                .jsonPath("$.copies[0].readback")
+                .isEqualTo("TRANSIENT")
+                .jsonPath("$.copies[0].stopReason")
+                .isEqualTo("WRITTEN_BY_ANOTHER_ACCOUNT");
+    }
+
+    /** The open send of the removal serves the withdrawal too. Its own times would say when the developer asked. */
+    @Test
+    @WithAdminUser
+    void shouldShowStaffTheOpenSendOfARemovalOnlyFromTheirWithdrawalOn() {
+        var sent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        askedToRemove(sent, summary(sent, FeedbackCopyState.POSTED), FeedbackCopyState.POSTED);
+        withdrawByStaff(sent);
+        var decided = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT decided_at FROM feedback_decision WHERE feedback_id = ?", Timestamp.class, sent.getId()));
+
+        var send = mapper.readTree(body(route() + "/" + sent.getId()))
+                .path("sends")
+                .path(0);
+
+        assertThat(send.path("state").asString()).isEqualTo("PENDING");
+        for (String time : List.of("createdAt", "updatedAt", "nextAttemptAt"))
+            assertThat(Instant.parse(send.path(time).asString())).as(time).isEqualTo(decided.toInstant());
+    }
+
+    private void withdrawByStaff(Feedback sent) {
+        jdbc.update(
+                "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)"
+                        + " VALUES (?,?,?,'WITHDRAW',?,'Withdraw the wrong feedback',clock_timestamp())",
+                UUID.randomUUID(),
+                workspace.getId(),
+                sent.getId(),
+                developerId);
+    }
+
+    private void endedSend(Feedback sent) {
+        sendQueue.queue(sent, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+        jdbc.update(
+                "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
+                        + " ended_at = clock_timestamp(), updated_at = clock_timestamp() WHERE workspace_id = ?",
+                workspace.getId());
+    }
+
+    private void askedToRemove(Feedback sent, FeedbackCopy copy, FeedbackCopyState state) {
+        // A removal records how it went only on a copy that reached the work.
+        jdbc.update(
+                state == FeedbackCopyState.WRITE_STARTED
+                        ? "UPDATE feedback_copy SET removal_asked_at = clock_timestamp() WHERE id = ?"
+                        : "UPDATE feedback_copy SET removal_asked_at = clock_timestamp(), last_error = 'refused',"
+                                + " stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT', readback = 'TRANSIENT' WHERE id = ?",
+                copy.getId());
+        sendQueue.queue(
+                sent,
+                state == FeedbackCopyState.WRITE_STARTED ? FeedbackSendAction.POST : FeedbackSendAction.RETRACT,
+                FeedbackSendState.PENDING);
+    }
+
     private Map<String, String> staffAnswers(Feedback... pieces) {
         var answers = new TreeMap<String, String>();
         for (String path : List.of("", "?stopReason=NOT_SENT_AGAIN", "/reasons", "/locations"))
@@ -400,12 +541,10 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .jsonPath("$.copies.length()")
                 .isEqualTo(0)
                 .jsonPath("$.copyCounts.withheld")
-                .isEqualTo(0)
-                .jsonPath("$.contentDigest")
-                .isEmpty();
+                .isEqualTo(0);
     }
 
-    /** A practice-page piece has no copy on either path, and staff read neither its text nor its digest. */
+    /** A practice-page piece has no copy on either path, and staff do not read its text. */
     @Test
     @WithAdminUser
     void shouldReadPracticePageFeedbackThatAnAnswerHeldBackAsTheComposersWithholding() {
@@ -434,9 +573,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .jsonPath("$.textHidden")
                     .isEqualTo(true)
                     .jsonPath("$.copies.length()")
-                    .isEqualTo(0)
-                    .jsonPath("$.contentDigest")
-                    .isEmpty();
+                    .isEqualTo(0);
         }
     }
 
@@ -757,12 +894,12 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                                             .isNotFound()
                                             .expectBody(Void.class))
                             .sql());
-            for (var action : List.of("/decisions", "/retry", "/recheck"))
+            for (var action : List.of("/retry", "/recheck"))
                 client.post()
                         .uri(route() + "/" + piece.getId() + action)
                         .headers(TestAuthUtils.withCurrentUser())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .bodyValue(action.equals("/decisions") ? Map.of("action", "WITHDRAW") : Map.of())
+                        .bodyValue(Map.of())
                         .exchange()
                         .expectStatus()
                         .isNotFound()

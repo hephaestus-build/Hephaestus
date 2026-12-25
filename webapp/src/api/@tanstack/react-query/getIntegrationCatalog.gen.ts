@@ -12,7 +12,7 @@ import type {
 } from "../../types.gen.js";
 
 export const getIntegrationCatalogQueryKey = (options: Options<GetIntegrationCatalogData>) =>
-	createQueryKey("getIntegrationCatalog", options, false, ["Sync"]);
+	createQueryKey("getIntegrationCatalog", options, false, ["Connections"]);
 
 /**
  * Every integration kind this workspace could connect, joined against existing connections

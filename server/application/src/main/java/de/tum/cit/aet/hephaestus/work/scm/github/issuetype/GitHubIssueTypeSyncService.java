@@ -1,16 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuetype;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -22,12 +21,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueType;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueTypeColor;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueTypeConnection;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -42,9 +42,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for syncing GitHub Issue Types from the organization level via GraphQL.
@@ -63,7 +60,7 @@ public class GitHubIssueTypeSyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     public GitHubIssueTypeSyncService(
@@ -75,7 +72,7 @@ public class GitHubIssueTypeSyncService {
             GitHubExceptionClassifier exceptionClassifier,
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.issueTypeRepository = issueTypeRepository;
         this.organizationRepository = organizationRepository;
         this.syncTargetProvider = syncTargetProvider;
@@ -84,7 +81,7 @@ public class GitHubIssueTypeSyncService {
         this.exceptionClassifier = exceptionClassifier;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -128,7 +125,9 @@ public class GitHubIssueTypeSyncService {
 
         log.info("Starting issue type sync: scopeId={}", logScopeId);
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         List<GHIssueType> fetched = new ArrayList<>();
         boolean complete;
@@ -149,30 +148,13 @@ public class GitHubIssueTypeSyncService {
                     break;
                 }
 
-                final String currentCursor = cursor;
-                final int currentPage = pageCount;
-
-                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(GET_ISSUE_TYPES_DOCUMENT)
-                                        .variable("login", orgLogin)
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        LARGE_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying after transport error: context=issueTypeSync, scopeId={}, page={}, attempt={}, error={}",
-                                                logScopeId,
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                                GET_ISSUE_TYPES_DOCUMENT)
+                        .variable("login", orgLogin)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
@@ -199,15 +181,21 @@ public class GitHubIssueTypeSyncService {
                     break;
                 }
 
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
-
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
                             scopeId, "issue type sync", "scopeId", logScopeId, log)) {
                         break;
                     }
+                }
+
+                if (!GitHubListedPage.belongsTo(
+                        graphQlResponse, "organization.databaseId", organization.getNativeId())) {
+                    log.warn(
+                            "Stopped issue type listing: reason=organizationIdNotConfirmed, scopeId={}, page={}",
+                            logScopeId,
+                            pageCount);
+                    break;
                 }
 
                 GHIssueTypeConnection response =
@@ -224,8 +212,12 @@ public class GitHubIssueTypeSyncService {
                 fetched.addAll(response.getNodes());
 
                 var pageInfo = response.getPageInfo();
-                hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+                if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "organization.issueTypes")) {
+                    // The page does not say that it is the last one, so the list is not known to be whole.
+                    break;
+                }
+                hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+                cursor = pageInfo.getEndCursor();
                 retryAttempt = 0;
             }
 
@@ -235,6 +227,8 @@ public class GitHubIssueTypeSyncService {
             }
 
             complete = !hasNextPage;
+        } catch (ConnectionEndedException e) {
+            throw e;
         } catch (InstallationNotFoundException e) {
             log.warn("Installation not found for scope {}, skipping issue type sync", scopeId);
             return 0;
@@ -253,13 +247,13 @@ public class GitHubIssueTypeSyncService {
             log.warn("Skipped deleted issue type removal: reason=incompleteSync, scopeId={}", logScopeId);
         }
         // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
-        Integer written =
-                transactionTemplate.execute(status -> writeIssueTypes(scopeId, organizationId, fetched, complete));
+        Integer written = sourceWrites.write(grant, () -> writeIssueTypes(organizationId, fetched, complete));
         if (written == null) {
             log.warn("Organization not found in database: scopeId={}", logScopeId);
             return 0;
         }
 
+        syncTargetProvider.updateScopeSyncTimestamp(scopeId, SyncTargetProvider.SyncType.ISSUE_TYPES, Instant.now());
         log.info("Completed issue type sync: scopeId={}, issueTypeCount={}", logScopeId, written);
         return written;
     }
@@ -269,8 +263,7 @@ public class GitHubIssueTypeSyncService {
      *
      * @return the number stored, or {@code null} if the organization no longer exists
      */
-    private @Nullable Integer writeIssueTypes(
-            Long scopeId, Long organizationId, List<GHIssueType> fetched, boolean complete) {
+    private @Nullable Integer writeIssueTypes(Long organizationId, List<GHIssueType> fetched, boolean complete) {
         Organization organization =
                 organizationRepository.findById(organizationId).orElse(null);
         if (organization == null) {
@@ -284,7 +277,6 @@ public class GitHubIssueTypeSyncService {
         if (complete) {
             removeDeletedIssueTypes(organizationId, syncedIds);
         }
-        syncTargetProvider.updateScopeSyncTimestamp(scopeId, SyncTargetProvider.SyncType.ISSUE_TYPES, Instant.now());
         return fetched.size();
     }
 

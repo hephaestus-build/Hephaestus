@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -26,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -59,6 +60,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
     private final Clock clock;
     private final GitLabItemIdentity identity;
+    private final DeletedItems deletedItems;
 
     public GitLabIssueCommentProcessor(
             GitLabUserService gitLabUserService,
@@ -68,12 +70,12 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             PullRequestRepository pullRequestRepository,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
             EntityManager entityManager,
             Clock clock,
-            GitLabItemIdentity identity) {
-        super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+            GitLabItemIdentity identity,
+            DeletedItems deletedItems) {
+        super(gitLabUserService, userRepository, labelRepository);
         this.entityManager = entityManager;
         this.commentRepository = commentRepository;
         this.diffNotes = diffNotes;
@@ -82,6 +84,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.identity = identity;
+        this.deletedItems = deletedItems;
     }
 
     /**
@@ -95,7 +98,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         if (repository == null
                 || providerId == null
                 || context.scopeId() == null
-                || !Objects.equals(context.provider(), repository.getProvider())
+                || !Objects.equals(context.providerId(), repository.getProviderId())
                 || EventContext.from(context).providerType() != IdentityProviderType.GITLAB
                 || !event.namesParentIn(repository.getNativeId())) {
             log.warn("Skipped GitLab note: reason=unverifiedParent");
@@ -121,14 +124,26 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         if (parent != null) {
             var path =
                     mr != null ? GitLabItemIdentity.Path.MERGE_REQUEST_WEBHOOK : GitLabItemIdentity.Path.ISSUE_WEBHOOK;
-            if (!Objects.equals(context.provider(), parent.getProvider())
+            if (!Objects.equals(context.providerId(), parent.getProviderId())
                     || identity.refuses(path, repositoryId, number, parent.getNativeId(), nativeId)
                     || parent.getDeletedAt() != null) return null;
         }
         if (belongsToAnotherParent(event, parent, providerId)) return null;
+        // Before a stub, a thread or a review is stored for the note, a diff note included.
+        if (!event.isSystemNote()
+                && !event.isInternalNote()
+                && deletedItems.contains(repositoryId, DeletedItemKind.NOTE, note.id())) {
+            log.debug("Skipped GitLab note: reason=deletedOnGitLab, noteId={}", note.id());
+            return null;
+        }
         if (parent == null) {
             if (event.isSystemNote() || event.isInternalNote() || skipsNoteOfErasedAuthor(note.authorId(), providerId))
                 return null;
+            if (deletedItems.contains(
+                    repositoryId, mr != null ? DeletedItemKind.MERGE_REQUEST : DeletedItemKind.ISSUE, nativeId)) {
+                log.debug("Skipped GitLab note: reason=parentDeletedOnGitLab, noteId={}", note.id());
+                return null;
+            }
             // Another address can already hold this native ID. A concurrent insert instead rolls the delivery
             // back for inbox retry, which checks the winning row from the start.
             if (issueRepository
@@ -198,6 +213,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
         // The author comes before the row lock, as on the webhook, so both paths take the locks in one order.
         User author = findOrCreateAuthor(authorOf(data), providerId);
+        if (isDeleted(Objects.requireNonNull(parent.getRepository()).getId(), data.id())) return null;
         Optional<IssueComment> existingOpt =
                 commentRepository.findForUpdateByNativeIdAndProviderId(data.id(), providerId);
         if (belongsToAnotherParent(existingOpt, parent, data.id())) return null;
@@ -213,7 +229,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
         if (isNew) {
             comment.setNativeId(data.id());
-            comment.setProvider(parent.getProvider());
+            comment.setProviderId(parent.getProviderId());
         }
 
         // A new note always has words, as diff notes do: a stored note with no author and no body reads as erased.
@@ -285,6 +301,14 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
      */
     public boolean isErasedAuthor(SyncNoteData data, Long providerId) {
         return isErased(authorOf(data), providerId);
+    }
+
+    /**
+     * Whether GitLab deleted the note. A sync counts such a note as handled, never as missing: it read the note before
+     * the deletion.
+     */
+    public boolean isDeleted(long repositoryId, long noteId) {
+        return deletedItems.contains(repositoryId, DeletedItemKind.NOTE, noteId);
     }
 
     /**
@@ -360,7 +384,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             return null;
         }
         boolean isNew = existingOpt.isEmpty();
-        // An older hook would restore older words (sync-lifecycle.mdx).
+        // An older webhook would restore older words (sync-lifecycle.mdx).
         Instant eventUpdatedAt = attrs.updatedAt() == null ? null : parseGitLabTimestamp(attrs.updatedAt());
         if (!isNew
                 && eventUpdatedAt != null
@@ -374,7 +398,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
         if (isNew) {
             comment.setNativeId(attrs.id());
-            comment.setProvider(Objects.requireNonNull(context.provider()));
+            comment.setProviderId(Objects.requireNonNull(context.providerId()));
         }
 
         // A new note always has words, as diff notes do: a stored note with no author and no body reads as erased.
@@ -430,7 +454,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         Repository repository = Objects.requireNonNull(context.repository());
         Issue issue = new Issue();
         issue.setNativeId(dto.id());
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setNumber(dto.iid());
         issue.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         issue.setBody(sanitize(dto.description()));
@@ -456,7 +480,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         Repository repository = Objects.requireNonNull(context.repository());
         PullRequest pr = new PullRequest();
         pr.setNativeId(dto.id());
-        pr.setProvider(repository.getProvider());
+        pr.setProviderId(repository.getProviderId());
         pr.setNumber(dto.iid());
         pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         pr.setBody(sanitize(dto.description()));
@@ -466,10 +490,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         pr.setAuthor(findAuthor(dto.authorId(), event.user(), Objects.requireNonNull(context.providerId())));
         pr.setDraft(dto.draft());
         pr.setMerged(mappedState == Issue.State.MERGED);
-        pr.setAdditions(0);
-        pr.setDeletions(0);
-        pr.setChangedFiles(0);
-        pr.setCommits(0);
+        // A note carries no counts of its merge request: PullRequest#countsKnown stays false until a sync reads them.
         pr.setHeadRefName(dto.sourceBranch());
         pr.setBaseRefName(dto.targetBranch());
         pr.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));

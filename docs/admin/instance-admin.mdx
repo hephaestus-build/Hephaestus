@@ -1,6 +1,6 @@
 ---
 title: Operate the instance admin console
-description: Manage accounts, workspaces, support shares, audits, AI usage, person data, silent mode, who runs the server, and provider removals across the instance.
+description: Manage accounts, workspaces, audits, AI usage, person data, silent mode, who runs the server, and provider resource cleanup across the instance.
 page_type: reference
 ---
 
@@ -111,13 +111,16 @@ Each writes an **Account blocked or unblocked** audit record with the admin and 
 ```mermaid
 stateDiagram-v2
     accTitle: Account access states
-    accDescr: An instance admin can block an active account or unblock a blocked account. Other account states cannot use these transitions.
+    accDescr: An instance admin can block an active account or unblock a blocked account. An erasure recovery can also block an unclaimed account, and unblocking it makes it unclaimed again.
     ACTIVE --> BLOCKED: Block account
     BLOCKED --> ACTIVE: Unblock account
+    UNCLAIMED --> BLOCKED: Erasure recovery
+    BLOCKED --> UNCLAIMED: Unblock account that nobody signed in to
 ```
 
-Only active or blocked accounts can change between these states.
-Unclaimed accounts and accounts whose deletion has started cannot be blocked or unblocked.
+An instance admin can block only an active account, and unblock only a blocked one.
+After a restore, an [erasure recovery](./erasure-recovery) can also block an unclaimed account of a person who was blocked.
+If you unblock it, it becomes unclaimed again, and the person can sign in or connect it to their account.
 
 A block applies to the account and its linked identities.
 A provider login that is not linked to the account creates a new account at sign-in.
@@ -129,6 +132,25 @@ A provider login that is not linked to the account creates a new account at sign
 
 The person can sign in again.
 If the account has a verified email address, Hephaestus sends a security notice that the account is unblocked.
+
+## Login providers
+
+Under **Instance administration → Login providers**, you add, change, disable and delete login providers.
+
+Before you disable or delete a provider, the confirmation shows how many active accounts sign in only with it.
+Those accounts cannot sign in without the provider.
+A count of 1 to 4 shows as **1 to 4 accounts**.
+
+These are not another way to sign in:
+
+- a passkey
+- a connected Slack or Outline account
+- a disabled provider
+- a GitLab provider whose private host you [removed from the list](./private-network#admit-a-git-provider-on-a-private-network).
+
+A provider that the server configuration added shows **Seeded**.
+If you delete a provider that the configuration still sets, the next start of the server can add it again and enable it.
+To keep a provider off, disable it.
 
 ## Workspaces
 
@@ -152,10 +174,13 @@ See the [elevated-access audit policy](/contributor/instance-admin#elevated-work
 
 A workspace can lose its last owner when that person deletes their account or when their person data is erased.
 Hephaestus never stops a deletion or an erasure because of ownership.
+It asks an only owner to hand the workspace over before they delete their account, but they can skip that.
+If every signed-in user can [create workspaces](./github-integration#who-creates-the-workspace-of-an-installation), a new installation on a GitHub organization also creates a workspace without an owner.
+An owner whose account is blocked, or who never signed in, does not count, because that person cannot act.
 Without an owner, nobody can delete the workspace, change owner-only settings, or make a member an owner.
 
-The **Workspaces** page shows **No owner** in the row of such a workspace.
-A notice above the table counts the active workspaces without an owner.
+The **Workspaces** page shows **No active owner** in the row of such a workspace.
+A notice above the table counts the workspaces for which you can appoint an owner.
 
 1. In the row of the workspace, select **Appoint owner**.
 2. Find the member. Only a current member whose account is active is listed.
@@ -164,42 +189,52 @@ A notice above the table counts the active workspaces without an owner.
 4. If Hephaestus asks you to confirm access, sign in again and repeat the step.
 
 The member gets the owner role. The workspace's audit log records the change with your account, marked as instance-admin access.
-The appointment is refused when the workspace already has an owner. Its owners then decide who else becomes an owner.
-An owner whose account is blocked still counts as an owner, so the workspace does not show **No owner**.
+The appointment is refused when the workspace already has an owner whose account is active. Its owners then decide who else becomes an owner.
+If you unblock the account of an earlier owner later, that person is an owner again, next to the one that you appointed.
 
-You can appoint an owner only in an active workspace.
-To resume a suspended workspace, select **Open administration** in its row, then select **Resume workspace**.
+You can appoint an owner in an active workspace and in a closed one.
+A closed workspace stays closed. Its new owner can have it erased. [A closed workspace](../user/workspace#a-closed-workspace) says when a new installation of the app reopens it.
 
-## Support shares
+In a suspended workspace that is not closed, resume it first: select **Open administration** in its row, then select **Resume workspace**.
+If GitHub suspended the app installation, Hephaestus refuses that. Unsuspend the installation on GitHub first.
+
+### Workspace names
+
+A workspace slug is a DNS label of 3 to 51 lowercase ASCII letters, digits and single hyphens.
+It cannot start or end with a hyphen.
+Infrastructure and application names are reserved, such as `www`, `api`, `docs`, `admin`, `auth`, `login`, `mail`, `status`, `staging`, `preview` and `pr` followed by digits.
+The [RFC 2142 mailbox names](https://www.rfc-editor.org/rfc/rfc2142.html) are reserved too.
+
+A workspace display name has 1 to 120 characters.
+A team project name has 1 to 100 characters, without the spaces around it.
+Each of these names must contain at least one visible character.
+Hephaestus refuses a display name or a team project name that contains one of these characters:
+
+- A control character or a line break.
+- A direction override, such as U+202E, or a direction isolate, U+2066 to U+2069.
+- A different hidden format character, such as the zero-width space U+200B or the byte order mark U+FEFF.
+- A letter that shows as a blank space, such as U+3164 or U+2800.
+
+Hephaestus permits a zero-width joiner (U+200D) between two emoji, because it joins them into one emoji.
+It also permits a zero-width joiner or a zero-width non-joiner (U+200C) between two letters of one script.
+This applies only to a script that uses these characters to change the shape of letters.
+These scripts are Arabic (also for Persian), Syriac, N'Ko, Mongolian, Adlam and the Indic scripts, such as Devanagari.
+Latin, Greek, Cyrillic, Han and all other scripts do not use them, so Hephaestus refuses them there.
+These rules prevent two different names that look the same in a list.
+
+A renamed workspace keeps its old slug, which redirects its signed-in members to the new one.
+A used slug cannot name another workspace, also after the workspace is deleted.
+
+## Personal data in the console
 
 No console page shows a person's conversation, Practice profile or private feedback, and no console page downloads the data of one person's request.
+A person cannot share a conversation with you in Hephaestus.
+To get help, they describe the problem to you.
 Three exports can hold personal data:
 
 - The [authentication events](#audit) hold names, email addresses, IP addresses and browsers.
 - A [research dataset](./research-program.mdx) holds pseudonymous data of people who allowed research use.
-- The [scan report](/user/scans#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names.
-
-A person can share one turn of their conversation with you: [Share a question with support](/user/privacy#share-a-question-with-support).
-**Support shares** lists the shares that people addressed to you and that still run.
-
-1. Open **Instance administration → Support shares**.
-2. Select a share to read it.
-   The read requires a recent sign-in.
-
-A share shows the diagnostics of the turn and the name of the person who shared it:
-
-- The turn ID and the run ID. Use the run ID to find the turn in the server logs and metrics.
-- The surface, the status and the attempt of the turn.
-- The failure reason as a closed kind, the failed model call and the status that the provider answered.
-- The times when the turn was queued, started and finished.
-
-A share shows the messages of the turn only if the person added them.
-It hides them when the person deleted or changed one after the share, or when the message was erased.
-
-Each read counts.
-The person sees the count and the time of the last read.
-A share runs for 7 days, and the person can revoke it at any time.
-After that, it is no longer in your list.
+- The [report of a repository review](/user/repository-reviews#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names.
 
 ## Audit
 
@@ -230,7 +265,7 @@ The table of workspaces has one row for each workspace:
 | Column                                   | What it shows                                                                                                                                                                                                                                                                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Workspace**                            | The workspace's name and its short name.                                                                                                                                                                                                                                                                                       |
-| **Shared models**: **Spend**, **Budget** | The month's spend on the instance's shared models. **Budget** shows the shared-model budget and the share of it that the month used. It also shows a state when it applies: **Paused**, **Near the budget**, or **No price set**. A workspace without a budget shows a dash, and still shows **No price set** when it applies. |
+| **Shared models**: **Spend**, **Budget** | The month's spend on the instance's shared models. **Budget** shows the shared-model budget and the share of it that the month used. It also shows a state when it applies: **Paused**, **Near the budget**, or **No price set**. A budget without an amount shows **No limit**, **No limit (not chosen by a person)**, or **Not chosen**. **No price set** still shows when it applies. |
 | **Own provider**: **Spend**, **Cap**     | The same figures for the workspace's own provider, against its provider cap. Its near state is **Near the cap**. Only the workspace's admins set this cap. These columns appear when at least one workspace uses its own provider in the month.                                                                                |
 | **Uses**                                 | The month's review attempts and conversation answers.                                                                                                                                                                                                                                                                          |
 
@@ -239,7 +274,9 @@ Select **Workspace**, a **Spend** heading, or **Uses** to sort by that column.
 The table filters by workspace name and shows 25 workspaces on each page.
 The address keeps the filter, the sort, and the page, so you can share the view.
 
-In the current month, **Set budget** or **Change budget** on a row sets the workspace's shared-model budget.
+In the current month, **Choose budget** or **Change budget** on a row sets the workspace's shared-model budget.
+A row offers **Choose budget** while no person has chosen its budget.
+To give each new workspace a starting budget, see [Workspace budgets and alerting](./ai-providers#workspace-budgets-and-alerting).
 **Details** shows the usage of one workspace below the table, under its name and **Usage details**.
 In those tables, **No price set** counts the uses that have usage without a price.
 [Read AI usage](/user/ai-models#read-ai-usage) describes those tables.
@@ -272,6 +309,21 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
 
 1. Open **Instance administration → Instance settings** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
+   To turn it off, you must have signed in recently. To turn it on, you need no recent sign-in.
+   If your account must verify with a passkey, turning silent mode off needs a verification from the last 5 minutes.
+   Turning it on accepts a verification from the last 6 hours, or from the time in [`adminMaxAge`](./passkeys).
+
+## Public address
+
+The database keeps the public address that its webhooks and tokens at GitHub, GitLab, Slack and Outline belong to.
+The address is the scheme, the host name and the port.
+After an update from a version that stored none, a recorded webhook can decide it ([No address is stored](./new-public-address#no-address-is-stored-after-an-update)).
+A server at another address creates, replaces and removes none of them until an instance admin confirms the move.
+It still gets short-lived GitHub tokens for its reads.
+Reads and feedback continue.
+
+**Instance settings** shows both addresses on **Public address of this server**.
+[Move to a new public address](./new-public-address) gives the procedure, and tells you how to hold changes.
 
 ## Who runs this server
 
@@ -302,31 +354,37 @@ No page offers a text for one workspace.
 
 Hephaestus includes your help text in its fixed reply to Slack direct messages that use clear English words about self-harm.
 It also sends this reply if an edit adds those words.
+If Hephaestus cannot read your help text, it sends the fixed reply without it.
 Slack guests and non-members can receive the reply.
 Include only information you can share with them.
 
-## Provider removals
+## Provider resource cleanup
 
-When a connection ends, Hephaestus removes what it created at the provider.
-That is a GitHub App installation, a GitLab group webhook or project webhook, a Slack bot token, or an Outline webhook subscription.
+Hephaestus removes the webhooks and access that it created at a provider and no longer needs.
+This is a GitHub App installation, a GitLab group webhook or project webhook, a Slack bot token, or an Outline webhook subscription.
+It also revokes a GitLab group or project access token that only one workspace used, as [Connect GitLab](./connect-gitlab) describes.
+Most removals start when a connection ends.
 If Hephaestus cannot be sure that a removal finished, it blocks the old resource, so that a new connection cannot use it.
-Workspace admins see the blocks on their integration page, and only instance admins can release them.
+Workspace admins see the blocks of their connections on the integration page, and only instance admins can release them.
 
 A workspace removal sends these removals before it erases the credentials, for up to 30 seconds. A removal in progress then finishes.
 A GitHub uninstall only closes the workspace that uses the installation. It removes no Slack or Outline resource.
 A removal that is not complete keeps its block. Its credential is gone, so its removal waits for authorization.
 
+While [changes at the providers are stopped](#public-address), no removal is sent.
+24 hours after a disconnect, Hephaestus can delete the credential that the removal needs. Then you finish the removal here.
+
 1. Check at the provider that the old resource is gone and its removal is complete.
    A timeout, a `202` answer, or a missing resource alone does not prove it. GitHub answers `202` when it accepts an uninstall.
-2. Open **Instance administration → Provider removals**, or the integration page of the workspace.
+2. Open **Instance administration → Provider resource cleanup**, or the integration page of the workspace.
 3. Select **Confirm removal** for the exact resource.
 4. Select **I confirmed that the old resource is gone and its removal is complete.**
 5. Select **Release block**.
 
-The audit log of each workspace that used the resource records the release.
+If the block belongs to a connection, the audit log of each workspace that used the resource records the release.
 Releasing does not restore erased work. Start the connection again afterwards.
 For Slack, release a waiting token removal before the block of its bot user.
-A block stays under **Instance administration → Provider removals** after its connection or workspace is deleted.
+A block stays under **Instance administration → Provider resource cleanup** after its connection or workspace is deleted.
 
 ## Call the API
 
@@ -374,4 +432,69 @@ Contributor details belong in [Instance administration implementation](/contribu
 Roster sync can create an Unclaimed human account with membership before the person signs in.
 It creates no sign-in credential and gives bots no account.
 A verified sign-in claims the existing identity rather than creating another developer.
+The provider and its user ID select the identity, never an email address.
 Account choices apply across connected identities and workspaces.
+
+### Check of the provider account
+
+GitHub and GitLab state when they created the account that signs in.
+At each sign-in, and when a signed-in person connects the account, Hephaestus compares that date with the date when it stored the identity.
+A provider creates an account before Hephaestus can store its identity.
+If the provider account is more than 5 minutes newer, the identity can belong to another person, so Hephaestus refuses.
+This applies to each stored GitHub or GitLab identity, also to a disconnected one and to that of an instance admin.
+
+If GitHub or GitLab states no date that Hephaestus can read, the result depends on the account that has the identity:
+
+- An unclaimed account stays unclaimed, and Hephaestus refuses.
+- A signed-in person cannot connect an identity of another account, also if that account disconnected it.
+- A person who signed in before can sign in, and can connect their own disconnected identity again.
+  The server log has the warning `auth.claim: not compared`.
+
+After a refusal, the stored account and its data stay unchanged, and the person gets no session, role or connected account.
+In a browser, the person sees **We could not confirm that this account is yours**, with a link to your privacy notice.
+The browser extension shows a message that names the privacy notice, without a link.
+
+Hephaestus makes no such check for the other providers:
+
+- **OpenID Connect:** a provider must not give the same subject to another person.
+  See [OpenID Connect Core § 5.7](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability).
+- **Outline:** Outline gives each user a random UUID as the ID.
+- **Figma:** Hephaestus reads no creation date from Figma. A Figma sign-in or connection never claims an unclaimed account.
+- **Slack:** the documentation says that a user ID is unique in its workspace. It does not say if Slack can use an ID again.
+
+To answer a person whom Hephaestus refused:
+
+1. In the audit log of the instance, find the **Failed sign-in** with the reason `identity_uncertain`.
+   For a signed-in person, find the failed **Sign-in account connected** with the same reason.
+2. In the server log, find `auth.claim: refused` at the same time.
+   It gives the `identityId`, which is the `id` in the table `identity`.
+3. Ask the administrator of the provider whether the user ID belonged to another person before.
+4. If it did, follow [After you rebuild a provider](#after-you-rebuild-a-provider).
+   Never give the person the data of the stored account.
+5. If it did not, read the reason in the log.
+   If the provider stated no creation date, ask the person to try again later.
+   A wrong clock of the provider or the server can also cause a refusal.
+   A corrected clock does not change the dates that are stored.
+
+Hephaestus has no control that accepts a refused identity.
+The person can use another login provider of the instance.
+
+### After you rebuild a provider
+
+A provider that you install again can give a user ID to another person.
+A restore from an old backup can do the same for the accounts that the backup does not have.
+Hephaestus knows a provider by its address, so another login provider for the same address uses the same identities.
+At the same address, a person can also get their earlier user ID again.
+Their new provider account is newer, so the [check of the provider account](#check-of-the-provider-account) refuses them too.
+The check cannot find a provider account that is older than the stored identity, or a rebuilt OpenID Connect provider that uses a subject again.
+
+1. Before people can sign in to the rebuilt provider, give it a host name that Hephaestus did not use before.
+   Do not use the old host name again.
+2. Open **Instance administration → Login providers**.
+3. Add a login provider with the new address and a new registration ID.
+4. Disable the old login provider.
+5. Tell people that their first sign-in at the rebuilt provider creates a new account.
+   A person who can still sign in to the existing account can connect the new provider in [User settings](/user/user-settings#connected-accounts) instead.
+
+If the old provider was the only one, no admin can sign in for step 2.
+[Add an OpenID Connect provider from the Helm chart](./sign-in-with-openid-connect.mdx#add-it-from-the-helm-chart-instead) first, and name its admin in `config.auth.bootstrapAdmins`.

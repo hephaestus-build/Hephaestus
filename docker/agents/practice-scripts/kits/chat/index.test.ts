@@ -34,3 +34,23 @@ void test("chat records preserve distinct native authors and nullable account id
 		false,
 	);
 });
+
+void test("a left-out turn keeps its place in the thread without an author or a time", () => {
+	const text = "A message that Hephaestus may not read.";
+	const spoken = { ts: "1730000000.000002", author: "U456", accountId: null, text };
+	const thread = threadRecordSchema.parse({
+		channel: "C123",
+		threadTs: "1730000000.000001",
+		messages: [{ text }, spoken],
+		messageCount: 2,
+		truncated: false,
+	});
+	assert.deepEqual(thread.messages, [
+		{ ts: "", author: null, accountId: null, text, leftOut: true },
+		spoken,
+	]);
+	assert.equal(
+		threadRecordSchema.safeParse({ ...thread, messages: [{ text: "No author" }] }).success,
+		false,
+	);
+});

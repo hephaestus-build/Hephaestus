@@ -4,14 +4,17 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
+import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,6 +58,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     private WorkspaceSettingsService settings;
 
     @Autowired
+    private WorkspaceService creations;
+
+    @Autowired
     private OrganizationService organizations;
 
     @Autowired
@@ -64,7 +70,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PersonDataWriteFence personFence;
+    private Removals removals;
 
     @Autowired
     private PersonDataService personData;
@@ -118,6 +124,55 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 .containsEntry("public_activity_enabled", true)
                 .containsEntry("public_activity_search_engines", true)
                 .containsEntry("public_activity_contributors_without_account", false);
+    }
+
+    @Test
+    void shouldKeepTheLaterChoiceWhenTwoAdminsChangeTheSameFeature() throws Exception {
+        var workspace = WorkspaceTestFixtures.activeWorkspace(
+                "race-" + UUID.randomUUID().toString().substring(0, 8));
+        workspace.getFeatures().applyPatch(practices(true));
+        long workspaceId = Objects.requireNonNull(
+                workspaceRepository.saveAndFlush(workspace).getId());
+
+        Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
+                () -> settings.updateFeatures(workspaceId, practices(false)),
+                () -> settings.updateFeatures(workspaceId, practices(true)));
+
+        assertThat(second.get(30, SECONDS)).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT practices_enabled FROM workspace WHERE id = ?", Boolean.class, workspaceId))
+                .isTrue();
+    }
+
+    @Test
+    void shouldKeepTheLaterChoiceWhenTwoAdminsChangeThePasskeyPolicy() throws Exception {
+        long workspaceId = Objects.requireNonNull(workspaceRepository
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
+                        "race-" + UUID.randomUUID().toString().substring(0, 8)))
+                .getId());
+
+        Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
+                () -> settings.updatePasskeyPolicy(workspaceId, true),
+                () -> settings.updatePasskeyPolicy(workspaceId, false));
+
+        assertThat(second.get(30, SECONDS)).isNull();
+        assertThat(settings.isAdminPasskeyRequired(workspaceId)).isFalse();
+    }
+
+    @Test
+    void shouldNameTheSlugWhenAnotherWorkspaceTakesItMeanwhile() throws Exception {
+        String slug = "race-" + UUID.randomUUID().toString().substring(0, 8);
+
+        Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
+                () -> creations.createForInstallation(slug, "First", "first", AccountType.ORG, null),
+                () -> transactions.executeWithoutResult(
+                        status -> creations.createForInstallation(slug, "Second", "second", AccountType.ORG, null)));
+
+        assertThat(second.get(30, SECONDS)).isInstanceOf(WorkspaceSlugConflictException.class);
+    }
+
+    private static UpdateWorkspaceFeaturesRequestDTO practices(boolean enabled) {
+        return new UpdateWorkspaceFeaturesRequestDTO(enabled, null, null, null);
     }
 
     @Test
@@ -212,7 +267,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger writerBackend = new AtomicInteger();
         Future<?> writer = threads.submit(() -> transactions.executeWithoutResult(status -> {
-            assertThat(personFence.holdForWrite(List.of(person))).isTrue();
+            assertThat(removals.holdForWrite(List.of(person))).isTrue();
             writerBackend.set(backend());
             writing.countDown();
             await(release);
@@ -283,7 +338,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger writerBackend = new AtomicInteger();
         Future<Throwable> writer = threads.submit(failureOf(() -> transactions.executeWithoutResult(status -> {
-            assertThat(personFence.holdForWrite(List.of(person))).isTrue();
+            assertThat(removals.holdForWrite(List.of(person))).isTrue();
             writerBackend.set(backend());
             writing.countDown();
             await(release);
@@ -344,7 +399,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                             Membership.WorkspaceRole.ADMIN,
                             newcomer,
                             Membership.WorkspaceRole.MEMBER));
-            return workspaceMembershipService.ensureMemberships(sync, Set.of(newcomer));
+            return workspaceMembershipService.ensureMemberships(sync, Set.of(newcomer), Set.of(newcomer));
         }));
 
         assertThat(added).isZero();
@@ -405,7 +460,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             writerBackend.set(backend());
             holding.countDown();
             await(release);
-            assertThat(personFence.holdForAccountRecordWrite(fixture.accountId()))
+            assertThat(removals.holdForAccount(fixture.accountId(), Removals.AccountWrite.RECORD))
                     .isTrue();
         })));
         try {
@@ -496,6 +551,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         long administratorId = accountId(administratorUser);
         jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
         UUID request = admittedErasure(administratorId, fixture.accountId());
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
 
         CountDownLatch holding = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

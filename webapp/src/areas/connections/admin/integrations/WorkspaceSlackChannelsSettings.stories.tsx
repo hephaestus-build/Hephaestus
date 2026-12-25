@@ -259,7 +259,8 @@ export const RevokeTypeToConfirm = meta.story({
 		await userEvent.type(within(dialog).getByLabelText(/to confirm/iu), active.slackChannelId);
 		await expect(within(dialog).queryByText(/that does not match/iu)).not.toBeInTheDocument();
 
-		await userEvent.type(within(dialog).getByLabelText(/reason/iu), "left the course");
+		await userEvent.click(within(dialog).getByLabelText(/reason/iu));
+		await userEvent.paste("left the course");
 		await userEvent.click(confirm);
 		await expect(args.onRemoveChannel).toHaveBeenCalledWith({
 			slackChannelId: active.slackChannelId,

@@ -11,8 +11,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class AfterCommitRepairRatchetTest extends BaseUnitTest {
-    private static final Map<String, String> UNREPAIRED = Map.of(
-            "GitLabConnectionStateListener.onDeactivated", "owner=INBOX, reason=no repair for suspended connections");
+    private static final Map<String, String> UNREPAIRED =
+            Map.of("ExampleListener.onChanged", "owner=INBOX, reason=no repair for lost changes");
 
     @ParameterizedTest
     @ValueSource(strings = {"1.0.0-rc.5", "1.0.0-rc.5+build.1"})
@@ -25,11 +25,7 @@ class AfterCommitRepairRatchetTest extends BaseUnitTest {
         assertThat(reports)
                 .singleElement()
                 .asString()
-                .contains(
-                        version,
-                        "GitLabConnectionStateListener.onDeactivated",
-                        "INBOX",
-                        "no repair for suspended connections");
+                .contains(version, "ExampleListener.onChanged", "INBOX", "no repair for lost changes");
     }
 
     @ParameterizedTest
@@ -41,8 +37,8 @@ class AfterCommitRepairRatchetTest extends BaseUnitTest {
                         version, "After-commit repair ratchet", UNREPAIRED.entrySet(), reports::add))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("INBOX")
-                .hasMessageContaining("no repair for suspended connections");
-        assertThat(reports).singleElement().asString().contains("INBOX", "no repair for suspended connections");
+                .hasMessageContaining("no repair for lost changes");
+        assertThat(reports).singleElement().asString().contains("INBOX", "no repair for lost changes");
     }
 
     @Test

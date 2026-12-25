@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -811,6 +812,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var preview = personData.preview(administrator, member, List.of());
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
+        ErasureFixtures.pastTheOpenWrites(owner, request);
         try (var writer = Objects.requireNonNull(owner.getDataSource()).getConnection()) {
             writer.setAutoCommit(false);
             try (var lock = writer.prepareStatement("SELECT id FROM conversation WHERE id = ? FOR UPDATE")) {
@@ -1094,9 +1096,9 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID action = UUID.randomUUID();
         owner.update("""
                 INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, payload,
-                    subject_account_id, state, attempts, max_attempts, next_attempt_at, created_at, updated_at)
+                    subject_account_id, state, attempts, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (?, ?, 'MENTOR_EFFECT', ?, ?, ?, jsonb_build_object('effectId', ?::text), ?, 'ADMITTED', ?, 3,
-                    now() + interval '1 hour', now(), now())
+                    now() + interval '1 hour', now(), now(), 'PRESENT', 'NOTHING')
                 """, action, workspace.getId(), key, key, key, effect.toString(), member, attempts);
         owner.update("UPDATE mentor_effect SET action_id = ? WHERE id = ?", action, effect);
     }

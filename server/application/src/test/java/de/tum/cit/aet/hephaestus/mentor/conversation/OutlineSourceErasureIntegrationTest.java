@@ -1,38 +1,60 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -40,8 +62,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * #5277: an Outline document that loses its words takes back what the attempts that opened its archive file wrote, and
- * what derives from those ({@code ConversationSourceErasure}). Each case enters through the real path that erases the
- * document: the tombstone, the collection removal and the disconnect.
+ * what derives from those ({@code ConversationSourceErasure}). Each case erases the document on a real path: the
+ * tombstone, the collection removal or the disconnect. Three cases ask the modules directly.
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -49,6 +71,9 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final String FILE = "inputs/context/outline_docs.json";
     private static final String TEAM = "team-docs";
+
+    @Autowired
+    private PracticeModelTestFixtures modelFixtures;
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -78,13 +103,28 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private OutlineDocumentRepository documents;
 
     @Autowired
+    private OutlineCollectionRepository collections;
+
+    @Autowired
+    private OutlineMirrorWriter mirror;
+
+    @Autowired
+    private OutlineAccess outlineAccess;
+
+    @Autowired
     private OutlineMirrorRetentionService retention;
 
     @Autowired
-    private OutlineConnectionStrategy outline;
+    private WebTestClient webTestClient;
 
     @Autowired
     private RestoredCollectionErasures recovery;
+
+    @Autowired
+    private RestoredDisconnects disconnects;
+
+    @Autowired
+    private List<ItemErasure> modules;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -107,11 +147,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         ws = workspace.getId();
         main = conversations.findOrCreateMain(ws, accountId(developer));
         var outlineConnection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                TEAM,
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
-        ConnectionFixtures.reachState(outlineConnection, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", TEAM));
+        ConnectionFixtures.reachState(outlineConnection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outlineConnection);
     }
 
@@ -121,11 +158,133 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         OutlineDocument document = document("handbook");
         Answered read = answerReadingArchive(List.of(document), readCall(FILE), "The handbook says to pin versions.");
         UUID later = answer("And why?", "Because the handbook says so.");
+        Result result = resultOn(document);
 
-        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(
+                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
 
         assertThat(redacted(read.answer(), read.toolResult(), later)).containsExactly(true, true, true);
         assertThat(redacted(read.question())).containsExactly(false);
+        // A later sync can bring the document back, so the result on it stays (ADR 0094).
+        assertThat(exists(result)).isTrue();
+    }
+
+    /** O1a: the document comes back in its row. What was erased stays erased, and a removal finds the row again. */
+    @Test
+    void shouldEraseWhatRestsOnADeletedDocumentThatCameBackWhenItsCollectionIsRemoved() {
+        OutlineDocument document = document("back");
+        Answered before = answerReadingArchive(List.of(document), readCall(FILE), "Before it was deleted.");
+        Result result = resultOn(document);
+        tombstone(document);
+
+        OutlineDocument back = comesBack(document);
+
+        assertThat(back.getId()).isEqualTo(document.getId());
+        assertThat(redacted(before.answer())).containsExactly(true);
+        assertThat(exists(result)).isTrue();
+        Answered after = answerReadingArchive(List.of(back), readCall(FILE), "After it came back.");
+        assertThat(recovery.eraseAgain(ws, connection.getId(), back.getCollectionId()))
+                .isTrue();
+        assertThat(redacted(after.answer())).containsExactly(true);
+        assertThat(exists(result)).isFalse();
+    }
+
+    /** O1b: the empty row was pruned first, so the document comes back as a new row. */
+    @Test
+    void shouldEraseTheAnswersThatReadTheNewRowOfADocumentThatCameBackAfterItsRowWasPruned() {
+        OutlineDocument document = document("pruned");
+        Answered before = answerReadingArchive(List.of(document), readCall(FILE), "Before it was deleted.");
+        Result result = resultOn(document);
+        tombstone(document);
+        assertThat(mirror.dropStaleTombstones(
+                        outlineAccess.require(ws), Instant.now().plusSeconds(60), EventAttempt.none()))
+                .isOne();
+        assertThat(exists(result)).isTrue();
+
+        OutlineDocument back = comesBack(document);
+
+        assertThat(back.getId()).isNotEqualTo(document.getId());
+        assertThat(redacted(before.answer())).containsExactly(true);
+        Answered after = answerReadingArchive(List.of(back), readCall(FILE), "After it came back.");
+        assertThat(redacted(after.answer())).containsExactly(false);
+        assertThat(recovery.eraseAgain(ws, connection.getId(), back.getCollectionId()))
+                .isTrue();
+        assertThat(redacted(after.answer())).containsExactly(true);
+    }
+
+    /** O1c: a first sync stores documents before any of them is an item, and an answer can already read them. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheAnswersThatReadADocumentWithoutAnItem(boolean removed) {
+        OutlineDocument document = document("without-item");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the first sync.");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM item WHERE workspace_id = ? AND source_id = ?",
+                        Long.class,
+                        ws,
+                        document.getId()))
+                .isZero();
+
+        if (removed)
+            assertThat(recovery.eraseAgain(ws, connection.getId(), document.getCollectionId()))
+                    .isTrue();
+        else tombstone(document);
+
+        assertThat(redacted(read.answer(), read.toolResult())).containsExactly(true, true);
+    }
+
+    /** O1d: Outline reports that it deleted the document or its collection, while the workspace is suspended. */
+    @ParameterizedTest
+    @EnumSource(
+            value = OutlineEventType.class,
+            names = {"DOCUMENT", "COLLECTION"})
+    void shouldEraseTheAnswersThatReadADocumentWhenOutlineReportsItsDeletionToASuspendedWorkspace(
+            OutlineEventType type) {
+        OutlineDocument document = document("reported");
+        OutlineDocument other = document("not-reported");
+        // The kept answer comes first: a later turn's history holds every earlier answer, so it derives from them.
+        Answered kept = answerReadingArchive(List.of(other), readCall(FILE), "From the other document.");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the reported document.");
+        Result result = resultOn(document);
+        var source = outlineAccess.require(ws).ref();
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws);
+
+        String id = type == OutlineEventType.DOCUMENT ? document.getDocumentId() : document.getCollectionId();
+        retention.applyDeletion(source, new OutlineDeletion(type, id, Instant.now()), EventAttempt.none());
+
+        assertThat(redacted(read.answer(), kept.answer())).containsExactly(true, false);
+        assertThat(exists(result)).isTrue();
+    }
+
+    private void tombstone(OutlineDocument document) {
+        assertThat(retention.tombstone(
+                        outlineAccess.require(ws),
+                        document.getDocumentId(),
+                        Instant.now(),
+                        null,
+                        null,
+                        EventAttempt.none()))
+                .isTrue();
+    }
+
+    /** A later sync finds the document again and writes it as any other. */
+    private OutlineDocument comesBack(OutlineDocument document) {
+        var registration = new OutlineCollection();
+        registration.setWorkspaceId(ws);
+        registration.setConnectionId(connection.getId());
+        registration.setCollectionId(document.getCollectionId());
+        collections.saveAndFlush(registration);
+        var written = Objects.requireNonNull(mirror.upsertDocument(
+                outlineAccess.require(ws),
+                document.getDocumentId(),
+                Instant.now(),
+                row -> {
+                    row.setCollectionId(document.getCollectionId());
+                    row.setBodyMarkdown("The words are back.");
+                    row.setDeletedAt(null);
+                },
+                EventAttempt.none()));
+        return documents.findById(written.id()).orElseThrow();
     }
 
     /** O2: removing a collection erases exactly its locked documents' readers. */
@@ -136,6 +295,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         // The kept answer comes first: a later turn's history holds every earlier answer, so it derives from them.
         Answered readKept = answerReadingArchive(List.of(kept), readCall(FILE), "From the kept collection.");
         Answered readRemoved = answerReadingArchive(List.of(removed), readCall(FILE), "From the removed collection.");
+        Result onRemoved = resultOn(removed);
+        Result onKept = resultOn(kept);
 
         assertThat(recovery.eraseAgain(ws, connection.getId(), removed.getCollectionId()))
                 .isTrue();
@@ -143,21 +304,164 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(redacted(readRemoved.answer(), readKept.answer())).containsExactly(true, false);
         assertThat(documents.existsById(removed.getId())).isFalse();
         assertThat(documents.existsById(kept.getId())).isTrue();
+        assertThat(exists(onRemoved)).isFalse();
+        assertThat(exists(onKept)).isTrue();
     }
 
-    /** O3: a disconnect erases the readers of every document of the workspace. */
+    /** O2a: the answers go last. If they cannot go, the document and its results stay for the next try. */
     @Test
-    void shouldEraseTheAnswersThatReadADocumentWhenOutlineIsDisconnected() {
+    void shouldKeepTheDocumentAndItsResultsWhenTheAnswersCannotBeErased() throws Exception {
+        OutlineDocument document = document("held");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the held document.");
+        Result result = resultOn(document);
+
+        refusedWhileTheConversationIsHeld(
+                () -> recovery.eraseAgain(ws, connection.getId(), document.getCollectionId()));
+
+        assertThat(documents.existsById(document.getId())).isTrue();
+        assertThat(exists(result)).isTrue();
+        assertThat(redacted(read.answer())).containsExactly(false);
+
+        assertThat(recovery.eraseAgain(ws, connection.getId(), document.getCollectionId()))
+                .isTrue();
+
+        assertThat(documents.existsById(document.getId())).isFalse();
+        assertThat(exists(result)).isFalse();
+        assertThat(redacted(read.answer())).containsExactly(true);
+    }
+
+    /** Runs {@code erasure} in a transaction that fails, because another one holds the rows of the conversation. */
+    private void refusedWhileTheConversationIsHeld(Runnable erasure) throws Exception {
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var threads = Executors.newSingleThreadExecutor()) {
+            var reader = threads.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM conversation WHERE id = ? FOR UPDATE", main.getId());
+                held.countDown();
+                await(release);
+            }));
+            try {
+                await(held);
+                assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                            jdbc.execute("SET LOCAL lock_timeout = '300ms'");
+                            erasure.run();
+                        }))
+                        .isInstanceOf(PessimisticLockingFailureException.class);
+            } finally {
+                release.countDown();
+            }
+            reader.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /** O2b: the modules are asked again for a document whose row is gone. */
+    @Test
+    void shouldChangeNothingWhenTheSameDocumentsAreErasedAgain() {
+        OutlineDocument document = document("twice");
+        OutlineDocument other = document("other-twice");
+        Answered kept = answerReadingArchive(List.of(other), readCall(FILE), "From the other document.");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the erased document.");
+        assertThat(recovery.eraseAgain(ws, connection.getId(), document.getCollectionId()))
+                .isTrue();
+
+        transactions.executeWithoutResult(status -> modules.forEach(module ->
+                module.erase(ws, DocumentEvents.DOCUMENT, List.of(document.getId()), ItemErasure.Reason.REMOVED_HERE)));
+
+        assertThat(redacted(read.answer(), kept.answer())).containsExactly(true, false);
+        assertThat(redacted(read.question(), kept.question())).containsExactly(false, false);
+        assertThat(documents.existsById(other.getId())).isTrue();
+    }
+
+    /** An answer that read an item that is now too old has its own retention. */
+    @Test
+    void shouldKeepTheAnswersThatReadADocumentThatIsTooOld() {
+        OutlineDocument document = document("too-old");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the old document.");
+        Result result = resultOn(document);
+
+        transactions.executeWithoutResult(status -> modules.forEach(module ->
+                module.erase(ws, DocumentEvents.DOCUMENT, List.of(document.getId()), ItemErasure.Reason.TOO_OLD)));
+
+        assertThat(redacted(read.answer(), read.toolResult())).containsExactly(false, false);
+        assertThat(exists(result)).isFalse();
+    }
+
+    /** A silent skip would keep the words of the items. */
+    @Test
+    void shouldRefuseAKindOfItemWhoseReadersTheMentorCannotFind() {
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> modules.forEach(module ->
+                        module.erase(ws, new ItemKind("chat.thread"), List.of(1L), ItemErasure.Reason.REMOVED_HERE))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** O3: an admin disconnects Outline. The documents go, and every answer that read one of them loses its words. */
+    @Test
+    @WithAdminUser
+    void shouldEraseTheAnswersThatReadADocumentWhenAnAdminDisconnectsOutline() {
+        ensureAdminMembership(workspace);
         OutlineDocument first = document("first");
         OutlineDocument second = document("second");
         Answered readFirst = answerReadingArchive(List.of(first), readCall(FILE), "From the first.");
         Answered readSecond = answerReadingArchive(List.of(second), readCall(FILE), "From the second.");
+        assertThat(texts(readFirst.answer(), readSecond.answer()))
+                .containsExactly("From the first.", "From the second.");
 
-        transactions.executeWithoutResult(status ->
-                outline.eraseLocalData(new IntegrationRef(IntegrationKind.OUTLINE, ws, TEAM, connection.getId())));
+        webTestClient
+                .delete()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connection.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .header(HttpHeaders.IF_MATCH, etag())
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
 
-        assertThat(redacted(readFirst.answer(), readSecond.answer())).containsExactly(true, true);
+        assertThat(texts(readFirst.answer(), readSecond.answer())).containsExactly("", "");
         assertThat(documents.existsById(first.getId())).isFalse();
+        assertThat(documents.existsById(second.getId())).isFalse();
+    }
+
+    private String etag() {
+        var read = webTestClient
+                .get()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connection.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(ConnectionDetailDTO.class)
+                .returnResult();
+        return Objects.requireNonNull(read.getResponseBody()).etag();
+    }
+
+    private List<String> texts(UUID... entries) {
+        return Arrays.stream(entries)
+                .map(id -> Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT text FROM conversation_entry WHERE id = ?", String.class, id)))
+                .toList();
+    }
+
+    /** O3a: a repeated disconnect after a restore erases as it ends. If the answers cannot go, it ends nothing. */
+    @Test
+    void shouldKeepTheConnectionWhenTheAnswersCannotBeErased() throws Exception {
+        OutlineDocument document = document("held-disconnect");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the held document.");
+
+        refusedWhileTheConversationIsHeld(() -> disconnects.disconnectAgain(ws, connection.getId()));
+
+        assertThat(state()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(documents.existsById(document.getId())).isTrue();
+        assertThat(redacted(read.answer())).containsExactly(false);
+
+        assertThat(disconnects.disconnectAgain(ws, connection.getId())).isTrue();
+
+        assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(documents.existsById(document.getId())).isFalse();
+        assertThat(redacted(read.answer())).containsExactly(true);
+    }
+
+    private ConnectionState state() {
+        return connections.findById(connection.getId()).orElseThrow().getState();
     }
 
     /** O4: the archive held the document, but the attempt opened another file and ran no command. */
@@ -167,7 +471,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered other = answerReadingArchive(
                 List.of(document), readCall("inputs/context/results_history.json"), "From your results.");
 
-        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(
+                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
 
         assertThat(redacted(other.answer(), other.toolResult())).containsExactly(false, false);
     }
@@ -193,7 +498,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         if (parts.length == 2) arguments.put("path", parts[1]);
         Answered read = answerReadingArchive(List.of(document), call(parts[0], arguments), "It said so.");
 
-        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(
+                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
 
         assertThat(redacted(read.answer())).containsExactly(true);
     }
@@ -206,7 +512,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered readOther = answerReadingArchive(List.of(other), readCall(FILE), "From the other document.");
         Answered readErased = answerReadingArchive(List.of(erased), readCall(FILE), "From the erased document.");
 
-        retention.tombstone(ws, connection.getId(), erased.getDocumentId(), Instant.now(), null);
+        retention.tombstone(
+                outlineAccess.require(ws), erased.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
 
         assertThat(redacted(readErased.answer(), readOther.answer(), readOther.toolResult()))
                 .containsExactly(true, false, false);
@@ -243,7 +550,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                         List.of(new ConversationBasis.Source(
                                 BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))))
                 .isTrue());
-        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(
+                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
 
         turns.end(
                 ws,
@@ -277,6 +585,25 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         document.setTitle(title);
         document.setBodyMarkdown("The " + title + " document.");
         return documents.saveAndFlush(document);
+    }
+
+    private Result resultOn(OutlineDocument document) {
+        var work = modelFixtures.work(workspace, "on-" + document.getId(), "docs.document", document.getId());
+        return modelFixtures.result(work, main.getAccountId(), "Pin the versions");
+    }
+
+    private boolean exists(Result result) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM result WHERE id = ?)", Boolean.class, result.getId()));
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(15, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
     }
 
     private static ObjectNode readCall(String path) {

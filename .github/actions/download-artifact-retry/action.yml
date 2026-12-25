@@ -2,8 +2,13 @@ name: "Download an artifact with retries"
 description: >-
   Download one artifact in up to three attempts. An attempt that falls below 1 MB/s for 30 seconds, or that takes
   longer than three minutes, ends and the next one starts. The archive must match the digest that GitHub recorded.
-  The job needs the permission actions: read.
+  The job needs the permission actions: read. `start` downloads in the background, so that it overlaps the job's
+  setup; `wait` blocks until it is done and fails as it failed.
 inputs:
+  phase:
+    description: "Empty downloads at once. `start` and then `wait`, in the same job, download beside the steps between them"
+    required: false
+    default: ""
   name:
     description: "The name of an artifact of this run. Give a name or an artifact-id"
     required: false
@@ -13,8 +18,9 @@ inputs:
     required: false
     default: ""
   path:
-    description: "The directory that receives the files"
-    required: true
+    description: "The directory that receives the files. `wait` needs the path of its `start`. Downloads to different paths can overlap"
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
@@ -26,6 +32,7 @@ runs:
         NAME: ${{ inputs.name }}
         ARTIFACT_ID: ${{ inputs.artifact-id }}
         DESTINATION: ${{ inputs.path }}
+        PHASE: ${{ inputs.phase }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
@@ -39,22 +46,50 @@ runs:
             --header "Authorization: Bearer $GITHUB_TOKEN" --output "$1" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/$2" ||
             fail "GitHub did not serve actions/$2 in three attempts. The lines above have the reason"
         }
-        [ -n "$NAME$ARTIFACT_ID" ] || fail "Give the name or the artifact-id of the artifact"
-        work="$(mktemp -d "$RUNNER_TEMP/artifact.XXXXXX")"
-        trap 'rm -rf "$work"' EXIT
-        if [ -n "$ARTIFACT_ID" ]; then
-          fetch "$work/artifact.json" "artifacts/$ARTIFACT_ID"
-        else
-          fetch "$work/list.json" "runs/$GITHUB_RUN_ID/artifacts?name=$(jq -rn --arg name "$NAME" '$name | @uri')"
-          # A rerun uploads the artifact again under the same name, so the newest one counts.
-          jq -e '.artifacts | max_by(.created_at) // empty' "$work/list.json" > "$work/artifact.json" ||
-            fail "This run has no artifact named $NAME"
-        fi
-        id="$(jq -er .id "$work/artifact.json")"
-        digest="$(jq -er '.digest | select(startswith("sha256:")) | ltrimstr("sha256:")' "$work/artifact.json")" ||
-          fail "GitHub recorded no SHA-256 digest for artifact $id"
-        fetch "$work/artifact.zip" "artifacts/$id/zip"
-        echo "$digest  $work/artifact.zip" | sha256sum --check --quiet || fail "Artifact $id does not match its digest"
-        mkdir -p "$DESTINATION"
-        unzip -q -o "$work/artifact.zip" -d "$DESTINATION"
-        echo "Downloaded artifact $id (sha256:$digest)"
+        download() {
+          [ -n "$NAME$ARTIFACT_ID" ] || fail "Give the name or the artifact-id of the artifact"
+          work="$(mktemp -d "$RUNNER_TEMP/artifact.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          if [ -n "$ARTIFACT_ID" ]; then
+            fetch "$work/artifact.json" "artifacts/$ARTIFACT_ID"
+          else
+            fetch "$work/list.json" "runs/$GITHUB_RUN_ID/artifacts?name=$(jq -rn --arg name "$NAME" '$name | @uri')"
+            # A rerun uploads the artifact again under the same name, so the newest one counts.
+            jq -e '.artifacts | max_by(.created_at) // empty' "$work/list.json" > "$work/artifact.json" ||
+              fail "This run has no artifact named $NAME"
+          fi
+          id="$(jq -er .id "$work/artifact.json")"
+          digest="$(jq -er '.digest | select(startswith("sha256:")) | ltrimstr("sha256:")' "$work/artifact.json")" ||
+            fail "GitHub recorded no SHA-256 digest for artifact $id"
+          fetch "$work/artifact.zip" "artifacts/$id/zip"
+          echo "$digest  $work/artifact.zip" | sha256sum --check --quiet || fail "Artifact $id does not match its digest"
+          mkdir -p "$DESTINATION"
+          unzip -q -o "$work/artifact.zip" -d "$DESTINATION"
+          echo "Downloaded artifact $id (sha256:$digest)"
+        }
+        dir="$RUNNER_TEMP/artifact-download-${DESTINATION//\//-}"
+        case "$PHASE" in
+          "") download ;;
+          start)
+            [ -n "$DESTINATION" ] || fail "start needs a path"
+            # A second start to the same path would write its status over the first one's.
+            mkdir "$dir" || fail "This job has already started a download to $DESTINATION in the background"
+            # As in postgres-image: the background shell holds the lock until it has written its status, and it
+            # writes to a file, because a process that keeps the step's output open would hold the step open.
+            exec 9>"$dir/lock"
+            flock 9
+            (
+              # Not `(download) || status=$?`: Bash ignores `set -e` in a command whose failure it handles.
+              trap 'echo "$?" >"$dir/status"' EXIT
+              (download)
+            ) </dev/null >"$dir/log" 2>&1 &
+            exec 9>&-
+            ;;
+          wait)
+            [ -e "$dir/lock" ] || fail "wait ran without a start for the path '$DESTINATION'"
+            flock "$dir/lock" true
+            cat "$dir/log"
+            exit "$(cat "$dir/status")"
+            ;;
+          *) fail "phase must be start, wait or empty" ;;
+        esac

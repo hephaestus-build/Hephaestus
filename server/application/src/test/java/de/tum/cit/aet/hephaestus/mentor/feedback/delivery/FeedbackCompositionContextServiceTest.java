@@ -13,18 +13,18 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
@@ -35,17 +35,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -55,38 +54,36 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class FeedbackCompositionContextServiceTest {
     final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
     final ResultRepository results = mock(ResultRepository.class);
-    final PracticeRepository practices = mock(PracticeRepository.class);
-    final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
+    final PracticeVersions practices = mock(PracticeVersions.class);
     final PracticePageSupportReader support = mock(PracticePageSupportReader.class);
     final FeedbackGate gate = mock(FeedbackGate.class);
     final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
     final ConversationReadinessQuery conversation = mock(ConversationReadinessQuery.class);
     final AnsweredProblems answers = mock(AnsweredProblems.class);
+    final ProductItemQuery items = mock(ProductItemQuery.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final UUID reviewId = UUID.randomUUID();
     final Result current = result(3, reviewId), historical = result(4, UUID.randomUUID());
     final ReviewSnapshot snapshot = mock(ReviewSnapshot.class);
     final ItemRef item = new ItemRef(1, 3, new ItemKind("scm.pull_request"), 42L, null, null);
     final PinnedPractice pin = mock(PinnedPractice.class);
-    final PracticeVersion version = TestEntities.practiceVersion(
-            8, 1, new JsonMapper().valueToTree(DefinitionTestFixtures.definition()), "v6:" + "a".repeat(64));
+    final VersionFacts version = PracticeContractFixtures.version(8, 1, "Focused tests", "AUTHOR");
     final FeedbackCompositionContextService service = new FeedbackCompositionContextService(
             reviews,
             results,
             practices,
-            versions,
             support,
             new PracticePageFeedbackRouter(),
             gate,
             history,
             conversation,
             answers,
+            items,
             Clock.fixed(now, ZoneOffset.UTC));
 
     @BeforeEach
@@ -101,16 +98,13 @@ class FeedbackCompositionContextServiceTest {
         when(reviews.find(1, reviewId)).thenReturn(Optional.of(snapshot));
         when(reviews.find(1, historical.getReviewId())).thenReturn(Optional.of(snapshot));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(current.getId()))).thenReturn(List.of(current));
-        var practice = new Practice();
-        practice.setWorkspace(TestEntities.workspace(1L));
-        practice.setSlug("focused-tests");
-        when(practices.findByIdAndWorkspaceId(5L, 1L)).thenReturn(Optional.of(practice));
-        when(versions.findByIdAndWorkspaceId(8L, 1L)).thenReturn(Optional.of(version));
+        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(version)));
+        when(practices.versions(1, Set.of(8L))).thenReturn(Map.of(8L, version));
         var check = mock(FeedbackCheck.class);
         when(check.allowed()).thenReturn(true);
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenReturn(check);
         when(gate.mode(any())).thenReturn(FeedbackMode.AUTOMATIC);
-        when(conversation.isReady(1)).thenReturn(true);
+        when(conversation.answers(1, 7)).thenReturn(true);
         when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, historical)));
         when(support.select(1, 7, 5, reviewId, now, now))
@@ -284,6 +278,27 @@ class FeedbackCompositionContextServiceTest {
         assertThat(page.practices()).isEmpty();
     }
 
+    /** An unavailable route hands the composition on. A decision would withhold feedback for a refusal that passes. */
+    @Test
+    void shouldLeaveBothRoutesOpenWhileTheToolRefusesTheReviewedWork() {
+        authorizeHistory(current);
+        authorizeHistory(historical);
+        when(items.refusedForNow(item)).thenReturn(true);
+        var unread = mock(FeedbackCheck.class);
+        when(unread.reason()).thenReturn(FeedbackStopReason.UNCORROBORATED);
+        when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenReturn(unread);
+
+        var read = service.read(1, reviewId, List.of(current.getId()));
+
+        var page = Objects.requireNonNull(read.practicePageSupport());
+        assertThat(page.state()).isEqualTo(PracticePageSupport.State.UNAVAILABLE);
+        assertThat(page.practices()).isEmpty();
+        var conversations = Objects.requireNonNull(read.conversationEligibility());
+        assertThat(conversations.state()).isEqualTo(ConversationEligibility.State.UNAVAILABLE);
+        assertThat(conversations.results()).isEmpty();
+        assertThat(read.nothingNew()).isEmpty();
+    }
+
     @Test
     void shouldRequireOneAttributedDeveloperAndRejectForeignReviewIds() {
         var unattributed = resultBuilder(current).developerId(null).build();
@@ -299,9 +314,11 @@ class FeedbackCompositionContextServiceTest {
         verifyNoInteractions(history, conversation);
     }
 
+    /** A note comes only in an answer to the person. One who never chose gets no answer, so no note waits for them. */
     @Test
-    void shouldReportTheConversationUnavailableWhenTheConversationIsNotReady() {
-        when(conversation.isReady(1)).thenReturn(false);
+    void shouldReportTheConversationUnavailableWhenHephaestusCannotAnswerThePerson() {
+        when(conversation.isReady(1)).thenReturn(true);
+        when(conversation.answers(1, 7)).thenReturn(false);
         assertThat(service.conversationDecision(snapshot, current))
                 .isEqualTo(new FeedbackCompositionContextService.ConversationAdmission(
                         ConversationDecision.CONVERSATION_UNAVAILABLE, FeedbackStopReason.RECIPIENT_UNAVAILABLE));
@@ -324,15 +341,23 @@ class FeedbackCompositionContextServiceTest {
     }
 
     @Test
+    void shouldDecideByTheCheckedVersionAfterThePracticeChanged() {
+        authorizeHistory(current);
+        authorizeHistory(historical);
+        var later = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
+        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
+
+        var page = Objects.requireNonNull(
+                service.read(1, reviewId, List.of(current.getId())).practicePageSupport());
+
+        assertThat(page.practices().getFirst().practiceSlug()).isEqualTo("focused-tests");
+        assertThat(service.conversationDecision(snapshot, current).decision()).isEqualTo(ConversationDecision.ADMIT);
+    }
+
+    @Test
     void shouldDeferReviewerFeedbackWhenThePracticeIsAboutTheReviewer() {
-        var reviewerVersion = TestEntities.practiceVersion(
-                8,
-                1,
-                new JsonMapper()
-                        .valueToTree(DefinitionTestFixtures.withAbout(
-                                DefinitionTestFixtures.definition(), AboutRole.REVIEWER)),
-                "v6:" + "a".repeat(64));
-        when(versions.findByIdAndWorkspaceId(8L, 1L)).thenReturn(Optional.of(reviewerVersion));
+        when(practices.versions(1, Set.of(8L)))
+                .thenReturn(Map.of(8L, PracticeContractFixtures.version(8, 1, "Focused tests", "REVIEWER")));
         assertThat(service.conversationDecision(snapshot, current))
                 .isEqualTo(new FeedbackCompositionContextService.ConversationAdmission(
                         ConversationDecision.REVIEWER_DEFERRED, FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE));

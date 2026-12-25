@@ -8,17 +8,12 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_PORTS;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beFinalOrHaveOnlyPrivateConstructors;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beImmutable;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -57,40 +52,6 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
     class SpiPatternTests {
 
         /**
-         * The ports that the owners publish for the providers should be interfaces.
-         *
-         * <p>SPIs define contracts that external modules implement to provide
-         * workspace context, authentication, and sync targets to the core.
-         */
-        @Test
-        void spiClassesAreInterfaces() {
-            ArchRule rule = classes()
-                    .that()
-                    .resideInAnyPackage(PROVIDER_PORTS)
-                    .and()
-                    .doNotBelongToAnyOf(
-                            // Not ports: values and one check that the owners keep beside their ports.
-                            OnWorkCopyDeadline.class,
-                            PublicRepositoryVisibility.class,
-                            ReviewAttemptNumber.class,
-                            ReviewWithholdings.class)
-                    .and()
-                    .areNotRecords()
-                    .and()
-                    .areNotEnums()
-                    .and()
-                    .areNotMemberClasses()
-                    .and()
-                    .areNotAnonymousClasses()
-                    .and()
-                    .haveSimpleNameNotEndingWith("Exception")
-                    .should()
-                    .beInterfaces()
-                    .because("SPI classes define contracts and should be interfaces (exceptions excepted)");
-            rule.check(classes);
-        }
-
-        /**
          * Adapters in workspace.adapter should implement SPI interfaces.
          *
          * <p>The workspace module bridges workspace-specific data (tokens, targets)
@@ -127,10 +88,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         @DisplayName("SPIs do not depend on Spring framework")
         void spiInterfacesAreFrameworkAgnostic() {
             ArchRule rule = noClasses()
-                    .that()
-                    .resideInAPackage("..spi..")
-                    .and()
-                    .areInterfaces()
+                    .that(PublishedTypes.PORT_INTERFACES)
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
@@ -202,7 +160,8 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..activity..",
                             "..conversation..",
                             "..delivery.notification..",
-                            "[de.tum.cit.aet.hephaestus.accounts|de.tum.cit.aet.hephaestus.accounts.adapter..|de.tum.cit.aet.hephaestus.accounts.spi..]",
+                            "de.tum.cit.aet.hephaestus.accounts",
+                            "..mentor.memory..",
                             "..work.contributors..")
                     .because("Vendor-neutral SCM domain must be isolated - use domain events for cross-cutting"
                             + " concerns");
@@ -223,7 +182,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .that()
                     .haveSimpleNameStartingWith(provider)
                     .and()
-                    .resideInAPackage("..scm..")
+                    .resideInAnyPackage("..scm..", "..connections.provider..")
                     .and()
                     .resideOutsideOfPackage("..sync..") // Sync orchestrators can dispatch to providers
                     .should()
@@ -238,11 +197,10 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
     class DomainEventPatternTests {
 
         /**
-         * Application domain events should be in events packages.
+         * The domain events of source code management should be in events packages.
          *
-         * <p>Cross-vendor domain events live in an {@code events} package of their owner; activity
-         * events use the activity_event ledger. Generated GraphQL model classes
-         * ending in 'Event' are excluded.
+         * <p>Connections publishes its own events in {@code connections.connection}. Activity events use the
+         * activity_event ledger. Generated GraphQL model classes ending in 'Event' are excluded.
          */
         @Test
         void domainEventsAreInEventsPackages() {

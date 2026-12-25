@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,19 +19,26 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -40,6 +49,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     private static final String KEY = "channel:v1:" + "ab".repeat(20);
     private static final String EARLIER_KEY = "channel:v1:" + "cd".repeat(20);
     private final JsonMapper mapper = JsonMapper.builder().build();
+    private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WS);
 
     @Mock
     private SlackMessageService client;
@@ -51,9 +61,10 @@ class SlackConsentAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        adapter = SlackConsentTestSupport.adapter(client, activation, mapper);
-        when(activation.isCurrent(eq(WS), any())).thenReturn(true);
-        when(client.lookupConversationDetailed(WS, CHANNEL))
+        adapter = SlackConsentTestSupport.adapter(client, activation, workspaces, mapper);
+        lenient().when(activation.isCurrent(eq(WS), any())).thenReturn(true);
+        lenient()
+                .when(client.lookupConversationDetailed(WS, CHANNEL))
                 .thenReturn(new SlackMessageService.ConversationLookup.Found(
                         new SlackMessageService.SlackConversationInfo(CHANNEL, "general", false, true, false)));
     }
@@ -70,9 +81,45 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 1L,
                 started,
+                false,
                 null,
                 proof -> proof.getAsBoolean(),
                 null);
+    }
+
+    @Test
+    void announcementStartsOnlyWhileItsActivationIsHeldAndCurrent() {
+        var announcement = new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", false);
+        var payload = mapper.valueToTree(announcement);
+        assertThat(adapter.sourceIsCurrent(WS, payload, false)).isFalse();
+        assertThat(adapter.sourceIsCurrent(WS, payload, true))
+                .as("a started announcement is only read back")
+                .isTrue();
+
+        when(activation.holdCurrent(WS, announcement)).thenReturn(true);
+        assertThat(adapter.sourceIsCurrent(WS, payload, false)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void renewalWritesOnlyWhileTheActivationIsCurrentAndKeepsTheConfirmedPost(boolean current) {
+        when(client.isConnected(WS)).thenReturn(true);
+        when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
+                .thenReturn(new SlackMessageService.Matches(List.of("101.123456"), false));
+        when(activation.holdCurrent(eq(WS), any())).thenReturn(current);
+        var updates = new AtomicInteger();
+        doAnswer(call -> {
+                    BooleanSupplier admit = call.getArgument(5);
+                    if (!admit.getAsBoolean()) throw new SlackSendException(WS, CHANNEL, "not_admitted");
+                    updates.incrementAndGet();
+                    return null;
+                })
+                .when(client)
+                .updateOwnMessage(eq(WS), eq("T1"), eq(CHANNEL), eq("101.123456"), any(), any());
+
+        assertThat(adapter.execute(attempt(true, false))).isEqualTo(new ActionResult.Done("101123456"));
+
+        assertThat(updates).hasValue(current ? 1 : 0);
     }
 
     private static Message notice(String key) {
@@ -124,7 +171,8 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 .thenAnswer(admittedPost(invocation -> {
                     throw new SlackSendException(WS, CHANNEL, "ratelimited", 120_000);
                 }));
-        assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(false, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
     }
 
     @Test
@@ -190,5 +238,22 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 .thenReturn(new SlackMessageService.ConversationLookup.NotFound("channel_not_found"));
         assertThat(adapter.execute(attempt(true, false)))
                 .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+    }
+
+    @Test
+    void shouldWaitWithTheAnnouncementUntilTheWorkspaceResumes() {
+        assertThat(adapter.whileInactive("consent", attempt(false, false).payload()))
+                .isEqualTo(InactiveWorkspace.WAITS);
+    }
+
+    @Test
+    void shouldWaitWithTheAnnouncementWhenTheWorkspaceStopsDuringTheAttempt() {
+        when(client.postAdmitted(eq(WS), any(), any())).thenAnswer(_ -> {
+            WorkspaceSummaryFixtures.suspend(workspaces, WS);
+            throw new SlackSendException(WS, CHANNEL, "no_active_slack_connection");
+        });
+
+        assertThat(adapter.execute(attempt(false, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(5)));
     }
 }

@@ -10,6 +10,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noConstructors
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.SPI_FOLDERS;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.haveExplicitSecurityIfEndpoint;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -69,7 +70,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         ArchRule rule = noConstructors()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage(BASE_PACKAGE + "..scm.gitlab..")
+                .resideInAPackage(BASE_PACKAGE + "..gitlab..")
                 .should()
                 .haveRawParameterTypes(DescribedPredicate.describe(
                         "a WebClient.Builder parameter",
@@ -196,9 +197,8 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
             ArchCondition<JavaClass> implementSpiInterfaces = new ArchCondition<>("implement SPI interfaces properly") {
                 @Override
                 public void check(JavaClass javaClass, ConditionEvents events) {
-                    boolean implementsSpi = javaClass.getAllRawInterfaces().stream()
-                            .anyMatch(i -> i.getPackageName().startsWith(BASE_PACKAGE)
-                                    && i.getPackageName().contains(".spi"));
+                    boolean implementsSpi =
+                            javaClass.getAllRawInterfaces().stream().anyMatch(resideInAnyPackage(SPI_FOLDERS));
 
                     if (!implementsSpi) {
                         return; // Not an SPI implementation (or implements a third-party SPI)
@@ -227,8 +227,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                     // activity/spi/ActivityRecorder). The module exposes its own contract; this is
                     // not an adapter pattern, it's a "this module IS the implementation" pattern.
                     boolean implementsSpiFromSameModule = javaClass.getAllRawInterfaces().stream()
-                            .filter(i -> i.getPackageName().startsWith(BASE_PACKAGE)
-                                    && i.getPackageName().contains(".spi"))
+                            .filter(resideInAnyPackage(SPI_FOLDERS))
                             .anyMatch(spiInterface -> {
                                 String classModule = topLevelModule(javaClass.getPackageName());
                                 String spiModule = topLevelModule(spiInterface.getPackageName());
@@ -252,8 +251,11 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                             || javaClass.getSimpleName().endsWith("Adapter")
                             || javaClass.getSimpleName().endsWith("Provider")
                             || javaClass.getSimpleName().endsWith("Tracker")
-                            || // Rate limit trackers implement RateLimitTracker SPI
-                            javaClass.getSimpleName().endsWith("Manifest")
+                            // The owner of the instance settings answers for the silent mode itself.
+                            || javaClass.getSimpleName().equals("InstanceSettingsService")
+                            // So does the owner of the restore barrier for its last hold.
+                            || javaClass.getSimpleName().equals("RestoreBarrier")
+                            || javaClass.getSimpleName().endsWith("Manifest")
                             || // Per-kind IntegrationManifest impls
                             javaClass
                                     .getSimpleName()

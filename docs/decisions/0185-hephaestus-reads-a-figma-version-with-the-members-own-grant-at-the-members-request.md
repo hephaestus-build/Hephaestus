@@ -4,7 +4,7 @@
 **Date:** 2026-12-15
 **Authors:** Felix T.J. Dietrich
 
-**Amends:** [ADR 0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
+**Amends:** [ADR 0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) (rules 2 and 5)
 
 **Builds on:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0167](0167-a-project-has-one-reviews-workflow.md)
 
@@ -163,3 +163,33 @@ Confirmation adds:
 
 The revisit trigger adds: Figma offers a surface on the canvas whose audience is the team.
 Sources: [how widgets run](https://developers.figma.com/docs/widgets/how-widgets-run/), [widget state](https://developers.figma.com/docs/widgets/widget-state/), [shared plugin data](https://developers.figma.com/docs/plugins/api/properties/nodes-setsharedplugindata/), [version history](https://help.figma.com/hc/en-us/articles/360038006754), [plugin manifest](https://developers.figma.com/docs/plugins/manifest/), [review guidelines](https://help.figma.com/hc/en-us/articles/360039958914).
+
+## Update — 2026-12-22: rules 2 and 3, no Figma connection
+
+The coordinator decided this update. The read of this ADR is still not built, and no server ever had a Figma connection.
+
+A connection is access that an admin gives for the work of everybody in a workspace.
+A member grant is access of one person, so it is no connection.
+
+- **Rule 2 now reads: a workspace has no Figma connection.** An admin turns the read on or off with a setting of the workspace.
+  - The setting can name the workspace's own Figma app. Its client secret is encrypted for the workspace.
+  - Each try of an import request and each poll checks the setting.
+  - When an admin turns the setting off, waiting import requests and opt-ins end with a recorded reason.
+- **Rule 3: Accounts stores the grant**, beside the identity that the same consent links.
+  - Accounts publishes an interface that resolves the grant by account and app. Work reads Figma through it.
+  - The two sentences of rule 3 about `integration.figma` and about the port in `core.auth.spi` no longer hold. The other parts of rule 3 stay.
+  - The start check needs no exception for this grant, because it asks only tools that can have a connection.
+- **Rule 1: `FIGMA` stays a provider kind with a manifest**, in `work.figma`. Work reads the file, because the work is a team's work item.
+- In rules 4 to 7, in "Consequences" and in "Confirmation", read "the connection is active" as "the workspace setting is on".
+
+This update also changes the ADRs that build on rules 2 and 3:
+
+- **ADR 0095, rule 7:** the workspace setting, and not a connection row, records whether a workspace uses the Figma read.
+- **ADR 0186, rules 2 and 5:** "a workspace with an active Figma connection" means a workspace whose setting is on.
+
+The reason: a connection without a credential was a special case in every rule that Connections has for connections.
+The shared code asked Figma for classes that said only "nothing".
+
+Confirmation: `HeldResourcesTest` proves that the server starts without an answer from Figma.
+The code that a linked read would use had no caller, so it is deleted: the client for the file, and the filter for the linked part of it.
+The read is still a decision of this ADR. Whoever builds it starts in `work.figma`, with the grant from Accounts.

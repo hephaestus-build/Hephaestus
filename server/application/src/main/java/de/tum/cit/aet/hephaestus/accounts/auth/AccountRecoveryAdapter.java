@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInHandoff
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSessionRevocationContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -17,10 +18,14 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The writes of a block, a session revocation and a consent withdrawal, without their journal facts. */
+/**
+ * The writes of a block, a session revocation, a deleted login provider, a consent withdrawal and an AI choice, without
+ * their journal facts.
+ */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -35,11 +40,13 @@ class AccountRecoveryAdapter implements RestoredAccounts {
     private final ClientSignInHandoffRepository handoffs;
     private final McpClientGrantRepository grants;
     private final List<AccountSessionRevocationContributor> contributors;
+    private final LoginProviderService loginProviders;
 
     @Override
     @Transactional
     public void blockAgain(long accountId) {
-        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ? AND status = 'ACTIVE'", accountId);
+        jdbc.update(
+                "UPDATE account SET status = 'BLOCKED' WHERE id = ? AND status IN ('ACTIVE', 'UNCLAIMED')", accountId);
     }
 
     @Override
@@ -117,6 +124,20 @@ class AccountRecoveryAdapter implements RestoredAccounts {
 
     @Override
     @Transactional
+    public void turnOffLoginProviderAgain(long loginProviderId, Instant through) {
+        for (long accountId : loginProviders.turnOffAgain(loginProviderId)) {
+            revokeAccount(accountId, through, null, null);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasSignInProvider() {
+        return loginProviders.canSignSomeoneIn();
+    }
+
+    @Override
+    @Transactional
     public void withdrawConsentAgain(long accountId, Instant withdrawnAt) {
         Timestamp at = Timestamp.from(withdrawnAt);
         jdbc.update("""
@@ -130,5 +151,27 @@ class AccountRecoveryAdapter implements RestoredAccounts {
                     ORDER BY occurred_at DESC, id DESC LIMIT 1)
                   AND d.granted AND d.occurred_at <= ?
                 """, at, accountId, at);
+    }
+
+    @Override
+    @Transactional
+    public void narrowAiChoiceAgain(
+            long accountId, List<Long> reached, String choice, Instant decidedAt, @Nullable String wording) {
+        Timestamp at = Timestamp.from(decidedAt);
+        var person = new SqlArrayValue("bigint", reached.toArray());
+        // Also an unclaimed account: the backup can be older than the person's first sign-in. An erased one keeps none.
+        jdbc.update("""
+                UPDATE account SET ai_choice = ?, ai_choice_at = ?, ai_choice_wording = ?, ai_personal_scope_at = NULL
+                WHERE id = ANY(?) AND status <> 'DELETED' AND (ai_choice_at IS NULL OR ai_choice_at < ?)
+                  AND (? = 'NO_AI' OR ai_choice IS NULL OR ai_choice = 'CLOUD')
+                  AND (id = ? OR NOT EXISTS (SELECT 1 FROM account later
+                      WHERE later.id = ANY(?) AND later.status <> 'DELETED' AND later.ai_choice_at > ?))
+                """, choice, at, wording, person, at, choice, accountId, person, at);
+    }
+
+    @Override
+    @Transactional
+    public void withdrawPersonalAiScopes() {
+        jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE ai_personal_scope_at IS NOT NULL");
     }
 }

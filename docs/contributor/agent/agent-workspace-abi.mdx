@@ -21,7 +21,6 @@ For a practice review, the server renders one disposable folder for an owned exe
 │   └── people/                      # Permitted account context.
 ├── repos/                           # Read-only repository working copies.
 ├── inputs/
-│   ├── history/results.json         # Authorized prior results.
 │   └── practices/                   # Pinned practices and criteria.
 ├── work/
 │   ├── practice-scripts/
@@ -56,9 +55,13 @@ It checks the gzip stream before extracting any files.
 ## Practice inputs
 
 Each practice gets one `<slug>.inputs.json` record.
-It contains contractVersion 3, kind, unknown domain item, About, practice identity, scope, review metadata and previous result metadata.
+It contains contractVersion 3, kind, unknown domain item, About, practice identity, scope and review metadata.
+The record holds no earlier result of the practice.
 The host supplies decimal-string bigint IDs, UUIDs and the pinned version.
 Custom code cannot select another workspace, developer or assignment.
+
+The image reads the record strictly. A change to its fields raises `TaskEnvelope.SCHEMA_VERSION` and `SUPPORTED_SCHEMA_VERSION` together.
+Thus a server and an image of different versions stop before a model call, with exit 42 and the reason `schema_version`.
 
 The core toolkit defines the result and host capabilities.
 A domain kit validates the item before it offers domain evidence helpers.
@@ -143,10 +146,16 @@ Then admission withholds a result without the receipt.
 The reason is `source_unavailable` when the capture does not hold the whole checkout.
 Otherwise the reason is `consulted_source_unread`.
 
+A scan session can read files and has no search, so its reads cannot back such a claim.
+The runner quotes each such clause and asks the session once to remove it, unless the cited lines show it.
+The runner keeps the result whatever the session answers, and admission does not withhold it for the claim.
+
 A search with the recorded checkout digest backs a claim only when it also names what the claim says is absent.
 Admission does not run a model's pattern.
 It reads the words of a plain pattern: words joined by `|`, with `\b` or a leading `(?i)` if needed.
 Any other pattern names nothing.
+Examples are a pattern with a space, a slash, a dot or a bracket.
+The runner's ask and the refusal say so for such a search, with what it holds.
 
 Each claim must hold one of those words.
 A search that ignored case must be able to find the claim's word: `auth` counts for "authentication", and `retries` does not count for "retry".

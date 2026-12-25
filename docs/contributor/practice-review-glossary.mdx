@@ -56,14 +56,16 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Version**             | One fixed state of an item. Its domain defines what identifies that state.                                                                                    | item_version                                        |
 | **Event**               | A recorded change to an item, such as a pull request merged. A planned [inbox event](#mentoring-terms-planned) is a different term.                           | item_event                                          |
 | **Review**              | One operation that checks practices against an item at a version and can record observations.                                                                 | review                                              |
-| **Scan**                | A review of the items held by another item at a version. The holder is a repository on its monitored default branch.                                          | review.kind = SCAN                                  |
+| **Scan**                | A review of the items held by another item at a version. The holder is a repository on its monitored default branch. The product calls it a repository review.                                          | review.kind = SCAN                                  |
 | **Scan exclusion**      | A listed file that cannot supply scan text. It stays in the inventory and has no eligible practice/file pairs.                                                | inventory_receipt.exclusions                        |
 | **Own source**          | A source of the item itself, such as its record or a file submitted with it. A duty Not met always speaks for the record. It also speaks for each other own source that its practice reads. Other sources are context. | ItemEvidence.itemSources() |
 | **Origin**              | How a review started: an event, a request, a schedule, a backfill or a trial.                                                                                 | review.origin                                       |
 | **Review status**       | Where a review stands, as stored and as the API reports it. A review is Queued while it waits and nothing of it runs. It waits for capacity, for room for its sandbox, for the workspace's AI budget, or for a retry. It is Running while a claimed invocation runs or a scan prepares its inventory. Terminal states do not reopen. | ReviewStatus                                        |
 | **Continuing** | A Queued review whose earlier attempts ended some of its practices. On a slow provider a review can take many attempts, and each ends some practices. The ended practices keep their results private until the last attempt admits them ([ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0063-each-practice-is-staged-when-it-ends.md)), so a person sees a count, not observations. | ReviewProgressDTO |
 | **Review stage** | The one state a status display shows for an item review: Queued, Continuing, Checking, Observations ready, Ready, Partly checked, Withheld, Failed or Stopped. It follows from the review status and how its practices stand. It estimates no share of the work and no time, and it carries no observation. | ReviewStage |
-| **Practice status**     | Where one practice stands in its review. Queued until capture decides it is Ready or Withheld. A scan's practice is Running from the first file that a server captures for it. The review's closure ends each practice of an item review: Done when its run produced a candidate observation, also one that Hephaestus refused. A practice that nothing measured ends Withheld with the reason of its membership or its review's stop reason, and never Done. | review_practice.status                              |
+| **Practice status**     | Where one practice stands in its review. Queued until capture decides it is Ready or Withheld. A scan's practice is Running from the first file that a server captures for it. The review's closure ends each practice of an item review: Done when its run produced a candidate observation, also one that Hephaestus refused. A Done practice whose candidates were all refused shows the reason of a refusal, except in a personal review. That reason comes from the membership, so an erasure removes it with the membership. A practice that nothing measured ends Withheld with the reason of its membership or its review's stop reason, and never Done. When a scan closes, a practice that is still Queued ends Done if the scan reused all its pairs. Otherwise it ends Withheld. | review_practice.status                              |
+| **Captured work** | One piece of work that one member captured for a private review, with a kind of the `design` family (ADR 0165). Its row and its versions belong to the member's account. A captured version is immutable. It is deleted at its expiry, or when the member deletes the work. | captured_work, captured_version |
+| **Private review** | The audience `PERSONAL` with the version kind `SUBMITTED_VERSION` marks it (ADR 0165). [Practice feedback language](./practice-feedback-language.mdx) defines the term. | review.audience, review.version_kind |
 | **Team item** | Proposed (ADR 0165). One piece of a team project's work, with a kind of the `team` family. Each submitted version is immutable. A version ends as withdrawn or expired, and its content is then deleted. When its submitter is erased or leaves the team, the version stays without their note. | team_item, team_item_version, team_snapshot, team_element, team_context |
 | **Linked work** | ADR 0185. A page, section or frame of a Figma file that a team project links. A member's request reads one version of it, and only its subtree. | Planned |
 | **Member grant** | ADR 0185. A member's own read access to a provider, such as Figma. Hephaestus uses it only on that member's request, and only for a linked work of the member's team. It is not the personal grant of ADR 0161, which lets a Slack conversation use a person's own context. | Planned |
@@ -78,7 +80,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Version kind** | What a review pinned: a repository at a commit, a submitted version, or an item at a revision. Examples of such an item are a pull request, an issue, a conversation thread and a document. Planned storage: the server will set it when it creates the review. Until then, the server derives it from the review's kind at each read. | ReviewSummaryDTO.versionKind, ReviewVersionKind |
 | **Practice level** | Whether a practice of a review reviews the reviewed version as a whole or each listed member of it. The version can be a repository at a commit, a submitted version or a pull request at a revision. A member can be a file. The observations of one level never add up to an observation of the other. | ReviewPracticeDTO.level, PracticeLevel |
 | **Review coverage** | The planned pairs of a review's practices at one practice level, by what became of them. In a closed review that is not a trial, each pair is reviewed, withheld or not reviewed. A reused pair counts as reviewed. It is not the coverage of one observation. | ReviewSummaryDTO.coverage, ReviewItemCountsDTO |
-| **Team feedback** | Proposed (ADR 0165). The record of how the feedback of a team review ended: delivered, or withheld with a reason code that no member sees. A review has at most one, and it never changes. | team_feedback, TeamFeedbackPort |
+| **Feedback record** | What Hephaestus did after a review, one record for each audience: the work, one person or a team project. Feedback is still to come, feedback was stored, or a reason code says why there is none. It holds no text. A record of a person or of the work can change from a reason to feedback. A team project's record never changes after it ended, and no member sees its reason code. | review_feedback, SilenceReason, ReviewSilences, TeamFeedbackPort |
 | **Review setup** | Proposed (ADR 0165, ADR 0167). Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | review_setup, review_setup_practice, review_setup_team |
 | **Setup lineage** | The reviews that one review setup started, or the reviews that no setup started. A review keeps its lineage after its setup is deleted. Each lineage holds its own current observation of a practice, item and person, so a review ends an earlier observation only in its own lineage. Deleting a setup ends the open observations of its lineage with `SETUP_REMOVED`. Views of a person's work and the admin lists read the no-setup lineage. It is not the problem lineage. | review.lineage_setup_id, result.lineage_setup_id |
 | **Review scope**        | The repositories and people that a workspace permits Hephaestus to review.                                                                                    | review_scope_repository, membership.review_selected |
@@ -87,15 +89,18 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review on**           | The events and recorded state that select a practice for automatic review.                                                                                    | definition.reviewOn                                 |
 | **Applies when**        | The conditions that establish whether a practice applies on every review origin.                                                                              | definition.appliesWhen                              |
 | **Reviewed by**         | Who reviews a practice: Hephaestus, people or nobody.                                                                                                         | definition.reviewedBy                               |
+| **Stopped practice** | A practice in use that an admin stopped. Hephaestus starts no review of it and sends no feedback from it. Its version, results, feedback mode and group stay. An admin can resume it. | practice.state `STOPPED`, practice.stopped_at |
 | **Practice script**     | Code that reviews one practice for one item and returns one candidate observation.                                                                            | definition.script                                   |
 | **Practice question** | One of the one to three ordered questions that a practice asks about the work. Hephaestus asks each in one model call and checks the answer and the lines it cites. The first answer that is not yes decides the outcome, and an answer of no names its question as the duty that the work misses. | definition.questions |
 | **Candidate**           | The proposed observation that a script returns before server admission.                                                                                       | Candidate                                           |
 | **Admission**           | The server checks that decide whether a candidate can become an observation.                                                                                  | result admission                                    |
 | **Feedback mode**       | How the workspace permits feedback: Off, On request or Automatic. Approve first ended at the cutover (C8).                                                                              | feedback_mode                                       |
 | **Publication context** | What other reviews communicated on the same work to the same person, as one history read issued it.    A public piece keeps the context it was composed from. | publicationContext                                  |
+| **Left-out words**      | Words that a capture leaves out because their author refuses AI processing. The source is partial with `WORDS_LEFT_OUT`.                                      | `LeftOutWords`                                      |
 | **Evidence**            | The material that a review captured and read.                                                                                                                 | result.evidence                                     |
 | **Citation**            | A pointer into captured source text at an item version, with its quote and available coordinates.                                                             | citation                                            |
 | **Coverage**            | What an observation read and what it did not read.                                                                                                            | result.coverage                                     |
+| **Review scope for a practice** | The files or hunks of a large change that the session selects before it reads the diff. The practice criteria determine which parts to include. | result.coverage.scope |
 | **Report**              | A scan's summary and supported observations for workspace admins and exports.                                                                                 | review.report                                       |
 | **Quiet window**        | The wait before the occasions of an item reach their readiness edge, so that newer occasions of the same item join them. The [operations guide](../admin/practice-review-operations#quiet-window) sets its length and its cap. | item_event.reason QUIET_WINDOW, item_event.retry_at |
 | **Problem lineage**     | How a problem compares with the previous comparable result of the same practice on the same item.              | problem_lineage                                     |
@@ -127,6 +132,7 @@ The **erased-text mark** (`authored_text_erased`) records that an erasure remove
 It is on issues, pull requests, milestones, comments, reviews and review comments.
 A trigger keeps a marked row without its author and its text, whatever a later write says, and the mark never clears.
 The title of a marked issue, pull request or milestone is “Erased work”.
+A commit has the same mark for its message, and one mark each for its author (`author_erased`) and its committer (`committer_erased`).
 [Person data requests](/admin/person-data-requests) states the effect for operators.
 
 **Retained occasion evidence** is the record of a pull request or submitted review that an item event keeps when it is recorded.
@@ -178,6 +184,11 @@ Off prevents feedback at every destination but does not prevent eligible observa
 An Off practice records observations at milestones and outcomes, not on every push or edit ([Select a review](./practice-review-pipeline#select-a-review)).
 Approve first ended at the cutover.
 No new draft waits for an admin decision, and an unsent draft closed with `APPROVAL_RETIRED`.
+
+A stopped practice keeps its feedback mode.
+The delivery gate checks the stop before the mode and refuses each piece with the stop reason `PRACTICE_STOPPED`.
+After a resume, it still refuses a piece that was not delivered when its review was asked for before the stop.
+
 Automatic permits delivery on the work after the normal policy checks and when the work copy is on.
 
 The work copy setting `work_copy_enabled` drops only the destination on the work. A false value stops a copy with `WORK_COPY_OFF`.
@@ -196,7 +207,6 @@ A person cannot ask for the feedback yet.
 
 A practice can inherit feedback mode from its group, then from its workspace.
 A null setting means inherit. It does not mean Off.
-Changing a setting does not approve an older proposal.
 Delivery pause and the person's external-feedback preference remain separate checks.
 The [user guide](/user/practice-reviews) owns their scope and controls.
 
@@ -217,6 +227,9 @@ The composer's **guardrails** check the destination, the observation references,
 ## Admission reasons
 
 `ABSENCE_NOT_SEARCHED` (`absence_not_searched`) marks a withheld candidate that says the repository lacks something, whose searches of the whole checkout do not name that thing.
+The refusal quotes the claim. When searches do not count, it names the first three with the reason for each. For a claim about a whole category it names no search.
+
+`CONSULTED_SOURCE_UNREAD` (`consulted_source_unread`) marks a withheld candidate that makes a claim about the whole checkout, without a search of the whole checkout to its end.
 
 `ABSENCE_HITS_UNEXPLAINED` (`absence_hits_unexplained`) marks a withheld candidate with a search for what it calls absent that found matches, and that does not say what those matches are.
 
@@ -230,8 +243,15 @@ A universal (every, each, all, only) and an absence (no, none, lacks) speak for 
 
 The refusal names the marker word and quotes its segment.
 It names the limitation codes, with no count, or says that the capture is partial or of unknown completeness.
+The code also marks a Not met that speaks for the whole of a source with left-out words.
 The capture limitation makes no claim about the work.
-A correction can submit the result again as a Met about only the cited elements, or as Could not determine.
+A correction can submit the result again about only the cited elements, or as Could not determine.
+
+`PROBLEM_UNCONFIRMED` (`problem_unconfirmed`) marks a withheld candidate with a problem that states a part of the work that the review did not read.
+The summary states the part, and the explanation says that the review did not read it.
+A problem is a defect that the review read and confirmed.
+What the review did not read goes in the open questions of the result.
+[The pipeline guide](./practice-review-pipeline.mdx) has the two signals.
 
 A **correction** is the one chance that a review session gets to answer an admission refusal before its result is staged.
 The read-only result check returns the refusal, and the corrected result then goes through admission again.
@@ -261,7 +281,7 @@ A **review batch skip reason** tells why a scheduled review batch or a backfill 
 | `PRACTICES_DISABLED` | The workspace has practice reviews off. |
 | `REF_UNSUPPORTED` | The request names a ref other than the default branch for a scan. |
 | `REQUEST_CONFLICT` | A conflict stops the review request. |
-| `SOURCE_UNAVAILABLE` | The request could not read the scan source. |
+| `SOURCE_UNAVAILABLE` | The request could not read the scan source, or the commits of the pull request. |
 
 ## Readiness reasons
 
@@ -274,14 +294,16 @@ An item event that waits has one of these reasons:
 
 - `QUIET_WINDOW`: the event waits in its item's quiet window.
 - `REVIEW_IN_PROGRESS`: an earlier review of the item still measures a practice that the window selects. An earlier event review that has not started also holds the window. If its sources moved, the window replaces it instead. The window closes again one window later, until that review starts, ends, or its claim replaces it.
-- `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires.
+- `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires. Staff read it as `NO_ACTIVE_PRACTICE`, as they read `ITEM_NOT_VISIBLE` of an event.
+- `COMMIT_AUTHOR_UNKNOWN`: a commit of the pinned range names a person who is no known user of the provider. It says nothing about any person's AI choice. The event keeps this reason if it expires.
+- `COMMITS_UNREADABLE`: the server could not read the commits of the pinned range. The event keeps this reason if it expires.
 
 A practice with the withheld membership reason `REPLACED` was in a review that a newer review of the item replaces.
 A queued review that a newer event stopped at claim writes it. A claim also writes it for each practice of a queued event review when a newer review takes over every practice. A practice start writes it only when a newer review of the item measured the practice or can still measure it.
 The next readiness edge of the item selects it again.
 
 When the newer review ends without measuring it, the last review of the version to end asks for one follow-up occasion, as for `SOURCES_MOVED`.
-That holds also when the newer review withheld the practice for a failure, or because the review settings changed.
+That holds also when the newer review withheld the practice for a failure, or in an earlier version because the review settings changed.
 
 A practice with the withheld membership reason `SOURCES_MOVED` did not start, because a source that it reads changed after the capture.
 No newer review of the item measured it or can still measure it.
@@ -300,7 +322,7 @@ Thus, it waits for the next milestone or outcome ([Select a review](./practice-r
 
 A practice with the withheld membership reason `READINESS_REFUSED` was not ready.
 Its sources could not be verified at practice start or seal, or its evidence was too little.
-A practice with the withheld membership reason `EVIDENCE_TOO_LARGE` was not measured because the work's captured evidence was larger than a review's sandbox holds.
+A practice with the withheld membership reason `EVIDENCE_TOO_LARGE` exceeded a limit on how much evidence a review can capture or read.
 The next readiness edge of the item selects both again, also an edge whose events do not select them.
 
 `ALREADY_CURRENT` marks a withheld item event whose selected practices all have a current result.
@@ -322,6 +344,9 @@ The next readiness edge of the item selects that practice again.
 The checks event of the head is such an edge.
 A practice that reads the checks as Optional never waits.
 These reasons establish nothing about the work.
+
+A practice that an admin stopped before the review started is withheld with `PRACTICE_STOPPED`.
+No later event carries it, so a resume starts no review of its own.
 
 ## Currentness
 
@@ -351,6 +376,8 @@ A send that cannot sync is retried by the outbox.
 The practice page, a conversation and the pages that show observations never sync.
 They read the mirror as it is, so an unreadable source shows as "Cannot verify now".
 The practice page or a conversation can then refuse a piece as `UNCORROBORATED`.
+If the tool refuses this server for now, for example because Slack refuses the token, the reason is `ITEM_NOT_VISIBLE`.
+The evidence is not missing then: this server may not read it until the tool accepts it again.
 
 ## Legacy history reasons
 
@@ -413,6 +440,7 @@ The catalog grants no access to the underlying decision.
 | **Lease**                      | A running attempt's own identity, valid until a time on the database clock. Each claim sets a new one. The active step renews it by that identity: the review loop during execution and result upload, or the server before and after the loop runs. The sandbox driver renews a turn run's lease. Every write of the attempt names it. When it expires, the server recovers the attempt. | agent_run.lease_epoch, agent_run.leased_until |
 | **Maintenance barrier** | The state while a database migration runs. No server starts new work. No claim takes a new lease on a run, an action, a provider event or a sync. No sandbox is requested. Work in flight keeps its lease and finishes. The barrier is the migration's advisory lock, on the session that runs the migration. | MaintenanceBarrier, refuse_lease_during_migration |
 | **Restore barrier** | The state after a restore, until each action that waits for a check is checked or suppressed. While the barrier is up, the outbox takes no claims and the egress guard refuses delivery writes. | restore_barrier, agent_action.restore_outcome |
+| **Provider change** | A write that creates, replaces or removes a webhook, removes an app installation, or issues, replaces or revokes a stored access token at a provider. A request to GitHub to send an event again is also one. Feedback and messages are deliveries, not provider changes. A short-lived GitHub token for reads is not one either. Provider changes stop while the database belongs to another public address or an instance admin holds them. | ProviderChangesQuery, instance_settings.public_address, instance_settings.provider_changes_held |
 | **Restore scope** | The source time or provider target that can require a check for a new action after a restore. See [The restore barrier](./outbox.mdx#the-restore-barrier). | RestoreScope |
 | **Generation floor** | The highest generation a restored copy lane has observed on its provider target, including drafts. See [The restore barrier](./outbox.mdx#the-restore-barrier). | WorkCopyGenerations.raiseFloor |
 | **Unprovable** | A restore check ends the action as uncertain because it cannot prove the effect. The action records the reason and does not send. | CheckResult.Unprovable, RESTORE_UNPROVEN |
@@ -421,9 +449,10 @@ The catalog grants no access to the underlying decision.
 | **Already answered** | The end of a mentor request whose question another Slack post already answers. The request posts no answer of its own, and its attempt does not run or posts nothing. | ALREADY_ANSWERED |
 | **Provider refused** | The end of a mentor request whose model provider refused its call with a final client error. An example is a revoked key. The request fails at once, and its attempt makes no claim about the work. It is not **Provider unavailable**: there, the provider did not answer, or limited the rate. | PROVIDER_REFUSED |
 | **Model assignment**           | A workspace's choice of a model for an execution purpose and AI tier.                                     | workspace model configuration  |
-| **Source contract**            | The definition of a source's identity, meaning, capture facts and permitted uses. A version can accept the pin of its predecessor: [Compatible predecessor](./item-source-contract.mdx#compatible-predecessor) owns the rule. | reads.contract                 |
+| **Source contract**            | The definition of a source's identity, meaning, capture facts and permitted uses. A version can accept the pins of earlier versions: [Compatible earlier versions](./item-source-contract.mdx#compatible-earlier-versions) owns the rule. | reads.contract                 |
 | **Source kind**                | A stable name for a logical source of captured material.                                                  | SourceKind                     |
 | **Capture**                    | The authorized collection of material and its explicit source facts for a review.                         | capture stage                  |
+| **Writer** | A person who wrote the work or a comment that an attempt captured, or a committer of the work. Before each call to the AI, a review checks the AI choice of its writers. A person whom the capture only names is not a writer. | writers of the capture's receipt |
 | **Readiness**                  | Whether the captured sources meet the practice's declared requirements.                                   | review_practice                |
 | **Job folder**                 | The server's disposable files and repository copies for one execution attempt.                            | workspace ABI                  |
 | **Checkout cache**             | The checkouts that a server built again from its own mirror for attempts that another server captured, kept inside the mirror. Each is verified against the recorded commit, tree and checkout digest. | checkoutKeys, review_attempt_input |
@@ -435,10 +464,11 @@ The catalog grants no access to the underlying decision.
 | **No sandbox room**            | History only: the stop reason of a review that an earlier version ended for lack of sandbox room. No code gives it now, and old reviews keep it. It describes capacity, never the work. "Hephaestus had no room to run this review in time." | NO_SANDBOX_ROOM |
 | **Composition unconfirmed** | The stop reason of an admitted review whose attempts all ended before they confirmed a decision for each destination. The results stay, and the review closes as Partial. It describes the attempts, not the work. | COMPOSITION_UNCONFIRMED |
 | **Provider unavailable** | The stop reason of a review whose model provider answered none of its calls, or limited their rate, for too long. The outage window from the review's submission sets that bound. Admitted results stay, and the review closes as Partial. A mentor request ends with the same reason when the provider failed the last call of its last claim. It describes the provider, not the work. | PROVIDER_UNAVAILABLE |
-| **Authority changed** | The stop reason of a review that a boundary refused because the workspace's access narrowed after the review was requested ([ADR 0134](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)). Admitted results stay, and its unmeasured practices are carried as Not run. It describes the access, not the work. | AUTHORITY_CHANGED |
+| **Authority changed** | The stop reason of a review that a boundary refused because its work may no longer go on. For example, the reviewed person left, or the workspace is paused ([ADR 0134](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)). Admitted results stay, and its unmeasured practices are carried as Not run. It describes neither the work nor the cause, because the cause can be private. | AUTHORITY_CHANGED |
+| **Practices disabled** | The stop reason of a review that was running when an admin turned practices off in the workspace. Admitted results stay, and its unmeasured practices are carried as Not run. The request that started it does not count for the cooldown of the item. So once practices are on again, the next occasion or a request measures the work. | PRACTICES_DISABLED |
 | **Team AI not permitted** | The stop reason of a team review that no team AI rule lets a model read. A team review has a team audience or a team item. The rule is the team AI rule: a workspace with the team mentor on (`teamMentorEnabled`) permits it. Nothing runs the review again by itself. It names no person and no member's choice. "AI review of team work is not allowed in this workspace." | TEAM_AI_NOT_PERMITTED |
 | **Person attribution unknown** | The stop reason of a review whose claim or scan found a source of a kind that no owner attributes to people. Nobody can prove that the source holds no restricted person's data, so no model reads it. The job is cancelled, or the scan closes. A restricted person in the same job wins: the job then records the erasure. Nothing was erased, and it says nothing about the work. The server logs `person_data.source_owner_missing`. A release that ships an owner for the kind ends it. "Hephaestus could not confirm whose data this work holds, so it did not review it." | PERSON_ATTRIBUTION_UNKNOWN |
-| **Evidence too large** | The stop reason of a review whose captured evidence was larger than its sandbox holds, so no practice was measured. Each practice that the attempt left open is withheld with the same reason, which is carried, so the next readiness edge selects it again. With nothing staged, the review closes as Partial with this reason. When an earlier attempt staged results, they are sealed and composed, and the review takes its reason from that run. It describes the size of the evidence, not the work. An item event whose pinned evidence is too large ends withheld with the same reason on the first attempt, and it does not retry. A newer version of the item opens a new occasion. Nothing about the person's work is recorded. | EVIDENCE_TOO_LARGE |
+| **Evidence too large** | A review could not capture the evidence within its sandbox limit, or a practice could not read the required evidence within its limits. The next readiness edge selects the withheld practices again. If a capture exceeded the limit before a result was staged, the review closes as Partial with this reason. If a completed run lacks results only for this reason, the review also closes as Partial with this reason. Other practices keep their results. An item event whose pinned evidence is too large ends withheld on the first attempt. A newer version of the item opens a new occasion. | EVIDENCE_TOO_LARGE |
 | **Composition**                | The preparation of feedback from admitted and eligible observations, by the review's sandbox in its `REVIEW_COMPOSE` run. | feedback composition           |
 | **Copy state** | What happened to the copy on the work of one practice feedback, as its person's card reads it from rows. Examples are Staged, Posted, Withdrawn and Deadline passed. | FeedbackCardDTO.copyState |
 | **Feedback composer**          | The model with tools that composes, posts and corrects the feedback of one review at one destination. It holds no provider token. | `CompositionSessions`          |
@@ -452,6 +482,7 @@ The catalog grants no access to the underlying decision.
 | **Practice identity**          | The domain-qualified key of a practice, the same in every workspace that adopts it from the catalog. A workspace practice has a local key that never leaves the workspace ([catalog guide](./practice-catalog.mdx#practice-identity)). | practice_version.identity_key |
 | **Comparability class**        | What a practice version judges. Two versions with one identity and one class judge the same thing. An edit that changes the review digest starts a new class, unless the catalog groups the digests. | practice_version.comparability_class |
 | **Turn**                       | One run of Hephaestus for one question in a conversation, with its attempts, lease, partial answer and usage.       | conversation_turn                                          |
+| **Installation budget**        | The monthly USD limit for instance model tests and product feedback drafts. It excludes workspace calls and personal conversations. | llm_budget |
 | **Call pool**                  | Provider capacity that the models in it share, whichever workspace calls them: a learned limit of calls in flight, an interactive reserve and a cooldown. Every model has one. | llm_call_pool |
 | **Learned limit**              | The calls in flight that a call pool thinks its provider serves. It rises while served calls fill it, and falls when the provider refuses or queues. | llm_call_pool.learned_limit |
 | **First-token baseline**       | The fastest first token that a call pool knows from its provider. Later first tokens are compared with it to detect a queue at the provider. | llm_call_pool.baseline_first_token_ms |
@@ -545,7 +576,7 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Fixed wording** | A workspace mode in which a fixed renderer writes every copy on the work from the eligible set, with no model. ADRs 0121 and 0149 call it graded work. No product surface shows this mode yet. | ADR 0121 |
 | **Typed command** | The person's confirmed act from a card that changes a shared place. It carries IDs and enumerated values only, never a reason or free text. Its confirmation binds the facts of its preview. | ADR 0121 |
 | **The composer's guardrails** | The composer's checks on each tool call and at commit: destination rules, observation reference validation, required Critical and Major problems and Markdown sanitization. | ADR 0121 |
-| **Copy deadline** | Two hours after the seal. A copy on the work that the seal sends on its own must start its first write by then. Otherwise it is withheld with `DEADLINE_PASSED`, and nothing is posted in its place. After its first write starts, it settles as before. A copy that waits for approval has no deadline yet, and neither has a send that a person starts. | ADR 0122 |
+| **Copy deadline** | Two hours after the seal. A copy on the work that the seal sends on its own must start its first write by then. Otherwise it is withheld with `DEADLINE_PASSED`, and nothing is posted in its place. After its first write starts, it settles as before. A send that a person starts does not have this deadline. When a person posts a copy that was withheld with `DEADLINE_PASSED`, its new deadline is two hours after they confirm. | ADR 0122 |
 | **Citation token** | A reference in an entry to a result at a version. The server renders the outcome from current rows, so the model never writes it. | ADR 0150 |
 | **Counts as** | What an item kind is for a claim about work. Its adapter declares it. `WORK` is reviewed work. `ACCOUNT` is the person's own account of work elsewhere. `CONTEXT` is never reviewed and never gets an observation. | ADR 0124 |
 | **Authorization recheck** | A check of current access before a consequential read or write: at context read, at model request and at each send outside the app. | ADR 0134 |
@@ -561,15 +592,14 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Run fingerprint** | The configuration digest of one run, with its runtime fingerprint. The digest covers the practice versions, feedback modes, destinations, help defaults, model assignment and prompt digest. | ADR 0149 |
 | **Period lock** | A lock that freezes the settings behind the run fingerprint for one workspace, until an admin unlocks it | ADR 0149 |
 | **Experiment pseudonym** | One pseudonym for each person and delivery experiment. Its key is stored encrypted. Closing the experiment destroys the key for good. | ADR 0141 |
-| **Release evaluation cases** | 20 to 50 cases from real failures that run on the reference local model before each release, scored pass^k. | ADR 0142 |
-| **Contact simulation** | The offline run of simulated people over weeks that counts breaches of the contact rules. It checks timing and frequency only. | ADR 0142 |
+| **Release evaluation cases** | 20 to 50 cases from real failures that run before each release on the model that the release plan names, scored pass^k. | ADR 0142 |
 | **Release check** | The manual checklist that a maintainer runs and signs on the packaged artifact of a release candidate. | ADR 0142 |
 | **Scenario replay** | A research tool that replays a pseudonymized past project in time order, with recorded or frozen reactions and switches for goals, memory and history. It is not an evaluation layer and not a release gate. | ADR 0142 |
-| **Scenario** | The world and the timeline that Hephaestus holds inside an Ichnaea case, for the packaged server. The must-pass scenarios, the release cases, the contact simulation and scenario replay share its format. | ADR 0142 |
+| **Scenario** | The world and the timeline that Hephaestus holds inside an Ichnaea case, for the packaged server. The scenarios of the design, the release cases and scenario replay share its format. | ADR 0142 |
 | **Settle barrier** | The server's signal that a scenario step is done: no work of the scenario can run at the current virtual time. Every observation up to the step's watermark has arrived. Future due times and declared blocked states come back to the driver. Unexplained active work past a bound is a capture failure. | ADR 0142 |
 | **Observation stream** | The ordered events that the server emitted during a scenario, and what reached each fake. Scorers read only this stream. | ADR 0142 |
 | **Page tools** | The one UI SDK `createAgent` instance on the person's current page, with the allow list of ADR 0170. For a browser assistant, `browser-tools.ts` registers `snapshot`, `query` and `act` through `toolsOnPage`, plus `open_page`. They change values on the page and never press a control. The code keeps the name `agent`. | ADR 0170 |
-| **Page snapshot** | What the page tools read for one question or one call: the controls of the page. Each control comes with its label, value, nearby row text, title and description text, item labels and section names. Hidden content is left out, and secrets are redacted. The server stores a note in its place. | ADR 0170 |
+| **Page snapshot** | What the page tools read for one call of a browser assistant: the controls of the page. Each control comes with its label, value, nearby row text, title and description text, item labels and section names. Hidden content is left out, and secrets are redacted. | ADR 0170 |
 | **Consequential control** | A control whose press or committed change writes to the server or sends a message. It has `data-agent-confirm`, and only the person presses it. | ADR 0170 |
 
 [Conversation core](./conversation-core.mdx) owns the mechanics of routes and of the copy on the work.

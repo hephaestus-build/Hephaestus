@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
+import de.tum.cit.aet.hephaestus.operations.settings.spi.ReviewHistoryStart;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHistoryStart;
 import java.time.Instant;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;

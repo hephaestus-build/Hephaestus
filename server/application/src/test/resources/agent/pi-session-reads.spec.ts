@@ -20,7 +20,10 @@ import {
 	SessionReads,
 	claimsAbsence,
 	claimWithHits,
+	scanAbsenceQuestion,
+	uncheckedPart,
 	unreadCheckoutClaim,
+	uncountedSearch,
 	unsearchedClaim,
 } from "../../../main/resources/agent/pi-session-reads.ts";
 
@@ -1255,6 +1258,38 @@ void test("the ask cuts a long search to 120 code points", () => {
 	assert.match(text, /Never add a word that you searched for something else\./u);
 });
 
+void test("the ask says of each search that does not count what is wrong with it", () => {
+	const stored = notMet(PR50_ERROR_HANDLING, ["scm.pull-request.diff", "scm.repository.tree"]);
+	const text =
+		unreadCheckoutClaim(
+			stored,
+			hostCoverage(
+				["exception handler|advice/base", "alpha"].map((pattern) => ({
+					status: "SEARCHED" as const,
+					path: ".",
+					pattern,
+					matches: 0,
+				})),
+			),
+			ASK,
+		)?.text ?? "";
+	assert.match(
+		text,
+		/were "alpha", "exception handler\|advice\/base" \(does not count, because it holds a space and a slash\),/u,
+	);
+	assert.match(text, /Search with single words/u);
+});
+
+const countCases = z
+	.array(z.strictObject({ pattern: z.string(), reason: z.string().nullable() }))
+	.nonempty()
+	.parse(JSON.parse(readFileSync(new URL("search-count-cases.json", import.meta.url), "utf8")));
+for (const { pattern, reason } of countCases) {
+	void test(`whether the search ${pattern} counts, and why not`, () => {
+		assert.equal(uncountedSearch(pattern) ?? null, reason);
+	});
+}
+
 void test("a search for something else has its own ask, once", () => {
 	const stored = notMet(PR50_ERROR_HANDLING, ["scm.pull-request.diff", "scm.repository.tree"]);
 	const searched = hostCoverage([
@@ -1545,4 +1580,55 @@ void test("inapplicability matches need an explicit account", () => {
 		},
 	};
 	assert.equal(unreadCheckoutClaim(blank, found, ASK)?.kind, "hits");
+});
+
+void test("a scan is not asked about a next step, which claims nothing", () => {
+	const problem = {
+		summary: "The key is in the source.",
+		explanation: "Line 1 assigns it.",
+		basis: { explanation: "The practice names keys." },
+	};
+	const submission = {
+		outcome: "NOT_MET",
+		summary: "A key is in the source.",
+		explanation: "Line 1 assigns a live key.",
+		evidence: {},
+	};
+	const nextStep = "Never store a secret in the repository.";
+	assert.equal(
+		scanAbsenceQuestion({ ...submission, problems: [{ ...problem, nextStep }] }),
+		undefined,
+	);
+	assert.match(
+		scanAbsenceQuestion({ ...submission, problems: [{ ...problem, explanation: nextStep }] }) ?? "",
+		/"Never store a secret in the repository\."/u,
+	);
+});
+
+const unconfirmedVectors = z
+	.array(
+		z.strictObject({
+			name: z.string(),
+			summary: z.string(),
+			explanation: z.string(),
+			unconfirmed: z.boolean(),
+		}),
+	)
+	.parse(
+		JSON.parse(readFileSync(new URL("unconfirmed-problem-vectors.json", import.meta.url), "utf8")),
+	);
+for (const { name, unconfirmed, ...problem } of unconfirmedVectors) {
+	void test(`a problem and the part that the review did not read: ${name}`, () => {
+		assert.equal(uncheckedPart(problem) !== undefined, unconfirmed, problem.summary);
+	});
+}
+
+void test("a problem quotes only the clause of its summary that states the unread part", () => {
+	assert.equal(
+		uncheckedPart({
+			summary: "Vantree waits per page; the limit is unverified for 12 of 40 connectors",
+			explanation: "The 12 remaining transports were not read.",
+		}),
+		"the limit is unverified for 12 of 40 connectors",
+	);
 });

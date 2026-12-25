@@ -19,19 +19,18 @@ export type GitHubInstallationSetupState =
 	| { status: "pending" }
 	/** GitHub's code works once, so a failed check cannot be repeated with it. */
 	| { status: "error"; message: string }
-	/** Under the admin-only creation policy, an instance admin adopts each installation. */
+	/** An instance admin must adopt the installation. */
 	| { status: "awaiting-approval"; canApprove: boolean }
 	/** An instance admin declined the installation; one can still adopt it. */
 	| { status: "declined"; canApprove: boolean }
 	/** The installation has a workspace that the reader is not a member of. */
 	| { status: "ready-elsewhere" }
-	/** The installation creates its own workspace, and that has not happened yet. */
+	/** The installation gets its workspace without an admin, at the latest after an open connect attempt ends. */
 	| { status: "setting-up" }
+	/** The workspace of the installation's organization is being deleted. Until that ends, nobody can adopt it. */
+	| { status: "waiting-for-deletion" }
 	| { status: "signed-out"; requiresApproval: boolean; onSignIn: () => void }
 	| { status: "invalid" };
-
-const APPROVAL_NOTICE =
-	"An instance administrator must approve this installation before Hephaestus can use it.";
 
 function copyOf(state: GitHubInstallationSetupState): { title: string; description: string } {
 	switch (state.status) {
@@ -49,7 +48,11 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 			};
 		}
 		case "awaiting-approval": {
-			return { title: "Waiting for approval", description: APPROVAL_NOTICE };
+			return {
+				title: "Waiting for approval",
+				description:
+					"An instance administrator must approve this installation before Hephaestus can use it.",
+			};
 		}
 		case "declined": {
 			return {
@@ -69,16 +72,24 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 			return {
 				title: "Setting up your workspace",
 				description:
-					"Hephaestus creates the workspace for this installation. It appears in your sidebar shortly.",
+					"Hephaestus sets up the workspace for this installation. You do not need to do anything. It usually appears in your sidebar shortly. While someone connects GitHub to a workspace, it can take about 20 minutes.",
+			};
+		}
+		case "waiting-for-deletion": {
+			return {
+				title: "Waiting for a deletion",
+				description:
+					"The workspace of this organization is being deleted. After that, Hephaestus sets up a new workspace, or asks an instance administrator to approve it first. You do not need to do anything.",
 			};
 		}
 		case "signed-out": {
-			return state.requiresApproval
-				? { title: "Waiting for approval", description: APPROVAL_NOTICE }
-				: {
-						title: "Sign in to see your workspace",
-						description: "Hephaestus creates the workspace for this installation.",
-					};
+			// Which of the two applies to this installation is known only after the sign-in.
+			return {
+				title: "Sign in to see your workspace",
+				description: state.requiresApproval
+					? "An instance administrator must approve a new installation before Hephaestus can use it. If the GitHub account already has a workspace, this is usually not necessary."
+					: "Hephaestus sets up the workspace for this installation.",
+			};
 		}
 		case "invalid": {
 			return {

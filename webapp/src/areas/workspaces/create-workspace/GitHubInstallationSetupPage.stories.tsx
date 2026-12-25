@@ -97,22 +97,40 @@ export const ReadyElsewhere = meta.story({
 	},
 });
 
+/** The wait ends by itself, and the page says how long it can take. */
 export const SettingUp = meta.story({
 	args: { state: { status: "setting-up" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Setting up your workspace");
+		canvas.getByText(/You do not need to do anything\..*about 20 minutes/u);
 	},
 });
 
-/** Signed out, the page makes no request and shows the same approval notice. */
+/** Nobody can adopt the installation yet, so there is no link to the list of installations. */
+export const WaitingForDeletion = meta.story({
+	args: { state: { status: "waiting-for-deletion" } },
+	play: async ({ canvas }) => {
+		canvas.getByText("Waiting for a deletion");
+		await expect(canvas.queryByRole("link", { name: "Review installations" })).toBeNull();
+	},
+});
+
+/** Signed out, the page cannot know whether this installation needs an approval, so it gives the rule. */
 export const SignedOut = meta.story({
 	args: { state: { status: "signed-out", requiresApproval: true, onSignIn: fn() } },
 	play: async ({ canvas }) => {
-		canvas.getByText(
-			"An instance administrator must approve this installation before Hephaestus can use it.",
-		);
+		canvas.getByText(/must approve a new installation.*usually not necessary/u);
 		await expect(canvas.queryByRole("button", { name: "Continue" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Sign in" })).toBeEnabled();
+	},
+});
+
+/** Where everyone may create workspaces, the page does not speak of an approval. */
+export const SignedOutSelfService = meta.story({
+	args: { state: { status: "signed-out", requiresApproval: false, onSignIn: fn() } },
+	play: async ({ canvas }) => {
+		canvas.getByText("Hephaestus sets up the workspace for this installation.");
+		await expect(canvas.queryByText(/must approve/u)).toBeNull();
 	},
 });
 

@@ -18,6 +18,7 @@ import java.util.UUID;
  */
 public final class RecordingPrivacyJournal implements PrivacyJournal {
     private final List<Fact> facts = new ArrayList<>();
+    private final List<Fact> confirmed = new ArrayList<>();
 
     @Override
     public void record(PrivacyJournalKind kind, Map<String, Object> refs) {
@@ -27,6 +28,16 @@ public final class RecordingPrivacyJournal implements PrivacyJournal {
             }
         });
         facts.add(new Fact(kind, Map.copyOf(refs)));
+    }
+
+    @Override
+    public void confirmPending(PrivacyJournalKind kind, Map<String, Object> subject) {
+        confirmed.add(new Fact(kind, Map.copyOf(subject)));
+    }
+
+    /** The earlier facts that a producer confirmed again before it answered a repeated request. */
+    public List<Fact> confirmed() {
+        return List.copyOf(confirmed);
     }
 
     private static boolean isRecoveryReference(Object value) {

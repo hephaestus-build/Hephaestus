@@ -12,11 +12,12 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLeaseLostExcept
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +37,7 @@ public class TurnRunsAdapter implements TurnRuns {
     public static final Duration START_WAIT = Duration.ofMinutes(3);
 
     private final AgentRuns runs;
-    private final WorkspaceMemberships memberships;
+    private final Members members;
 
     /** The subject of a conversation's runs: also the subject of its sandbox. */
     public static String subject(UUID conversationId) {
@@ -49,9 +50,11 @@ public class TurnRunsAdapter implements TurnRuns {
         UUID run = runs.enqueue(
                         workspaceId, AgentRunKind.TURN, AgentRunBand.INTERACTIVE, subject(conversationId), START_WAIT)
                 .id();
-        if (memberships.activeRole(workspaceId, ownerAccountId).isEmpty())
-            throw new EntityNotFoundException("Conversation", conversationId.toString());
-        return run;
+        return switch (members.tryHold(workspaceId, ownerAccountId)) {
+            case ACTIVE -> run;
+            case INACTIVE -> throw new EntityNotFoundException("Conversation", conversationId.toString());
+            case BUSY -> throw new CannotAcquireLockException("The owner's membership changes now");
+        };
     }
 
     @Override

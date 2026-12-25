@@ -13,7 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Rechecks mark removals that could not address their work when the mark changed. */
+/** Rechecks mark removals that could not address or read their work when the mark changed. */
 @Component
 @RequiredArgsConstructor
 @ConditionalOnServerRole

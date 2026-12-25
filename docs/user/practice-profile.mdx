@@ -52,6 +52,8 @@ It is never done because you selected something.
 If no review can run because of a setting, such as practice reviews turned off, the list does not wait for it.
 The Practice profile says why instead, and who can change it.
 
+In a second workspace, the steps for your account, such as your AI choice or an account that you already connected, are done. Only what is new there is open.
+
 **Continue** at the bottom of the list takes you to your next step.
 While your first review waits for your own work, it opens the [example of feedback](#follow-an-example-of-feedback).
 **All of Get started** opens the Get started page. It is part of the page with your AI choice.
@@ -59,7 +61,7 @@ While your first review waits for your own work, it opens the [example of feedba
 When every setup step is done, **Get started** leaves your pages.
 To take it away before then, select **Hide**.
 To show it again, open the account menu in the header, select **Get started**, and select **Show it again**.
-Your choice applies in this browser, for this workspace.
+Your choice applies to this workspace, on each of your devices.
 
 ## Follow an example of feedback
 
@@ -72,7 +74,6 @@ Open it from **Follow an example of feedback** in Get started.
 
 Every step says that it is an example.
 Nothing you do in it is sent, and your own feedback is not opened.
-This browser only remembers that you followed it to the end, so Get started can show it as done.
 To leave, select **Leave the example**, or use your browser's Back button.
 
 ## Where your feedback comes from
@@ -99,7 +100,7 @@ Each card describes one problem that recurs in your work on one practice.
 Each practice has at most one open card.
 A newer card for the same practice replaces the open card.
 The replaced card stays on the page only for the answer that you gave it before, or for its copy on the work.
-It shows no answer buttons.
+It shows no answer buttons, except to remove that copy.
 
 A card has these parts:
 
@@ -112,11 +113,10 @@ A card has these parts:
   Feedback about a pull request, a merge request, or a review that you write can get one.
   A card without a copy does not show this part.
   The line under it says where the copy stands, with its deadline if it has one.
-  Open it to read the copy and to use its buttons, such as **Withdraw**.
+  Open it for the details, such as a link to the comment.
+  To take the comment off your work, use [**Disagree**](#disagree-with-feedback).
   A later review of the same work can update the copy.
-  Then only the cards of the newer review have the buttons.
-  The older card says that a later review updated its copy.
-  If a workspace admin withdrew the newer cards, the older card keeps the buttons.
+  The older card then says so, and the cards of the newer review show the copy.
 - The bottom gives the date, your rating, and **Disagree**.
 
 To open the practice, select the card or **Learn more about this practice**.
@@ -134,22 +134,31 @@ The tabs list cards newest first:
 | **Open** | The card waits for clean work or for your response. |
 | **Resolved** | Three pieces of reviewed work in a row had no problem on the practice. Work that shows the problem again resets the count. |
 | **Marked by you** | You selected **I fixed this** or **Does not fit my work**. Your next reviewed work confirms it, and the count of clean work continues. |
-| **Closed** | Your workspace changed the review settings of the practice after the card was written. |
-| **Withdrawn** | A workspace admin withdrew the card because its words were wrong. It says nothing about your standing. |
+| **Closed** | You disagreed with the card, or your workspace changed the review settings of the practice after the card was written. |
+| **Withdrawn** | In an earlier version of Hephaestus, a workspace admin withdrew the card because its words were wrong. It says nothing about your standing. |
 
 A resolved, marked, or closed card leaves the page 30 days after it changed state.
-A card stays as long as you can withdraw its copy on the work or put the copy back.
-If Hephaestus cannot put the copy back, for example because the work merged, the card stays 30 days more and says why.
+A card stays longer while its copy is on the work.
 A withdrawn card appears under **All** as a short notice without its text, only if the card reached you before.
 It accepts no response.
-[Corrections by workspace admins](./ai-code-review.mdx#corrections-by-workspace-admins) explains withdrawals and restores.
+[Corrections by workspace admins](./ai-code-review.mdx#corrections-by-workspace-admins) explains what workspace admins can correct.
 
-Sometimes the page cannot show the words of a card, but you can still withdraw its copy or put the copy back.
+Sometimes the page cannot show the words of a card whose copy is still on the work.
 For example, newer feedback replaced the card before you answered it, or your workspace stopped sending feedback on this practice to the page.
 The card then shows only the work and **Copy on the work**, and only under **All**.
-It has no text, no next step, and no answer buttons.
-**Copy on the work** shows the state of the copy and what you can do with it, but not its words.
-If the copy is on the work, you can read its words there.
+It has no text and no next step.
+**Copy on the work** shows the state of the copy and a link to its words on the work.
+
+To remove the copy, select **Disagree** and confirm.
+Hephaestus then deletes every comment of this feedback on that work, and they do not come back.
+Reviews of the same work skip these points, as after [any disagreement](#disagree-with-feedback).
+If GitHub or GitLab does not confirm the removal, the card stays, and you can select **Ask again to remove**.
+The card has no such button while Hephaestus still tries to remove the comments, or if it cannot remove any.
+
+Hephaestus can change a copy that is already on the work, for example after a correction.
+**Copy on the work** then says that the change still runs, or that Hephaestus could not confirm it on every comment.
+If a change by the same review reached no comment, the section does not mention it.
+If a later review made the change, you find it on the card of that review.
 
 A card or an observation marked *Unverified history from an earlier review* does not show whether the current standard is met.
 You can read its text and evidence.
@@ -182,6 +191,7 @@ A standing marked **Based on earlier reviews, the criteria might have changed** 
 They do not show whether the current criteria are met, and they give no trend.
 
 A practice that your workspace stops reviewing leaves the page, with its standing and its feedback.
+While a practice is [stopped](practices.mdx#stop-a-practice), the standing of its practice group is read from the group's other practices, so it can change without new work.
 The colors of the practice groups only tell the groups apart. They are not a rating.
 
 ## Read the evidence behind a standing
@@ -255,21 +265,43 @@ Other people who follow the link see no feedback of their own.
 The card moves to **Marked by you**.
 After **Does not fit my work**, feedback from later reviews of the same work skips that point.
 This applies to comments on the work, your Practice profile, and conversation.
+In a conversation, Hephaestus does not raise that point unless you ask about it.
 To undo your answer, select it again. The card opens again.
 
 ### Disagree with feedback
 
 1. On the card, select **Disagree**.
 2. Optional: In **What is wrong in this feedback?**, enter a note for yourself.
-3. Select **Send**.
+3. Optional: If Hephaestus also commented on your work about this point, select **Also remove the comment from my work**.
+4. Select **Send**.
 
 Only you see your disagreement and its note. Workspace admins do not see it, or that you disagreed.
-The card stays open.
-A disagreement does not change the observation or your standing by itself.
+The card closes and moves to **Resolved and closed**.
+A disagreement does not change the observation, your standing, or your trend by itself.
+
+Without the choice in step 3, a copy of the feedback on the work stays there.
+With it, Hephaestus deletes its comments about this point on the same pull or merge request, also when a comment contains other points.
+Comments on your other work stay.
+On [a card that shows only its copy](#card-states), **Disagree** always removes the comments.
+Other people can see that a comment is gone, but Hephaestus does not say why.
+Emails that GitHub or GitLab already sent stay.
+
+GitHub cannot delete the text of a submitted review.
+Hephaestus then replaces the text with "This feedback was withdrawn." The old words stay in the edit history on GitHub.
+
+**Copy on the work** on the card shows whether the removal is confirmed.
+If the comment stays, take your disagreement back and select **Disagree** again. If the card offers the choice again, select it, and Hephaestus tries again.
 
 While your disagreement stands, feedback from later reviews of the same work skips that point everywhere you receive feedback.
 A review that already started preparing feedback can still send it once more.
-To take it back, select **Disagree** again.
+In a conversation, Hephaestus does not raise that point unless you ask about it.
+
+To take your disagreement back, select **Disagree** again on the closed card. The card opens again, unless something else also closed it.
+A removed comment does not come back, and reviews of the same work still skip that point.
+
+A closed card leaves the page after 30 days. After that, take your disagreement back on **Your feedback on this work**.
+The footer of a Hephaestus comment links to that page. An answer about the work can link to it too.
+If newer feedback replaces the card, the card leaves earlier and your disagreement stays.
 
 ### Rate feedback
 
@@ -308,6 +340,7 @@ You can also ask in these places:
 
 A request follows the review scope of the workspace and the access checks of GitHub or GitLab.
 Hephaestus refuses it if you chose [**No AI**](./user-settings.mdx#your-ai-choice).
+If you chose **In-house**, it also refuses a review of your work when the workspace has no in-house review model.
 If Hephaestus cannot accept the request, it says why, for example that a review was requested a short time ago.
 If nothing that the practices read changed since the last review, Hephaestus does not review the work again, and its observations stand.
 
@@ -316,8 +349,10 @@ Hephaestus does not act on a request in an internal note.
 On GitHub, the review links back to your comment.
 Line notes stay with the code and remain visible to everyone who can read the work.
 
-When a comment request ends without feedback, Hephaestus answers the comment and says why.
-That answer is public, so it does not name an AI choice.
+When a comment request ends and Hephaestus has nothing to post on the work, it answers the comment once.
+The answer says that Hephaestus has no comment to post, that nothing changed since the last review, or that it could not review the work.
+You get no answer if posting the feedback failed, if newer feedback replaced it, or while feedback on the work can still follow.
+Everyone who can read the work can read the answer, so it names no AI choice and no feedback that you get elsewhere.
 
 The new review keeps earlier observations in history.
 Of the reviews that can count, the one that Hephaestus recorded last counts, whoever started it.

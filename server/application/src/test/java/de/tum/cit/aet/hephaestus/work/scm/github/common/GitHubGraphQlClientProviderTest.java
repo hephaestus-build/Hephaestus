@@ -1,184 +1,67 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
-import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import java.net.URI;
 import java.time.Instant;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.web.reactive.function.client.ClientRequest;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class GitHubGraphQlClientProviderTest extends BaseUnitTest {
+    private final GitHubCalls gitHub = mock(GitHubCalls.class);
+    private final GitHubGraphQlClientProvider provider = new GitHubGraphQlClientProvider(gitHub);
 
-    @Mock
-    private HttpGraphQlClient baseClient;
+    /** GitHub gives a large installation more than 5000 calls, so an unknown count is that number only before the first answer. */
+    @ParameterizedTest
+    @CsvSource({
+        "5000, 99, 99, true",
+        "5000, 100, 100, false",
+        "12500, , 12500, false",
+        ", , 5000, false",
+    })
+    void shouldStopASyncOnlyWhenFewCallsAreLeft(
+            @Nullable Integer limit, @Nullable Integer remaining, int expected, boolean critical) {
+        when(gitHub.limitOf(42L)).thenReturn(count(limit, remaining, null));
 
-    @Mock
-    private InstallationTokenProvider tokenProvider;
-
-    @Mock
-    private GitHubAppTokenService appTokens;
-
-    @Mock
-    private CircuitBreaker circuitBreaker;
-
-    @Mock
-    private RateLimitTracker rateLimitTracker;
-
-    @Mock
-    private GitHubRestRateLimitSeeder rateLimitSeeder;
-
-    @Mock
-    private SilentModeGraphQlClientFactory clientFactory;
-
-    private GitHubGraphQlClientProvider provider;
-
-    @BeforeEach
-    void setUp() {
-        provider = new GitHubGraphQlClientProvider(
-                baseClient, tokenProvider, appTokens, circuitBreaker, rateLimitTracker, rateLimitSeeder, clientFactory);
+        assertThat(provider.getRateLimitRemaining(42L)).isEqualTo(expected);
+        assertThat(provider.isRateLimitCritical(42L)).isEqualTo(critical);
     }
 
     @Test
-    void shouldReturnGuardedClientWhenPersonalAccessTokenScopeIsActive() {
-        when(tokenProvider.access(42L))
-                .thenReturn(new InstallationTokenProvider.ScmAccess(
-                        true,
-                        new InstallationTokenProvider.ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null),
-                        "github-token"));
-        HttpGraphQlClient guardedClient = mock(HttpGraphQlClient.class);
-        when(clientFactory.withBearerTokenAndAttribute(
-                        baseClient, "github-token", GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, 42L))
-                .thenReturn(guardedClient);
+    void shouldAssumeCallsAreLeftBeforeGitHubHasAnswered() throws Exception {
+        when(gitHub.limitOf(42L)).thenReturn(Optional.empty());
 
-        assertThat(provider.forScope(42L)).isSameAs(guardedClient);
+        assertThat(provider.isRateLimitCritical(42L)).isFalse();
+        assertThat(provider.getRateLimitResetAt(42L)).isNull();
+        assertThat(provider.waitIfRateLimitLow(42L)).isFalse();
     }
 
     @Test
-    void shouldSendTheCapturedTokenOnlyToTheNativeGitHubEndpointWithoutResolvingTheScopeAgain() {
-        String token = "synthetic-token-read-with-the-connection";
-        List<ClientRequest> sent = new CopyOnWriteArrayList<>();
-        WebClient transport = WebClient.builder()
-                .baseUrl("https://api.github.com/graphql")
-                .exchangeFunction(request -> {
-                    sent.add(request);
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body("{\"data\":{\"probe\":true}}")
-                            .build());
-                })
-                .build();
-        var factory =
-                new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
-        var bound = new GitHubGraphQlClientProvider(
-                factory.create(transport, name -> Mono.just("query Probe { probe }")),
-                tokenProvider,
-                appTokens,
-                circuitBreaker,
-                rateLimitTracker,
-                rateLimitSeeder,
-                factory);
+    void shouldPauseUntilTheResetWhenFewCallsAreLeft() throws Exception {
+        Instant reset = Instant.now().plusMillis(300);
+        when(gitHub.limitOf(42L)).thenReturn(count(5000, 3, reset));
 
-        bound.withToken(token).documentName("Probe").execute().block();
+        assertThat(provider.waitIfRateLimitLow(42L)).isTrue();
 
-        assertThat(sent).singleElement().satisfies(request -> {
-            assertThat(request.url()).isEqualTo(URI.create("https://api.github.com/graphql"));
-            assertThat(request.headers().get(HttpHeaders.AUTHORIZATION)).containsExactly("Bearer " + token);
-        });
-        verifyNoInteractions(tokenProvider, appTokens, rateLimitSeeder);
+        assertThat(Instant.now()).isAfterOrEqualTo(reset);
     }
 
-    @Nested
-    class RateLimitDelegation {
+    @Test
+    void shouldNotPauseWhenManyCallsAreLeft() throws Exception {
+        when(gitHub.limitOf(42L)).thenReturn(count(5000, 4000, Instant.now().plusSeconds(3600)));
 
-        @Test
-        void trackRateLimitDelegates() {
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            GHRateLimit rateLimit = new GHRateLimit();
-            when(rateLimitTracker.updateFromResponse(eq(42L), eq(response))).thenReturn(rateLimit);
-
-            GHRateLimit result = provider.trackRateLimit(42L, response);
-
-            assertThat(result).isSameAs(rateLimit);
-            verify(rateLimitTracker).updateFromResponse(42L, response);
-        }
-
-        @Test
-        void isRateLimitCriticalDelegates() {
-            when(rateLimitTracker.isCritical(42L)).thenReturn(true);
-
-            assertThat(provider.isRateLimitCritical(42L)).isTrue();
-            verify(rateLimitTracker).isCritical(42L);
-        }
-
-        @Test
-        void waitIfRateLimitLowDelegates() throws InterruptedException {
-            when(rateLimitTracker.waitIfNeeded(42L)).thenReturn(true);
-
-            boolean result = provider.waitIfRateLimitLow(42L);
-
-            assertThat(result).isTrue();
-            verify(rateLimitTracker).waitIfNeeded(42L);
-        }
-
-        @Test
-        void getRateLimitRemainingDelegates() {
-            when(rateLimitTracker.getRemaining(42L)).thenReturn(500);
-
-            assertThat(provider.getRateLimitRemaining(42L)).isEqualTo(500);
-            verify(rateLimitTracker).getRemaining(42L);
-        }
-
-        @Test
-        void getRateLimitResetAtDelegates() {
-            Instant resetAt = Instant.parse("2026-01-15T10:30:00Z");
-            when(rateLimitTracker.getResetAt(42L)).thenReturn(resetAt);
-
-            assertThat(provider.getRateLimitResetAt(42L)).isEqualTo(resetAt);
-            verify(rateLimitTracker).getResetAt(42L);
-        }
-
-        @Test
-        void getRateLimitTrackerReturnsInstance() {
-            assertThat(provider.getRateLimitTracker()).isSameAs(rateLimitTracker);
-        }
+        assertThat(provider.waitIfRateLimitLow(42L)).isFalse();
     }
 
-    @Nested
-    class CircuitBreakerTests {
-
-        @Test
-        void isCircuitClosedWhenClosed() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.CLOSED);
-
-            assertThat(provider.isCircuitClosed()).isTrue();
-        }
+    private static Optional<RateLimitSnapshot> count(
+            @Nullable Integer limit, @Nullable Integer remaining, @Nullable Instant resetAt) {
+        return Optional.of(new RateLimitSnapshot(limit, remaining, resetAt, Instant.now(), null));
     }
 }

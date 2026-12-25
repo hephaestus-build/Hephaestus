@@ -3,7 +3,7 @@ import type { DiffFile, DiffHunk } from "./types.ts";
 // Hunk header: @@ -oldStart,oldCount +newStart,newCount @@
 // Both counts are omitted from the header when they are 1, so they default; both start line
 // numbers are required for the header to be a hunk header at all.
-const HUNK_HEADER =
+export const HUNK_HEADER =
 	/^@@\s+-(?<oldStart>\d+)(?:,(?<oldCount>\d+))?\s+\+(?<newStart>\d+)(?:,(?<newCount>\d+))?\s+@@/u;
 
 export function parseDiff(diffContent: string): Map<string, DiffFile> {

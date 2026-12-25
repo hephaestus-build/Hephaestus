@@ -98,13 +98,25 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // A team's guidance entry and the references behind its revisions: ids and state, no text and no person.
             // The revision text is in the team_advice_revision store.
             "team_advice",
+            // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
+            // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
+            // with the job. Only the time of acceptance stays with the review.
+            "composition_record",
+            // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
+            // account.
+            // The people beside a plan are in the mentoring_plan_person store.
+            "mentoring_plan",
+            "mentoring_plan_version",
             "team_advice_source",
             "team_advice_decision_source",
             // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes
             // it.
             "mentor_team_owner",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
-            "connection_provider_repair",
+            "provider_resource_operation_owner",
+            // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.
+            "connection_webhook",
+            "connection_webhook_registration",
             // The queue points at a commit and holds no email and no user.
             "commit_identity_resolution",
             // A connection id, credential generation and deadline. No credential value or person.
@@ -127,14 +139,15 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Which conversation entry an attempt read, and its revision: entry ids, no words and no person. A row
             // goes with the entry it names, so a person's erasure deletes it with their conversations.
             "basis_edge",
-            // Which advice revision an attempt read: ids, no words and no person. A row goes with the revision.
-            "basis_advice_edge",
             // Sources of an attempt (documents, repositories and team work). Only ids, paths and revisions are
             // stored. A person's erasure deletes these rows with the turns in their conversations.
             "basis_source_edge",
             "commit_pull_request",
             "connection",
             "connection_activity",
+            // Which issues, merge requests and comments a provider deleted: a repository and the provider's ID, no
+            // words and no author.
+            "deleted_item",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github_webhook_redelivery_position",
@@ -147,17 +160,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "jwt_signing_key",
             // Sealed instance secrets, such as the key of the namespace reservations: key material with no person.
             "system_secret",
-            // Signatures of handled Slack requests: opaque HMAC values with no Slack user or payload, deleted after
-            // 15 minutes by a scheduled job.
-            "slack_request_claim",
-            // The authority of a Slack connection: its team, whether it is active and a generation. No person,
-            // credential
-            // or message; it goes with its connection.
-            "slack_binding_guard",
             // Instance keys that sign provenance records: key material with no person, kept for the life of the
             // instance.
             "provenance_signing_key",
             "label",
+            "llm_budget",
             "llm_call_permit",
             "llm_call_pool",
             "llm_connection",
@@ -178,7 +185,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_setup",
             "review_setup_practice",
             "review_setup_team",
-            "team_feedback", // How a team review's feedback ended: a review, a state and a reason code.
             "workspace_practice_repository", // A repository item id and a directory.
             "review_scope_repository",
             "pull_request_closing_issue",
@@ -190,6 +196,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "usage_release",
             "provider_event_step", // Event ids and step names contain no person data.
             "repository_to_monitor",
+            "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.
             "attempt_public_key",
             "workspace_model_assignment",
             "workspace_llm_connection",
@@ -203,13 +210,13 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
     private static final Map<String, SecurityRetention> SECURITY_RETENTION = Map.of(
-            "provider_resource_repair",
+            "provider_resource_operation",
             new SecurityRetention(
                     "docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md",
-                    "Protect the integrity of adopted resources against unresolved provider removals and authorization exchanges",
+                    "Protect the integrity of adopted resources against unresolved removals at a provider",
                     "Legitimate interest in integrity and security, GDPR Art. 6(1)(f)",
                     "Delete when the fence resolves or an instance admin releases it",
-                    "de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairDeletionIntegrationTest"));
+                    "de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationDeletionIntegrationTest"));
 
     private record SecurityRetention(
             String adr, String purpose, String legalBasis, String deletionTrigger, String deletionProof) {}
@@ -494,8 +501,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Pattern END = Pattern.compile("(?i)\\bEND\\b");
 
     /** The parameters of a person's frozen scope ({@code JdbcPersonDataStore#parameters}). */
-    private static final Set<String> SCOPE_PARAMETERS =
-            Set.of("account", "users", "identities", "conversations", "documents", "items", "derivedJobs");
+    private static final Set<String> SCOPE_PARAMETERS = Set.of(
+            "account", "users", "identities", "conversations", "documents", "items", "derivedJobs", "derivedResults");
 
     /** The {@code table.column} pairs that the registered stores and their catalogs erase. */
     private static Set<String> erasedColumns(List<? extends PersonDataContributor> stores, List<?> catalogs) {

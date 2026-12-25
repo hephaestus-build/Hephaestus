@@ -270,6 +270,11 @@ public class AccountService implements AccountDeletion {
             if (previousRole == role) {
                 return account;
             }
+            // A recovery can block such an account, and an unblock makes it unclaimed again, which allows no role.
+            if (role != Account.AppRole.USER && accountRepository.neverClaimed(accountId)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "Nobody has signed in to this account yet, so it cannot be an admin.");
+            }
             account.setAppRole(role);
             accountRepository.save(account);
             if (isDemotion) {
@@ -345,7 +350,7 @@ public class AccountService implements AccountDeletion {
                     "You cannot block the last instance admin. Grant admin to another account first.");
         }
         if (block) account.block();
-        else account.unblock();
+        else account.unblock(accountRepository.neverClaimed(accountId));
         accountRepository.save(account);
         if (block) {
             journal.record(PrivacyJournalKind.ACCOUNT_SUSPENDED, Map.of("accountId", accountId));
@@ -355,7 +360,8 @@ public class AccountService implements AccountDeletion {
                 .event(AuthEvent.EventType.ACCOUNT_STATUS_CHANGED, AuthEvent.Result.SUCCESS)
                 .account(accountId)
                 .actingAccount(actingAccountId)
-                .details("{\"from\":\"" + previous.name() + "\",\"to\":\"" + status.name() + "\"}")
+                .details("{\"from\":\"" + previous.name() + "\",\"to\":\""
+                        + account.getStatus().name() + "\"}")
                 .record();
         if (!block) {
             // A blocked account gets no mail (contacts are read for active accounts only), so the notice

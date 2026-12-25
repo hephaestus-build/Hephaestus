@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -11,6 +13,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -37,6 +40,26 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             @Param("first") @Nullable LocalDate first,
             @Param("until") LocalDate until);
 
+    @Modifying
+    @Query(value = """
+        UPDATE workspace SET recovered_research_periods = CAST(
+            CAST(recovered_research_periods AS datemultirange)
+            - datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)')) AS text)
+        WHERE id = :workspaceId AND CAST(recovered_research_periods AS datemultirange)
+            @> daterange(CAST(:first AS date), CAST(:until AS date), '[)')
+        """, nativeQuery = true)
+    int releaseResearchDays(
+            @Param("workspaceId") long workspaceId,
+            @Param("first") @Nullable LocalDate first,
+            @Param("until") LocalDate until);
+
+    @Query(value = """
+        SELECT w.id, lower(period), upper(period)
+        FROM workspace w, unnest(CAST(w.recovered_research_periods AS datemultirange)) AS period
+        ORDER BY w.id, period
+        """, nativeQuery = true)
+    List<RecoveredResearchPeriods.Period> findRecoveredResearchPeriods();
+
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId
             AND CAST(recovered_research_periods AS datemultirange)
@@ -47,16 +70,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query("SELECT w.supportResources FROM Workspace w WHERE w.id = :id")
     Optional<String> findSupportResources(@Param("id") long id);
-
-    /** A replacement source connection has an initial roster of its own. */
-    @Query(value = """
-            SELECT w.members_synced_at IS NULL OR EXISTS (
-                SELECT 1 FROM connection c WHERE c.workspace_id = w.id
-                  AND c.kind IN ('GITHUB', 'GITLAB') AND c.state IN ('ACTIVE', 'SUSPENDED')
-                  AND c.created_at > w.members_synced_at)
-            FROM workspace w WHERE w.id = :workspaceId
-            """, nativeQuery = true)
-    boolean isInitialMemberImport(@Param("workspaceId") long workspaceId);
 
     /** The workspace's authorization generation as committed now, never as a cached entity holds it. */
     @Query(value = "SELECT authority_generation FROM workspace WHERE id = :workspaceId", nativeQuery = true)
@@ -94,8 +107,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData(
-            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.eraseAfter, w.accountLogin,
-            w.createdAt,
+            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.eraseAfter,
+            w.deletionRequestedAt, w.accountLogin, w.createdAt,
             w.features.practicesEnabled, w.publicActivityEnabled)
         FROM Workspace w
         WHERE w.id IN :ids
@@ -117,18 +130,20 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     /** Serialize the before-snapshot and update so concurrent admin changes cannot revert fields or misstate the audit trail. */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own id")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT w FROM Workspace w WHERE w.id = :id")
     Optional<Workspace> findByIdForUpdate(@Param("id") Long id);
 
-    /** Check the stored status in the locking query even when the caller already loaded this workspace. */
+    /**
+     * Empty if the workspace is purged or an owner's deletion of it runs. The locking query checks the stored row, also
+     * when the caller already loaded this workspace.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("""
         SELECT w FROM Workspace w WHERE w.id = :workspaceId
           AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+          AND w.deletionRequestedAt IS NULL
         """)
-    Optional<Workspace> findUnpurgedByIdForUpdate(@Param("workspaceId") long workspaceId);
+    Optional<Workspace> findConnectableByIdForUpdate(@Param("workspaceId") long workspaceId);
 
     /**
      * Lock a team workspace by slug in one query; a separate lookup could return stale managed state on the locking
@@ -136,53 +151,9 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own slug")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query(
             "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
-
-    /**
-     * Reverse-lookup a workspace by its GitHub App installation id, through the {@code Connection}
-     * whose {@code kind='GITHUB'} and {@code instance_key=installationId}. At most one connection
-     * holds an installation ({@code uq_connection_one_github_installation}); uninstalled ones stay
-     * as history, so the holder wins and otherwise the latest to have held it — which a provider
-     * uninstall that follows a disconnect still finds.
-     */
-    default Optional<Workspace> findByInstallationId(Long installationId) {
-        if (installationId == null) {
-            return Optional.empty();
-        }
-        return findWorkspaceIdsByGitHubInstallationInstanceKey(installationId.toString()).stream()
-                .findFirst()
-                .flatMap(this::findById);
-    }
-
-    default Optional<Workspace> findByInstallationIdForUpdate(Long installationId) {
-        if (installationId == null) {
-            return Optional.empty();
-        }
-        return findWorkspaceIdsByGitHubInstallationInstanceKey(installationId.toString()).stream()
-                .findFirst()
-                .flatMap(this::findByIdForUpdate);
-    }
-
-    default Optional<Workspace> findActiveByInstallationIdForUpdate(Long installationId) {
-        return findByInstallationIdForUpdate(installationId)
-                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
-    }
-
-    @Query("""
-        SELECT c.workspace.id
-        FROM Connection c
-        WHERE c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
-          AND c.instanceKey = :instanceKey
-        ORDER BY CASE
-                   WHEN c.state = de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.UNINSTALLED THEN 1
-                   ELSE 0
-                 END,
-                 c.id DESC
-        """)
-    List<Long> findWorkspaceIdsByGitHubInstallationInstanceKey(@Param("instanceKey") String instanceKey);
 
     Optional<Workspace> findByRepositoriesToMonitor_NameWithOwner(String nameWithOwner);
 
@@ -190,7 +161,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /** At most one workspace binds an organization ({@code uc_workspaceorganization_id_col}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT w FROM Workspace w WHERE w.organizationId = :organizationId")
     Optional<Workspace> findByOrganizationIdForUpdate(@Param("organizationId") Long organizationId);
 
@@ -217,6 +187,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(
             "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     List<Workspace> findAllByAccountLoginIgnoreCase(@Param("login") String login);
+
+    /** The workspaces, in any status, that are named after the provider account of a person with this login. */
+    @Query("SELECT w.id FROM Workspace w WHERE lower(w.accountLogin) = lower(:login)"
+            + " AND w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.USER")
+    List<Long> findPersonalIdsByAccountLogin(@Param("login") String login);
 
     /**
      * The team workspace with this slug. A personal space has a slug too, but only {@link #findAnyKindByWorkspaceSlug}
@@ -306,6 +281,21 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             nativeQuery = true)
     List<Long> lockForMembershipChangeOf(@Param("accounts") Collection<Long> accounts);
 
+    /** What {@code ServingRequest} reads of a workspace, as committed now. */
+    record ServingFacts(
+            WorkspaceKind kind,
+            Workspace.WorkspaceStatus status,
+            @Nullable Instant closingAt,
+            Boolean practicesOn,
+            Boolean teamMentorOn) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$ServingFacts(
+            w.kind, w.status, w.closingAt, w.features.practicesEnabled, w.features.teamMentorEnabled)
+        FROM Workspace w WHERE w.id = :id
+        """)
+    Optional<ServingFacts> findServingFacts(@Param("id") long id);
+
     /** Share-locks the workspaces in id order ({@code holdForErasure}). */
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);
@@ -318,9 +308,18 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             nativeQuery = true)
     List<Long> lockTeamWorkspacesForShareOf(@Param("account") long account);
 
-    /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
+    /**
+     * As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. It does not flush, so
+     * it locks no row that the caller changed.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = "SELECT status FROM workspace WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
     Optional<String> lockStatusForShareOrSkip(@Param("id") long id);
+
+    /** As {@link #lockStatusForShareOrSkip}, with the lock of a foreign key ({@code tryHoldKey}). */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    @Query(value = "SELECT status FROM workspace WHERE id = :id FOR KEY SHARE SKIP LOCKED", nativeQuery = true)
+    Optional<String> lockStatusForKeyShareOrSkip(@Param("id") long id);
 
     /** A personal space's id and address. */
     interface PersonalSpaceRow {
@@ -361,6 +360,37 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     List<DueErasure> findDueForErasure(@Param("now") Instant now);
 
+    /**
+     * The owners of each team workspace that is not closed, whatever the state of their accounts: one row for each owner,
+     * and one row without an owner where there is none.
+     */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceOwner(w.id, m.id.accountId)
+        FROM Workspace w
+        LEFT JOIN Membership m ON m.workspace = w AND m.leftAt IS NULL
+          AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
+        WHERE w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
+          AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+          AND w.closingAt IS NULL
+        """)
+    List<WorkspaceOwner> findOwnersOfOpenTeamWorkspaces();
+
+    /** The workspaces whose owner deleted them before {@code time} and that still exist, by the time of the deletion. */
+    @Query("""
+        SELECT w.id FROM Workspace w
+        WHERE w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+          AND w.deletionRequestedAt < :time
+        ORDER BY w.deletionRequestedAt, w.id
+        """)
+    List<Long> findStoppedDeletions(@Param("time") Instant time);
+
+    /** When the owner's deletion started that has waited longest. */
+    @Query("""
+        SELECT MIN(w.deletionRequestedAt) FROM Workspace w
+        WHERE w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+        """)
+    Optional<Instant> findEarliestDeletionRequest();
+
     /** The earliest erasure date of a closed workspace, passed or not. */
     @Query("""
         SELECT MIN(w.eraseAfter) FROM Workspace w
@@ -368,4 +398,17 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
           AND w.closingAt IS NOT NULL
         """)
     Optional<Instant> findEarliestErasureDate();
+
+    /** The closed workspaces without an erasure date that no owner deleted. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
+            w.id, w.closingAt)
+        FROM Workspace w
+        WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
+          AND w.closingAt IS NOT NULL
+          AND w.eraseAfter IS NULL
+          AND w.deletionRequestedAt IS NULL
+        ORDER BY w.id
+        """)
+    List<ClosedWorkspaces.Undecided> findClosedUndecided();
 }

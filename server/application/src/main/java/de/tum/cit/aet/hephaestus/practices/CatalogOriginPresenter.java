@@ -39,6 +39,7 @@ public class CatalogOriginPresenter {
     private final CatalogService catalog;
     private final PracticeReviewDigest digest;
     private final PracticeVersionService versions;
+    private final SourceContractPins pins;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final PracticeVersionRepository versionRepository;
     private final AccountReferenceService accountReferences;
@@ -51,7 +52,7 @@ public class CatalogOriginPresenter {
 
     public List<PracticeVersionDTO> history(Practice practice) {
         long workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
-        var rows = versionRepository.findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(
+        var rows = versionRepository.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(
                 workspaceId, practice.getId());
         var creators = creators(workspaceId, rows);
         List<PracticeVersionDTO> history = new ArrayList<>();
@@ -122,6 +123,7 @@ public class CatalogOriginPresenter {
                 current,
                 practice.getGroup() == null ? null : practice.getGroup().getSlug(),
                 practice.getPosition(),
+                practice.getState(),
                 new FeedbackModeAssignmentDTO(
                         practice.getFeedbackMode(),
                         effective.mode(),
@@ -129,7 +131,6 @@ public class CatalogOriginPresenter {
                         practice.isWorkCopyEnabled(),
                         FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
                 origin(practice, effectiveCatalog),
-                practice.getEditedIn(),
                 identity,
                 identity != null && PracticeIdentities.portable(identity.key()),
                 practice.getCreatedAt(),
@@ -221,19 +222,20 @@ public class CatalogOriginPresenter {
         String source = practice.getCatalogSlug();
         CatalogPracticeDocument base = practice.getCatalogBase();
         if (source == null) return new CatalogOriginDTO(null, CatalogEntryState.YOURS, List.of(), null);
-        var current = versions.definitionOf(practice.getCurrentVersion());
+        var current = pins.comparable(versions.definitionOf(practice.getCurrentVersion()));
+        var comparableBase = base == null ? null : pins.comparable(base.definition());
         var edits = Arrays.stream(PracticeDefinitionField.values())
-                .filter(field -> base == null
+                .filter(field -> comparableBase == null
                         || !Objects.equals(
-                                PracticeDefinitionMerge.value(field, base.definition()),
+                                PracticeDefinitionMerge.value(field, comparableBase),
                                 PracticeDefinitionMerge.value(field, current)))
                 .toList();
         var offer = Objects.requireNonNull(effectiveCatalog).practice(source).orElse(null);
         CatalogEntryState state = offer == null
                 ? CatalogEntryState.NO_LONGER_SHIPPED
-                : current.equals(offer.effective().definition())
+                : current.equals(pins.comparable(offer.effective().definition()))
                         ? CatalogEntryState.FROM_HEPHAESTUS
-                        : Objects.equals(base, offer.effective())
+                        : pins.same(base, offer.effective())
                                 ? CatalogEntryState.EDITED_HERE
                                 : CatalogEntryState.UPDATE_WAITING;
         return new CatalogOriginDTO(

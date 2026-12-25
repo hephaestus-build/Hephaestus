@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -65,7 +64,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionService suppression;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private AccountDeletion accountDeletion;
@@ -149,7 +148,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 requests,
                 new PersonDataErasureHold(
                         suppression,
-                        fence,
+                        removals,
                         new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
                         mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
@@ -184,7 +183,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(failed.getCompletedJson()).doesNotContain("PERSONAL-CONTENT", "Target profile");
         assertThat(preferenceCount(target.getId())).isZero();
         assertThat(profileName(target.getId())).isEqualTo("Target profile");
-        assertThat(suppression.isSuppressed(provider.getId(), "42", null)).isTrue();
+        assertThat(removals.isRemoved(provider.getId(), "42", null)).isTrue();
         assertThat(preferenceCount(other.getId())).isEqualTo(1L);
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
 
@@ -222,7 +221,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                         .asLong())
                 .isEqualTo(1L);
         assertThat(profileName(target.getId())).isNull();
-        assertThat(suppression.isSuppressed(provider.getId(), "42", null)).isTrue();
+        assertThat(removals.isRemoved(provider.getId(), "42", null)).isTrue();
         assertThat(preferenceCount(other.getId())).isEqualTo(1L);
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
         tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false));

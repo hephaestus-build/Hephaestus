@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { noteLocation, withdrawnText, withheldReasonText } from "./copy-on-the-work";
+import {
+	copyEditText,
+	copySummaryText,
+	type CopySummary,
+	noteLocation,
+	withdrawnText,
+	withheldReasonText,
+} from "./copy-on-the-work";
 
 describe("the copy on the work's open codes", () => {
 	it("names who took the copy off, and names no one for an actor this build does not know", () => {
@@ -9,11 +16,47 @@ describe("the copy on the work's open codes", () => {
 		expect(withdrawnText("RETENTION")).toBe("The copy was taken off the work.");
 	});
 
-	it("says nothing more for a withheld reason that has no sentence of its own", () => {
-		expect(withheldReasonText("ITEM_MERGED")).toBe("The work was merged first.");
+	it.each<[CopySummary, string]>([
+		[{ copyState: "STAGED" }, "The copy is ready. Hephaestus posts it on the work."],
+		[
+			{ copyState: "STAGED", deadlineAt: new Date("2026-09-10T14:00:00Z") },
+			"The copy is ready. Hephaestus posts it on the work. If posting has not started by 2026-09-10T14:00:00.000Z, the copy is not posted.",
+		],
+		[{ copyState: "POSTING" }, "Hephaestus is posting the copy on the work."],
+		[
+			{ copyState: "READBACK_FAILED" },
+			"Hephaestus could not confirm that the copy is on the work.",
+		],
+		[{ copyState: "POSTED" }, "The copy is on the work."],
+		[{ copyState: "WITHDRAWN" }, "You took the copy off the work."],
+		[{ copyState: "DEADLINE_PASSED" }, "The copy was not posted in time."],
+		[{ copyState: "WITHHELD" }, "The copy was not posted on the work."],
+		[
+			{ copyState: "UPDATED_LATER" },
+			"A later review of this work updated the copy. The newer card for this work shows it.",
+		],
+		[
+			{ copyState: "REMOVAL_ASKED" },
+			"You asked Hephaestus to remove its comment. Until the removal is confirmed, the comment can still be on your work.",
+		],
+		[{ copyState: "REMOVED" }, "Hephaestus removed its comment from your work, as you asked."],
+		[{ copyState: "UNKNOWN" }, "The copy on the work has a state that this page cannot show."],
+	])("says the copy of a closed card in one line: %o", (summary, line) => {
+		expect(copySummaryText(summary, (date) => date.toISOString())).toBe(line);
+	});
+
+	it("says how far an edit is, and nothing for a state this build does not know", () => {
+		expect(copyEditText("RUNNING")).toBe(
+			"Hephaestus is changing it. Until it finishes, a comment can still show the earlier words.",
+		);
+		expect(copyEditText("SOMETHING_NEW")).toBeUndefined();
+	});
+
+	it("explains only a failed delivery, and says nothing more for any other withheld reason", () => {
+		expect(withheldReasonText("DELIVERY_FAILED")).toBe(
+			"Hephaestus checked, and it is not on the work.",
+		);
 		expect(withheldReasonText("SOMETHING_NEW")).toBeUndefined();
-		// Approve first ended, so a rejection has no sentence about an approval.
-		expect(withheldReasonText("REJECTED")).toBeUndefined();
 	});
 });
 

@@ -52,7 +52,8 @@ public record ReviewDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The review's outcome counts; null unless contentState is SHOWN")
+                description = "The review's outcome counts; null unless contentState is SHOWN, and for a"
+                        + " personal review, whose observations are private")
         @Nullable
         ReviewResultCountsDTO results,
 
@@ -86,12 +87,9 @@ public record ReviewDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewCoverageDTO> coverage,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewChangeDTO change,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewEvidenceDTO> evidence) {
+        ReviewChangeDTO change) {
     public ReviewDetailDTO {
         practices = List.copyOf(practices);
         coverage = List.copyOf(coverage);
-        evidence = List.copyOf(evidence);
     }
 }

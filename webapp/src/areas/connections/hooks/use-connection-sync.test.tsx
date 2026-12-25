@@ -4,8 +4,13 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 
-import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+import {
+	listConnectionSyncJobsQueryKey,
+	listConnectionSyncResourcesQueryKey,
+} from "@/api/@tanstack/react-query.gen";
+import type { ConnectionSyncStatus, SyncJob, SyncResourceState } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { problemStatusOf } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 
@@ -50,7 +55,7 @@ it.each([
 					health: "HEALTHY",
 					resourceCounts: { total: 1, errored: 0, pending: 0, stale: 0 },
 					backfillSupported: true,
-					syncIntervalSeconds: 3600,
+					freshness: "NEVER",
 					activeJob: stoppingBackfill,
 				} satisfies Wire<ConnectionSyncStatus>),
 			),
@@ -72,6 +77,7 @@ it.each([
 					workspaceSlug: "acme",
 					connectionId: 1,
 					isConnectionActive: true,
+					nextAction: "SYNC",
 					isConnectionLoading: false,
 					connectionError: null,
 					connectionReads: [],
@@ -109,7 +115,7 @@ function installSyncHandlers(requests: string[], replacement: Promise<void>) {
 				health: "HEALTHY",
 				resourceCounts: { total: 1, errored: 0, pending: 0, stale: 0 },
 				backfillSupported: false,
-				syncIntervalSeconds: 3600,
+				freshness: "NEVER",
 			} satisfies Wire<ConnectionSyncStatus>),
 		),
 		http.get("*/workspaces/acme/connections/:connectionId/sync/resources", () =>
@@ -153,6 +159,7 @@ it("starts replacement connections on the first page without showing the old con
 				workspaceSlug: "acme",
 				connectionId,
 				isConnectionActive: connectionId !== undefined,
+				nextAction: "SYNC",
 				isConnectionLoading: false,
 				connectionError: null,
 				connectionReads: [],
@@ -184,6 +191,85 @@ it("starts replacement connections on the first page without showing the old con
 		await waitFor(() => expect(result.current.jobHistoryProps.jobs[0]?.id).toBe(20));
 	} finally {
 		replacement.resolve();
+		unmount();
+		client.clear();
+	}
+});
+
+it("keeps the resources and jobs through an outage, and withdraws them for good on a refusal", async () => {
+	installSyncHandlers([], Promise.resolve());
+	server.use(
+		http.get("*/workspaces/acme/connections/1/sync/resources", () =>
+			HttpResponse.json([
+				{
+					id: 1,
+					externalId: "handbook",
+					name: "Handbook",
+					type: "COLLECTION",
+					counts: [],
+					state: "SYNCED",
+					freshness: "FRESH",
+				},
+			] satisfies Wire<SyncResourceState>[]),
+		),
+	);
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const { result, unmount } = renderHook(
+		() =>
+			useConnectionSync({
+				workspaceSlug: "acme",
+				connectionId: 1,
+				isConnectionActive: true,
+				nextAction: "SYNC",
+				isConnectionLoading: false,
+				connectionError: null,
+				connectionReads: [],
+				resourceNoun: "collection",
+				resourceNounPlural: "collections",
+				expectedClassKeys: ["documents"],
+			}),
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={client}>{children}</QueryClientProvider>
+			),
+		},
+	);
+	const shown = () => {
+		const { syncResourcesProps: resources, jobHistoryProps: jobs } = result.current;
+		return {
+			rows: [resources.resources.length, jobs.jobs.length],
+			outOfDate: [resources.refreshFailure !== undefined, jobs.refreshFailure !== undefined],
+			statuses: [problemStatusOf(resources.error), problemStatusOf(jobs.error)],
+		};
+	};
+	const path = { workspaceSlug: "acme", connectionId: 1 };
+	try {
+		await waitFor(() => expect(shown().rows).toStrictEqual([1, 1]));
+		for (const { status, rows, kept } of [
+			{ status: 503, rows: 1, kept: true },
+			{ status: 403, rows: 0, kept: false },
+			{ status: 503, rows: 0, kept: false },
+		]) {
+			const fail = () => HttpResponse.json({ status }, { status });
+			server.use(
+				http.get("*/workspaces/acme/connections/1/sync/resources", fail),
+				http.get("*/workspaces/acme/connections/1/sync/jobs", fail),
+			);
+			await act(async () => {
+				await Promise.all([
+					client.invalidateQueries({ queryKey: listConnectionSyncResourcesQueryKey({ path }) }),
+					client.invalidateQueries({ queryKey: listConnectionSyncJobsQueryKey({ path }) }),
+				]);
+			});
+			await waitFor(() =>
+				expect(shown()).toStrictEqual({
+					rows: [rows, rows],
+					outOfDate: [kept, kept],
+					statuses: [status, status],
+				}),
+			);
+		}
+	} finally {
 		unmount();
 		client.clear();
 	}

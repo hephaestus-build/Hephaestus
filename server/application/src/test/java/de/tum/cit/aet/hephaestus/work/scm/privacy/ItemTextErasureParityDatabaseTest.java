@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -302,7 +301,7 @@ class ItemTextErasureParityDatabaseTest {
 
     private static PersonDataContributor itemStore(JdbcTemplate jdbc, String store) {
         var catalog = new ScmPersonDataCatalog(
-                new NamedParameterJdbcTemplate(jdbc), JsonMapper.builder().build(), mock(ErasedNamespaces.class));
+                new NamedParameterJdbcTemplate(jdbc), JsonMapper.builder().build());
         return catalog.contributors().stream()
                 .filter(contributor -> contributor.store().equals(store))
                 .findFirst()

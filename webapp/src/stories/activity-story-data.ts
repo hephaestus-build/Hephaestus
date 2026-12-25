@@ -2,6 +2,7 @@ import { addMinutes, startOfDay, subDays } from "date-fns";
 
 import type {
 	ActivityAction,
+	ActivityLastWork,
 	ActivityPeople,
 	ActivityPerson,
 	ActivityRepository,
@@ -596,7 +597,7 @@ export const YEAR_OVERVIEW = overviewOf(
 function personOf(
 	who: UserInfo,
 	counts: StoryCounts & { peopleHelped?: number },
-	options: { kind?: ActivityPerson["kind"]; firstContributionAt?: Date } = {},
+	options: Partial<Pick<ActivityPerson, "kind" | "firstContributionAt" | "lastWork">> = {},
 ): ActivityPerson {
 	const total = tallyOf(counts);
 	const span = spanOf(DEFAULT_ACTIVITY_PRESET);
@@ -606,6 +607,7 @@ function personOf(
 		person: who,
 		kind: options.kind ?? "PERSON",
 		firstContributionAt: options.firstContributionAt,
+		lastWork: options.lastWork,
 		counts: {
 			contributions: total.contributions,
 			pullRequestsOpened: total.PULL_REQUEST_OPENED,
@@ -623,32 +625,80 @@ function personOf(
 }
 
 /**
- * A small team in name order. Bob and Dana tie on Contributions, so they share a position, and Ada,
- * the most active, comes first only once the table sorts by a count.
+ * A minute past local midnight `daysAgo` days before the story's clock, so a row falls on the day
+ * it is meant to whatever time of day the story runs.
+ */
+const onDay = (daysAgo: number, minutes = 0): Date =>
+	addMinutes(subDays(startOfDay(STORY_NOW), daysAgo), 1 + minutes);
+
+/**
+ * When the work of the workspace moved. The timeline and the last work of each person come from the
+ * same activity, so nobody's last work is newer than the row of that work.
+ */
+const RETRY_MOVED = onDay(0, 120);
+const REVIEW_DECISION_MOVED = onDay(1);
+const RESTORE_DRILL_MOVED = onDay(3);
+
+/** The work a person touched last, as the people read names it. */
+function lastWorkOn(item: WorkItem, occurredAt: Date): ActivityLastWork {
+	const { type, number, title, state, isDraft, htmlUrl, repository = hephaestusRepo } = item;
+	return {
+		occurredAt,
+		work: {
+			type,
+			number,
+			title,
+			state,
+			isDraft,
+			htmlUrl,
+			repository: { id: repository.id, key: repository.nameWithOwner, name: repository.name },
+		},
+	};
+}
+
+/**
+ * A small team in name order. Bob worked last, Bob and Dana tie on Contributions, and Ada has the
+ * most of them. What Dana worked on last is gone from the provider.
  */
 export const PEOPLE: ActivityPerson[] = [
-	personOf(ada, { ...TALLY, peopleHelped: 9 }),
-	personOf(bob, {
-		PULL_REQUEST_OPENED: 5,
-		PULL_REQUEST_MERGED: 4,
-		REVIEW_APPROVED: 9,
-		pullRequestsReviewed: 7,
-		ISSUE_OPENED: 1,
-		peopleHelped: 4,
-	}),
-	personOf(chen, { pullRequestsReviewed: 2, REVIEW_APPROVED: 2, peopleHelped: 2 }),
-	personOf(dana, {
-		PULL_REQUEST_OPENED: 6,
-		PULL_REQUEST_MERGED: 5,
-		pullRequestsReviewed: 6,
-		REVIEW_APPROVED: 6,
-		ISSUE_OPENED: 1,
-		peopleHelped: 3,
-	}),
+	personOf(
+		ada,
+		{ ...TALLY, peopleHelped: 9 },
+		{ lastWork: lastWorkOn(mergedPullRequest, REVIEW_DECISION_MOVED) },
+	),
+	personOf(
+		bob,
+		{
+			PULL_REQUEST_OPENED: 5,
+			PULL_REQUEST_MERGED: 4,
+			REVIEW_APPROVED: 9,
+			pullRequestsReviewed: 7,
+			ISSUE_OPENED: 1,
+			peopleHelped: 4,
+		},
+		{ lastWork: lastWorkOn(changesRequestedPullRequest, RETRY_MOVED) },
+	),
+	personOf(
+		chen,
+		{ pullRequestsReviewed: 2, REVIEW_APPROVED: 2, peopleHelped: 2 },
+		{ lastWork: lastWorkOn(assignedIssue, RESTORE_DRILL_MOVED) },
+	),
+	personOf(
+		dana,
+		{
+			PULL_REQUEST_OPENED: 6,
+			PULL_REQUEST_MERGED: 5,
+			pullRequestsReviewed: 6,
+			REVIEW_APPROVED: 6,
+			ISSUE_OPENED: 1,
+			peopleHelped: 3,
+		},
+		{ lastWork: { occurredAt: daysBefore(4) } },
+	),
 	personOf(
 		elodie,
 		{ PULL_REQUEST_OPENED: 1, PULL_REQUEST_MERGED: 1 },
-		{ firstContributionAt: daysBefore(6) },
+		{ firstContributionAt: daysBefore(6), lastWork: lastWorkOn(draftPullRequest, daysBefore(5)) },
 	),
 ];
 
@@ -778,6 +828,13 @@ const LAST_NAMES = [
 	"Jansen",
 ];
 
+const LAST_ITEMS = [
+	mergedPullRequest,
+	assignedIssue,
+	changesRequestedPullRequest,
+	draftPullRequest,
+];
+
 /**
  * A workspace of 250 contributors: many with one or two pieces of work, some who only review, a
  * few who do a bit of everything — the shape a large course or open-source workspace has.
@@ -787,33 +844,34 @@ export const LARGE_PEOPLE: ActivityPerson[] = Array.from({ length: 250 }, (_, in
 	const last = LAST_NAMES[Math.floor(index / FIRST_NAMES.length) % LAST_NAMES.length] ?? "Lee";
 	const who = user(1000 + index, `${first}-${last}-${index}`.toLowerCase(), `${first} ${last}`);
 	const seed = RHYTHM[index % RHYTHM.length] ?? 0;
+	const lastWork = lastWorkOn(
+		LAST_ITEMS[index % LAST_ITEMS.length] ?? mergedPullRequest,
+		hoursBefore(index + 1),
+	);
 	if (index % 10 === 7) {
-		return personOf(who, {
-			pullRequestsReviewed: seed + 1,
-			REVIEW_APPROVED: seed + 2,
-			peopleHelped: 1,
-		});
+		return personOf(
+			who,
+			{ pullRequestsReviewed: seed + 1, REVIEW_APPROVED: seed + 2, peopleHelped: 1 },
+			{ lastWork },
+		);
 	}
 	if (index % 17 === 0) {
-		return personOf(who, {
-			PULL_REQUEST_OPENED: 1 + (seed % 3),
-			PULL_REQUEST_MERGED: seed % 3,
-			pullRequestsReviewed: seed,
-			ISSUE_OPENED: seed % 2,
-			peopleHelped: Math.min(seed, 4),
-		});
+		return personOf(
+			who,
+			{
+				PULL_REQUEST_OPENED: 1 + (seed % 3),
+				PULL_REQUEST_MERGED: seed % 3,
+				pullRequestsReviewed: seed,
+				ISSUE_OPENED: seed % 2,
+				peopleHelped: Math.min(seed, 4),
+			},
+			{ lastWork },
+		);
 	}
-	return personOf(who, { ISSUE_OPENED: 1 + (index % 2) });
+	return personOf(who, { ISSUE_OPENED: 1 + (index % 2) }, { lastWork });
 });
 
 // -- Timeline --------------------------------------------------------------------------------------
-
-/**
- * A minute past local midnight `daysAgo` days before the story's clock, so a row falls on the day
- * it is meant to whatever time of day the story runs.
- */
-const onDay = (daysAgo: number, minutes = 0): Date =>
-	addMinutes(subDays(startOfDay(STORY_NOW), daysAgo), 1 + minutes);
 
 const action = (kind: ActivityAction["kind"], count = 1): ActivityAction => ({ kind, count });
 
@@ -858,7 +916,7 @@ export const WORK_LOG: ActivityWork[] = [
 export const WORKSPACE_WORK_LOG: ActivityWork[] = [
 	work(
 		changesRequestedPullRequest,
-		onDay(0, 120),
+		RETRY_MOVED,
 		[action("REVIEW_CHANGES_REQUESTED"), action("REVIEW_APPROVED"), action("CODE_COMMENTED", 9)],
 		[bob, chen],
 	),
@@ -869,8 +927,8 @@ export const WORKSPACE_WORK_LOG: ActivityWork[] = [
 		[action("PULL_REQUEST_MERGED"), action("REVIEW_APPROVED", 2), action("CODE_COMMENTED", 40)],
 		[ada, bob, chen, dana, eli, fay],
 	),
-	work(mergedPullRequest, onDay(1), [action("PULL_REQUEST_MERGED")], [ada]),
-	work(assignedIssue, onDay(3), [action("COMMENTED", 2)], [bob, dana]),
+	work(mergedPullRequest, REVIEW_DECISION_MOVED, [action("PULL_REQUEST_MERGED")], [ada]),
+	work(assignedIssue, RESTORE_DRILL_MOVED, [action("COMMENTED", 2)], [chen, dana]),
 ];
 
 /** A row whose title runs to hundreds of characters. */

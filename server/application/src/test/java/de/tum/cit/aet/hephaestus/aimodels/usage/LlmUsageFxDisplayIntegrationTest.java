@@ -37,6 +37,9 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private LlmUsageEventRepository usageRepository;
 
     @Autowired
+    private LlmBudgetRepository budgetRepository;
+
+    @Autowired
     private FxRateRepository fxRateRepository;
 
     @Autowired
@@ -76,7 +79,12 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 runs,
                 rates);
         adminService = new LlmUsageAdminService(
-                usageRepository, WorkspacePortFixtures.commands(workspaceRepository), configAudit, runs, rates);
+                usageRepository,
+                budgetRepository,
+                WorkspacePortFixtures.commands(workspaceRepository),
+                configAudit,
+                runs,
+                rates);
     }
 
     @Test
@@ -114,7 +122,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void shouldJudgeBudgetInUsdWhenDisplayRateWouldUndercutIt() {
         Workspace workspace = workspace("fx-verdict-usd");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("8.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("8.00"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "9.00");
         seedTodaysRate();

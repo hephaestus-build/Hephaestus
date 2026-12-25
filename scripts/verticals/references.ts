@@ -294,6 +294,8 @@ export function externalNames(files: Sources, move: Names) {
 		}
 		const config = /\/application[^/]*\.ya?ml$/u.test(file) || file.startsWith("deploy/");
 		const hint = /reflect-config|native-image|reachability-metadata/u.test(file);
+		// This changelog ran before the new one, which starts from the names that it wrote.
+		const earlierMove = /\/db\/changelog\/(?:[\w.-]+\/)*\d{14}-move-[\w-]+\.xml$/u.test(file);
 		const spring =
 			/META-INF\/(?:additional-spring-configuration-metadata\.json|spring\.factories|services\/[^/]+|spring\/[^/]+\.imports)$/u.test(
 				file,
@@ -306,6 +308,10 @@ export function externalNames(files: Sources, move: Names) {
 				to === undefined ||
 				tracked(file, from, variable === -1 ? to : to + from.slice(variable))
 			) {
+				continue;
+			}
+			if (earlierMove) {
+				reference("earlier publication move", file, from, from, from);
 				continue;
 			}
 			const logger = config && inLogging(source, match.index);

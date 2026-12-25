@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
@@ -35,7 +35,7 @@ class ReadyModelTest extends BaseUnitTest {
                         mock(MemberAiPreferences.class),
                         resolver,
                         mock(WorkspaceQueries.class),
-                        mock(PersonProcessingSuppression.class)),
+                        mock(Removals.class)),
                 resolver);
     }
 

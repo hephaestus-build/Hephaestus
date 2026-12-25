@@ -214,7 +214,7 @@ public class ResultPresentation {
     }
 
     public @Nullable ResultCoverage coverage(Result r, boolean permitted) {
-        return permitted ? ResultCoverage.stored(json, r.getCoverage()) : null;
+        return permitted ? ResultCoverage.projected(json, r.getCoverage()) : null;
     }
 
     public ResultMarkDTO mark(long ws, ResultMark m) {

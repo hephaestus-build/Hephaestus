@@ -1,23 +1,17 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.BasisRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.FeedbackRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ResultRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ReviewPracticeRow;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchSnapshot.ReviewRow;
-import de.tum.cit.aet.hephaestus.practices.BundledStandards;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.BasisRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -77,12 +71,12 @@ final class ResearchDatasetAssembler {
             UUID id,
             long subjectId,
             @Nullable Long reviewerId,
-            ResultOutcome outcome,
+            String outcome,
             Instant occurredAt,
             @Nullable ReviewDisclosure disclosure) {}
 
     record ProjectedReview(
-            String key, String subject, @Nullable String reviewer, ResultOutcome outcome, String period) {}
+            String key, String subject, @Nullable String reviewer, String outcome, String period) {}
 
     /** Only the rows enter the dataset. The participant keys stay in the protected account mapping. */
     record ProjectedReviews(List<ProjectedReview> rows, Map<Long, String> participantKeys) {}
@@ -118,7 +112,6 @@ final class ResearchDatasetAssembler {
 
     /**
      * @param minimumParticipants the configured minimum that the release must meet, as the file states it
-     * @param bundled slug → the definition this release ships under that slug, from the bundled loader
      * @param standardSource where a reader resolves the bundled content and digests
      */
     static Assembled assemble(
@@ -128,25 +121,26 @@ final class ResearchDatasetAssembler {
             Instant to,
             Instant useUntil,
             int minimumParticipants,
-            Map<String, BundledStandards.Standard> bundled,
             ResearchDataset.StandardSource standardSource,
             ResearchPseudonyms keys) {
+        ResearchRows rows = snapshot.rows();
+        Map<String, ResearchRows.Standard> bundled = rows.bundled();
         Set<Long> authorised = snapshot.grants().keySet();
         Set<UUID> resultIds = new HashSet<>();
-        for (ResultRow result : snapshot.results()) {
+        for (ResultRow result : rows.results()) {
             if (authorised.contains(result.developerId())) resultIds.add(result.id());
         }
-        Set<UUID> problemIds = snapshot.problems().stream()
+        Set<UUID> problemIds = rows.problems().stream()
                 .filter(problem -> resultIds.contains(problem.resultId()))
-                .map(ResearchSnapshot.ProblemRow::id)
+                .map(ResearchRows.ProblemRow::id)
                 .collect(Collectors.toSet());
         Map<UUID, List<BasisRow>> basisByFeedback =
-                snapshot.basis().stream().collect(Collectors.groupingBy(BasisRow::feedbackId));
+                rows.basis().stream().collect(Collectors.groupingBy(BasisRow::feedbackId));
 
         // A piece of feedback is either exported with all of its support or not at all.
         List<FeedbackRow> keptFeedback = new ArrayList<>();
         List<Long> excludedFor = new ArrayList<>();
-        for (FeedbackRow feedback : snapshot.feedback()) {
+        for (FeedbackRow feedback : rows.feedback()) {
             if (!authorised.contains(feedback.developerId())) continue;
             boolean complete = basisByFeedback.getOrDefault(feedback.id(), List.of()).stream()
                     .allMatch(basis -> resultIds.contains(basis.resultId())
@@ -156,7 +150,7 @@ final class ResearchDatasetAssembler {
         }
         Set<UUID> feedbackIds = keptFeedback.stream().map(FeedbackRow::id).collect(Collectors.toSet());
 
-        List<ResultRow> keptResults = snapshot.results().stream()
+        List<ResultRow> keptResults = rows.results().stream()
                 .filter(result -> resultIds.contains(result.id()))
                 .toList();
         Set<Long> participants = new HashSet<>();
@@ -179,7 +173,7 @@ final class ResearchDatasetAssembler {
             if (item != null) items.add(item);
         }
         Map<UUID, List<ReviewPracticeRow>> runsByReview = new HashMap<>();
-        for (ReviewPracticeRow run : snapshot.reviewPractices()) {
+        for (ReviewPracticeRow run : rows.reviewPractices()) {
             if (!reviews.contains(run.reviewId())) continue;
             runsByReview
                     .computeIfAbsent(run.reviewId(), ignored -> new ArrayList<>())
@@ -196,7 +190,7 @@ final class ResearchDatasetAssembler {
         // only where the version's review digest equals that bundle's.
         Map<Long, String> bundledSlugs = new HashMap<>();
         List<ResearchDataset.Practice> practiceRecords = new ArrayList<>();
-        for (var practice : snapshot.practices()) {
+        for (var practice : rows.practices()) {
             if (!practices.contains(practice.id())) continue;
             String slug = practice.catalogSlug();
             boolean shipped = slug != null && bundled.containsKey(slug);
@@ -206,10 +200,10 @@ final class ResearchDatasetAssembler {
         }
         Set<String> matchedSlugs = new HashSet<>();
         List<ResearchDataset.PracticeVersion> versionRecords = new ArrayList<>();
-        for (var version : snapshot.practiceVersions()) {
+        for (var version : rows.practiceVersions()) {
             if (!versions.contains(version.id())) continue;
             String slug = bundledSlugs.get(version.practiceId());
-            BundledStandards.Standard shipped = slug == null ? null : bundled.get(slug);
+            ResearchRows.Standard shipped = slug == null ? null : bundled.get(slug);
             boolean matches = shipped != null && shipped.reviewDigest().equals(version.reviewDigest());
             if (matches) matchedSlugs.add(slug);
             versionRecords.add(new ResearchDataset.PracticeVersion(
@@ -220,17 +214,17 @@ final class ResearchDatasetAssembler {
         }
         List<ResearchDataset.Standard> standards = new ArrayList<>();
         for (String slug : matchedSlugs) {
-            BundledStandards.Standard shipped = Objects.requireNonNull(bundled.get(slug));
+            ResearchRows.Standard shipped = Objects.requireNonNull(bundled.get(slug));
             standards.add(
                     new ResearchDataset.Standard(slug, shipped.reviewDigest(), shipped.criteria(), standardSource));
         }
 
-        List<ResearchDataset.Item> itemRecords = snapshot.items().stream()
+        List<ResearchDataset.Item> itemRecords = rows.items().stream()
                 .filter(item -> items.contains(item.id()))
                 .map(item -> new ResearchDataset.Item(keys.key(Kind.ITEM, item.id()), item.kind()))
                 .toList();
         List<ResearchDataset.Review> reviewRecords = new ArrayList<>();
-        for (ReviewRow review : snapshot.reviews()) {
+        for (ReviewRow review : rows.reviews()) {
             if (!reviews.contains(review.id())) continue;
             reviewRecords.add(new ResearchDataset.Review(
                     keys.key(Kind.REVIEW, review.id()),
@@ -265,7 +259,7 @@ final class ResearchDatasetAssembler {
                         result.endReason(),
                         result.activeMark()))
                 .toList();
-        List<ResearchDataset.Problem> problemRecords = snapshot.problems().stream()
+        List<ResearchDataset.Problem> problemRecords = rows.problems().stream()
                 .filter(problem -> problemIds.contains(problem.id()))
                 .map(problem -> new ResearchDataset.Problem(
                         keys.key(Kind.PROBLEM, problem.id()),
@@ -275,7 +269,7 @@ final class ResearchDatasetAssembler {
                 .toList();
 
         Map<UUID, List<ResearchDataset.Decision>> decisions = new HashMap<>();
-        for (var decision : snapshot.decisions()) {
+        for (var decision : rows.decisions()) {
             if (!feedbackIds.contains(decision.feedbackId())) continue;
             decisions
                     .computeIfAbsent(decision.feedbackId(), ignored -> new ArrayList<>())
@@ -287,10 +281,9 @@ final class ResearchDatasetAssembler {
         // answer that the person no longer gives.
         Map<UUID, List<ResearchDataset.Response>> responses = new HashMap<>();
         Map<UUID, Answer> exported = new HashMap<>();
-        for (var response : snapshot.responses()) {
+        for (var response : rows.responses()) {
             if (!feedbackIds.contains(response.feedbackId())) continue;
-            boolean disagree = FeedbackResolution.DISAGREE.name().equals(response.resolution());
-            var answer = new Answer(disagree ? null : response.resolution(), response.usefulness());
+            var answer = new Answer(response.resolution(), response.usefulness());
             if (answer.equals(exported.getOrDefault(response.feedbackId(), Answer.NONE))) continue;
             exported.put(response.feedbackId(), answer);
             responses
@@ -306,7 +299,7 @@ final class ResearchDatasetAssembler {
                         keyOrNull(keys, Kind.ITEM, feedback.itemId()),
                         feedback.destination(),
                         feedback.state(),
-                        stopReason(feedback.stopReason()),
+                        feedback.stopReason(),
                         day(feedback.createdAt()),
                         dayOrNull(feedback.deliveredAt()),
                         keyOrNull(
@@ -359,15 +352,14 @@ final class ResearchDatasetAssembler {
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */
     static String proof(ResultRow result) {
-        if (result.evidenceVersion() == EvidenceVersion.MIGRATED) return "LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED";
+        if (result.legacyCapture()) return "LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED";
         return result.practiceVersionId() != null && result.itemVersionRecorded()
                 ? "VERSION_IDENTITIES_RECORDED"
                 : "VERSION_IDENTITIES_INCOMPLETE";
     }
 
     private static ResearchDataset.ReviewPractice reviewPractice(ReviewPracticeRow run, ResearchPseudonyms keys) {
-        // The person whose setting held the practice back can be one who gave no research consent.
-        String reason = ReviewWithholdings.shownToStaff(run.reason());
+        String reason = run.reason();
         return new ResearchDataset.ReviewPractice(
                 keys.key(Kind.PRACTICE, run.practiceId()),
                 keyOrNull(keys, Kind.PRACTICE_VERSION, run.practiceVersionId()),
@@ -382,15 +374,6 @@ final class ResearchDatasetAssembler {
     private record Answer(
             @Nullable String resolution, @Nullable String usefulness) {
         private static final Answer NONE = new Answer(null, null);
-    }
-
-    /** A reason that this server does not know may say what the person answered, so it leaves as none. */
-    private static @Nullable String stopReason(@Nullable String stored) {
-        return Arrays.stream(FeedbackStopReason.values())
-                .filter(reason -> reason.name().equals(stored))
-                .findFirst()
-                .map(reason -> reason.withoutPrivateCause().name())
-                .orElse(null);
     }
 
     static String day(Instant instant) {

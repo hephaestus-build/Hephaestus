@@ -31,7 +31,7 @@ class AgentRunSamplerTest extends BaseUnitTest {
 
         for (AgentRunKind kind : AgentRunKind.values()) {
             for (AgentRunBand band : AgentRunBand.values()) {
-                for (String hold : List.of("none", "budget", "sandbox_room"))
+                for (String hold : List.of("none", "budget", "sandbox_room", "model_pool", "source"))
                     assertThat(runs(kind, band, "queued", hold)).isZero();
                 assertThat(runs(kind, band, "leased", "none")).isZero();
                 assertThat(due(kind, band)).isZero();

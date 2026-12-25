@@ -55,10 +55,12 @@ import tools.jackson.databind.node.ObjectNode;
 public class Review {
     public static final String COMMENT_ANSWER = "commentAnswer";
 
+    @RawObservationAccess.Metadata
     @Id
     @Column(name = "id", nullable = false)
     private UUID id;
 
+    @RawObservationAccess.Metadata
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
@@ -143,9 +145,6 @@ public class Review {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant sealedAt;
 
-    @Column(name = "public_review_at")
-    private @Nullable Instant publicReviewAt;
-
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "report", columnDefinition = "jsonb")
@@ -180,11 +179,13 @@ public class Review {
     private @Nullable UUID lineageSetupId;
 
     /** What the review pinned, set once at creation. The database requires it ({@code ck_review_audience_required}). */
+    @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "version_kind", length = 24, updatable = false)
     private ReviewVersionKind versionKind;
 
     /** Who reads the review, set once at creation (ADR 0167 decision 3). The database requires it. */
+    @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "audience", length = 16, updatable = false)
     private ReviewAudience audience;
@@ -207,8 +208,8 @@ public class Review {
     private JsonNode checks = JsonNodeFactory.instance.objectNode();
 
     /**
-     * Whether this is a trial that someone other than {@code accountId} started. A trial can quote the work it read, and
-     * only the admin who started it learns that it exists: to anyone else it reads as unknown (ADR 0118).
+     * Whether this is a trial that someone other than {@code accountId} started. A trial can quote the work it read, so
+     * to anyone else it reads as unknown. The other admins see only the trial state of its practice (ADR 0118).
      */
     public boolean isTrialOfAnother(long accountId) {
         return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);
@@ -249,6 +250,13 @@ public class Review {
     /** Records the first cancellation request while an invocation may still have to settle. */
     public boolean requestCancel() {
         if (status.isTerminal() || cancelRequested) return false;
+        cancelRequested = true;
+        return true;
+    }
+
+    /** Stops the resumed composition of a review that has ended. The review keeps its status. */
+    public boolean stopResumed() {
+        if (!status.isTerminal() || cancelRequested) return false;
         cancelRequested = true;
         return true;
     }

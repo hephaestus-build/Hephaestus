@@ -3,10 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.PaginationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.TerminationReason;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +55,6 @@ class GraphQlPaginationHelperTest {
     private static final Long SCOPE_ID = 123L;
     private static final String DOCUMENT_NAME = "TestQuery";
     private static final String FIELD_PATH = "repository.items";
-    private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
     @BeforeEach
     void setUp() {
@@ -71,9 +67,9 @@ class GraphQlPaginationHelperTest {
     static class TestConnection {
 
         private final List<String> nodes;
-        private final GHPageInfo pageInfo;
+        private final @Nullable GHPageInfo pageInfo;
 
-        TestConnection(List<String> nodes, GHPageInfo pageInfo) {
+        TestConnection(List<String> nodes, @Nullable GHPageInfo pageInfo) {
             this.nodes = nodes;
             this.pageInfo = pageInfo;
         }
@@ -82,7 +78,7 @@ class GraphQlPaginationHelperTest {
             return nodes;
         }
 
-        public GHPageInfo getPageInfo() {
+        public @Nullable GHPageInfo getPageInfo() {
             return pageInfo;
         }
     }
@@ -138,6 +134,62 @@ class GraphQlPaginationHelperTest {
             assertThat(result.pagesProcessed()).isEqualTo(3);
             assertThat(result.terminationReason()).isEqualTo(TerminationReason.COMPLETED);
             assertThat(allItems).containsExactly("item1", "item2", "item3");
+        }
+
+        @Test
+        void shouldNotCompleteAListWhosePageDoesNotSayThatItIsTheLast() {
+            mockClientExecution(mockValidResponse(new TestConnection(List.of("item1"), null)));
+
+            PaginationResult result = helper.paginate(createRequest(conn -> true));
+
+            assertThat(result.isComplete()).isFalse();
+        }
+
+        /** The generated model reads the missing flag as false. */
+        @Test
+        void shouldNotCompleteAListWhosePageInfoCarriesNoNextPageFlag() {
+            ClientGraphQlResponse response =
+                    mockValidResponse(new TestConnection(List.of("item1"), pageInfo("cursor1", false)));
+            mockPageEnd(response, null);
+            mockClientExecution(response);
+
+            PaginationResult result = helper.paginate(createRequest(conn -> true));
+
+            assertThat(result.isComplete()).isFalse();
+        }
+
+        @Test
+        void shouldStopBeforeAPageOfAnotherOwner() {
+            ClientGraphQlResponse first =
+                    mockValidResponse(new TestConnection(List.of("item1"), pageInfo("cursor1", true)));
+            ClientGraphQlResponse second =
+                    mockValidResponse(new TestConnection(List.of("item2"), pageInfo("cursor2", false)));
+            mockOwner(first, 7L);
+            mockOwner(second, 8L);
+            mockClientExecutionSequence(first, second);
+            List<String> items = new ArrayList<>();
+
+            PaginationResult result = helper.paginate(PaginationRequest.<TestConnection>builder()
+                    .client(client)
+                    .scopeId(SCOPE_ID)
+                    .documentName(DOCUMENT_NAME)
+                    .variables(Map.of())
+                    .connectionFieldPath(FIELD_PATH)
+                    .connectionType(TestConnection.class)
+                    .pageInfoExtractor(TestConnection::getPageInfo)
+                    .pageProcessor(conn -> items.addAll(conn.getNodes()))
+                    .listedOwner("repository.databaseId", 7L)
+                    .build());
+
+            assertThat(result.terminationReason()).isEqualTo(TerminationReason.OWNER_NOT_CONFIRMED);
+            assertThat(result.isComplete()).isFalse();
+            assertThat(items).containsExactly("item1");
+        }
+
+        private void mockOwner(ClientGraphQlResponse response, long nativeId) {
+            ClientResponseField id = mock(ClientResponseField.class);
+            when(id.getValue()).thenReturn(nativeId);
+            when(response.field("repository.databaseId")).thenReturn(id);
         }
 
         @Test
@@ -220,7 +272,6 @@ class GraphQlPaginationHelperTest {
                     .scopeId(SCOPE_ID)
                     .documentName(DOCUMENT_NAME)
                     .variables(Map.of("key", "value"))
-                    .timeout(TIMEOUT)
                     .connectionFieldPath(FIELD_PATH)
                     .connectionType(TestConnection.class)
                     .pageInfoExtractor(TestConnection::getPageInfo)
@@ -251,7 +302,6 @@ class GraphQlPaginationHelperTest {
                     .scopeId(SCOPE_ID)
                     .documentName(DOCUMENT_NAME)
                     .variables(Map.of("key", "value"))
-                    .timeout(TIMEOUT)
                     .connectionFieldPath(FIELD_PATH)
                     .connectionType(TestConnection.class)
                     .pageInfoExtractor(TestConnection::getPageInfo)
@@ -263,24 +313,6 @@ class GraphQlPaginationHelperTest {
             assertThat(result.isComplete()).isTrue();
             // Verify the initial cursor was used
             verify(requestSpec).variable("after", initialCursor);
-        }
-
-        @Test
-        void shouldTrackRateLimitForEachPage() {
-            GHPageInfo pageInfo1 = pageInfo("cursor1", true);
-            GHPageInfo pageInfo2 = pageInfo("cursor2", false);
-
-            TestConnection connection1 = new TestConnection(List.of("item1"), pageInfo1);
-            TestConnection connection2 = new TestConnection(List.of("item2"), pageInfo2);
-
-            ClientGraphQlResponse response1 = mockValidResponse(connection1);
-            ClientGraphQlResponse response2 = mockValidResponse(connection2);
-
-            mockClientExecutionSequence(response1, response2);
-
-            helper.paginate(createRequest(conn -> true));
-
-            verify(graphQlClientProvider, times(2)).trackRateLimit(eq(SCOPE_ID), any(ClientGraphQlResponse.class));
         }
     }
 
@@ -362,21 +394,6 @@ class GraphQlPaginationHelperTest {
             assertThat(result.pagesProcessed()).isEqualTo(1);
         }
 
-        @Test
-        void shouldTrackRateLimitEvenWhenProcessorStops() {
-            // Given - processor returns false (stop) on first page
-            GHPageInfo pageInfo = pageInfo("cursor1", true);
-            TestConnection connection = new TestConnection(List.of("item1"), pageInfo);
-            ClientGraphQlResponse response = mockValidResponse(connection);
-            mockClientExecution(response);
-
-            PaginationResult result = helper.paginate(createRequest(conn -> false));
-
-            assertThat(result.terminationReason()).isEqualTo(TerminationReason.PROCESSOR_STOP);
-            // Rate limit tracking should still have been called
-            verify(graphQlClientProvider).trackRateLimit(eq(SCOPE_ID), any(ClientGraphQlResponse.class));
-        }
-
         @AfterEach
         void clearInterruptFlag() {
             // Always clear interrupt flag to avoid contaminating other tests
@@ -393,7 +410,6 @@ class GraphQlPaginationHelperTest {
                 .scopeId(SCOPE_ID)
                 .documentName(DOCUMENT_NAME)
                 .variables(Map.of("key", "value"))
-                .timeout(TIMEOUT)
                 .connectionFieldPath(FIELD_PATH)
                 .connectionType(TestConnection.class)
                 .pageInfoExtractor(TestConnection::getPageInfo)
@@ -410,7 +426,15 @@ class GraphQlPaginationHelperTest {
         lenient().when(response.isValid()).thenReturn(true);
         lenient().when(response.field(FIELD_PATH)).thenReturn(field);
         lenient().when(field.toEntity(TestConnection.class)).thenReturn(connection);
+        GHPageInfo pageInfo = connection.getPageInfo();
+        mockPageEnd(response, pageInfo == null ? null : pageInfo.getHasNextPage());
         return response;
+    }
+
+    private void mockPageEnd(ClientGraphQlResponse response, @Nullable Boolean hasNextPage) {
+        ClientResponseField end = mock(ClientResponseField.class);
+        lenient().when(end.getValue()).thenReturn(hasNextPage);
+        lenient().when(response.field(FIELD_PATH + ".pageInfo.hasNextPage")).thenReturn(end);
     }
 
     private void mockClientExecution(ClientGraphQlResponse response) {

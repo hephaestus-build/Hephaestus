@@ -6,9 +6,13 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.PublicProofs;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
@@ -18,13 +22,30 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class WorkspaceRepositoryMonitorsAdapter
-        implements WorkspaceRepositoryMonitors, RepositoryMonitorSources, RepositoryMonitorCommands {
+        implements WorkspaceRepositoryMonitors, RepositoryMonitorSources, RepositoryMonitorCommands, PublicProofs {
     private final RepositoryToMonitorRepository monitors;
     private final WorkspaceRepository workspaces;
 
     @Override
     public List<RepositoryToMonitor> monitors(long workspaceId) {
         return monitors.findByWorkspaceId(workspaceId);
+    }
+
+    @Override
+    public Set<Long> monitoredNativeIds(long workspaceId) {
+        return monitors(workspaceId).stream()
+                .map(RepositoryToMonitor::getNativeId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    @Override
+    public List<String> monitoredNames(long workspaceId, Set<Long> nativeIds) {
+        return monitors(workspaceId).stream()
+                .filter(monitor -> nativeIds.contains(monitor.getNativeId()))
+                .map(RepositoryToMonitor::getNameWithOwner)
+                .sorted()
+                .toList();
     }
 
     @Override
@@ -83,13 +104,18 @@ public class WorkspaceRepositoryMonitorsAdapter
     }
 
     @Override
+    public List<Long> workspacesWithPublicProof(long providerId, long nativeId) {
+        return monitors.findWorkspaceIdsWithPublicProof(providerId, nativeId);
+    }
+
+    @Override
     public List<Long> sourceRepositoryIds(long monitorId) {
         return monitors.findSourceRepositoryIdsOfMonitor(monitorId);
     }
 
     @Override
-    public List<Long> withdrawalRepositoryIds(long monitorId) {
-        return monitors.findSourceRepositoryIdsForWithdrawal(monitorId);
+    public List<Long> removalRepositoryIds(long monitorId) {
+        return monitors.findSourceRepositoryIdsForRemoval(monitorId);
     }
 
     @Override

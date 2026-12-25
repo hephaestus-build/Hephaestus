@@ -26,7 +26,7 @@ const serverPort = Number.parseInt(ports.SERVER_PORT ?? "", 10) || 8080;
 
 const runtimeDeps = Object.keys(pkg.dependencies);
 // `@ui-sdk/react` has no root export, so each subpath is pre-bundled. The agent entry is one of them:
-// the page proposal stories reach it through `src/lib/page-tools/`, and `createHistory` accepts only
+// the page tools reach it through `src/lib/page-tools/`, and `createHistory` accepts only
 // an agent from the same copy of the core.
 const uiSdkParts = Object.keys(uiSdk.exports)
 	.filter((subpath) => subpath !== "./package.json")
@@ -104,6 +104,9 @@ const viteConfig = defineConfig({
 				test: {
 					name: "app",
 					environment: "jsdom",
+					// The index of date-fns loads each of its functions from a file of its own, in every test file
+					// that reaches a date. Vitest writes one bundle, and each test file loads that one file.
+					deps: { optimizer: { client: { enabled: true, include: ["date-fns"] } } },
 					exclude: [...configDefaults.exclude, "e2e/**/*.spec.ts", "tools/oxlint/rules/**"],
 					setupFiles: [
 						"./src/test/setup-zod.ts",

@@ -10,6 +10,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 const featureFlags = {
 	practicesEnabled: true,
 	publishesPublicActivity: false,
+	onlyOwner: false,
 	linkHosts: [] as string[],
 } as const;
 

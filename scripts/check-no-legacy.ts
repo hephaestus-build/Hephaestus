@@ -32,6 +32,26 @@ function retiredNames(file: string, source: string): Finding[] {
 	);
 }
 
+/** Text that names what an earlier release called a failed event: records, notes for operators, and moved types. */
+const formerNames =
+	/^(?:(?:CHANGELOG|MIGRATION)\.md$|\.changeset\/|\.migration\/|docs\/decisions\/|scripts\/verticals\/homes\.json$)/u;
+
+/** The former name of a failed event, also as an identifier, in a path, or broken over two lines of a comment. */
+function formerFailedEvent(file: string, source: string): Finding[] {
+	if (formerNames.test(file)) {
+		return [];
+	}
+	const lines = source.split("\n");
+	return [...source.matchAll(/dead[\s*/#._-]*letter/giu)].flatMap(({ index }) => {
+		const line = source.slice(0, index).split("\n").length;
+		const text = lines[line - 1]?.trim() ?? "";
+		// The glossary row names the word to avoid.
+		return text.startsWith("| **Failed event** |")
+			? []
+			: [{ rule: "failed-event", file, line, text }];
+	});
+}
+
 function redirectOnlyRoute(
 	file: string,
 	source: string,
@@ -89,22 +109,6 @@ function redirectOnlyRoute(
 }
 
 /**
- * A public workspace host moves each read to the workspace's address on the instance host (ADR 0155). The host is a
- * current address of the workspace, not an old path.
- */
-function workspaceHostRedirect(file: string, source: string, statement: string): boolean {
-	const redirect = "response.setStatus(HttpServletResponse.SC_PERMANENT_REDIRECT);";
-	return (
-		file ===
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/WorkspaceHostGuardConfiguration.java" &&
-		statement === redirect &&
-		source.split(redirect).length === 2 &&
-		source.includes('!host.endsWith("." + baseDomain)') &&
-		source.includes("WorkspaceAddresses.of(webappUrl, label)")
-	);
-}
-
-/**
  * A renamed workspace's old slug answers 308 with its current address for members. It is a current flow, not an old
  * path: the slug history keeps the old slug from every other workspace while the redirect exists.
  */
@@ -119,7 +123,7 @@ function renamedSlugRedirect(file: string, source: string, statement: string): b
 	);
 }
 
-/** Permanent redirects and forwards in server code. */
+/** Permanent redirects and forwards in server code. A comparison reads the answer of another server. */
 function javaRedirects(
 	file: string,
 	source: string,
@@ -137,22 +141,22 @@ function javaRedirects(
 		const end = source.indexOf("\n", match.index);
 		const statement = source.slice(start, end === -1 ? undefined : end).trim();
 		if (
-			!renamedSlugRedirect(file, source, statement) &&
-			!workspaceHostRedirect(file, source, statement)
+			!/\.isSameCodeAs\(\s*HttpStatus\.$/u.test(source.slice(0, match.index)) &&
+			!renamedSlugRedirect(file, source, statement)
 		) {
 			add("path-alias", match.index);
 		}
 	}
 	matches("path-alias", /["'](?:redirect|forward):(?:\/|https?:\/\/)/gu);
 	matches("path-alias", /\b(?:setStatus|status|valueOf)\(\s*30[178]\s*\)/gu);
-	if (!/\/(?:accounts\/auth|connections\/oauth)\//u.test(file)) {
+	if (!/\/(?:accounts\/auth|connections\/connection\/oauth)\//u.test(file)) {
 		matches("path-alias", /(?:\.sendRedirect|new\s+RedirectView)\(\s*["']\//gu);
 	}
 }
 
 /** Find obsolete paths, not authentication, current landing pages, the renamed-slug redirect or provider schema directives. */
 export function findings(file: string, source: string, files: readonly string[] = []): Finding[] {
-	const result: Finding[] = retiredNames(file, source);
+	const result: Finding[] = [...retiredNames(file, source), ...formerFailedEvent(file, source)];
 	if (fixtures.test(file) || /^(?:webapp|extension)\/src\/api\//u.test(file)) {
 		return result;
 	}
@@ -254,6 +258,31 @@ export function findings(file: string, source: string, files: readonly string[] 
 	);
 }
 
+/**
+ * The files that a checkout on Windows refuses, or merges with another one: a reserved character or
+ * name, and a file or folder that differs from another one only in its letter case.
+ */
+export function refusedOnWindows(files: readonly string[]): string[] {
+	const spelling = new Map<string, string>();
+	return files.filter((file) => {
+		const parts = file.split("/");
+		const collides = parts
+			.map((_part, index) => parts.slice(0, index + 1).join("/"))
+			.map((entry) => {
+				const known = spelling.get(entry.toLowerCase()) ?? entry;
+				spelling.set(entry.toLowerCase(), known);
+				return known !== entry;
+			})
+			.includes(true);
+		return (
+			collides ||
+			parts.some((part) =>
+				/[<>:"|?*\\]|[ .]$|^(?:aux|con|nul|prn|com\d|lpt\d)(?:\.|$)/iu.test(part),
+			)
+		);
+	});
+}
+
 /** Every finding in the files that Git tracks or would add. A finding has no baseline: remove the old path. */
 export function check(root: string): string[] {
 	const files = execFileSync(
@@ -268,7 +297,10 @@ export function check(root: string): string[] {
 	)
 		.split("\0")
 		.filter(Boolean);
-	return files.flatMap((file) => {
+	const names = refusedOnWindows(files).map(
+		(file) => `${file}:1: windows-file-name: a checkout on Windows cannot hold this path`,
+	);
+	const contents = files.flatMap((file) => {
 		if (
 			!code.test(file) &&
 			!/\.(?:mdx?|html?|json|ya?ml|properties|env|sh|tpl|conf)$/u.test(file) &&
@@ -289,6 +321,7 @@ export function check(root: string): string[] {
 			(finding) => `${finding.file}:${finding.line}: ${finding.rule}: ${finding.text}`,
 		);
 	});
+	return [...names, ...contents];
 }
 if (import.meta.main) {
 	const root = path.resolve(import.meta.dirname, "..");
@@ -297,6 +330,11 @@ if (import.meta.main) {
 		console.error(errors.join("\n"));
 		if (errors.some((error) => error.includes(": retired-name: "))) {
 			console.error(`retired-name: ${RETIRED_NAME_MESSAGE}`);
+		}
+		if (errors.some((error) => error.includes(": failed-event: "))) {
+			console.error(
+				"failed-event: Write failed event for an event that Hephaestus stopped trying to handle.",
+			);
 		}
 		process.exitCode = 1;
 	} else {

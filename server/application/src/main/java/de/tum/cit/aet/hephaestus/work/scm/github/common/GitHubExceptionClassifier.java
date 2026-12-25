@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -13,8 +13,10 @@ import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
@@ -33,10 +35,17 @@ public class GitHubExceptionClassifier {
 
     public enum Category {
         /**
-         * Transient failures that should be retried with exponential backoff.
-         * Includes: timeouts, network errors, 500, 502, 503, 504.
+         * A repeat of the page can pass now: another transaction was in the way of the write, or GitHub answered with a
+         * passing error in place of data.
          */
         RETRYABLE,
+
+        /**
+         * GitHub gave no answer, also after the repeats of the client. The page is not read again now, because each
+         * repeat here would repeat all of those. The next run reads it.
+         * Includes: timeouts, network errors, 500, 502, 503, 504.
+         */
+        UNAVAILABLE,
 
         /**
          * Rate limit exceeded - wait for reset time, then retry.
@@ -51,10 +60,16 @@ public class GitHubExceptionClassifier {
         NOT_FOUND,
 
         /**
-         * Authentication or authorization error - sync should be aborted.
-         * Includes: 401 Unauthorized, 403 Forbidden (non-rate-limit).
+         * GitHub refuses the credential itself - sync should be aborted. Says nothing about a repository.
+         * Includes: 401 Unauthorized, GraphQL UNAUTHENTICATED, a suspended installation.
          */
         AUTH_ERROR,
+
+        /**
+         * GitHub accepts the credential and refuses this one read. Says nothing about the credential.
+         * Includes: 403 Forbidden (non-rate-limit), GraphQL FORBIDDEN and UNAUTHORIZED.
+         */
+        FORBIDDEN,
 
         /**
          * Client error - bad request that won't succeed on retry.
@@ -94,48 +109,24 @@ public class GitHubExceptionClassifier {
         }
     }
 
-    private final Counter retryableCounter;
-    private final Counter rateLimitedCounter;
-    private final Counter notFoundCounter;
-    private final Counter authErrorCounter;
-    private final Counter clientErrorCounter;
-    private final Counter unknownCounter;
+    private final Map<Category, Counter> counters = new EnumMap<>(Category.class);
 
     public GitHubExceptionClassifier(MeterRegistry meterRegistry) {
-        this.retryableCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "retryable")
-                .register(meterRegistry);
-
-        this.rateLimitedCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "rate_limited")
-                .register(meterRegistry);
-
-        this.notFoundCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "not_found")
-                .register(meterRegistry);
-
-        this.authErrorCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "auth_error")
-                .register(meterRegistry);
-
-        this.clientErrorCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "client_error")
-                .register(meterRegistry);
-
-        this.unknownCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "unknown")
-                .register(meterRegistry);
+        for (Category category : Category.values()) {
+            // The client counts each limit when GitHub sends it.
+            if (category == Category.RATE_LIMITED) continue;
+            counters.put(
+                    category,
+                    Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
+                            .description("Total GitHub sync errors by category")
+                            .tag("category", category.name().toLowerCase(Locale.ROOT))
+                            .register(meterRegistry));
+        }
     }
 
     /**
      * Classifies an exception and returns the category.
-     * Also increments the appropriate metrics counter.
+     * Also counts it, except for a limit, which the client counts.
      *
      * @param e the exception to classify
      * @return the error category
@@ -146,14 +137,14 @@ public class GitHubExceptionClassifier {
 
     /**
      * Classifies an exception with full details including rate limit reset time.
-     * Also increments the appropriate metrics counter.
+     * Also counts it, except for a limit, which the client counts.
      *
      * @param e the exception to classify
      * @return classification result with category and additional details
      */
     public ClassificationResult classifyWithDetails(@Nullable Throwable e) {
         ClassificationResult result = doClassify(e);
-        incrementCounter(result.category());
+        count(result.category());
 
         if (log.isDebugEnabled()) {
             log.debug(
@@ -164,17 +155,6 @@ public class GitHubExceptionClassifier {
         }
 
         return result;
-    }
-
-    /**
-     * Checks if an exception is retryable (either RETRYABLE or RATE_LIMITED).
-     *
-     * @param e the exception to check
-     * @return true if the operation should be retried
-     */
-    public boolean isRetryable(Throwable e) {
-        Category category = classify(e);
-        return category == Category.RETRYABLE || category == Category.RATE_LIMITED;
     }
 
     /**
@@ -194,7 +174,7 @@ public class GitHubExceptionClassifier {
                     "Unclassified GitHub GraphQL error: errors={}",
                     response.getErrors().size());
         }
-        incrementCounter(result.category());
+        count(result.category());
         return result;
     }
 
@@ -205,6 +185,7 @@ public class GitHubExceptionClassifier {
             case ProviderReply.Throttled throttle -> ClassificationResult.rateLimited(throttle.until(), summary);
             case ProviderReply.NotFound ignored -> ClassificationResult.of(Category.NOT_FOUND, summary);
             case ProviderReply.AuthLost ignored -> ClassificationResult.of(Category.AUTH_ERROR, summary);
+            case ProviderReply.Forbidden ignored -> ClassificationResult.of(Category.FORBIDDEN, summary);
             case ProviderReply.Failed failed ->
                 ClassificationResult.of(
                         switch (failed.kind()) {
@@ -257,7 +238,12 @@ public class GitHubExceptionClassifier {
             return ClassificationResult.rateLimited(throttle.until(), "Provider rate limit");
         }
         var refusal = ProviderReply.refusalOf(e);
-        if (refusal != null) return classifyReply(ProviderReply.signalOf(refusal));
+        if (refusal != null) {
+            var result = classifyReply(ProviderReply.signalOf(refusal));
+            return result.category() == Category.RETRYABLE
+                    ? ClassificationResult.of(Category.UNAVAILABLE, result.message())
+                    : result;
+        }
 
         // Check for WebClient request exceptions (network errors before response)
         if (cause instanceof WebClientRequestException) {
@@ -266,7 +252,7 @@ public class GitHubExceptionClassifier {
 
         // Check for timeout exceptions
         if (isTimeoutException(cause)) {
-            return ClassificationResult.of(Category.RETRYABLE, "Timeout: " + type(cause));
+            return ClassificationResult.of(Category.UNAVAILABLE, "Timeout: " + type(cause));
         }
 
         // Check for network/IO exceptions
@@ -274,9 +260,14 @@ public class GitHubExceptionClassifier {
             return classifyNetworkException(cause);
         }
 
-        // Check for IOException (may indicate network issues)
-        if (cause instanceof IOException) {
-            return ClassificationResult.of(Category.RETRYABLE, "IO error: " + type(cause));
+        // A failed request for a token wraps its outage once more than a failed read.
+        var broken = ProviderReply.causeOf(e, IOException.class);
+        if (broken != null) {
+            return ClassificationResult.of(Category.UNAVAILABLE, "IO error: " + type(broken));
+        }
+        var late = ProviderReply.causeOf(e, TimeoutException.class);
+        if (late != null) {
+            return ClassificationResult.of(Category.UNAVAILABLE, "Timeout: " + type(late));
         }
 
         var fieldFailure = ProviderReply.causeOf(e, FieldAccessException.class);
@@ -286,7 +277,7 @@ public class GitHubExceptionClassifier {
     }
 
     private ClassificationResult classifyNetworkException(Throwable e) {
-        return ClassificationResult.of(Category.RETRYABLE, "Network error: " + type(e));
+        return ClassificationResult.of(Category.UNAVAILABLE, "Network error: " + type(e));
     }
 
     /**
@@ -381,14 +372,8 @@ public class GitHubExceptionClassifier {
         return className.contains("GraphQlTransportException");
     }
 
-    private void incrementCounter(Category category) {
-        switch (category) {
-            case RETRYABLE -> retryableCounter.increment();
-            case RATE_LIMITED -> rateLimitedCounter.increment();
-            case NOT_FOUND -> notFoundCounter.increment();
-            case AUTH_ERROR -> authErrorCounter.increment();
-            case CLIENT_ERROR -> clientErrorCounter.increment();
-            case UNKNOWN -> unknownCounter.increment();
-        }
+    private void count(Category category) {
+        Counter counter = counters.get(category);
+        if (counter != null) counter.increment();
     }
 }

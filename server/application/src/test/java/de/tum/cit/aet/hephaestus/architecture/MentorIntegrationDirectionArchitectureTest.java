@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static com.tngtech.archunit.base.DescribedPredicate.not;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
 
 import org.junit.jupiter.api.Test;
@@ -21,8 +18,7 @@ class MentorIntegrationDirectionArchitectureTest extends HephaestusArchitectureT
         noClasses()
                 .that(MentoringModules.CODE)
                 .should()
-                .dependOnClassesThat(resideInAnyPackage(INTEGRATION_CODE)
-                        .and(not(resideInAPackage(BASE_PACKAGE + ".connections.egress"))))
+                .dependOnClassesThat(resideInAnyPackage(INTEGRATION_CODE))
                 .because("a provider reaches the mentor only through a port in mentor.spi")
                 .check(classes);
     }

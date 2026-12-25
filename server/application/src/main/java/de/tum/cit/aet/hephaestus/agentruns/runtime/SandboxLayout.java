@@ -85,9 +85,9 @@ public final class SandboxLayout {
     public static final String PRACTICE_SCRIPT_PREFIX = WORK_PREFIX + "practice-scripts/";
 
     /**
-     * Workspace-relative prefix of the per-practice inputs: for every assigned practice {@code <slug>.inputs.json}, its frozen scope, standard and previous result
-     * or {@code null}; {@code <slug>.ts} only for a practice that holds its own script. {@code lib/contract.ts} owns
-     * their shape.
+     * Workspace-relative prefix of the per-practice inputs: for every assigned practice {@code <slug>.inputs.json}, its
+     * frozen scope and standard; {@code <slug>.ts} only for a practice that holds its own script. {@code lib/contract.ts}
+     * owns their shape.
      */
     public static final String PRACTICE_SCRIPT_PRACTICES_PREFIX = PRACTICE_SCRIPT_PREFIX + "practices/";
 
@@ -202,10 +202,10 @@ public final class SandboxLayout {
     public static final String RUNTIME_CONTRACT_LABEL = "hephaestus.agent.runtime-contract";
 
     /** Runtime contract required by the staged runners. */
-    public static final int RUNTIME_CONTRACT_VERSION = 20;
+    public static final int RUNTIME_CONTRACT_VERSION = 21;
 
     /** Node major required by the staged runners. */
-    public static final int NODE_MAJOR = 24;
+    public static final int NODE_MAJOR = 26;
 
     /** Pi SDK major required by the staged runners. */
     public static final int PI_SDK_MAJOR = 1;

@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -72,13 +72,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Instant> publicReviewedAt(long workspaceId, UUID reviewId) {
-        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .flatMap(review -> Optional.ofNullable(review.getPublicReviewAt()));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<BigDecimal> budgetUsd(long workspaceId, UUID reviewId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .flatMap(review -> Optional.ofNullable(review.getBudgetUsd()));
@@ -87,29 +80,41 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     @Override
     @Transactional(readOnly = true)
     public Optional<ReviewSnapshot> find(long workspaceId, UUID reviewId) {
-        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId).flatMap(review -> {
-            var ref = items.find(workspaceId, review.getItemId());
-            if (ref.isEmpty()) return Optional.empty();
-            var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId);
-            var pinned = pinned(rows, versionsOf(workspaceId, rows));
-            var eventId = review.getOrigin() == ReviewOrigin.EVENT ? review.getEventId() : null;
-            return Optional.of(new ReviewSnapshot(
-                    reviewId,
-                    workspaceId,
-                    ref.orElseThrow(),
-                    review.getKind(),
-                    review.getItemVersion() == null
-                            ? null
-                            : new ItemVersion(review.getItemVersion(), review.getBaseVersion()),
-                    review.getOrigin(),
-                    review.getRolloutRevision(),
-                    pinned,
-                    eventId,
-                    eventId == null
-                            ? null
-                            : itemRows.event(workspaceId, review.getItemId(), eventId)
-                                    .getEvidenceExpiresAt()));
-        });
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .flatMap(review -> items.find(workspaceId, review.getItemId()).map(item -> snapshot(review, item)));
+    }
+
+    /**
+     * {@link #find}, also for a review whose item was removed. Only the end of such a review may use it, so the shared
+     * query does not offer it.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ReviewSnapshot> findAlsoRemoved(long workspaceId, UUID reviewId) {
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .flatMap(review ->
+                        items.findAlsoRemoved(workspaceId, review.getItemId()).map(item -> snapshot(review, item)));
+    }
+
+    private ReviewSnapshot snapshot(Review review, ItemRef item) {
+        long workspaceId = review.getWorkspaceId();
+        var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, review.getId());
+        var eventId = review.getOrigin() == ReviewOrigin.EVENT ? review.getEventId() : null;
+        return new ReviewSnapshot(
+                review.getId(),
+                workspaceId,
+                item,
+                review.getKind(),
+                review.getItemVersion() == null
+                        ? null
+                        : new ItemVersion(review.getItemVersion(), review.getBaseVersion()),
+                review.getOrigin(),
+                review.getRolloutRevision(),
+                pinned(rows, versionsOf(workspaceId, rows)),
+                eventId,
+                eventId == null
+                        ? null
+                        : itemRows.event(workspaceId, review.getItemId(), eventId)
+                                .getEvidenceExpiresAt());
     }
 
     @Override

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -22,11 +23,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
@@ -39,7 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -57,12 +62,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -113,7 +122,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionService suppression;
 
     @Autowired
-    private PersonDataWriteFence writeFence;
+    private PersonRemovals removals;
 
     @Autowired
     private PersonDataCopyFence copyFence;
@@ -143,7 +152,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private MembershipRepository memberships;
 
     @Autowired
-    private ConversationPersonDataCatalog conversationCatalog;
+    private ConversationToolResultCopyPersonDataCatalog conversationCatalog;
 
     @Autowired
     private PersonDataRegistry registry;
@@ -169,12 +178,19 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private OwnerScope ownerScope;
 
+    @Autowired
+    private ConnectionRepository connections;
+
     /** The developer's workspace and conversation, and the erasure of another member that the test runs. */
     private record Erasure(
             Workspace workspace, Conversation main, PersonDataService service, UUID requestId, long adminId) {}
 
     /** Requests and runs the erasure of the target, whose data a turn's {@code fetch_context} copies. */
     private Erasure requestErasure(PersonDataContributor source) {
+        return requestErasure(source, false);
+    }
+
+    private Erasure requestErasure(PersonDataContributor source, boolean targetLeft) {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://heph-erasure.example.test"));
@@ -183,6 +199,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ask-erasure"));
         membership(workspace, target);
         membership(workspace, developer);
+        if (targetLeft)
+            jdbc.update(
+                    "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                    workspace.getId(),
+                    accountFor(target));
         Conversation main = conversations.findOrCreateMain(workspace.getId(), accountFor(developer));
         var administrator = new Account("Administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
@@ -255,8 +276,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldEraseTheSummaryInAnotherPersonsConversationThatCoversACopyOfTheErasedPersonsData() {
+    /** With {@code upgraded}, an earlier release stored the output, and the upgrade converts both rows before the resume. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheSummaryInAnotherPersonsConversationThatCoversACopyOfTheErasedPersonsData(boolean upgraded)
+            throws Exception {
         Erasure erasure = requestErasure(sourceThatFailsOnce());
         ConversationTurn turn = ask(erasure.workspace(), erasure.main(), "Who reviews the API?");
         end(turn, "Alex does.");
@@ -277,6 +301,23 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                         null,
                         null,
                         null));
+        if (upgraded) {
+            jdbc.update(
+                    "UPDATE conversation_entry SET payload = jsonb_set(payload, '{message,content,0,text}', ?::jsonb)"
+                            + " WHERE id = ?",
+                    "\"Target's open review\"",
+                    copy.getId());
+            convertStoredOutputs();
+            assertThat(jdbc.queryForObject(
+                            "SELECT bool_and(redacted_at IS NULL AND payload::text NOT LIKE ?) FROM conversation_entry"
+                                    + " WHERE id IN (?, ?)",
+                            Boolean.class,
+                            "%Target's open review%",
+                            copy.getId(),
+                            summary.getId()))
+                    .as("the upgrade converted both rows and redacted none")
+                    .isTrue();
+        }
         events.clear();
 
         run(erasure);
@@ -302,6 +343,20 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                         Boolean.class,
                         copy.getId()))
                 .isTrue();
+    }
+
+    /** Runs the statements of the upgrade that converts the stored outputs and summaries (ADR 0154, decision 5). */
+    private void convertStoredOutputs() throws Exception {
+        var changelog = new PathMatchingResourcePatternResolver()
+                .getResources("classpath:db/changelog/next/*-refactor-stored-outputs-become-notes.xml");
+        assertThat(changelog).hasSize(1);
+        var statements = Pattern.compile("<sql splitStatements=\"false\"><!\\[CDATA\\[(.*?)]]>", Pattern.DOTALL)
+                .matcher(changelog[0].getContentAsString(StandardCharsets.UTF_8))
+                .results()
+                .map(statement -> statement.group(1))
+                .toList();
+        assertThat(statements).hasSize(2);
+        statements.forEach(jdbc::execute);
     }
 
     /** The developer's own erasure: a turn that runs meanwhile stores nothing, and the conversation goes. */
@@ -379,6 +434,79 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 });
     }
 
+    /** The Slack retention erased the tool result, and the answer after it still holds what the result copied. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheAnswerAfterAToolResultThatTheRetentionErased(boolean personLeft) {
+        Erasure erasure = requestErasure(sourceThatFailsOnce(), personLeft);
+        ConversationTurn turn = ask(erasure.workspace(), erasure.main(), "Who reviews the API?");
+        end(turn, "Alex reviews it.");
+        endRetentionOf(erasure.workspace(), turn);
+
+        run(erasure);
+
+        assertThat(answersOf(erasure.workspace(), turn))
+                .isNotEmpty()
+                .allSatisfy(answer -> assertThat(answer.isRedacted()).isTrue());
+        assertThat(ConversationLedgerFixtures.turnEntries(
+                        entityManager, erasure.workspace().getId(), turn.getId()))
+                .filteredOn(entry -> entry.getKind() == ConversationEntry.Kind.USER)
+                .singleElement()
+                .satisfies(question -> assertThat(question.isRedacted()).isFalse());
+    }
+
+    /**
+     * The retention deleted the thread too, so no row says who wrote in the channel. A person known only from Slack is
+     * then erased in each workspace that read a channel of their Slack, and in no other.
+     */
+    @ParameterizedTest
+    @CsvSource({"T-ERASED, ACTIVE, true", "T-ERASED, PENDING, false", "T-OTHER, ACTIVE, false"})
+    void shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead(String teamId, String state, boolean erased) {
+        Erasure earlier = requestErasure(sourceThatFailsOnce());
+        run(earlier);
+        Workspace workspace = earlier.workspace();
+        ConversationTurn turn = ask(workspace, earlier.main(), "What did the channel say?");
+        end(turn, "Alex wrote about the API.");
+        endRetentionOf(workspace, turn);
+        // A disconnect deletes the channel rows and keeps the consent history.
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(connection);
+        jdbc.update(
+                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                        + " VALUES (?, 'C-ERASED', ?, now())",
+                workspace.getId(),
+                state);
+        var slack = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
+        var identities = List.of(new PersonIdentity(Objects.requireNonNull(slack.getId()), "U-ERASED", "T-ERASED"));
+        UUID requestId = Objects.requireNonNull(
+                        transaction().execute(status -> earlier.service().preview(earlier.adminId(), null, identities)))
+                .request()
+                .getId();
+
+        run(new Erasure(workspace, earlier.main(), earlier.service(), requestId, earlier.adminId()));
+
+        assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(answersOf(workspace, turn))
+                .isNotEmpty()
+                .allSatisfy(answer -> assertThat(answer.isRedacted()).isEqualTo(erased));
+    }
+
+    /** As the Slack retention does: the result is erased, and the answers after it stay. */
+    private void endRetentionOf(Workspace workspace, ConversationTurn turn) {
+        entryService.redactCopyingToolResults(workspace.getId(), null, null);
+        assertThat(toolResultOf(workspace, turn).isRedacted()).isTrue();
+        assertThat(answersOf(workspace, turn))
+                .isNotEmpty()
+                .allSatisfy(answer -> assertThat(answer.isRedacted()).isFalse());
+    }
+
+    private List<ConversationEntry> answersOf(Workspace workspace, ConversationTurn turn) {
+        return ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId()).stream()
+                .filter(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
+                .toList();
+    }
+
     /**
      * #5238: the erasure selects only the workspaces where the person's data is. A turn of another workspace that runs
      * across it ends and keeps what it wrote.
@@ -407,11 +535,13 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 .anySatisfy(entry -> assertThat(entry.getText()).contains("Sam does."));
     }
 
-    @Test
-    void shouldExpireTheReadyExportOfAConversationTheErasureRedactsAndKeepAnUnrelatedOne() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldExpireTheReadyExportOfAConversationTheErasureRedactsAndKeepAnUnrelatedOne(boolean afterRetention) {
         Erasure erasure = requestErasure(sourceThatFailsOnce());
         ConversationTurn turn = ask(erasure.workspace(), erasure.main(), "Who reviews the API?");
         end(turn, "Alex reviews it.");
+        if (afterRetention) endRetentionOf(erasure.workspace(), turn);
         long developer = erasure.main().getAccountId();
         long unrelated = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Unrelated")).getId());
@@ -710,15 +840,12 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataService serviceWith(PersonDataContributor source) {
-        PersonDataContributor toolResults = conversationCatalog.contributors().stream()
-                .filter(store -> store.store().equals(ConversationEntryRepository.COPIES_PERSON_DATA_STORE))
-                .findFirst()
-                .orElseThrow();
+        PersonDataContributor toolResults = conversationCatalog.contributors().getFirst();
         return new PersonDataService(
                 new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
                 new PersonDataRegistry(List.of(new ErasureSteps(List.of(source, toolResults)))),
                 requests,
-                new PersonDataErasureHold(suppression, writeFence, copyFence, mock(AdministratorWorkspaceHold.class)),
+                new PersonDataErasureHold(suppression, removals, copyFence, mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
                 transactions,
                 mapper,
@@ -732,17 +859,15 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     /** The account linked to the user's provider identity, so an erasure by that identity resolves it. */
     private long accountFor(User user) {
         var existing = links.findActiveByProviderSubject(
-                Objects.requireNonNull(user.getProvider().getId()),
-                user.getNativeId().toString(),
-                null);
+                user.getProviderId(), user.getNativeId().toString(), null);
         if (existing.isPresent())
             return Objects.requireNonNull(existing.get().getAccount().getId());
         var account = accounts.saveAndFlush(new Account(user.getLogin()));
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(Objects.requireNonNull(user.getProvider().getId()));
+        link.setProviderId(user.getProviderId());
         link.setProviderUserKey(user.getNativeId().toString());
-        link.setTeamKey("");
+        link.setProviderTeamId("");
         links.saveAndFlush(link);
         return Objects.requireNonNull(account.getId());
     }

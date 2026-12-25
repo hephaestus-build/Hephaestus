@@ -14,6 +14,7 @@ public enum CandidateRefusal {
     MET_COVERAGE_INCOMPLETE("met_coverage_incomplete"),
     COVERAGE_INCONSISTENT("coverage_inconsistent"),
     EXAMPLE_OUTCOME_MISMATCH("example_outcome_mismatch"),
+    /** Admission leaves out such an example and refuses nothing for it; reviews of older servers stored this reason. */
     EXAMPLE_OVERLAPS_PROBLEM("example_overlaps_problem"),
     BASIS_CITATION_OUT_OF_RANGE("basis_citation_out_of_range"),
     DUPLICATE_PROBLEM_KEY("duplicate_problem_key"),
@@ -30,7 +31,8 @@ public enum CandidateRefusal {
     UNDECLARED_SOURCE_CITED("undeclared_source_cited"),
     UNFINISHED_RUN_CITED("unfinished_run_cited"),
     CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved"),
-    MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture");
+    MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture"),
+    PROBLEM_UNCONFIRMED("problem_unconfirmed");
 
     private static final Set<String> WIRE_VALUES =
             Arrays.stream(values()).map(CandidateRefusal::wireValue).collect(Collectors.toUnmodifiableSet());
@@ -44,6 +46,11 @@ public enum CandidateRefusal {
     @JsonValue
     public String wireValue() {
         return wireValue;
+    }
+
+    /** The stored reasons of every candidate refusal. */
+    public static Set<String> wireValues() {
+        return WIRE_VALUES;
     }
 
     /** Whether {@code reason} is the stored reason of a candidate refusal. */

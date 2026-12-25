@@ -1,0 +1,115 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Gives a workspace its source-control connection, in the transaction of the caller. */
+@Component
+@RequiredArgsConstructor
+public class ConnectionProvisioner implements ConnectionProvisioning {
+    private final ConnectionRepository connectionRepository;
+    private final ConnectionLifecycle connectionLifecycle;
+    private final StoreCredential credentials;
+    private final SourceProviderNamespaces sourceNamespaces;
+    private final ProviderResourceAdoption adoption;
+    private final WorkspaceNamespaceErasure namespaces;
+    private final NamespaceErasureConnectionRepository erasedAtPurge;
+
+    @Override
+    @Transactional
+    public void withToken(
+            long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId) {
+        if (token.isBlank()) throw new IllegalArgumentException("A connection by token needs the token");
+        var cause = new Cause(
+                "PAT_PROVISIONED",
+                "SYSTEM",
+                "connection-provisioner",
+                correlationId,
+                "Provisioned PAT connection on workspace creation");
+        var credential = new BearerToken(token, null);
+        // An activation takes the same locks in this order.
+        sourceNamespaces.holdBeforeConnection();
+        adoption.requireAdoptable(new ConnectionTarget(config.kind(), workspaceId, null), config, credential);
+        Connection fresh = new Connection(workspaceId, config.kind(), config);
+        fresh.setDisplayName(displayName);
+        Connection connection = connectionLifecycle.connectNew(connectionRepository.save(fresh), cause);
+        credentials.store(connection, credential, cause);
+    }
+
+    @Override
+    @Transactional
+    public void withInstallation(
+            long workspaceId, ConnectionConfig config, @Nullable String displayName, String correlationId) {
+        IntegrationKind kind = config.kind();
+        String installationId = Objects.requireNonNull(config.providerAccountId());
+        String actor = kind.name().toLowerCase(Locale.ROOT) + "-install-" + installationId;
+        // It may retire one connection and then activate this one, which registers its namespace.
+        sourceNamespaces.holdBeforeConnection();
+        adoption.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, null);
+
+        for (Connection other : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
+                workspaceId, ConnectionState.ACTIVE, List.of(kind))) {
+            if (installationId.equals(other.getProviderAccountId())) continue;
+            connectionLifecycle.replace(
+                    other,
+                    new Cause(
+                            "REPLACED_BY_INSTALL",
+                            "SYSTEM",
+                            actor,
+                            correlationId + "-retire-" + other.getId(),
+                            "Replaced by app installation " + installationId));
+        }
+
+        Connection connection = connectionRepository
+                .findByProviderAccount(workspaceId, kind, installationId)
+                .orElseGet(() -> {
+                    Connection fresh = new Connection(workspaceId, kind, config);
+                    fresh.setDisplayName(displayName);
+                    return connectionRepository.save(fresh);
+                });
+        // The account can have a new name since the first bind.
+        if (displayName != null && !displayName.isBlank() && !displayName.equals(connection.getDisplayName())) {
+            connection.setDisplayName(displayName);
+            connection = connectionRepository.save(connection);
+        }
+
+        if (connection.getState() == ConnectionState.ACTIVE) return;
+        // A connection that ended is refused, and the refusal rolls back what the caller wrote for the bind.
+        connectionLifecycle.connectNew(
+                connection,
+                new Cause(
+                        "INSTALL_BIND",
+                        kind.name() + "_WEBHOOK",
+                        actor,
+                        correlationId,
+                        "Linked workspace to app installation " + installationId));
+    }
+
+    /** Makes the record of {@link ErasedNamespaces}, which only a server has, so it is written here again. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void leaveLoginToPurge(long workspaceId, IntegrationKind kind) {
+        if (namespaces
+                .lock(workspaceId)
+                .filter(WorkspaceNamespaceErasure.State::personal)
+                .isEmpty()) return;
+        namespaces.markPending(workspaceId);
+        erasedAtPurge.awaitPurge(
+                workspaceId,
+                connectionRepository.findByWorkspaceIdAndKind(workspaceId, kind).stream()
+                        .map(Connection::getId)
+                        .toArray(Long[]::new));
+    }
+}

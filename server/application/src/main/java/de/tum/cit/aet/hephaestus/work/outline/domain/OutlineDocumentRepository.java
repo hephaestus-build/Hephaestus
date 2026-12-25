@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAccess;
 import java.time.Instant;
 import java.util.Collection;
@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,29 +21,20 @@ import org.springframework.transaction.annotation.Transactional;
  * predicate the tenancy {@code StatementInspector} requires.
  */
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
-    /** AI readers exclude controlled native creator, editor and collaborator identities. Mirror writes do not. */
+    /**
+     * AI readers exclude the documents that a person with No AI created, edited or worked on. Mirror writes do not. The
+     * choice counts at each address of the person's team. Without a team ID, it counts only at the linked address. The
+     * caller asks {@code OutlineSources} for the active connection first and passes it as {@code source}. Without one,
+     * nothing may be read.
+     */
     String PERSON_PROJECTION_GUARD = """
-            AND EXISTS (SELECT 1 FROM Connection active WHERE active.id=d.connectionId AND active.workspace.id=:workspaceId
-              AND active.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.OUTLINE
-              AND active.state=de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE)
-            AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider p, Connection c, Account a
-              WHERE i.providerId=p.id AND i.account.id=a.id AND c.id=d.connectionId AND c.workspace.id=:workspaceId
-                AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.OUTLINE
-                AND p.outlineOrigin=c.outlineOrigin
-                AND i.teamKey=COALESCE(c.instanceKey,'')
-                AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI
-                AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
-                  OR FUNCTION('jsonb_exists',d.collaboratorSubjects,i.providerUserKey)=TRUE))
-        """;
-
-    String PERSON_PROJECTION_SQL_GUARD = """
-            AND EXISTS (SELECT 1 FROM connection active WHERE active.id=d.connection_id AND active.workspace_id=:workspaceId
-              AND active.kind='OUTLINE' AND active.state='ACTIVE')
-            AND NOT EXISTS (SELECT 1 FROM identity i JOIN identity_provider p ON i.provider_id=p.id
-              JOIN account a ON a.id=i.account_id JOIN connection c ON c.id=d.connection_id AND c.workspace_id=:workspaceId
-              WHERE p.type='OUTLINE' AND p.outline_origin=c.outline_origin AND i.team_key=COALESCE(c.instance_key,'')
-                AND a.ai_choice='NO_AI' AND (i.provider_user_key=d.created_by_subject OR i.provider_user_key=d.updated_by_subject
-                  OR jsonb_exists(d.collaborator_subjects,i.provider_user_key)))
+            AND d.connection_id=:#{#source.connectionId()}
+            AND NOT EXISTS (SELECT 1 FROM person_view p
+              WHERE p.refuses_ai AND p.outline_origin IS NOT NULL
+                AND p.provider_team_id=:#{#source.providerTeamId()}
+                AND (p.provider_team_id<>'' OR p.outline_origin=:#{#source.origin()})
+                AND (p.provider_user_key=d.created_by_subject OR p.provider_user_key=d.updated_by_subject
+                  OR jsonb_exists(d.collaborator_subjects,p.provider_user_key)))
         """;
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
@@ -50,6 +42,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     boolean existsByWorkspaceIdAndIdAndDeletedAtIsNull(Long workspaceId, Long id);
 
     boolean existsByWorkspaceIdAndIdAndDeletedAtIsNotNull(Long workspaceId, Long id);
+
+    boolean existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(Long workspaceId, Long id);
 
     long deleteByWorkspaceId(Long workspaceId);
 
@@ -88,8 +82,11 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             nativeQuery = true)
     List<Long> lockIdsOfWorkspace(@Param("workspaceId") long workspaceId);
 
-    /** Hard-deletes these mirrored rows: an erasure removes the bodies, it does not tombstone them. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    /**
+     * Hard-deletes these mirrored rows: an erasure removes the bodies, it does not tombstone them. It must not clear
+     * the persistence context, because a workspace purge goes on to change the workspace it loaded.
+     */
+    @Modifying(flushAutomatically = true)
     @Query(
             value =
                     "DELETE FROM outline_document WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
@@ -126,25 +123,30 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("documentId") String documentId);
 
     /** A bounded page of the workspace's mirrored documents: live rows first, most-recently-updated first within each group. */
-    @Query("SELECT d FROM OutlineDocument d WHERE d.workspaceId = :workspaceId "
+    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
             + PERSON_PROJECTION_GUARD
-            + "ORDER BY d.deletedAt ASC NULLS FIRST, d.outlineUpdatedAt DESC NULLS LAST, d.id ASC")
-    List<OutlineDocument> findForProjection(@Param("workspaceId") long workspaceId, Pageable pageable);
+            + "ORDER BY d.deleted_at ASC NULLS FIRST, d.outline_updated_at DESC NULLS LAST, d.id ASC")
+    List<OutlineDocument> findForProjection(
+            @Param("workspaceId") long workspaceId, @Param("source") OutlineSource source, Pageable pageable);
 
     /**
      * The linked-document lookup: matches reference tokens against either the document id or the slug, so a raw id
      * or a URL's trailing segment both resolve.
      */
-    @Query(
-            "SELECT d FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND (d.documentId IN :refs OR d.slug IN :refs) "
+    @NativeQuery(
+            "SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId AND (d.document_id IN (:refs) OR d.slug IN (:refs)) "
                     + PERSON_PROJECTION_GUARD)
     List<OutlineDocument> findByWorkspaceIdAndReferenceIn(
-            @Param("workspaceId") long workspaceId, @Param("refs") Collection<String> refs);
+            @Param("workspaceId") long workspaceId,
+            @Param("source") OutlineSource source,
+            @Param("refs") Collection<String> refs);
 
-    @Query("SELECT d FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.id=:documentId "
+    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:documentId "
             + PERSON_PROJECTION_GUARD)
     Optional<OutlineDocument> findByWorkspaceIdAndIdForProjection(
-            @Param("workspaceId") long workspaceId, @Param("documentId") long documentId);
+            @Param("workspaceId") long workspaceId,
+            @Param("source") OutlineSource source,
+            @Param("documentId") long documentId);
 
     @Query(
             "SELECT new de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAccess(d.workspaceId,d.id,d.connectionId,d.createdBySubject,d.updatedBySubject,d.collaboratorSubjects,d.deletedAt) FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.id=:documentId")
@@ -176,11 +178,14 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Query(
             value =
                     "SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
-                            + PERSON_PROJECTION_SQL_GUARD
+                            + PERSON_PROJECTION_GUARD
                             + "AND deleted_at IS NULL AND body_markdown IS NOT NULL AND to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)) @@ websearch_to_tsquery('simple', :query) ORDER BY ts_rank(to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)), websearch_to_tsquery('simple', :query)) DESC, outline_updated_at DESC NULLS LAST, id ASC LIMIT :limit",
             nativeQuery = true)
     List<OutlineDocument> searchByRelevance(
-            @Param("workspaceId") long workspaceId, @Param("query") String query, @Param("limit") int limit);
+            @Param("workspaceId") long workspaceId,
+            @Param("source") OutlineSource source,
+            @Param("query") String query,
+            @Param("limit") int limit);
 
     /**
      * Staleness drop: delete every tombstoned row whose {@code deleted_at} is older than {@code cutoff} for
@@ -224,7 +229,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * {@code body_evicted_at} for the given rows. {@code content_hash} is deliberately KEPT so the
      * unchanged-check still holds — an evicted-but-unmodified document is not re-exported (and
      * re-evicted) on every pass; the body comes back only when upstream changes or a targeted refresh
-     * asks for it. Returns rows affected.
+     * asks for it. {@code version} moves, because another writer shares the connection with this one: an update that
+     * loaded the row before fails instead of writing the body back. Returns rows affected.
      *
      * <p>Callers must chunk {@code ids} (the retention service does, at
      * {@code OutlineMirrorRetentionService#EVICTION_BATCH_SIZE}): every id is one bind parameter in the
@@ -234,7 +240,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Transactional
     @Query(
             value =
-                    "UPDATE outline_document SET body_markdown = NULL, body_evicted_at = now() WHERE workspace_id = :workspaceId AND id IN (:ids)",
+                    "UPDATE outline_document SET body_markdown = NULL, body_evicted_at = now(), version = version + 1 WHERE workspace_id = :workspaceId AND id IN (:ids)",
             nativeQuery = true)
     int evictBodies(@Param("workspaceId") long workspaceId, @Param("ids") List<Long> ids);
 
@@ -257,45 +263,14 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         String getCollectionName();
     }
 
-    interface PersonSourceIdentityRow {
-        long getProviderId();
-
-        String getSubject();
-
-        String getTeamId();
-    }
-
-    @WorkspaceAgnostic("Instance-admin person selection pins the Outline provider and subject across workspaces")
+    /** The documents of one connection that this person created, edited or worked on. */
     @Query(value = """
-        SELECT d.id AS id, d.workspace_id AS workspaceId, c.outline_origin AS origin, COALESCE(c.instance_key,'') AS team
-        FROM outline_document d JOIN connection c ON c.id=d.connection_id AND c.workspace_id=d.workspace_id
-        JOIN identity_provider p ON p.type='OUTLINE' AND p.outline_origin=c.outline_origin
-        WHERE p.id=:providerId AND c.kind='OUTLINE'
+        SELECT d.id FROM outline_document d
+        WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId
           AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR jsonb_exists(d.collaborator_subjects,:subject))
-          AND :teamId""" + OutlinePersonTeam.SQL_MATCH, nativeQuery = true)
-    List<PersonSourceDocument> findPersonSourceIds(
-            @Param("providerId") long providerId, @Param("subject") String subject, @Param("teamId") String teamId);
-
-    interface PersonSourceDocument {
-        long getId();
-
-        long getWorkspaceId();
-
-        String getOrigin();
-
-        String getTeam();
-    }
-
-    @Query(value = """
-        SELECT DISTINCT p.id AS providerId,authors.subject AS subject,COALESCE(c.instance_key,'') AS teamId
-                FROM outline_document d JOIN connection c ON c.id=d.connection_id AND c.workspace_id=d.workspace_id
-                JOIN identity_provider p ON p.type='OUTLINE' AND p.outline_origin=c.outline_origin
-                CROSS JOIN LATERAL (
-                    SELECT d.created_by_subject AS subject UNION SELECT d.updated_by_subject
-                    UNION SELECT jsonb_array_elements_text(COALESCE(d.collaborator_subjects,'[]'::jsonb))
-                ) authors
-                 WHERE d.workspace_id=:workspaceId AND d.id=:documentId AND authors.subject IS NOT NULL AND authors.subject<>''
         """, nativeQuery = true)
-    List<PersonSourceIdentityRow> findPersonSourceIdentities(
-            @Param("workspaceId") long workspaceId, @Param("documentId") long documentId);
+    List<Long> findIdsOfPerson(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("subject") String subject);
 }

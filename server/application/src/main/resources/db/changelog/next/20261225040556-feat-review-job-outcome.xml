@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798124681525-1" author="hephaestus">
+        <comment>A review job stores in columns why it ended (outcome) and how a measurement ended that did not complete (measured_status, measured_error). Columns without a default rewrite no row, and NOT VALID adds the checks without a table scan. The lock timeout fails the step fast behind a long transaction, so that it can run again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job
+    ADD COLUMN IF NOT EXISTS outcome varchar(32),
+    ADD COLUMN IF NOT EXISTS measured_status varchar(20),
+    ADD COLUMN IF NOT EXISTS measured_error text,
+    DROP CONSTRAINT IF EXISTS ck_review_job_outcome,
+    DROP CONSTRAINT IF EXISTS ck_review_job_measured_status,
+    DROP CONSTRAINT IF EXISTS ck_review_job_measured_error,
+    ADD CONSTRAINT ck_review_job_outcome CHECK (outcome IS NULL OR outcome IN ('WORKSPACE_REFUSED', 'INSUFFICIENT_EVIDENCE', 'COMPOSITION_UNCONFIRMED', 'PROVIDER_UNAVAILABLE', 'AUTHORITY_CHANGED', 'PRACTICES_DISABLED', 'TEAM_AI_NOT_PERMITTED')) NOT VALID,
+    ADD CONSTRAINT ck_review_job_measured_status CHECK (measured_status IS NULL OR measured_status IN ('FAILED', 'TIMED_OUT')) NOT VALID,
+    ADD CONSTRAINT ck_review_job_measured_error CHECK (measured_error IS NULL OR measured_status IS NOT NULL) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job
+    DROP COLUMN measured_error,
+    DROP COLUMN measured_status,
+    DROP COLUMN outcome;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798124681525-2" author="hephaestus">
+        <comment>The keys outcome and measured of the job's output move to the columns, and an output with nothing left becomes NULL. Only rows with one of the two keys change, so a second run changes nothing. No released server wrote another value than the ones below, and such a row does not stop the upgrade. An unknown outcome and a measured that is not an object become NULL, because no reader matched them. A measured object without a known status becomes FAILED, because the measurement ran and did not complete. An error that is not text becomes NULL. The rollback writes the two keys back from the columns; the malformed values do not come back.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE public.review_job
+SET outcome = CASE WHEN output ->> 'outcome' IN ('WORKSPACE_REFUSED', 'INSUFFICIENT_EVIDENCE', 'COMPOSITION_UNCONFIRMED', 'PROVIDER_UNAVAILABLE', 'AUTHORITY_CHANGED', 'PRACTICES_DISABLED', 'TEAM_AI_NOT_PERMITTED') THEN output ->> 'outcome' END,
+    measured_status = CASE
+        WHEN jsonb_typeof(output -> 'measured') IS DISTINCT FROM 'object' THEN NULL
+        WHEN output #>> '{measured,status}' = 'TIMED_OUT' THEN 'TIMED_OUT'
+        ELSE 'FAILED' END,
+    measured_error = CASE WHEN jsonb_typeof(output #> '{measured,error}') = 'string' THEN output #>> '{measured,error}' END,
+    output = NULLIF(output - 'outcome' - 'measured', '{}'::jsonb)
+WHERE output -> 'outcome' IS NOT NULL OR output -> 'measured' IS NOT NULL;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+UPDATE public.review_job
+SET output = COALESCE(output, '{}'::jsonb)
+        || CASE WHEN outcome IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('outcome', outcome) END
+        || CASE WHEN measured_status IS NULL THEN '{}'::jsonb
+                ELSE jsonb_build_object('measured', jsonb_build_object('status', measured_status, 'error', measured_error)) END,
+    outcome = NULL,
+    measured_status = NULL,
+    measured_error = NULL
+WHERE outcome IS NOT NULL OR measured_status IS NOT NULL;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798124681525-3" author="hephaestus">
+        <comment>Validation reads every row without blocking reads or writes.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job
+    VALIDATE CONSTRAINT ck_review_job_outcome,
+    VALIDATE CONSTRAINT ck_review_job_measured_status,
+    VALIDATE CONSTRAINT ck_review_job_measured_error;
+        ]]></sql>
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -3,12 +3,16 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.HttpMessageWriter;
@@ -32,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
  * a context never read each other's comments. A document it has no answer for fails as a GraphQL error, as a
  * refusing provider does.
  */
-public final class ScriptedGitHub implements ExchangeFunction {
+public final class ScriptedGitHub {
 
     private static final Pattern OPERATION = Pattern.compile("^\\s*(?:query|mutation)\\s+(\\w+)", Pattern.MULTILINE);
 
@@ -44,6 +48,14 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private final Map<String, Long> restoreRepositories = new ConcurrentHashMap<>();
     private final Map<String, Long> personComments = new ConcurrentHashMap<>();
     private final Map<String, String> lostAnswers = new ConcurrentHashMap<>();
+    private final Set<String> refusedTokens = ConcurrentHashMap.newKeySet();
+    private final Set<Long> readableRepositories = ConcurrentHashMap.newKeySet();
+    private final Set<String> people = ConcurrentHashMap.newKeySet();
+    private final Set<String> unknownAccounts = ConcurrentHashMap.newKeySet();
+    private final Map<Long, String> accounts = new ConcurrentHashMap<>();
+    private final Map<String, Project> projects = new ConcurrentHashMap<>();
+
+    private record Project(long id, String issueTitle) {}
 
     private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
         PendingReview withBody(String edited) {
@@ -99,6 +111,16 @@ public final class ScriptedGitHub implements ExchangeFunction {
         lostAnswers.put(pullRequest(nameWithOwner, number), operation);
     }
 
+    /** GitHub answers every request that carries this token with 401, as it does for a revoked one. */
+    public void refuseToken(String token) {
+        refusedTokens.add("Bearer " + token);
+    }
+
+    /** Every accepted token reads this repository. GitHub names every other one as missing. */
+    public void readableRepository(long repositoryId) {
+        readableRepositories.add(repositoryId);
+    }
+
     public void restoreRepository(String nameWithOwner, long repositoryId) {
         restoreRepositories.put(nameWithOwner, repositoryId);
     }
@@ -108,23 +130,95 @@ public final class ScriptedGitHub implements ExchangeFunction {
         return "PR_" + nameWithOwner + "#" + number;
     }
 
-    /**
-     * GitHub's REST budget endpoint, which the provider asks once per scope before its first GraphQL call. It
-     * answers that request alone and passes every other one on.
-     */
-    public ExchangeFilterFunction restRateLimit() {
-        return (request, next) -> request.url().getHost().equals("api.github.com")
-                        && request.url().getPath().equals("/rate_limit")
-                ? Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                        .body(json.writeValueAsString(Map.of(
-                                "resources", Map.of("graphql", Map.of("limit", 5000, "remaining", 5000, "reset", 0)))))
-                        .build())
-                : next.exchange(request);
+    /** GitHub names this account as a person. It names every other one as an organization. */
+    public void person(String login) {
+        people.add(login);
     }
 
-    @Override
-    public Mono<ClientResponse> exchange(ClientRequest request) {
+    /** GitHub has no account with this name. */
+    public void unknownAccount(String login) {
+        unknownAccounts.add(login);
+    }
+
+    /** GitHub knows this account by this login from now on, and by no earlier one. */
+    public void account(long id, String login) {
+        accounts.put(id, login);
+    }
+
+    /** GitHub no longer has an account with this ID. */
+    public void deleteAccount(long id) {
+        accounts.remove(id);
+    }
+
+    /** Every accepted token reads this repository with its one open issue and no pull request. */
+    public void repository(String nameWithOwner, long id, String issueTitle) {
+        projects.put(nameWithOwner, new Project(id, issueTitle));
+    }
+
+    /**
+     * Answers the GraphQL endpoint, and the REST reads that check a token: its account, the account of a workspace, and
+     * a monitored repository. Every other request passes on.
+     */
+    public ExchangeFilterFunction answers() {
+        return (request, next) -> {
+            // A client that names its server later gives an address without a host here.
+            if (!"api.github.com".equals(request.url().getHost())) return next.exchange(request);
+            String path = request.url().getPath();
+            if (path.equals("/graphql")) return exchange(request);
+            String authorization = request.headers().getFirst(HttpHeaders.AUTHORIZATION);
+            boolean checksToken =
+                    path.matches("/user(/\\d+)?") || path.startsWith("/users/") || path.matches("/repositories/\\d+");
+            if (!checksToken || authorization == null) return next.exchange(request);
+            if (refusedTokens.contains(authorization)) return empty(HttpStatus.UNAUTHORIZED);
+            if (path.equals("/user")) return ok(Map.of("id", 1, "type", "User"));
+            if (path.startsWith("/user/")) {
+                long id = Long.parseLong(path.substring("/user/".length()));
+                String login = accounts.get(id);
+                return login == null
+                        ? empty(HttpStatus.NOT_FOUND)
+                        : ok(Map.of("id", id, "login", login, "type", "Organization"));
+            }
+            if (path.startsWith("/users/")) {
+                String login = path.substring("/users/".length());
+                if (unknownAccounts.contains(login)) return empty(HttpStatus.NOT_FOUND);
+                long id = accounts.entrySet().stream()
+                        .filter(account -> account.getValue().equals(login))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(9_000L);
+                return ok(Map.of("id", id, "type", people.contains(login) ? "User" : "Organization"));
+            }
+            long repositoryId = Long.parseLong(path.substring("/repositories/".length()));
+            return readableRepositories.contains(repositoryId)
+                    ? ok(Map.of("id", repositoryId))
+                    : empty(HttpStatus.NOT_FOUND);
+        };
+    }
+
+    /** The client of the application with the answers of one test in place of this script. */
+    public static HttpGraphQlClient answering(HttpGraphQlClient client, ExchangeFunction github) {
+        // The first filter of the client puts in the token. The script comes after it.
+        return client.mutate()
+                .webClient(builder ->
+                        builder.filters(filters -> filters.add(1, (request, next) -> github.exchange(request))))
+                .build();
+    }
+
+    private Mono<ClientResponse> ok(Map<String, Object> body) {
+        return Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                .body(json.writeValueAsString(body))
+                .build());
+    }
+
+    private static Mono<ClientResponse> empty(HttpStatus status) {
+        return Mono.just(ClientResponse.create(status).build());
+    }
+
+    private Mono<ClientResponse> exchange(ClientRequest request) {
+        if (refusedTokens.contains(
+                Objects.requireNonNullElse(request.headers().getFirst(HttpHeaders.AUTHORIZATION), "")))
+            return empty(HttpStatus.UNAUTHORIZED);
         return body(request).map(body -> {
             JsonNode document = json.readTree(body);
             var matcher = OPERATION.matcher(document.path("query").asString());
@@ -143,6 +237,9 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private Object answer(String operation, JsonNode variables) {
         return switch (operation) {
             case "WorkDeliveryMarkerPage" -> restorePage(variables);
+            case "GetRepository", "GetRepositoryIssueCount", "GetRepositoryIssues" -> project(path(variables));
+            case "GetRepositoryPullRequestLatestUpdate" ->
+                data(Map.of("repository", Map.of("pullRequests", Map.of("totalCount", 0, "nodes", List.of()))));
             case "GetPullRequestNodeId" ->
                 data(Map.of(
                         "repository",
@@ -245,6 +342,54 @@ public final class ScriptedGitHub implements ExchangeFunction {
             }
             default -> Map.of("errors", List.of(Map.of("message", "Unscripted GitHub document " + operation)));
         };
+    }
+
+    private Object project(String path) {
+        Project project = projects.get(path);
+        if (project == null) return Map.of("errors", List.of(Map.of("message", "Unscripted GitHub repository")));
+        String url = "https://github.com/" + path;
+        var issue = Map.of(
+                "__typename",
+                "Issue",
+                "id",
+                "I_" + project.id(),
+                "fullDatabaseId",
+                Long.toString(project.id() + 1),
+                "number",
+                1,
+                "title",
+                project.issueTitle(),
+                "state",
+                "OPEN",
+                "url",
+                url + "/issues/1",
+                "createdAt",
+                "2026-01-01T00:00:00Z",
+                "updatedAt",
+                "2026-01-01T00:00:00Z");
+        return data(Map.of(
+                "repository",
+                Map.of(
+                        "id",
+                        "R_" + project.id(),
+                        "databaseId",
+                        project.id(),
+                        "name",
+                        path.substring(path.indexOf('/') + 1),
+                        "nameWithOwner",
+                        path,
+                        "url",
+                        url,
+                        "visibility",
+                        "PRIVATE",
+                        "isPrivate",
+                        true,
+                        "isArchived",
+                        false,
+                        "isDisabled",
+                        false,
+                        "issues",
+                        Map.of("totalCount", 1, "nodes", List.of(issue), "pageInfo", Map.of("hasNextPage", false)))));
     }
 
     private Object restorePage(JsonNode variables) {

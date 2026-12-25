@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -18,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -166,15 +166,15 @@ public class GitLabPullRequestReviewThreadProcessor {
      *
      * @param data the discussion-level data (global ID, resolution state, file position, timestamp)
      * @param pr the parent pull request
-     * @param provider the git provider
+     * @param providerId the git provider
      * @param scopeId the scope ID for event context
      * @return the thread entity, or null when the stored thread with this identity is not this discussion's
      */
     @Transactional
     public @Nullable PullRequestReviewThread findOrCreateThread(
-            ThreadData data, PullRequest pr, IdentityProvider provider, Long scopeId) {
+            ThreadData data, PullRequest pr, Long providerId, Long scopeId) {
         pullRequestRepository.lockById(pr.getId());
-        Stored stored = stored(data.discussionGlobalId(), pr, provider);
+        Stored stored = stored(data.discussionGlobalId(), pr, providerId);
         if (stored.conflict()) {
             return null;
         }
@@ -182,7 +182,7 @@ public class GitLabPullRequestReviewThreadProcessor {
         ThreadData metadata = data.withoutResolution();
         return thread != null
                 ? updateThread(thread, metadata, pr, scopeId)
-                : createThread(metadata, pr, provider, scopeId);
+                : createThread(metadata, pr, providerId, scopeId);
     }
 
     /** Deletes a thread that holds no comment, such as one whose notes were all withheld after it was created. */
@@ -199,31 +199,38 @@ public class GitLabPullRequestReviewThreadProcessor {
      * lock, as its other writers do.
      *
      * @param requestedAt when the read asked GitLab for its first page
+     * @param read the threads found, asked for only under the merge request's lock and once the read is accepted. It may
+     *     write users, and a merge request sync writes them after the same lock.
      * @return whether the read was recorded
      */
     @Transactional
     public boolean applyDiscussionRead(
-            Repository repository, int iid, long nativeId, Instant requestedAt, List<ThreadData> read, Long scopeId) {
+            Repository repository,
+            int iid,
+            long nativeId,
+            Instant requestedAt,
+            Supplier<List<ThreadData>> read,
+            Long scopeId) {
         PullRequest pr = pullRequestRepository
                 .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
                 .orElse(null);
         if (pr == null || pr.getDeletedAt() != null || pr.getNativeId() != nativeId) {
             return false;
         }
-        IdentityProvider provider = pr.getProvider();
+        Long providerId = pr.getProviderId();
         Instant recorded = pr.getDiscussionsObservedAt();
         if (recorded != null && !requestedAt.isAfter(recorded)) {
             log.debug("Skipped discussion read: reason=notNewer, pullRequestId={}", pr.getId());
             return false;
         }
         pr.setDiscussionsObservedAt(requestedAt);
-        for (ThreadData data : read) {
-            Stored stored = stored(data.discussionGlobalId(), pr, provider);
+        for (ThreadData data : read.get()) {
+            Stored stored = stored(data.discussionGlobalId(), pr, providerId);
             PullRequestReviewThread thread = stored.thread();
             if (thread != null) {
                 updateThread(thread, data, pr, scopeId);
             } else if (!stored.conflict()) {
-                createThread(data, pr, provider, scopeId);
+                createThread(data, pr, providerId, scopeId);
             }
         }
         return true;
@@ -232,8 +239,7 @@ public class GitLabPullRequestReviewThreadProcessor {
     /** The thread stored for a discussion, if any; {@code conflict} when a thread under its identity is not its own. */
     private record Stored(@Nullable PullRequestReviewThread thread, boolean conflict) {}
 
-    private Stored stored(String discussionGlobalId, PullRequest pr, IdentityProvider provider) {
-        Long providerId = Objects.requireNonNull(provider.getId());
+    private Stored stored(String discussionGlobalId, PullRequest pr, Long providerId) {
         long nativeId = deterministicNativeId(discussionGlobalId);
         Optional<PullRequestReviewThread> byNode =
                 threadRepository.findByNodeIdAndProviderId(discussionGlobalId, providerId);
@@ -268,19 +274,18 @@ public class GitLabPullRequestReviewThreadProcessor {
      *
      * @param data the webhook-level data (thread native ID, discussion GID, file position, timestamps)
      * @param pr the parent pull request
-     * @param provider the git provider
+     * @param providerId the git provider
      * @return the thread entity, or null when the stored thread with this identity is not this discussion's
      */
     @Transactional
     public @Nullable PullRequestReviewThread findOrCreateWebhookThread(
-            WebhookThreadData data, PullRequest pr, IdentityProvider provider) {
-        Long providerId = Objects.requireNonNull(provider.getId());
+            WebhookThreadData data, PullRequest pr, Long providerId) {
         String discussionGlobalId = data.discussionGlobalId();
         pullRequestRepository.lockById(pr.getId());
 
         Optional<PullRequestReviewThread> existing;
         if (discussionGlobalId != null) {
-            Stored stored = stored(discussionGlobalId, pr, provider);
+            Stored stored = stored(discussionGlobalId, pr, providerId);
             if (stored.conflict()) {
                 return null;
             }
@@ -308,7 +313,7 @@ public class GitLabPullRequestReviewThreadProcessor {
             if (discussionGlobalId != null) {
                 thread.setNodeId(discussionGlobalId);
             }
-            thread.setProvider(provider);
+            thread.setProviderId(providerId);
             thread.setPullRequest(pr);
             thread.setPath(data.filePath());
             thread.setLine(data.line());
@@ -412,14 +417,13 @@ public class GitLabPullRequestReviewThreadProcessor {
         return saved;
     }
 
-    private PullRequestReviewThread createThread(
-            ThreadData data, PullRequest pr, IdentityProvider provider, Long scopeId) {
+    private PullRequestReviewThread createThread(ThreadData data, PullRequest pr, Long providerId, Long scopeId) {
         long nativeId = deterministicNativeId(data.discussionGlobalId());
 
         PullRequestReviewThread thread = new PullRequestReviewThread();
         thread.setNativeId(nativeId);
         thread.setNodeId(data.discussionGlobalId());
-        thread.setProvider(provider);
+        thread.setProviderId(providerId);
         thread.setPullRequest(pr);
         thread.setPath(data.filePath());
         thread.setLine(anchoredLine(data.newLine(), data.oldLine()));

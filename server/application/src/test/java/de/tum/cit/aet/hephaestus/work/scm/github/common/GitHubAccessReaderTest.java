@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
@@ -38,31 +38,26 @@ class GitHubAccessReaderTest extends BaseUnitTest {
         var known = new HashMap<>(answers);
         known.putIfAbsent("/user/" + ADA, new Answer(HttpStatus.OK, "{\"id\":11,\"login\":\"ada\"}"));
         known.putIfAbsent("/user/" + GRACE, new Answer(HttpStatus.OK, "{\"id\":12,\"login\":\"grace\"}"));
-        var tokens = mock(GitHubGraphQlClientProvider.class);
-        when(tokens.getToken(7L)).thenReturn("installation-token");
         var properties = mock(GitHubSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
-        var webClient = WebClient.builder()
-                .exchangeFunction(request -> {
-                    assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
-                            .isEqualTo("Bearer installation-token");
-                    Answer answer = known.get(request.url().getPath());
-                    if (answer == null
-                            || (answer.accept() != null
-                                    && !answer.accept().equals(request.headers().getFirst(HttpHeaders.ACCEPT)))) {
-                        answer = new Answer(HttpStatus.NOT_FOUND, "{\"message\":\"Not Found\"}");
-                    }
-                    // A 204 carries no body and no content type, as GitHub sends it.
-                    return Mono.just(
-                            answer.body().isEmpty()
-                                    ? ClientResponse.create(answer.status()).build()
-                                    : ClientResponse.create(answer.status())
-                                            .header(HttpHeaders.CONTENT_TYPE, "application/json")
-                                            .body(answer.body())
-                                            .build());
-                })
-                .build();
-        return new GitHubAccessReader(tokens, properties, mock(SyncTargetProvider.class), webClient);
+        ExchangeFilterFunction github = (request, _) -> {
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer installation-token");
+            Answer answer = known.get(request.url().getPath());
+            if (answer == null
+                    || (answer.accept() != null
+                            && !answer.accept().equals(request.headers().getFirst(HttpHeaders.ACCEPT)))) {
+                answer = new Answer(HttpStatus.NOT_FOUND, "{\"message\":\"Not Found\"}");
+            }
+            // A 204 carries no body and no content type, as GitHub sends it.
+            return Mono.just(
+                    answer.body().isEmpty()
+                            ? ClientResponse.create(answer.status()).build()
+                            : ClientResponse.create(answer.status())
+                                    .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                                    .body(answer.body())
+                                    .build());
+        };
+        return new GitHubAccessReader(GitHubCallsFixture.over(github, "installation-token"), properties);
     }
 
     @Test
@@ -95,6 +90,30 @@ class GitHubAccessReaderTest extends BaseUnitTest {
         assertThat(reader.organizationRole(7L, "acme", ADA)).isEmpty();
         assertThat(reader.organizationRole(7L, "acme", GRACE)).isEmpty();
         assertThat(reader.organizationRole(7L, "other", ADA)).isEmpty();
+    }
+
+    @Test
+    void shouldConfirmBothTheCurrentOrganizationIdAndLogin() {
+        var reader = reader(Map.of(
+                "/orgs/acme", new Answer(HttpStatus.OK, "{\"id\":9,\"login\":\"Acme\"}"),
+                "/orgs/old", new Answer(HttpStatus.OK, "{\"id\":9,\"login\":\"Acme\"}")));
+
+        assertThat(reader.organizationMatches(7L, "acme", 9L)).isTrue();
+        assertThat(reader.organizationMatches(7L, "acme", 10L)).isFalse();
+        assertThat(reader.organizationMatches(7L, "old", 9L)).isFalse();
+        assertThat(reader.organizationMatches(7L, "gone", 9L)).isFalse();
+    }
+
+    @Test
+    void shouldConfirmBothTheCurrentTeamIdAndSlug() {
+        var reader = reader(Map.of(
+                "/orgs/acme/teams/core", new Answer(HttpStatus.OK, "{\"id\":42,\"slug\":\"core\"}"),
+                "/orgs/acme/teams/old", new Answer(HttpStatus.OK, "{\"id\":42,\"slug\":\"core\"}")));
+
+        assertThat(reader.teamMatches(7L, "acme", "core", 42L)).isTrue();
+        assertThat(reader.teamMatches(7L, "acme", "core", 43L)).isFalse();
+        assertThat(reader.teamMatches(7L, "acme", "old", 42L)).isFalse();
+        assertThat(reader.teamMatches(7L, "acme", "gone", 42L)).isFalse();
     }
 
     @Test

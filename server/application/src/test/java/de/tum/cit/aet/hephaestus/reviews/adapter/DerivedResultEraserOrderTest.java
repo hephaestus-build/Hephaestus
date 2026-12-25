@@ -7,13 +7,16 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -32,38 +35,80 @@ class DerivedResultEraserOrderTest {
     private final ScanReportService reports = mock(ScanReportService.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
-    private final DerivedResultEraser eraser = new DerivedResultEraser(rows, erasure, reports, results, context);
+    private final ReviewTermination termination = mock(ReviewTermination.class);
+    private final ReviewCopies copies = mock(ReviewCopies.class);
+    private final DerivedResultEraser eraser =
+            new DerivedResultEraser(rows, termination, copies, erasure, reports, results, context);
 
     @Test
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {
         var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
         var selected = ids.toArray(UUID[]::new);
-        when(erasure.eraseBasedOn(WORKSPACE, ids, AdviceStaleCause.WITHDRAWAL)).thenReturn(3);
+        when(erasure.eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL))
+                .thenReturn(3);
         when(rows.deleteResults(WORKSPACE, selected)).thenReturn(2);
 
-        assertThat(eraser.erase(WORKSPACE, ids, AdviceStaleCause.WITHDRAWAL)).isEqualTo(5);
+        assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
         var order = inOrder(context, reports, results, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(reports).eraseResultReferences(WORKSPACE, ids);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
-        order.verify(erasure).eraseBasedOn(WORKSPACE, ids, AdviceStaleCause.WITHDRAWAL);
+        order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         order.verify(rows).deleteResults(WORKSPACE, selected);
+    }
+
+    /** A result stored before the review locks is selected after them, and none is stored later. */
+    @Test
+    void shouldStopTheOpenReviewsOfTheWorkBeforeItSelectsTheResults() {
+        var open = review("RUNNING");
+        var ended = review("COMPLETE");
+        var resumed = review("PARTIAL");
+        var work = ErasedWork.DOCUMENTS;
+        when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null)).thenReturn(List.of(open, ended, resumed));
+        when(rows.reviewsWithOpenJob(WORKSPACE, new UUID[] {ended.getId(), resumed.getId()}))
+                .thenReturn(List.of(resumed.getId()));
+
+        eraser.erase(WORKSPACE, work);
+
+        var order = inOrder(context, rows, termination, copies);
+        order.verify(context).requireExcluded(WORKSPACE);
+        order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null);
+        order.verify(termination).cancel(WORKSPACE, open.getId());
+        order.verify(termination).stopResumed(WORKSPACE, resumed.getId());
+        order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
+        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId(), resumed.getId()), "CANCELLED");
+        verifyNoMoreInteractions(termination);
+    }
+
+    private static LockedReview review(String status) {
+        var id = UUID.randomUUID();
+        return new LockedReview() {
+            @Override
+            public UUID getId() {
+                return id;
+            }
+
+            @Override
+            public String getStatus() {
+                return status;
+            }
+        };
     }
 
     @Test
     void shouldLeaveTheConversationFenceToTheCallerWhenRetentionErases() {
         var ids = List.of(UUID.randomUUID());
 
-        eraser.erase(WORKSPACE, ids, AdviceStaleCause.RETENTION);
+        eraser.erase(WORKSPACE, ids, ResultErasureCause.RETENTION);
 
         verify(context, never()).requireExcluded(WORKSPACE);
-        verify(erasure).eraseBasedOn(WORKSPACE, ids, AdviceStaleCause.RETENTION);
+        verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.RETENTION);
     }
 
     @Test
     void shouldTouchNothingWithoutResults() {
-        assertThat(eraser.erase(WORKSPACE, List.of(), AdviceStaleCause.WITHDRAWAL))
+        assertThat(eraser.erase(WORKSPACE, List.of(), ResultErasureCause.WITHDRAWAL))
                 .isZero();
 
         verify(erasure, never()).eraseBasedOn(anyLong(), any(), any());

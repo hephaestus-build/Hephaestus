@@ -25,13 +25,16 @@ import {
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
 import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
-import { CopyMarkdownButton } from "./CopyMarkdownButton";
+import { CopyWorkAction } from "./CopyWorkAction";
+import { MovedLast } from "./MovedLast";
 import { personLevelLink } from "./people-links";
 
 /** What the team and repository pickers offer: the same in every scope. */
 export type ActivityFacets = Pick<ActivityPeople, "teams" | "repositories">;
 
 export interface WorkspaceActivityPageProps {
+	/** The title's id. The title takes focus when the row whose link had it leaves the people table. */
+	headingId: string;
 	/** A sync is running, so an empty table may not stay empty. */
 	syncing?: boolean;
 	view: WorkspaceActivityView;
@@ -51,15 +54,17 @@ export interface WorkspaceActivityPageProps {
 	/** The picker options, from cached people or the separate timeline read. */
 	facets: ActivityFacets | undefined;
 	facetsError?: ReadRetry & { error: unknown };
+	/** The work of everyone in scope. Its newest rows open the overview. */
 	timeline: ActivityWorkLogState;
 }
 
 /**
- * Who contributed to the workspace, or to one team, in a period: everyone in one table that sorts
- * by any count, what is worth a thank-you, the automation apart from the people, and the timeline
- * of the work.
+ * What happened in the workspace, or in one team, in a period: the work that moved last, everyone who
+ * contributed with their own last work, the automation apart from the people, and the timeline of the
+ * work.
  */
 export function WorkspaceActivityPage({
+	headingId,
 	syncing,
 	view,
 	onViewChange,
@@ -86,6 +91,7 @@ export function WorkspaceActivityPage({
 	return (
 		<PageLayout className="space-y-8">
 			<PageHeader
+				headingId={headingId}
 				icon={<Building2 />}
 				title="Workspace activity"
 				description={ready && coverageNote(ready.coverage)}
@@ -108,7 +114,7 @@ export function WorkspaceActivityPage({
 				<ActivityPeriodPicker
 					period={period}
 					onPeriodChange={onPeriodChange}
-					updating={view === "people" ? stale : timeline.status === "ready" && timeline.stale}
+					updating={(view === "people" && stale) || (timeline.status === "ready" && timeline.stale)}
 				/>
 			</div>
 			<Tabs
@@ -120,11 +126,13 @@ export function WorkspaceActivityPage({
 				}}
 			>
 				<TabsList aria-label="Workspace activity view">
-					<TabsTrigger value="people">People</TabsTrigger>
+					<TabsTrigger value="people">Overview</TabsTrigger>
 					<TabsTrigger value="timeline">Timeline</TabsTrigger>
 				</TabsList>
 				<TabsContent value="people" keepMounted>
 					<div className="space-y-8">
+						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
+						{view === "people" && <MovedLast state={timeline} providerType={providerType} />}
 						<Section
 							size="lg"
 							title="Activity by person"
@@ -133,10 +141,12 @@ export function WorkspaceActivityPage({
 							<ActivityPeopleTable
 								state={people}
 								providerType={providerType}
+								audience="members"
 								order={order}
 								onOrderChange={onOrderChange}
 								repo={repo}
 								personLink={personLevelLink}
+								removedFocusId={headingId}
 								syncing={syncing}
 							/>
 						</Section>
@@ -160,8 +170,8 @@ export function WorkspaceActivityPage({
 						actions={
 							timeline.status === "ready" &&
 							timeline.items.length > 0 &&
-							timeline.onCopy !== undefined ? (
-								<CopyMarkdownButton onCopy={timeline.onCopy} />
+							timeline.copy !== undefined ? (
+								<CopyWorkAction {...timeline.copy} />
 							) : undefined
 						}
 					>

@@ -1,0 +1,66 @@
+case	name	kind	state	off	audience	uses	people	answer	reason	models
+P01	a member who allows Cloud	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any
+P02	a team review of a member who allows In-house only	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member IN_HOUSE_ONLY	GO	-	IN_HOUSE
+P03	a team review needs no choice	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member no_choice	GO	-	any
+P04	a member who chose No AI	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member NO_AI	PRIVATE_END	NO_AI	-
+P05	nobody has signed in to the account yet	TEAM	ACTIVE	-	people	REVIEW	UNCLAIMED member no_choice	GO	-	any
+P06	an admin hid the member	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD hidden	END	NOT_REVIEWED	-
+P06	an admin hid the member, which ends only reviews	TEAM	ACTIVE	-	people	PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE member CLOUD hidden	GO	-	IN_HOUSE,CLOUD
+P06	an admin hid the member, which ends only reviews	TEAM	ACTIVE	-	people	WROTE_IN	ACTIVE member CLOUD hidden	GO	-	any
+P06	an admin hid the member after the review started	TEAM	ACTIVE	-	people	STARTED_REVIEW	ACTIVE member CLOUD hidden	GO	-	any
+P07	the owner of a personal space allows Cloud	PERSONAL	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
+P08	the owner of a personal space allows In-house only	PERSONAL	ACTIVE	-	people	REVIEW	ACTIVE member IN_HOUSE_ONLY	GO	-	IN_HOUSE
+P09	the owner of a personal space has not chosen	PERSONAL	ACTIVE	-	people	REVIEW	ACTIVE member no_choice	PRIVATE_END	CHOOSE_FIRST	-
+P10	a question under Cloud	TEAM	ACTIVE	-	people	PERSONAL_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
+P11	a question under In-house only	TEAM	ACTIVE	-	people	PERSONAL_QUESTION	ACTIVE member IN_HOUSE_ONLY	GO	-	IN_HOUSE
+P12	a question without a choice	TEAM	ACTIVE	-	people	PERSONAL_QUESTION	ACTIVE member no_choice	PRIVATE_END	CHOOSE_FIRST	-
+P13	a question after No AI	TEAM	ACTIVE	-	people	PERSONAL_QUESTION	ACTIVE member NO_AI	PRIVATE_END	NO_AI	-
+P14	a question for an account that nobody signed in to	TEAM	ACTIVE	-	people	PERSONAL_QUESTION,TEAM_QUESTION	UNCLAIMED member no_choice	END	NOT_ACTIVE	-
+P15	a team question under Cloud	TEAM	ACTIVE	-	team	TEAM_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
+P16	a team question under In-house only	TEAM	ACTIVE	-	team	TEAM_QUESTION	ACTIVE member IN_HOUSE_ONLY	GO	-	IN_HOUSE
+P17	a team question without a choice	TEAM	ACTIVE	-	team	TEAM_QUESTION	ACTIVE member no_choice	PRIVATE_END	CHOOSE_FIRST	-
+P18	the choice of another member of the team is not asked	TEAM	ACTIVE	-	team	TEAM_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
+P19	a team question from outside the team	TEAM	ACTIVE	-	team	TEAM_QUESTION	ACTIVE member CLOUD outside_team	END	NOT_IN_THE_TEAM	-
+P20	a team question while the team mentor is off	TEAM	ACTIVE	team_mentor	team	TEAM_QUESTION	ACTIVE member CLOUD	END	SWITCHED_OFF	-
+P21	a writer who is no member	TEAM	ACTIVE	-	people	WROTE_IN	ACTIVE outside CLOUD	GO	-	any
+P21	a writer who allows In-house only does not limit the review of another person	TEAM	ACTIVE	-	people	WROTE_IN	ACTIVE member IN_HOUSE_ONLY	GO	-	any
+P22	a writer who chose No AI	TEAM	ACTIVE	-	people	WROTE_IN	ACTIVE outside NO_AI	PRIVATE_END	NO_AI	-
+P23	a writer who never signed in	TEAM	ACTIVE	-	people	WROTE_IN	UNCLAIMED outside no_choice	GO	-	any
+P24	a writer whose account is being removed	TEAM	ACTIVE	-	people	WROTE_IN	DELETING outside CLOUD	END	PERSON_GONE	-
+P25	a blocked account	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	BLOCKED member CLOUD	END	NOT_ACTIVE	-
+P25	a blocked account that chose No AI	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	BLOCKED member NO_AI	END	NOT_ACTIVE	-
+P26	an account that is being removed	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	DELETING member CLOUD	END	PERSON_GONE	-
+P27	a removed account	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	DELETED member CLOUD	END	PERSON_GONE	-
+P28	not a member	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE outside CLOUD	END	NOT_A_MEMBER	-
+P29	left after the request and joined again	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE left_since CLOUD	END	LEFT_SINCE	-
+P29	left at the moment of the request and joined again	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE left_at_request CLOUD	END	LEFT_SINCE	-
+P30	left and joined again before the request	TEAM	ACTIVE	-	people	REVIEW	ACTIVE left_before CLOUD	GO	-	any
+P30	left and joined again before the request	TEAM	ACTIVE	-	people	PERSONAL_QUESTION	ACTIVE left_before CLOUD	GO	-	IN_HOUSE,CLOUD
+P31	left the team after the request and joined it again	TEAM	ACTIVE	-	team	TEAM_QUESTION	ACTIVE member CLOUD left_team_since	END	LEFT_SINCE	-
+P32	a paused workspace	TEAM	PAUSED	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	WAIT	PAUSED	-
+P33	a workspace that is closing	TEAM	CLOSING	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	WAIT	CLOSING	-
+P34	a workspace that is being removed or is removed	TEAM	GONE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	END	WORKSPACE_GONE	-
+P34	a workspace that is being removed or is removed	TEAM	GONE	-	team	REVIEW	-	END	WORKSPACE_GONE	-
+P34	a workspace that is being removed or is removed	TEAM	GONE	-	nobody	REVIEW	-	END	WORKSPACE_GONE	-
+P34	a workspace that is gone is the strongest reason	TEAM	GONE	practices	people	REVIEW	BLOCKED outside NO_AI hidden	END	WORKSPACE_GONE	-
+P35	a review while practices are off	TEAM	ACTIVE	practices	people	REVIEW	ACTIVE member CLOUD	END	SWITCHED_OFF	-
+P35	a review while practices are off	TEAM	ACTIVE	practices	team	REVIEW	-	END	SWITCHED_OFF	-
+P35	a review while practices are off	TEAM	ACTIVE	practices	nobody	REVIEW	-	END	SWITCHED_OFF	-
+P36	a question while practices are off	TEAM	ACTIVE	practices	people	PERSONAL_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
+P37	a trial in a team workspace	TEAM	ACTIVE	-	nobody	REVIEW	-	GO	-	any
+P38	a trial in a personal space	PERSONAL	ACTIVE	-	nobody	REVIEW	-	GO	-	IN_HOUSE,CLOUD
+P39	a trial in a paused workspace	TEAM	PAUSED	-	nobody	REVIEW	-	WAIT	PAUSED	-
+P40	one of two people chose No AI	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD; ACTIVE member NO_AI	PRIVATE_END	NO_AI	-
+P41	one of two people in a team review allows In-house only	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member no_choice; ACTIVE member IN_HOUSE_ONLY	GO	-	IN_HOUSE
+P41	two people allow the models that both allow	PERSONAL	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD; ACTIVE member IN_HOUSE_ONLY	GO	-	IN_HOUSE
+P42	an end is stronger than a wait	TEAM	PAUSED	-	people	REVIEW	ACTIVE member CLOUD; BLOCKED member CLOUD	END	NOT_ACTIVE	-
+P42	an end is stronger than a wait	TEAM	PAUSED	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member NO_AI	PRIVATE_END	NO_AI	-
+P42	an end is stronger than a wait	TEAM	PAUSED	-	people	PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE member no_choice	PRIVATE_END	CHOOSE_FIRST	-
+P43	the caller names no people and does not say nobody	TEAM	ACTIVE	-	people	REVIEW	-	ERROR	-	-
+P45	a change that waits for this work is not in the facts yet	TEAM	ACTIVE	-	people	REVIEW,WROTE_IN	ACTIVE member CLOUD	GO	-	any
+P45	a change that waits for this work is not in the facts yet	TEAM	ACTIVE	-	people	PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
+P46	hidden before they were a member, and shown again since: that is no leave	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any
+P47	team work asks for no choice of a member	TEAM	ACTIVE	-	team	REVIEW	-	GO	-	any
+P48	team work while the team mentor is off	TEAM	ACTIVE	team_mentor	team	REVIEW	-	END	TEAM_AI_OFF	-
+P49	the choice of a colleague who is only quoted is not asked	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any
+P50	the admin who started a batch left: the review asks for the person it is about	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any

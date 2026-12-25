@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -110,6 +112,68 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.at("/buckets/0/feedback").asInt()).isEqualTo(5);
         assertThat(overview.at("/practices/0/results/met").asInt()).isEqualTo(5);
         assertThat(overview.at("/practices/0/feedback/delivered").asInt()).isEqualTo(5);
+    }
+
+    /** Two windows that differ by one review give its outcome away, so each counted observation is one staff can open. */
+    @Test
+    void shouldKeepAPersonalObservationOutOfEveryFigureThatCouldGiveItsOutcomeAway() {
+        IntStream.range(0, 5)
+                .forEach(i ->
+                        reviewWithFeedback(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+        var before = body("/overview" + ONE_DAY);
+
+        var at = DAY.plusSeconds(7200);
+        IntStream.range(0, 5).forEach(i -> {
+            var practice = i == 0 ? otherPractice("personal-only") : scenario;
+            var personal = createdAt(data.result(data.onOtherWork(practice), ResultOutcome.NOT_MET, at), at);
+            data.mark(
+                    personal,
+                    ResultMarkKind.INCORRECT,
+                    Objects.requireNonNull(scenario.account().getId()));
+            new TeamReviewRows(jdbc)
+                    .feedback(personal.getReviewId(), personal, "PRACTICE_PAGE", "DELIVERED", null, true);
+        });
+        var after = body("/overview" + ONE_DAY);
+
+        for (var figure : List.of("/results", "/resultsMarkedIncorrect", "/practices", "/buckets/0/results"))
+            assertThat(after.at(figure)).as(figure).isEqualTo(before.at(figure));
+        assertThat(after.at("/results/met").asInt()).isEqualTo(5);
+        assertThat(after.at("/reviews/complete").asInt()).isEqualTo(10);
+        assertThat(after.at("/feedback/delivered").asInt()).isEqualTo(10);
+        assertThat(after.at("/buckets/0/feedback").asInt()).isEqualTo(10);
+    }
+
+    /** A zero in a row of four reviews tells what none of them found, so personal reviews must not lift the row. */
+    @Test
+    void shouldNotLetPersonalReviewsLiftAPracticeRowOverItsFloor() {
+        IntStream.range(0, 4)
+                .forEach(i -> review(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+        var at = DAY.plusSeconds(7200);
+        IntStream.range(0, 5)
+                .forEach(i -> createdAt(data.result(data.onOtherWork(scenario), ResultOutcome.MET, at), at));
+        var busy = otherPractice("busy-practice");
+        IntStream.range(0, 5)
+                .forEach(i -> review(data.onOtherWork(busy), ResultOutcome.MET, DAY.plusSeconds(3700L + i)));
+
+        var overview = body("/overview" + ONE_DAY);
+
+        var practices = overview.get("practices");
+        assertSoftly(softly -> {
+            // The total minus the shown five would give the four away, so the total is withheld with the row.
+            softly.assertThat(overview.at("/results/met").isNull())
+                    .as("total withheld")
+                    .isTrue();
+            softly.assertThat(slugs(practices))
+                    .as("withheld row last")
+                    .containsExactly(
+                            busy.practice().getSlug(), scenario.practice().getSlug());
+            softly.assertThat(row(practices, busy).at("/results/met").asInt())
+                    .as("busy row")
+                    .isEqualTo(5);
+            softly.assertThat(row(practices, scenario).path("results").isNull())
+                    .as("small row withheld")
+                    .isTrue();
+        });
     }
 
     @Test
@@ -289,7 +353,10 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     private Result review(Scenario of, ResultOutcome outcome, Instant at) {
-        var result = data.result(of, outcome, at);
+        return createdAt(data.operationalResult(of, outcome, at), at);
+    }
+
+    private Result createdAt(Result result, Instant at) {
         jdbc.sql("UPDATE review SET created_at = :at, completed_at = :completed WHERE id = :id")
                 .param("at", Timestamp.from(at))
                 .param("completed", Timestamp.from(at.plusSeconds(600)))
@@ -315,9 +382,14 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var completed = accepted.plusSeconds(secondsPastAcceptance);
         var result = data.result(of, ResultOutcome.MET, at, accepted);
         var job = data.job(result, at.plusSeconds(30), 0);
-        jdbc.sql("UPDATE review SET public_review_at = :accepted, completed_at = :completed WHERE id = :id")
-                .param("accepted", Timestamp.from(accepted))
+        jdbc.sql("UPDATE review SET completed_at = :completed WHERE id = :id")
                 .param("completed", Timestamp.from(completed))
+                .param("id", result.getReviewId())
+                .update();
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("INSERT INTO composition_record (id, workspace_id, review_id, public_review_at)"
+                        + " SELECT gen_random_uuid(), workspace_id, id, :accepted FROM review WHERE id = :id")
+                .param("accepted", Timestamp.from(accepted))
                 .param("id", result.getReviewId())
                 .update();
         jdbc.sql("UPDATE review_job SET started_at = :started, completed_at = :completed WHERE id = :id")
@@ -350,6 +422,10 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         return StreamSupport.stream(practices.spliterator(), false)
                 .map(row -> row.get("practiceSlug").asString())
                 .toList();
+    }
+
+    private static JsonNode row(JsonNode practices, Scenario of) {
+        return practices.get(slugs(practices).indexOf(of.practice().getSlug()));
     }
 
     private JsonNode body(String path) {

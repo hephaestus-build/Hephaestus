@@ -1,7 +1,7 @@
 import { LibraryIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { OutlineCollection } from "@/api/types.gen";
+import type { OutlineCollection, UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import { swallow } from "@/areas/connections/admin/integrations/swallow";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -20,13 +20,11 @@ import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { AddCollectionDialog, type CollectionCandidates } from "./AddCollectionDialog";
-import { OutlineCollectionRow, type OutlineMirrorState } from "./OutlineCollectionRow";
+import { OutlineCollectionRow } from "./OutlineCollectionRow";
 import { RemoveCollectionAlertDialog } from "./RemoveCollectionAlertDialog";
 
 /** Takes focus when a removed collection takes its row. */
 const COLLECTIONS_HEADING_ID = "mirrored-collections-heading";
-
-export type { OutlineMirrorState } from "./OutlineCollectionRow";
 
 /** Shared by the loading and loaded states so the header doesn't materialise on resolve. */
 function CollectionsTableHeader() {
@@ -59,7 +57,7 @@ export interface OutlineCollectionsSectionProps {
 	/** Drive pause / resume via the target mirror state. */
 	onUpdateCollectionState: (input: {
 		collectionId: string;
-		state: OutlineMirrorState;
+		state: UpdateOutlineCollectionStateRequest["state"];
 	}) => Promise<void> | void;
 	/** Remove the collection and erase its mirrored documents. Resolves on success, rejects to
 	 * keep the confirm dialog open. */
@@ -192,7 +190,7 @@ export function OutlineCollectionsSection({
 						</EmptyMedia>
 						<EmptyTitle>No collections mirrored yet</EmptyTitle>
 						<EmptyDescription>
-							Add the Outline collections whose documents should reach practice reviews. Hephaestus
+							Add the Outline collections that Hephaestus may use in its answers to members. It
 							reads only the collections you add.
 						</EmptyDescription>
 					</EmptyHeader>
@@ -215,10 +213,11 @@ export function OutlineCollectionsSection({
 						Mirrored collections
 					</WorkspaceIntegrationCardHeading>
 					<CardDescription>
-						Documents in mirrored collections are kept in sync and reach practice reviews as
-						context. A review of a document records its observations on the author’s Practice
-						profile. Hephaestus writes no feedback about a document and posts nothing in Outline.
-						Pausing a collection <strong>freezes syncing but keeps its documents</strong>
+						Documents in mirrored collections are kept in sync, and Hephaestus can use them in its
+						answers to every member of this workspace. A review of a document records its
+						observations on the author’s Practice profile. Hephaestus writes no feedback about a
+						document and posts nothing in Outline. Pausing a collection{" "}
+						<strong>freezes syncing but keeps its documents</strong>
 						{". "}Removing it <strong>erases every mirrored document</strong> from Hephaestus.
 					</CardDescription>
 					<CardAction>

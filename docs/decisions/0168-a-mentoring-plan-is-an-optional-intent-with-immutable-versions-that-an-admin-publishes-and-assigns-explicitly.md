@@ -1,6 +1,6 @@
 # ADR 0168: A mentoring plan is an optional intent with immutable versions that an admin publishes and assigns explicitly
 
-**Status:** Proposed
+**Status:** Superseded by [0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md)
 **Date:** 2026-11-29
 **Authors:** Felix T.J. Dietrich
 
@@ -54,7 +54,7 @@ It is a durable domain object, not a trial shape.
 7. **A solo project as a team project with one member.** It invents a team, team readers and a team place for one person. Rejected.
 8. **Plan membership from provider roles.** An inherited or effective role, such as a tutor's role on the parent group, would make the tutor a learner. Rejected.
 9. **Timing as one choice among window, work event and handoff.** A day of a course has a window, evidence and a handoff at once. Rejected.
-10. **Plans in the practice repository (ADR 0118 sync).** It adds a second editor before one editor works. Deferred.
+10. **Plans in the practice repository (ADR 0118 sync).** It adds a second editor before one editor works. Rejected: [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) ends the practice repository.
 11. **A workspace-owned plan with immutable versions, separate checkpoint dimensions, explicit assignments to persons, solo projects and team projects, and a digest-bound confirmation (chosen).**
 
 ## Decision
@@ -393,7 +393,6 @@ Not enforced yet. The pull request that ships each part adds its check:
 
 ## Revisit trigger
 
-- A workspace needs plans edited in its practice repository.
 - Briefs that the paste helpers cannot structure become common.
 - A scope kind beyond a person, a solo project and a team project is needed.
 - Next up reads become too slow for a plan of 50 scopes.

@@ -157,7 +157,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         previousPaused = destination.isPaused();
         previousDailyLimit = destination.getDailyDraftLimit();
         destination.setPublicRepository(null);
-        destination.setPrivateRepository(PRIVATE_REPOSITORY);
+        destination.setPrivateRepository(PRIVATE_REPOSITORY, null);
         destination.setLlmModelId(model.getId());
         destination.setPaused(false);
         destination.setDailyDraftLimit(50);
@@ -192,7 +192,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         });
         ProductFeedbackDestination destination = destination();
         destination.setPublicRepository(previousPublic);
-        destination.setPrivateRepository(previousPrivate);
+        destination.setPrivateRepository(previousPrivate, null);
         destination.setLlmModelId(previousModel);
         destination.setPaused(previousPaused);
         destination.setDailyDraftLimit(previousDailyLimit);
@@ -373,12 +373,15 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
     @Test
     void shouldEndWithoutADraftWhenTheModelTimesOutOrRefuses() throws Exception {
-        for (String cause : List.of("model_timeout", "model_failed")) {
+        for (String cause : List.of("model_timeout", "model_failed", "budget_blocked")) {
+            var counter = context.getBean(MeterRegistry.class).counter(STEPS, "step", "draft", "outcome", cause);
+            double before = counter.count();
             UUID report = report();
             AgentRun queued = run(report);
             String token = sandbox(report);
             claim(token, queued);
             end(token, queued, new AgentRunController.End("completed", cause));
+            assertThat(counter.count()).isEqualTo(before + 1);
 
             assertThat(run(report).getState()).isEqualTo(AgentRunState.ENDED);
             assertThat(run(report).getStopReason())

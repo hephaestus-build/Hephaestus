@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubMisfiledWork;
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -113,7 +113,18 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest process(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processInternal(dto, null, context, true);
+        return processInternal(dto, null, context, true, false);
+    }
+
+    /**
+     * Processes a read that only looks for facts Hephaestus lacks, of a pull request that did not change. What it finds
+     * at the stored version is stored, and is no occasion for a review: the work can be old. A newer version is processed
+     * as in {@link #process}.
+     */
+    @Transactional
+    @Nullable
+    public PullRequest processFill(GitHubPullRequestDTO dto, ProcessingContext context) {
+        return processInternal(dto, null, context, true, true);
     }
 
     /**
@@ -122,13 +133,15 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
      * @param emitLifecycleOnCreate whether to emit lifecycle events (PullRequestClosed/Merged)
      *                              for PRs that arrive already in a terminal state. Set to false
      *                              when called from processClosed() which emits its own events.
+     * @param fill whether the read is one of {@link #processFill}
      */
     @Nullable
     private PullRequest processInternal(
             GitHubPullRequestDTO dto,
             @Nullable String before,
             ProcessingContext context,
-            boolean emitLifecycleOnCreate) {
+            boolean emitLifecycleOnCreate,
+            boolean fill) {
         Repository repository = context.repository();
         if (repository == null || repository.getId() == null) {
             log.warn("Skipped pull request processing: reason=missingRepository, prNumber={}", dto.number());
@@ -152,6 +165,11 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         Optional<PullRequest> existingOpt =
                 pullRequestRepository.findForUpdateByRepositoryIdAndNumber(repository.getId(), dto.number());
         boolean isNew = existingOpt.isEmpty();
+        boolean fillsStoredVersion = fill
+                && existingOpt
+                        .map(PullRequest::getUpdatedAt)
+                        .filter(stored -> stored.equals(dto.updatedAt()))
+                        .isPresent();
 
         // Detect issue_type mismatch: entity exists as ISSUE but we're processing it as a PR.
         // This happens when a comment webhook creates a stub ISSUE before the PR webhook arrives.
@@ -174,7 +192,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         }
 
         // Skip the core upsert if existing data is as new (prevents stale webhooks from
-        // overwriting).
+        // overwriting). A sync read that began after the stored write replaces it also at the same version: a review
+        // event can store the version first, with less than the sync reads.
         // Skip stale check for promotions and moves — the entity needs all PR fields populated by the upsert.
         // The facts only the GraphQL sync carries still land: a webhook stored GitHub's updated_at
         // first, and the sync row that follows carries the same moment with more in it. So do
@@ -190,7 +209,13 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                     && before.equals(existing.getHeadRefOid())
                     && dto.updatedAt() != null
                     && dto.updatedAt().equals(existing.getUpdatedAt());
-            if (!sameSecondPush && ProviderStateVersion.cannotReplace(dto.updatedAt(), existing.getUpdatedAt())) {
+            if (!sameSecondPush
+                    && ProviderStateVersion.refuses(
+                            dto.updatedAt(),
+                            existing.getUpdatedAt(),
+                            context.isSync(),
+                            context.observedAt(),
+                            existing.getLastSyncAt())) {
                 log.debug(
                         "Skipped stale PR update: prId={}, existingUpdatedAt={}, dtoUpdatedAt={}",
                         existing.getId(),
@@ -209,7 +234,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 if (closingIssuesChanged) {
                     eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
                             ScmEventPayload.PullRequestData.from(stored),
-                            Set.of("relationships", ScmItemEvents.CLOSING_ISSUES_FIELD),
+                            fillsStoredVersion
+                                    ? Set.of("relationships")
+                                    : Set.of("relationships", ScmItemEvents.CLOSING_ISSUES_FIELD),
                             EventContext.from(context)));
                 }
                 return stored;
@@ -226,11 +253,20 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         String baseRefName = dto.base() != null ? dto.base().ref() : null;
         String baseRefOid = dto.base() != null ? dto.base().sha() : null;
 
+        // An earlier release stored an empty description as an empty text. It stays: with null, the unchanged work
+        // would get another ScmVersion, and its results would no longer be current.
+        String body = dto.body() == null
+                        && existingOpt
+                                .map(PullRequest::getBody)
+                                .filter(String::isEmpty)
+                                .isPresent()
+                ? ""
+                : dto.body();
         Instant now = Instant.now();
         var change = new PullRequestWriter.Snapshot(
                 new PullRequestWriter.Identity(providerId, dbId, repository.getId(), dto.number()),
                 dto.title(),
-                dto.body(),
+                body,
                 convertState(dto.state()),
                 dto.htmlUrl(),
                 dto.locked(),
@@ -295,7 +331,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                         pr.isMerged());
             }
         } else {
-            Set<String> changedFields = computeChangedFields(existingOpt.get(), pr);
+            Set<String> changedFields = computeChangedFields(existingOpt.get(), pr, context.isSync());
             if (!changedFields.isEmpty() || relationshipsChanged) {
                 if (relationshipsChanged) {
                     changedFields.add("relationships");
@@ -303,6 +339,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 if (closingIssuesChanged) {
                     changedFields.add(ScmItemEvents.CLOSING_ISSUES_FIELD);
                 }
+                // The event still settles an occasion that waits for the base. Without these fields it records none.
+                if (fillsStoredVersion) changedFields.removeAll(ScmItemEvents.LINKED_PULL_REQUEST_MATERIAL_FIELDS);
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
                         ScmEventPayload.PullRequestData.from(pr), changedFields, EventContext.from(context)));
                 log.debug("Updated pull request: prId={}, changedFields={}", pr.getId(), changedFields);
@@ -333,7 +371,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             ProcessingContext context,
             boolean emitLifecycleOnCreate,
             BiConsumer<PullRequest, EventContext> publish) {
-        PullRequest pr = processInternal(dto, before, context, emitLifecycleOnCreate);
+        PullRequest pr = processInternal(dto, before, context, emitLifecycleOnCreate, false);
         if (pr != null) {
             publish.accept(pr, EventContext.from(context).withSourceKey(sourceKey(pr.getId(), dto, before, context)));
         }
@@ -366,7 +404,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
      * The existing provider-native-id constraint refuses collisions without merging internal rows.
      */
     private static boolean adoptCanonicalNativeId(PullRequest pr, long canonicalId, Long providerId) {
-        if (!providerId.equals(pr.getProvider().getId())) {
+        if (!providerId.equals(pr.getProviderId())) {
             throw new IllegalStateException("Pull request belongs to another provider: prId=" + pr.getId());
         }
         if (Objects.equals(pr.getNativeId(), canonicalId)) {
@@ -388,7 +426,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         boolean labelsChanged =
                 updateLabels(Objects.requireNonNullElse(dto.labels(), List.of()), pr.getLabels(), repository);
         boolean reviewRequestsChanged = updateReviewRequests(dto, pr, providerId, observedAt);
-        return assigneesChanged || labelsChanged || reviewRequestsChanged || applySyncOnlyFacts(dto, pr);
+        boolean syncOnlyFactsChanged = applySyncOnlyFacts(dto, pr);
+        return assigneesChanged || labelsChanged || reviewRequestsChanged || syncOnlyFactsChanged;
     }
 
     /** The people and teams the payload asks for a review, received at {@code observedAt}. */
@@ -457,7 +496,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
      * Computes which scalar fields changed between the old and new PR state.
      * Relationship changes (labels, assignees, reviewers) are tracked separately.
      */
-    private Set<String> computeChangedFields(PullRequest oldPr, PullRequest newPr) {
+    private Set<String> computeChangedFields(PullRequest oldPr, PullRequest newPr, boolean sync) {
         Set<String> changedFields = new HashSet<>();
 
         if (!Objects.equals(oldPr.getTitle(), newPr.getTitle())) {
@@ -487,7 +526,14 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         if (oldPr.getCommits() != newPr.getCommits()) {
             changedFields.add("commits");
         }
-        if (!Objects.equals(oldPr.getHeadRefOid(), newPr.getHeadRefOid())) {
+        // A comment or a review can store the pull request first, without its counts. The first payload that has them
+        // reports the head as new, also if a review already named it: only now is the work whole. A sync that fills in
+        // a pull request at its stored version found no new work, and it can be old: no practice reviews it for that.
+        boolean headMoved = !Objects.equals(oldPr.getHeadRefOid(), newPr.getHeadRefOid());
+        boolean filledIn = sync && Objects.equals(oldPr.getUpdatedAt(), newPr.getUpdatedAt());
+        if (filledIn
+                ? headMoved && oldPr.getHeadRefOid() != null
+                : headMoved || (!oldPr.countsKnown() && newPr.countsKnown())) {
             changedFields.add("headRefOid");
         }
 
@@ -647,7 +693,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
         boolean isNew = !commitRepository.existsByShaAndRepositoryId(info.sha(), repository.getId());
 
-        Long providerId = repository.getProvider().getId();
+        Long providerId = repository.getProviderId();
         Long authorId = commitAuthorResolver.resolveByLogin(info.authorLogin(), providerId);
         Long committerId = commitAuthorResolver.resolveByLogin(info.committerLogin(), providerId);
 

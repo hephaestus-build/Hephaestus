@@ -21,6 +21,7 @@ import {
 	reorderPracticeGroupsMutation,
 	resetGroupToCatalogMutation,
 	resetPracticeToCatalogMutation,
+	setPracticeStateMutation,
 	updatePracticeGroupMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { getPracticeGroup } from "@/api/sdk.gen";
@@ -340,6 +341,31 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 		onSettled: invalidatePracticesAfterLastWrite,
 	});
 
+	/** Stop keeps its refusal in the dialog that asked for it. Resume has no dialog, so it uses a toast. */
+	const setPracticeState = useMutation({
+		...filedUnder(practiceMutationKey, setPracticeStateMutation()),
+		scope: structuralScope,
+		onMutate: async (variables) => {
+			await Promise.all([
+				queryClient.cancelQueries({ queryKey: practicesQueryKey }),
+				queryClient.cancelQueries({
+					queryKey: practiceQueryKey(variables.path.practiceSlug),
+					exact: true,
+				}),
+			]);
+		},
+		onSuccess: (updated) => {
+			storePractice(updated);
+			toast.success(updated.state === "STOPPED" ? "Practice stopped" : "Practice resumed");
+		},
+		onError: (error, variables) => {
+			if (variables.body.state === "ACTIVE") {
+				toast.error("We could not resume the practice", { description: problemDetailOf(error) });
+			}
+		},
+		onSettled: invalidatePracticesAfterLastWrite,
+	});
+
 	const { data: practices = [] } = useQuery({
 		...listPracticesOptions({ path: { workspaceSlug } }),
 		select: (all) => all.map(({ slug, groupSlug }) => ({ slug, groupSlug })),
@@ -391,6 +417,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 		reorderGroups,
 		resetGroup,
 		resetPractice,
+		setPracticeState,
 		updateGroup,
 	};
 }

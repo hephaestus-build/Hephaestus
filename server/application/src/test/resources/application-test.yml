@@ -21,6 +21,10 @@ spring:
             validation-timeout: 3000 # 3 seconds
             leak-detection-threshold: 5000 # 5 seconds for leak detection
             connection-test-query: SELECT 1
+            data-source-properties:
+                # The shipped bound is 10 s (DatabasePoolTest). Some tests hold a lock until the bound ends, so the
+                # bound is shorter here.
+                "[options]": "-c lock_timeout=5s -c idle_in_transaction_session_timeout=60s"
 
     # Liquibase owns the same native constraints and functions in tests and production.
     jpa:
@@ -102,36 +106,39 @@ hephaestus:
     security:
         # 32-char (256-bit) AES key for CredentialBundleConverter under test.
         # Encrypted credential blobs only persist when a key is configured; without
-        # this, integration tests that go through ConnectionService.rotateBearerToken
+        # this, integration tests that go through ReplaceToken.replace
         # fail at the boot stage where the converter requires a key.
         encryption-key: test-encryption-key-32-bytes-aes
         credential-encryption-key: test-encryption-key-32-bytes-aes
     workspace:
         init-default: false # Disable PAT workspace bootstrap
         creation-policy: SELF_SERVICE
-    # OAuth state HMAC secret + webhook secret — required by HmacOAuthStateService
-    # at boot. Without these the integration framework can't construct.
-    integration:
+    # The state key is required by HmacOAuthStateService at boot. Without it the integration framework can't construct.
+    connections:
         oauth-state:
-            secret: test-oauth-state-hmac-secret-not-real
+            key: test-oauth-state-hmac-secret-not-real
+        webhook:
+            signing-key: test-gitlab-routing-key-not-real-0123456789
+    integration:
+        github:
+            webhook-secret: test-github-webhook-secret-not-real-0123456789
+            # A finished rotation, as for Slack below.
+            webhook-secret-previous: test-retired-github-webhook-secret-not-real-0123456789
+            webhook-secret-previous-until: "2026-01-01T00:00:00Z"
+            # A bound installation names its App. Without a signing key, the App stays unconfigured and calls nothing.
+            app:
+                id: 1
         slack:
             enabled: true
             signing-secret: test-slack-signing-secret-not-real
+            # A finished rotation: a server that starts after the end time accepts only the present secret.
+            signing-secret-previous: test-retired-slack-signing-secret-not-real
+            signing-secret-previous-until: "2026-01-01T00:00:00Z"
         # Suite-wide so GitLab @ConditionalOnProperty beans load in the base context — the GitLab
         # tests no longer need a per-class @TestPropertySource (which forked a context each).
         gitlab:
             enabled: true
             default-server-url: https://gitlab.lrz.de
-    webhook:
-        # Test brokers share the runner's disk with application and image builds.
-        stream:
-            max-bytes: 128MB
-            max-bytes-by-stream:
-                github: 128MB
-            storage-budget: 512MB
-        secret: test-github-webhook-secret-not-real-0123456789
-        routing:
-            secret: test-gitlab-routing-key-not-real-0123456789
     cors:
         allowed-origins:
             - http://localhost:4200

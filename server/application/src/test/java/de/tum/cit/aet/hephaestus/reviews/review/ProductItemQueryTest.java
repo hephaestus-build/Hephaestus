@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopesFixtures;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -44,9 +44,11 @@ class ProductItemQueryTest extends BaseUnitTest {
             List.of(source),
             List.of(),
             List.of(),
+            List.of(),
             new JsonMapper(),
             List.of(),
-            ScanScopesFixtures.repositories());
+            ScanScopesFixtures.repositories(),
+            mock(ReviewWriters.class));
 
     @ParameterizedTest
     @ValueSource(strings = {"scm.issue", "scm.pull_request"})
@@ -94,6 +96,17 @@ class ProductItemQueryTest extends BaseUnitTest {
         when(source.currentVersion(item)).thenThrow(new ItemCaptureException(code, "Unavailable"));
 
         assertThat(query.currentWorkVersion(1, 2)).isEqualTo(ProductItemQuery.CurrentWorkVersion.Unknown.INSTANCE);
+    }
+
+    @Test
+    void shouldAskOnlyTheSourceOfTheItemWhetherItsToolRefusesTheServer() {
+        var item = new ItemRef(1, 2, new ItemKind("slack.thread"), 3L, null, null);
+        when(source.refusedForNow(item)).thenReturn(true);
+        assertThat(query.refusedForNow(item)).isFalse();
+
+        when(source.supports(item)).thenReturn(true);
+
+        assertThat(query.refusedForNow(item)).isTrue();
     }
 
     @Test

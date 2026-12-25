@@ -2,11 +2,16 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -14,20 +19,25 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.List;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AssignableTypeFilter;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Persist + flush + clear + re-fetch each {@link ConnectionConfig} sealed subtype and
- * assert the JSONB column round-trips identically (subtype, fields, discriminator).
+ * Persist + flush + clear + re-fetch the {@link ConnectionConfig} of each tool and
+ * assert that the typed columns and the JSONB column round-trip identically (subtype, fields, discriminator).
  * Also pins the {@code @PrePersist} kind/config compatibility guard.
  */
 @Transactional
@@ -37,13 +47,13 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
-
-    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private List<ConnectionSettingsType> types;
 
     private final JsonMapper objectMapper = new JsonMapper();
 
@@ -55,72 +65,77 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-roundtrip"));
     }
 
+    /** The names are in stored rows, so they never change. */
+    @Test
+    void shouldRegisterTheSettingsOfEachToolUnderTheirStoredName() {
+        var scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AssignableTypeFilter(ConnectionConfig.class));
+        scanner.addExcludeFilter(new AssignableTypeFilter(TestTool.Settings.class));
+        var written = scanner.findCandidateComponents("de.tum.cit.aet.hephaestus").stream()
+                .map(BeanDefinition::getBeanClassName)
+                .toList();
+
+        assertThat(types).extracting(type -> type.settings().getName()).containsExactlyInAnyOrderElementsOf(written);
+        assertThat(types)
+                .extracting(ConnectionSettingsType::storedName)
+                .containsExactlyInAnyOrder("GITHUB_APP", "GITHUB_PAT", "GITLAB", "SLACK", "OUTLINE");
+    }
+
     @Test
     void gitHubAppConfig_roundTrips() {
-        ConnectionConfig.GitHubAppConfig original = new ConnectionConfig.GitHubAppConfig(
-                42L, "acme-org", "https://ghes.example.com", Set.of("issues", "pulls"));
-        Long id = persistAndClear(IntegrationKind.GITHUB, "installation-42", original);
+        GitHubAppConfig original = new GitHubAppConfig(42L, "https://ghes.example.com");
+        Long id = persistAndClear(IntegrationKind.GITHUB, original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
-        assertThat(reloaded.getConfig()).isInstanceOf(ConnectionConfig.GitHubAppConfig.class);
-        ConnectionConfig.GitHubAppConfig cfg = (ConnectionConfig.GitHubAppConfig) reloaded.getConfig();
+        assertThat(reloaded.getConfig()).isInstanceOf(GitHubAppConfig.class);
+        GitHubAppConfig cfg = (GitHubAppConfig) reloaded.getConfig();
         assertThat(cfg.installationId()).isEqualTo(42L);
-        assertThat(cfg.orgLogin()).isEqualTo("acme-org");
         assertThat(cfg.serverUrl()).isEqualTo("https://ghes.example.com");
-        assertThat(cfg.enabledStreams()).containsExactlyInAnyOrder("issues", "pulls");
 
         assertDiscriminator(id, "GITHUB_APP");
     }
 
     @Test
     void gitHubPatConfig_roundTrips() {
-        ConnectionConfig.GitHubPatConfig original =
-                new ConnectionConfig.GitHubPatConfig("acme-org", null, Set.of("repos"));
-        Long id = persistAndClear(IntegrationKind.GITHUB, "pat", original);
+        GitHubPatConfig original = new GitHubPatConfig(null, 42L);
+        Long id = persistAndClear(IntegrationKind.GITHUB, original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
-        assertThat(reloaded.getConfig()).isInstanceOf(ConnectionConfig.GitHubPatConfig.class);
-        ConnectionConfig.GitHubPatConfig cfg = (ConnectionConfig.GitHubPatConfig) reloaded.getConfig();
-        assertThat(cfg.orgLogin()).isEqualTo("acme-org");
+        assertThat(reloaded.getConfig()).isInstanceOf(GitHubPatConfig.class);
+        GitHubPatConfig cfg = (GitHubPatConfig) reloaded.getConfig();
         assertThat(cfg.serverUrl()).isEqualTo("https://github.com");
-        assertThat(cfg.enabledStreams()).containsExactly("repos");
+        assertThat(cfg.accountId()).isEqualTo(42L);
+        // Two workspaces can read one account with a token, so it is not the account that belongs to one workspace.
+        assertThat(reloaded.getProviderAccountId()).isNull();
 
         assertDiscriminator(id, "GITHUB_PAT");
     }
 
     @Test
     void gitLabConfig_roundTrips() {
-        ConnectionConfig.GitLabConfig original = new ConnectionConfig.GitLabConfig(
-                "https://gitlab.example.com", 1234L, 5678L, Set.of("merge_requests"), null);
-        Long id = persistAndClear(IntegrationKind.GITLAB, "https://gitlab.example.com", original);
+        GitLabConfig original = new GitLabConfig("https://gitlab.example.com", 1234L, null);
+        Long id = persistAndClear(IntegrationKind.GITLAB, original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
-        assertThat(reloaded.getConfig()).isInstanceOf(ConnectionConfig.GitLabConfig.class);
-        ConnectionConfig.GitLabConfig cfg = (ConnectionConfig.GitLabConfig) reloaded.getConfig();
+        assertThat(reloaded.getConfig()).isInstanceOf(GitLabConfig.class);
+        GitLabConfig cfg = (GitLabConfig) reloaded.getConfig();
         assertThat(cfg.serverUrl()).isEqualTo("https://gitlab.example.com");
         assertThat(cfg.gitlabGroupId()).isEqualTo(1234L);
-        assertThat(cfg.gitlabWebhookId()).isEqualTo(5678L);
-        assertThat(cfg.enabledStreams()).containsExactly("merge_requests");
 
         assertDiscriminator(id, "GITLAB");
     }
 
     @Test
-    void shouldKeepReleasedGitLabProjectExclusionsThroughReadAndConfigUpdates() {
-        Long id = persistAndClear(
-                IntegrationKind.GITLAB,
-                "https://gitlab.example.test",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null, Set.of("issues"), null));
+    void shouldReadAndUpdateAReleasedGitLabConfigWithAFieldThatNoReleaseMapsNow() {
+        Long id = persistAndClear(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 42L, null));
         entityManager
                 .createNativeQuery("""
                 UPDATE connection SET config = CAST(:config AS jsonb)
                 WHERE id = :id AND workspace_id = :workspaceId
                 """)
                 .setParameter("config", """
-                        {"type":"GITLAB","serverUrl":"https://gitlab.example.test",
-                         "gitlabGroupId":42,"gitlabWebhookId":73,"signingMode":"PLAINTEXT",
-                         "enabledStreams":["issues"],"tokenMetadata":null,
-                         "projectExclusions":{"nativeIds":[7001,7002]}}
+                        {"mode":"GITLAB","signingMode":"PLAINTEXT",
+                         "enabledStreams":["issues"],"tokenMetadata":null}
                         """)
                 .setParameter("id", id)
                 .setParameter("workspaceId", workspace.getId())
@@ -128,70 +143,30 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         entityManager.clear();
 
         Connection connection = connectionRepository.findById(id).orElseThrow();
-        var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
-        var expected = new ConnectionConfig.GitLabProjectExclusions(Set.of(7001L, 7002L), Map.of());
-        assertThat(config.projectExclusions()).isEqualTo(expected);
-        var metadata = new ConnectionConfig.GitLabTokenMetadata(
-                LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"));
-        connection.setConfig(
-                config.withGitlabGroupId(43L).withGitlabWebhookId(74L).withTokenMetadata(metadata));
+        var config = (GitLabConfig) connection.getConfig();
+        assertThat(config.gitlabGroupId()).isEqualTo(42L);
+        var metadata = new ConnectionConfig.TokenMetadata(
+                LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"), null);
+        connection.setConfig(config.withGitlabGroupId(43L).withTokenMetadata(metadata));
         connectionRepository.saveAndFlush(connection);
         entityManager.clear();
 
-        var reloaded = (ConnectionConfig.GitLabConfig)
-                connectionRepository.findById(id).orElseThrow().getConfig();
-        assertThat(reloaded.projectExclusions()).isEqualTo(expected);
+        var reloaded =
+                (GitLabConfig) connectionRepository.findById(id).orElseThrow().getConfig();
         assertThat(reloaded.gitlabGroupId()).isEqualTo(43L);
-        assertThat(reloaded.gitlabWebhookId()).isEqualTo(74L);
         assertThat(reloaded.tokenMetadata()).isEqualTo(metadata);
-        Object stored = entityManager
-                .createNativeQuery("""
-                SELECT (config -> 'projectExclusions') @> CAST(:expected AS jsonb)
-                       AND CAST(:expected AS jsonb) @> (config -> 'projectExclusions')
-                FROM connection WHERE id = :id AND workspace_id = :workspaceId
-                """)
-                .setParameter("expected", "{\"nativeIds\":[7001,7002],\"stopReceipts\":{}}")
-                .setParameter("id", id)
-                .setParameter("workspaceId", workspace.getId())
-                .getSingleResult();
-        assertThat(stored).isEqualTo(true);
-    }
-
-    @Test
-    void shouldKeepGitLabStopReceiptsThroughReadAndConfigUpdates() {
-        UUID receipt = UUID.fromString("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7");
-        var exclusions = ConnectionConfig.GitLabProjectExclusions.empty().stop(7001L, receipt);
-        Long id = persistAndClear(
-                IntegrationKind.GITLAB,
-                "https://gitlab.example.test",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null, Set.of("issues"), null)
-                        .withProjectExclusions(exclusions));
-
-        Connection connection = connectionRepository.findById(id).orElseThrow();
-        var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
-        assertThat(config.projectExclusions()).isEqualTo(exclusions);
-        assertThat(config.projectExclusions().stopReceipt(7001L)).contains(receipt);
-        connection.setConfig(config.withGitlabWebhookId(74L));
-        connectionRepository.saveAndFlush(connection);
-        entityManager.clear();
-
-        var reloaded = (ConnectionConfig.GitLabConfig)
-                connectionRepository.findById(id).orElseThrow().getConfig();
-        assertThat(reloaded.projectExclusions()).isEqualTo(exclusions);
     }
 
     @Test
     void slackConfig_roundTrips() {
-        ConnectionConfig.SlackConfig original =
-                new ConnectionConfig.SlackConfig("T123", "Acme Slack", /* retentionDays */ null, Set.of("messages"));
-        Long id = persistAndClear(IntegrationKind.SLACK, "T123", original);
+        SlackConfig original = new SlackConfig("T123", "Acme Slack", /* retentionDays */ null);
+        Long id = persistAndClear(IntegrationKind.SLACK, original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
-        assertThat(reloaded.getConfig()).isInstanceOf(ConnectionConfig.SlackConfig.class);
-        ConnectionConfig.SlackConfig cfg = (ConnectionConfig.SlackConfig) reloaded.getConfig();
+        assertThat(reloaded.getConfig()).isInstanceOf(SlackConfig.class);
+        SlackConfig cfg = (SlackConfig) reloaded.getConfig();
         assertThat(cfg.teamId()).isEqualTo("T123");
         assertThat(cfg.teamName()).isEqualTo("Acme Slack");
-        assertThat(cfg.enabledStreams()).containsExactly("messages");
 
         assertDiscriminator(id, "SLACK");
     }
@@ -199,10 +174,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     /** A stored Slack config may carry {@code notificationChannelId} and {@code teamLabel}, which are unmapped. */
     @Test
     void shouldReadASlackConfigWhenItCarriesUnmappedKeys() {
-        Long id = persistAndClear(
-                IntegrationKind.SLACK,
-                "T456",
-                new ConnectionConfig.SlackConfig("T456", "Legacy Slack", 14, Set.of("messages")));
+        Long id = persistAndClear(IntegrationKind.SLACK, new SlackConfig("T456", "Legacy Slack", 14));
         entityManager
                 .createNativeQuery("UPDATE connection SET config = config || "
                         + "'{\"notificationChannelId\":\"C123\",\"teamLabel\":\"Platform\"}'::jsonb "
@@ -212,127 +184,30 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 .executeUpdate();
         entityManager.clear();
 
-        ConnectionConfig.SlackConfig cfg = (ConnectionConfig.SlackConfig)
-                connectionRepository.findById(id).orElseThrow().getConfig();
+        SlackConfig cfg =
+                (SlackConfig) connectionRepository.findById(id).orElseThrow().getConfig();
         assertThat(cfg.teamId()).isEqualTo("T456");
         assertThat(cfg.retentionDays()).isEqualTo(14);
-        assertThat(cfg.enabledStreams()).containsExactly("messages");
     }
 
-    /** The webhook route survives the JSONB round-trip: the receiver derives the subscription's secret from it. */
     @Test
-    void outlineConfig_roundTrips_includingTheWebhookRoute() {
-        ConnectionConfig.OutlineConfig original = new ConnectionConfig.OutlineConfig(
-                "https://outline.example.com", "sub-abc", "key/route", Set.of("documents"));
-        Long id = persistAndClear(IntegrationKind.OUTLINE, "https://outline.example.com", original);
+    void outlineConfig_roundTrips() {
+        OutlineConfig original = new OutlineConfig("https://outline.example.com", "team-1");
+        Long id = persistAndClear(IntegrationKind.OUTLINE, original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
-        assertThat(reloaded.getConfig()).isInstanceOf(ConnectionConfig.OutlineConfig.class);
-        ConnectionConfig.OutlineConfig cfg = (ConnectionConfig.OutlineConfig) reloaded.getConfig();
+        assertThat(reloaded.getConfig()).isInstanceOf(OutlineConfig.class);
+        OutlineConfig cfg = (OutlineConfig) reloaded.getConfig();
         assertThat(cfg.serverUrl()).isEqualTo("https://outline.example.com");
-        assertThat(cfg.webhookSubscriptionId()).isEqualTo("sub-abc");
-        assertThat(cfg.webhookRoute()).isEqualTo("key/route");
-        assertThat(cfg.enabledStreams()).containsExactly("documents");
+        assertThat(cfg.teamId()).isEqualTo("team-1");
 
         assertDiscriminator(id, "OUTLINE");
     }
 
-    /**
-     * The Outline consumer resolves a delivery's subscription through the JSONB expression
-     * index {@code ix_connection_outline_subscription}. Exercised against real Postgres because the
-     * {@code ->>} operator, the quoted projection aliases, and the ACTIVE/OUTLINE predicates only
-     * exist in native SQL — a mock cannot tell us the query parses, let alone that it isolates
-     * tenants.
-     */
-    @Test
-    void outlineSubscriptionLookup_isKeyedOnTheSubscriptionAndNeverCrossesWorkspaces() {
-        Workspace other = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-roundtrip-b"));
-
-        persistActiveOutline(workspace, "sub-a", "key/route-a");
-        persistActiveOutline(other, "sub-b", "key/route-b");
-        entityManager.flush();
-        entityManager.clear();
-
-        var a = connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-a");
-        assertThat(a).hasSize(1);
-        assertThat(a.getFirst().getWorkspaceId()).isEqualTo(workspace.getId());
-        assertThat(a.getFirst().getRoute()).isEqualTo("key/route-a");
-
-        var b = connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-b");
-        assertThat(b).hasSize(1);
-        assertThat(b.getFirst().getWorkspaceId()).isEqualTo(other.getId());
-        assertThat(b.getFirst().getRoute()).isEqualTo("key/route-b");
-
-        // A forged id matches nothing.
-        assertThat(connectionRepository.findOutlineSubscriptionsBySubscriptionId("forged"))
-                .isEmpty();
-    }
-
-    /** A non-ACTIVE row is invisible to the webhook resolver: a suspended workspace stops verifying. */
-    @Test
-    void outlineSubscriptionLookup_ignoresNonActiveConnections() {
-        Connection suspended = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "https://outline.example.com/suspended",
-                new ConnectionConfig.OutlineConfig(
-                        "https://outline.example.com", "sub-suspended", "secret-x", Set.of()));
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connectionRepository.save(suspended);
-        entityManager.flush();
-        entityManager.clear();
-
-        assertThat(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-suspended"))
-                .isEmpty();
-    }
-
-    /**
-     * The route projection and the heal read every ACTIVE Outline connection through this native query. A broken
-     * filter or a renamed JSON key would refuse every live subscription within a minute, so it runs against real
-     * Postgres.
-     */
-    @Test
-    void activeOutlineRoutes_holdEveryActiveConnectionAndItsRoute() {
-        Workspace unrouted = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-routes-unrouted"));
-        Workspace suspendedWorkspace =
-                workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-routes-suspended"));
-        persistActiveOutline(workspace, "sub-routed", "key/route-routed");
-        persistActiveOutline(unrouted, "sub-unrouted", null);
-        Connection suspended = new Connection(
-                suspendedWorkspace,
-                IntegrationKind.OUTLINE,
-                "https://outline.example.com/sub-suspended-route",
-                new ConnectionConfig.OutlineConfig(
-                        "https://outline.example.com", "sub-suspended-route", "key/route-suspended", Set.of()));
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connectionRepository.save(suspended);
-        entityManager.flush();
-        entityManager.clear();
-
-        var mine = connectionQueries.findActiveOutlineRoutes().stream()
-                .filter(row -> Set.of(workspace.getId(), unrouted.getId(), suspendedWorkspace.getId())
-                        .contains(row.workspaceId()))
-                .toList();
-
-        assertThat(mine)
-                .extracting(ConnectionQueries.WebhookRoute::workspaceId, ConnectionQueries.WebhookRoute::route)
-                .containsExactlyInAnyOrder(tuple(workspace.getId(), "key/route-routed"), tuple(unrouted.getId(), null));
-    }
-
-    private void persistActiveOutline(Workspace ws, String subscriptionId, @Nullable String route) {
-        Connection conn = new Connection(
-                ws,
-                IntegrationKind.OUTLINE,
-                "https://outline.example.com/" + subscriptionId,
-                new ConnectionConfig.OutlineConfig("https://outline.example.com", subscriptionId, route, Set.of()));
-        ConnectionFixtures.reachState(conn, IntegrationState.ACTIVE);
-        connectionRepository.save(conn);
-    }
-
     @Test
     void prePersist_rejectsKindConfigMismatch() {
-        ConnectionConfig.GitHubAppConfig wrong = new ConnectionConfig.GitHubAppConfig(1L, "acme", null, Set.of());
-        Connection bad = new Connection(workspace, IntegrationKind.GITLAB, "instance-x", wrong);
+        GitHubAppConfig wrong = new GitHubAppConfig(1L, null);
+        Connection bad = new Connection(workspace.getId(), IntegrationKind.GITLAB, wrong);
         // Spring wraps the @PrePersist IllegalStateException in InvalidDataAccessApiUsageException.
         assertThatThrownBy(() -> {
                     connectionRepository.save(bad);
@@ -345,11 +220,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void version_incrementsOnUpdate() {
-        Connection conn = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "v-test",
-                new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
+        Connection conn = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         Connection saved = connectionRepository.save(conn);
         entityManager.flush();
         Long v0 = saved.getVersion();
@@ -360,8 +231,42 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         assertThat(saved.getVersion()).isGreaterThan(v0);
     }
 
-    private Long persistAndClear(IntegrationKind kind, String instanceKey, ConnectionConfig config) {
-        Connection conn = new Connection(workspace, kind, instanceKey, config);
+    static Stream<Arguments> configsWithTheirAccount() {
+        return Stream.of(
+                Arguments.of(IntegrationKind.GITHUB, new GitHubAppConfig(9_123L, null), "9123"),
+                Arguments.of(IntegrationKind.GITHUB, new GitHubPatConfig(null), null),
+                Arguments.of(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null), "42"),
+                Arguments.of(IntegrationKind.SLACK, new SlackConfig("T9", null, null), "T9"),
+                Arguments.of(
+                        IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.com", "team-9"), "team-9"));
+    }
+
+    /** A query reads the account from the columns, and the entity reads it from its settings. */
+    @ParameterizedTest
+    @MethodSource("configsWithTheirAccount")
+    void shouldNameTheSameAccountInAQueryAndOnTheEntity(
+            IntegrationKind kind, ConnectionConfig config, @Nullable String account) {
+        Long id = persistAndClear(kind, config);
+
+        assertThat(entityManager
+                        .createQuery(
+                                "SELECT c.providerAccountId FROM Connection c WHERE c.id = :id"
+                                        + " AND c.workspaceId = :workspaceId",
+                                String.class)
+                        .setParameter("id", id)
+                        .setParameter("workspaceId", workspace.getId())
+                        .getResultList())
+                .containsExactly(account);
+        assertThat(connectionRepository.findById(id).orElseThrow().getProviderAccountId())
+                .isEqualTo(account);
+        if (account != null)
+            assertThat(connectionRepository.findByProviderAccount(workspace.getId(), kind, account))
+                    .map(Connection::getId)
+                    .contains(id);
+    }
+
+    private Long persistAndClear(IntegrationKind kind, ConnectionConfig config) {
+        Connection conn = new Connection(workspace.getId(), kind, config);
         Connection saved = connectionRepository.save(conn);
         entityManager.flush();
         entityManager.clear();
@@ -369,21 +274,16 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertDiscriminator(Long id, String expectedType) {
+        assertThat(storedConfig(id).path("mode").asString(null)).isEqualTo(expectedType);
+    }
+
+    private JsonNode storedConfig(Long id) {
         // workspace_id predicate satisfies the tenancy statement inspector on the
         // workspace-scoped `connection` table.
-        String json = (String) entityManager
+        return objectMapper.readTree((String) entityManager
                 .createNativeQuery("SELECT config::text FROM connection WHERE id = :id AND workspace_id = :wsId")
                 .setParameter("id", id)
                 .setParameter("wsId", workspace.getId())
-                .getSingleResult();
-        try {
-            JsonNode tree = objectMapper.readTree(json);
-            assertThat(tree.has("type"))
-                    .as("JSONB column must carry 'type' discriminator")
-                    .isTrue();
-            assertThat(tree.get("type").asString()).isEqualTo(expectedType);
-        } catch (Exception e) {
-            throw new AssertionError("Failed parsing JSONB column for connection " + id, e);
-        }
+                .getSingleResult());
     }
 }

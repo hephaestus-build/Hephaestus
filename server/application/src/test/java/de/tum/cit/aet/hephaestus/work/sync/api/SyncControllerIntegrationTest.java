@@ -11,10 +11,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNextAction;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNoActionReason;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -33,7 +38,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -43,6 +47,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -99,12 +104,9 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User owner = persistUser("sync-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "sync-ws-" + System.nanoTime(), "Sync Observability Test", "sync-org", AccountType.ORG, owner);
-        connection = connectionRepository.save(new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "sync-org", null, Set.of())));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connection = connectionRepository.save(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null)));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.save(connection);
 
         // A second tenant, owned by a different user. The @WithAdminUser principal is made an ADMIN
@@ -115,16 +117,13 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User otherOwner = persistUser("sync-other-owner-" + System.nanoTime());
         otherWorkspace = createWorkspace(
                 "sync-other-ws-" + System.nanoTime(), "Other Tenant", "other-org", AccountType.ORG, otherOwner);
-        otherConnection = connectionRepository.save(new Connection(
-                otherWorkspace,
-                IntegrationKind.GITHUB,
-                "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "other-org", null, Set.of())));
-        ConnectionFixtures.reachState(otherConnection, IntegrationState.ACTIVE);
+        otherConnection = connectionRepository.save(
+                new Connection(otherWorkspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null)));
+        ConnectionFixtures.reachState(otherConnection, ConnectionState.ACTIVE);
         otherConnection = connectionRepository.save(otherConnection);
         otherJob = syncJobRepository.save(new SyncJob(
-                otherWorkspace,
-                otherConnection,
+                otherWorkspace.getId(),
+                otherConnection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
@@ -145,17 +144,17 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(status).isNotNull();
         assertThat(status.connectionId()).isEqualTo(connection.getId());
-        assertThat(status.connectionState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(status.connectionState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(status.health()).isEqualTo(ConnectionHealth.HEALTHY);
         assertThat(status.activeJob()).isNull();
     }
 
     @Test
     @WithAdminUser
-    @DisplayName("a SUSPENDED connection still answers 200 with a state-aware DTO, never 404")
-    void status_suspendedConnection_returns200NotSuspendedHealth() {
+    @DisplayName("a disconnected connection still answers 200 with a state-aware DTO, never 404")
+    void status_disconnectedConnection_returns200WithItsHealth() {
         ensureAdminMembership(workspace);
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connectionRepository.save(connection);
 
         ConnectionSyncStatusDTO status = statusRequest()
@@ -166,7 +165,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getResponseBody();
 
         assertThat(status).isNotNull();
-        assertThat(status.health()).isEqualTo(ConnectionHealth.SUSPENDED);
+        assertThat(status.health()).isEqualTo(ConnectionHealth.DISCONNECTED);
     }
 
     @Test
@@ -292,14 +291,31 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.errors.type[0]")
+                .exists();
+    }
+
+    @Test
+    @WithAdminUser
+    void trigger_initialBelongsToActivationAndRemainsAConflict() {
+        ensureAdminMembership(workspace);
+        webTestClient
+                .post()
+                .uri("/workspaces/{slug}/connections/{id}/sync/jobs", workspace.getWorkspaceSlug(), connection.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"type\":\"INITIAL\"}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409);
     }
 
     @Test
     @WithAdminUser
     void trigger_notActiveConnection_returns409() {
         ensureAdminMembership(workspace);
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connectionRepository.save(connection);
 
         triggerRequest(TestAuthUtils.getCurrentUserToken())
@@ -372,6 +388,23 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(status.activeJob()).isNull();
         assertThat(status.lastJob()).isNotNull();
         assertThat(status.lastJob().status()).isEqualTo(SyncJobStatus.CANCELLED);
+
+        webTestClient
+                .patch()
+                .uri(
+                        "/workspaces/{slug}/connections/{id}/sync/jobs/{jobId}",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId(),
+                        created.id())
+                .headers(h -> h.setBearerAuth(adminToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"cancelRequested\":true}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(detail -> assertThat(String.valueOf(detail)).contains("CANCELLED"));
     }
 
     @Test
@@ -392,12 +425,14 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.errors.cancelRequested[0]")
+                .isEqualTo("cancelRequested must be true");
     }
 
     @Test
     @WithAdminUser
-    void catalog_listsGithubAsConnectedAndOutlineAsNotConnectable() {
+    void catalog_offersToSyncGithubAndSaysWhyOutlineCannotConnect() {
         ensureAdminMembership(workspace);
 
         List<IntegrationCatalogEntryDTO> catalog = webTestClient
@@ -416,17 +451,17 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .filter(e -> e.kind() == IntegrationKind.GITHUB)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("GITHUB missing from catalog"));
-        assertThat(github.connected()).isTrue();
+        assertThat(github.nextAction()).isEqualTo(IntegrationNextAction.SYNC);
         assertThat(github.connectionId()).isEqualTo(connection.getId());
-        assertThat(github.connectable()).isTrue();
-        assertThat(github.appInstallation()).isTrue();
+        assertThat(catalog).noneMatch(entry -> entry.kind() == IntegrationKind.GITLAB);
+        assertThat(github.managedAtProvider()).isTrue();
         assertThat(github.credentialsStored()).isFalse();
         // Outline is off unless the operator enables it, so this deployment cannot connect it.
         IntegrationCatalogEntryDTO outline = catalog.stream()
                 .filter(e -> e.kind() == IntegrationKind.OUTLINE)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("OUTLINE missing from catalog"));
-        assertThat(outline.connectable()).isFalse();
+        assertThat(outline.noActionReason()).isEqualTo(IntegrationNoActionReason.NOT_ENABLED);
     }
 
     @Test
@@ -545,6 +580,76 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(syncJobRepository.findById(otherJob.getId()).orElseThrow().isCancelRequested())
                 .isFalse();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListTheSyncJobsOfTheConnectionNewestFirst() {
+        ensureAdminMembership(workspace);
+        Connection slack = connectionRepository.save(
+                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-sync-jobs", null, null)));
+        syncJobRepository.save(new SyncJob(
+                workspace.getId(),
+                slack.getId(),
+                IntegrationKind.SLACK,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.LIFECYCLE,
+                null));
+        SyncJob failed = new SyncJob(
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.LIFECYCLE,
+                null);
+        failed.setStatus(SyncJobStatus.FAILED);
+        failed.setErrorSummary("GitHub did not answer");
+        failed = syncJobRepository.save(failed);
+        SyncJob running = new SyncJob(
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.SCHEDULED,
+                null);
+        running.setStatus(SyncJobStatus.RUNNING);
+        running.setItemsProcessed(3);
+        running = syncJobRepository.save(running);
+
+        OffsetPageDTO<SyncJobDTO> newest = jobs(0);
+        OffsetPageDTO<SyncJobDTO> oldest = jobs(1);
+
+        assertThat(newest.totalElements()).isEqualTo(2);
+        assertThat(newest.totalPages()).isEqualTo(2);
+        SyncJobDTO first = newest.content().getFirst();
+        assertThat(first.id()).isEqualTo(running.getId());
+        assertThat(first.type()).isEqualTo(SyncJobType.RECONCILIATION);
+        assertThat(first.trigger()).isEqualTo(SyncJobTrigger.SCHEDULED);
+        assertThat(first.status()).isEqualTo(SyncJobStatus.RUNNING);
+        assertThat(first.itemsProcessed()).isEqualTo(3);
+        assertThat(oldest.page()).isEqualTo(1);
+        SyncJobDTO second = oldest.content().getFirst();
+        assertThat(second.id()).isEqualTo(failed.getId());
+        assertThat(second.status()).isEqualTo(SyncJobStatus.FAILED);
+        assertThat(second.errorSummary()).isEqualTo("GitHub did not answer");
+    }
+
+    /** One page with one sync job. */
+    private OffsetPageDTO<SyncJobDTO> jobs(int page) {
+        return required(webTestClient
+                .get()
+                .uri(
+                        "/workspaces/{slug}/connections/{id}/sync/jobs?page={page}&size=1",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId(),
+                        page)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<OffsetPageDTO<SyncJobDTO>>() {})
+                .returnResult()
+                .getResponseBody());
     }
 
     private WebTestClient.ResponseSpec statusRequest() {

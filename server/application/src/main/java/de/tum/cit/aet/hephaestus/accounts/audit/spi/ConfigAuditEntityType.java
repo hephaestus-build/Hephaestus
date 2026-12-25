@@ -23,6 +23,10 @@ public enum ConfigAuditEntityType {
     ACTIVITY_AUTOMATION,
     WORKSPACE_FEATURES,
     /**
+     * A Mentoring Plan. A row says how many people the plan names and whether it has a contact, never who.
+     */
+    MENTORING_PLAN,
+    /**
      * A project team that a workspace admin created or removed, whose members they changed, or whose review setup they
      * offered or withdrew.
      */
@@ -31,6 +35,13 @@ public enum ConfigAuditEntityType {
     TEAM_WORK_RETENTION,
     /** One team project's work end, inside the workspace's default project end. Its entity is the team project. */
     TEAM_PROJECT_WORK_END,
+    /** Whether a GitLab workspace follows every project of its group or only the ones it monitors. */
+    PROJECT_SELECTION,
+    /**
+     * The removal of the work that a workspace kept from a stopped GitLab project. Its entity is the GitLab project ID:
+     * a path can hold a person's login, and these rows outlive the workspace.
+     */
+    STOPPED_PROJECT_WORK,
     WORKSPACE_STATUS,
     /** The workspace's stored SCM access token (rotation only — the value is never recorded). */
     WORKSPACE_TOKEN,
@@ -44,7 +55,7 @@ public enum ConfigAuditEntityType {
     /** A practice's review definition, excluding its active state and catalog placement. */
     PRACTICE_DEFINITION,
     PRACTICE_GROUP,
-    /** The workspace's practice repository: the repository and the directory that hold its practice folders. */
+    /** Historical only: the repository that held a workspace's practice folders. No write records it now (ADR 0199). */
     PRACTICE_REPOSITORY,
     CATALOG_PRACTICE,
     CATALOG_GROUP,

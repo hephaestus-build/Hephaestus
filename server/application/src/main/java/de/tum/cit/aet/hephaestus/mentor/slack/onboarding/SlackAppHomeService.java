@@ -12,6 +12,8 @@ import static com.slack.api.model.block.element.BlockElements.button;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -21,8 +23,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPost
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -47,7 +49,7 @@ public class SlackAppHomeService {
     public static final String ACTION_CHANNEL_MESSAGES_OPT_IN = "channel_messages_opt_in";
     public static final String ACTION_OPEN_HEPHAESTUS = "open_hephaestus_ui";
 
-    private final SlackWorkspaceResolver workspaceResolver;
+    private final SlackConnections workspaceResolver;
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackParticipantConsentRepository participantConsentRepository;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -59,7 +61,7 @@ public class SlackAppHomeService {
     private final WorkspaceSummaryQuery workspaces;
 
     public SlackAppHomeService(
-            SlackWorkspaceResolver workspaceResolver,
+            SlackConnections workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackParticipantConsentRepository participantConsentRepository,
             SlackMonitoredChannelRepository monitoredChannelRepository,
@@ -91,7 +93,7 @@ public class SlackAppHomeService {
             return;
         }
         long ws = workspaceId.get();
-        publishHome(ws, teamId, slackUserId, null, () -> true);
+        publishHome(ws, teamId, slackUserId, null, ConnectionPurpose.WORK, () -> true);
     }
 
     /** Slack rejects a deferred refresh once a newer view replaces the one that initiated the withdrawal. */
@@ -100,13 +102,14 @@ public class SlackAppHomeService {
             String teamId,
             String slackUserId,
             @Nullable String homeViewHash,
+            ConnectionPurpose purpose,
             BooleanSupplier eligible) {
         messageService.publishHomeView(
                 workspaceId,
                 teamId,
                 slackUserId,
-                buildHomeView(workspaceId, teamId, slackUserId),
-                homeViewHash,
+                new HomeView(buildHomeView(workspaceId, teamId, slackUserId), homeViewHash),
+                purpose,
                 eligible);
     }
 
@@ -129,8 +132,8 @@ public class SlackAppHomeService {
         boolean channelMessagesAllowed =
                 !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                         workspaceId, slackUserId);
-        long activeChannels =
-                monitoredChannelRepository.countByWorkspaceIdAndConsentState(workspaceId, ConsentState.ACTIVE);
+        long activeChannels = monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(
+                workspaceId, teamId, ConsentState.ACTIVE);
 
         blocks.addAll(overviewBlocks(new HomeOverviewState(
                 conversationReady, accountId.isPresent(), login, refusal, channelMessagesAllowed, activeChannels)));
@@ -231,7 +234,7 @@ public class SlackAppHomeService {
 
     List<LayoutBlock> channelMessageBlocks(boolean allowed) {
         String status = allowed
-                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to record observations on your private Practice profile and to answer you in the app. If you turn this off, Hephaestus stops future use and deletes the channel-message data that it collected from you."
+                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to record observations on your private Practice profile and to answer you in the app. It also uses them in its reviews and answers for other people who wrote in the same thread. If you turn this off, Hephaestus stops future use. It also deletes the messages already collected from you, and the observations and feedback about you that came from them."
                 : "*Channel-message context is not allowed.* Hephaestus does not use your messages in monitored channels.";
         return List.of(
                 section(s -> s.text(markdownText(status))),

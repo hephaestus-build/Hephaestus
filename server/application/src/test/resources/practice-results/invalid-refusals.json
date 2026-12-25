@@ -1,4 +1,6 @@
 {
+	"invalid-scoped-met-missing.json": "met_coverage_incomplete",
+	"invalid-scoped-met-gap.json": "coverage_inconsistent",
 	"invalid-met-with-problems.json": "outcome_problem_mismatch",
 	"invalid-met-incomplete-coverage.json": "met_coverage_incomplete",
 	"invalid-undetermined-without-open-question.json": "warrant_outcome_mismatch",
@@ -7,7 +9,6 @@
 	"invalid-leads-return.json": "malformed_candidate",
 	"invalid-met-without-citations.json": "result_citations_required",
 	"invalid-host-coverage-complete-with-truncated-read.json": "coverage_inconsistent",
-	"invalid-example-overlaps-problem.json": "example_overlaps_problem",
 	"invalid-duplicate-problem-key.json": "duplicate_problem_key",
 	"invalid-not-met-with-empty-problems.json": "outcome_problem_mismatch",
 	"invalid-incomplete-coverage-omits-nothing.json": "coverage_inconsistent",

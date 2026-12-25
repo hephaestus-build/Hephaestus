@@ -45,17 +45,17 @@ describe("UntrustedMarkdownRenderer", () => {
 
 	it("shows a link to a host outside the workspace as its words and its address, never as a link", () => {
 		render(
-			<ModelLinkHostsContext value={["github.com", ".hephaestus.example"]}>
+			<ModelLinkHostsContext value={["github.com", ".slack.com"]}>
 				<UntrustedMarkdownRenderer>
 					Read [this guide](https://evil.example/?q=secret), https://other.example/a, [the
-					PR](https://github.com/a/b/pull/1) and [your page](https://team.hephaestus.example/p).
+					PR](https://github.com/a/b/pull/1) and [the message](https://team.slack.com/p).
 				</UntrustedMarkdownRenderer>
 			</ModelLinkHostsContext>,
 		);
 
 		expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toStrictEqual([
 			"https://github.com/a/b/pull/1",
-			"https://team.hephaestus.example/p",
+			"https://team.slack.com/p",
 		]);
 		expect(screen.getByText("https://evil.example/?q=secret").tagName).toBe("CODE");
 		expect(screen.getByText("https://other.example/a").tagName).toBe("CODE");
@@ -81,6 +81,18 @@ describe("UntrustedMarkdownRenderer", () => {
 		);
 
 		expect(container.querySelector("img")).toBeNull();
+	});
+
+	it("shows raw HTML as its own text, so feedback cannot bring its own markup", () => {
+		const { container } = render(
+			<UntrustedMarkdownRenderer>
+				{'Before <b>bold</b> after.\n\n<form action="https://example.com"><input></form>\n\nEnd.'}
+			</UntrustedMarkdownRenderer>,
+		);
+
+		expect(container.textContent).toContain("Before <b>bold</b> after.");
+		expect(container.textContent).toContain('<form action="https://example.com"><input></form>');
+		expect(container.querySelector("b, form, input")).toBeNull();
 	});
 
 	it("fades text in only when it is new, while the answer grows or is read again", () => {

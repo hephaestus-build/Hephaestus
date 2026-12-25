@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -9,15 +10,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -25,11 +27,12 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +48,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final String CHANNEL = "C1";
     private final JsonMapper mapper = JsonMapper.builder().build();
+    private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
 
     @Mock
     private SlackMessageService client;
@@ -56,7 +60,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     private SlackChannelConsentEventRepository events;
 
     @Mock
-    private ConnectionService connections;
+    private SlackConnections connections;
 
     private SlackJoinAdapter adapter;
 
@@ -67,13 +71,13 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         channel.setWorkspaceId(WORKSPACE);
         channel.setSlackChannelId(CHANNEL);
         channel.setSlackTeamId("T1");
-        when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL)).thenReturn(Optional.of(channel));
         lenient()
-                .when(connections.findSlackConfig(WORKSPACE))
-                .thenReturn(Optional.of(new ConnectionConfig.SlackConfig("T1", "Slack", null, Set.of())));
+                .when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL))
+                .thenReturn(Optional.of(channel));
+        lenient().when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackJoinAdapter(
-                beans.getBeanProvider(SlackMessageService.class), channels, events, connections, mapper);
+                beans.getBeanProvider(SlackMessageService.class), channels, events, connections, workspaces, mapper);
     }
 
     private ActionAttempt attempt(boolean started, boolean fence) {
@@ -87,6 +91,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 1L,
                 started,
+                false,
                 null,
                 proof -> fence && proof.getAsBoolean(),
                 null);
@@ -113,10 +118,15 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRetryOnlyAfterReadbackProvesTheAppIsNotAMember() {
+    void shouldJoinAgainOnlyAfterReadbackProvesTheAppIsNotAMember() {
         membership(false);
-        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Retry(Duration.ZERO));
+        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Absent(Duration.ZERO, true));
         verify(client, never()).joinPublicChannel(WORKSPACE, CHANNEL);
+
+        assertThat(adapter.execute(attempt(false, true)))
+                .as("the attempt after the proof")
+                .isEqualTo(new ActionResult.Done(CHANNEL));
+        verify(client).joinPublicChannel(WORKSPACE, CHANNEL);
     }
 
     @Test
@@ -133,6 +143,22 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false, true)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
         verifyNoInteractions(client);
+    }
+
+    @Test
+    void shouldStartAJoinOnlyForTheChannelSetupThatIsLockedAndCurrent() {
+        var join = mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L));
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false))
+                .as("the channel row is gone")
+                .isFalse();
+
+        when(channels.findForUpdate(WORKSPACE, CHANNEL)).thenReturn(Optional.of(new SlackMonitoredChannel()));
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false)).isTrue();
+
+        when(events.findLatestSetupRevision(WORKSPACE, CHANNEL)).thenReturn(1L);
+        assertThat(adapter.sourceIsCurrent(WORKSPACE, join, false))
+                .as("the channel was set up again")
+                .isFalse();
     }
 
     @Test
@@ -166,7 +192,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         doThrow(new SlackSendException(WORKSPACE, CHANNEL, "ratelimited", 120_000))
                 .when(client)
                 .joinPublicChannel(WORKSPACE, CHANNEL);
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
     }
 
     private ActionCheck restoreCheck() {
@@ -183,7 +209,8 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     }
 
     private void lookup(SlackMessageService.ConversationLookup answer) {
-        when(client.lookupConversationDetailed(WORKSPACE, CHANNEL)).thenReturn(answer);
+        when(client.lookupConversationDetailed(WORKSPACE, CHANNEL, ConnectionPurpose.RESTORE_READBACK))
+                .thenReturn(answer);
     }
 
     private static SlackMessageService.ConversationLookup.Found channel(
@@ -259,7 +286,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldEndTheJoinUnprovenWhenTheCredentialCannotBeRead() {
-        when(client.lookupConversationDetailed(WORKSPACE, CHANNEL))
+        when(client.lookupConversationDetailed(WORKSPACE, CHANNEL, ConnectionPurpose.RESTORE_READBACK))
                 .thenThrow(new MissingCredentialKeyException("key version 3 is not configured"))
                 .thenThrow(new CredentialUnreadableException(7L, IntegrationKind.SLACK, new IllegalStateException()));
         assertThat(adapter.check(restoreCheck())).isEqualTo(new CheckResult.Unprovable(SlackJoinAdapter.NO_CONNECTION));
@@ -301,9 +328,9 @@ class SlackJoinAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldEndTheJoinUnprovenWithoutAReadWhenTheWorkspaceHasNoSlackForItsTeam() {
-        when(connections.findSlackConfig(WORKSPACE))
+        when(connections.findActiveTeamId(WORKSPACE))
                 .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(new ConnectionConfig.SlackConfig("T2", "Slack", null, Set.of())));
+                .thenReturn(Optional.of("T2"));
         assertThat(adapter.check(restoreCheck()))
                 .isEqualTo(new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name()));
         assertThat(adapter.check(restoreCheck()))
@@ -315,7 +342,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     void shouldEndTheJoinUnprovenWhenThisServerHasNoSlackClient() {
         var none = new StaticListableBeanFactory(Map.of());
         var withoutSlack = new SlackJoinAdapter(
-                none.getBeanProvider(SlackMessageService.class), channels, events, connections, mapper);
+                none.getBeanProvider(SlackMessageService.class), channels, events, connections, workspaces, mapper);
         assertThat(withoutSlack.check(restoreCheck()))
                 .isEqualTo(new CheckResult.Unprovable(ActionStopReason.NOT_CONFIGURED.name()));
     }
@@ -327,5 +354,24 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 .when(client)
                 .joinPublicChannel(WORKSPACE, CHANNEL);
         assertThat(adapter.execute(attempt(false, true))).isInstanceOf(ActionResult.Reread.class);
+    }
+
+    @Test
+    void shouldWaitWithTheJoinUntilTheWorkspaceResumes() {
+        assertThat(adapter.whileInactive("join", attempt(false, true).payload()))
+                .isEqualTo(InactiveWorkspace.WAITS);
+    }
+
+    @Test
+    void shouldWaitWithTheJoinWhenTheWorkspaceStopsDuringTheAttempt() {
+        membership(false);
+        doAnswer(_ -> {
+                    WorkspaceSummaryFixtures.suspend(workspaces, WORKSPACE);
+                    throw new SlackSendException(WORKSPACE, CHANNEL, "no_active_slack_connection");
+                })
+                .when(client)
+                .joinPublicChannel(WORKSPACE, CHANNEL);
+
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(5)));
     }
 }

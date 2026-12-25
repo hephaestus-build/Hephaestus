@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -36,6 +37,8 @@ class SlackConsentAdapter implements ActionAdapter {
     /** The channel holds the announcement, but its text does not describe what this release reads. */
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
 
+    private static final Duration UNTIL_RESUME = Duration.ofMinutes(5);
+
     private final SlackPostAdapter posts;
     private final SlackChannelActivation activation;
     private final ObjectProvider<SlackMessageService> clients;
@@ -52,9 +55,18 @@ class SlackConsentAdapter implements ActionAdapter {
     }
 
     @Override
-    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body) {
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body, boolean writeStarted) {
+        // A started announcement is read back. The renewal of its text passes its own check.
+        if (writeStarted) return true;
         posts.requireWriteAllowed();
-        return true;
+        return activation.holdCurrent(
+                Objects.requireNonNull(workspaceId), mapper.treeToValue(body, SlackConsentAnnouncement.class));
+    }
+
+    /** An end would fail the activation of the channel, so the announcement stays due. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WAITS;
     }
 
     @Override
@@ -93,22 +105,32 @@ class SlackConsentAdapter implements ActionAdapter {
             }
             return new ActionResult.Done(Long.toString(micros));
         }
+        // The workspace stopped during this attempt, before anything left.
+        if (result instanceof ActionResult.Cancelled stopped && stopped.reason() == ActionStopReason.WORKSPACE_INACTIVE)
+            return new ActionResult.NotWritten(UNTIL_RESUME);
         return result;
     }
 
     private @Nullable ActionResult renewNotice(
             SlackMessageService client, ActionAttempt attempt, SlackConsentAnnouncement request, String ts) {
+        long workspace = Objects.requireNonNull(attempt.workspaceId());
+        var replaced = new AtomicBoolean();
         try {
             client.updateOwnMessage(
-                    Objects.requireNonNull(attempt.workspaceId()),
+                    workspace,
                     request.teamId(),
                     request.channelId(),
                     ts,
                     new SlackMessageService.EphemeralMessage(
                             SlackConsentBlocks.activationNotice(), SlackConsentBlocks.activationFallbackText()),
-                    () -> attempt.fence().beginWrite());
+                    () -> attempt.fence().beginWrite(() -> {
+                        replaced.set(!activation.holdCurrent(workspace, request));
+                        return !replaced.get();
+                    }));
             return null;
         } catch (SlackSendException e) {
+            // The post is confirmed, and an activation that is no longer current enables no channel.
+            if (replaced.get()) return null;
             if ("not_admitted".equals(e.slackError())) return new ActionResult.Abandoned();
             // The next attempt finds the post again and renews it. No second post follows.
             return new ActionResult.Reread(Duration.ofMillis(Math.max(60_000, e.retryAfterMillis())));

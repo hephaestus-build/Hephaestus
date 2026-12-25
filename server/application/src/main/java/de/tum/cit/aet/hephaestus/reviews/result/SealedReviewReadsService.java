@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Instant;
@@ -34,7 +35,8 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final ItemIndexService items;
     private final SubmittedVersions versions;
     private final SubmittedSnapshots storedSnapshots;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
+    private final SourceSuppressions sourceSuppressions;
     private final ProblemRepository problems;
 
     @Override
@@ -68,8 +70,8 @@ public class SealedReviewReadsService implements SealedReviewReads {
         if (refs.values().stream().anyMatch(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE))
             return List.of();
         if (sources.entrySet().stream()
-                .anyMatch(source -> !suppression
-                        .suppressedSources(workspaceId, source.getKey(), source.getValue())
+                .anyMatch(source -> !sourceSuppressions
+                        .suppressed(workspaceId, source.getKey(), source.getValue())
                         .isEmpty())) return List.of();
         var snapshots = proof.snapshots(workspaceId, linked);
         Map<UUID, Map<UUID, String>> identities = new HashMap<>();
@@ -111,6 +113,14 @@ public class SealedReviewReadsService implements SealedReviewReads {
         return snapshots(workspaceId, owned);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean onlyAbout(long workspaceId, UUID reviewId, long accountId) {
+        return results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(workspaceId, reviewId).stream()
+                .filter(Result::isAdmissibleProof)
+                .allMatch(result -> Objects.equals(result.getDeveloperId(), accountId));
+    }
+
     /**
      * Whether an erasure froze or already deleted one of the rows, which voids the review as an ended version does. An
      * active erasure deletes a frozen result in a later step than the rows that name its people (#5223). One that
@@ -118,7 +128,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
      */
     private boolean erased(long workspaceId, List<Result> rows) {
         var ids = rows.stream().map(Result::getId).toList();
-        return !suppression.suppressedResults(ids).isEmpty()
+        return !removals.held(Removals.Held.RESULT, ids).isEmpty()
                 || results.findStoredIds(workspaceId, ids).size() != ids.size();
     }
 

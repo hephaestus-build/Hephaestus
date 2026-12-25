@@ -25,6 +25,7 @@ ActivityRepositoryDTO.id  # identifier
 ActivitySparklineWeekDTO.contributions
 ActivityTeamDTO.id  # identifier
 ActivityTeamDTO.parentId  # identifier
+ActivityWorkReferenceDTO.number
 AdminAccountViewDTO.id  # identifier
 AdminWorkspaceLlmUsageDTO.events
 AdminWorkspaceLlmUsageDTO.instanceMonthlyBudgetUsd
@@ -38,6 +39,7 @@ AdmittedProblemDTO.position
 AdmittedResultDTO.evidence  # opaque: the evidence of one observation
 AdmittedResultDTO.example  # opaque: an example from one observation
 AgentRunController.context()  # opaque: a sandbox run reads its own context
+AroundMilestone.days
 Assignment.epoch
 AuthAuditAccountDTO.id  # identifier
 AuthEventViewDTO.accountId  # identifier
@@ -64,13 +66,11 @@ ConfigAuditEntryViewDTO.actingAccountId  # identifier
 ConfigAuditEntryViewDTO.actorAccountId  # identifier
 ConfigAuditEntryViewDTO.id  # identifier
 ConfigAuditEntryViewDTO.workspaceId  # identifier
-ConnectionDetailDTO.config  # opaque: a connection configuration
 ConnectionDetailDTO.id  # identifier
 ConnectionSummaryDTO.id  # identifier
 ConnectionSyncStatusDTO.connectionId  # identifier
-ConnectionSyncStatusDTO.syncIntervalSeconds
-ConsumerDeadLetterDTO.id  # identifier
-ConsumerDeadLetterDTO.replayedBy  # the account that replayed it, an identifier
+FailedEventDTO.id  # identifier
+FailedEventDTO.replayedBy  # the account that replayed it, an identifier
 ContributorDTO.contributions  # contributions of one named project contributor
 ContributorDTO.id  # identifier
 ConversationDTO.latestSeq
@@ -90,15 +90,22 @@ CurrentUserViewDTO.accessTokenExpiresAt
 CurrentUserViewDTO.id  # identifier
 DeliveredWorkFeedbackCopyDTO.endLine
 DeliveredWorkFeedbackCopyDTO.startLine
+DiffReviewScope.filesIn
+DiffReviewScope.filesOut
+DiffReviewScope.linesIn
+DiffReviewScope.linesOut
 DispatchHoldEvidenceDTO.admitted  # review queue holds
 DispatchHoldEvidenceDTO.congested  # review queue holds
 DispatchHoldEvidenceDTO.full  # review queue holds
 DispatchHoldEvidenceDTO.spacing  # review queue holds
 DispatchHoldEvidenceDTO.starting  # review queue holds
 DutyBasis.event
+EmailStatusDTO.waitingForRetry  # emails that wait for another try
 ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
 EvidenceCitationDTO.startLine
+EvidencePlaceDTO.endLine
+EvidencePlaceDTO.startLine
 ExportCreatedDTO.id  # identifier
 ExportStatusDTO.id  # identifier
 ExternalDeliveryDTO.workspaceId  # identifier
@@ -125,16 +132,16 @@ FeedbackSourceCountDTO.count
 FeedbackWorkspaceRefDTO.id  # identifier
 FrozenModelDTO.options  # opaque: model options
 FxRateInfoDTO.ratePerUsd
-GitHubInstallationRequestDTO.installationId  # identifier
-GitLabConnectionWebhookController.ingest()  # opaque: a webhook acknowledgement
+GitHubInstallationDTO.installationId  # identifier
 GitLabGroupDTO.id  # identifier
-GitLabPreflightResponseDTO.userId  # identifier
+GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
 HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
+HostPracticeChoiceDTO.practiceId  # identifier
 HostReviewDTO.itemId  # identifier
 HostReviewDTO.sequence  # version number
 HostReviewSummaryDTO.sequence  # version number
@@ -143,9 +150,9 @@ HostSubmittedVersionDTO.itemId  # identifier
 HostSubmittedVersionDTO.sequence  # version number
 HostTeamItemDTO.itemId  # identifier
 HostTeamItemDTO.newestSequence  # version number
-IdentityDTO.providerId  # identifier
 IdentityViewDTO.id  # identifier
-InitiateConnectionResponseDTO.connectionId  # identifier
+InstallationUsageDTO.confirmedCostUsd
+InstallationUsageDTO.monthlyBudgetUsd
 InstanceSettingsDTO.silentModeChangedByAccountId  # identifier
 IntegrationCatalogEntryDTO.connectionId  # identifier
 IntroducedBasis.head
@@ -203,6 +210,12 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
+MentoringPlanDTO.publishedVersion
+MentoringPlanDTO.revision
+MentoringPlanPreviewDTO.revision
+MentoringPlanVersionDTO.number
+MentoringPlanVersionSummaryDTO.number
+Milestone.daysAfterJoining
 Model.maxOutputTokens
 Model.temperature
 ModelAssignmentDTO.instanceModelId  # identifier
@@ -210,8 +223,8 @@ ModelAssignmentDTO.timeoutSeconds
 ModelAssignmentDTO.workspaceModelId  # identifier
 ModelDTO.id  # identifier
 MyProductFeedbackDTO.issueNumber
+NewWorkspaceBudgetDTO.monthlyBudgetUsd  # monthly budget in USD
 OAuthCallbackController.callbackGet()  # opaque: an OAuth redirect
-OAuthCallbackController.callbackPost()  # opaque: an OAuth redirect
 OffsetPageDTO.page
 OffsetPageDTO.size
 OffsetPageDTO.totalPages
@@ -222,11 +235,9 @@ OutcomeVectorDTO.notMet
 OutlineCollectionDTO.documentCount
 OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
-OutlineWebhookController.ingest()  # opaque: a webhook acknowledgement
+OwnMilestoneDTO.daysLater  # the reader's own change
 OwnerDTO.connectionId  # identifier
 PersonDataProviderDTO.id  # identifier
-PersonDataRequestDTO.completed
-PersonDataRequestDTO.counts  # rows of one named person, for their data request
 PersonDataScopeDTO.accountId  # identifier
 PersonalAiSettingsDTO.cloudModelId  # identifier
 PersonalAiSettingsDTO.inHouseModelId  # identifier
@@ -293,6 +304,8 @@ QueueStallEvidenceDTO.finishedLastHour  # reviews
 QueueStallEvidenceDTO.oldestWaitSeconds
 QueueStallEvidenceDTO.queueP90Seconds
 QueueStallEvidenceDTO.waiting  # reviews
+Range.end  # a line of the review scope in the staged patch
+Range.start  # a line of the review scope in the staged patch
 RateLimitSnapshotDTO.limit
 RateLimitSnapshotDTO.remaining
 ReadReceipt.endLine
@@ -304,12 +317,14 @@ ReleaseStartDTO.revision # the Deployment revision of a server rollout
 RemovalGuardDTO.previousFiles
 RemovalGuardDTO.wouldRemove
 RepositoryInfoDTO.id  # identifier
+ResolvedIdentityDTO.providerId  # identifier
 ResourceCountsDTO.errored
 ResourceCountsDTO.pending
 ResourceCountsDTO.stale
 ResourceCountsDTO.total
 RestoreChecksStoppedDTO.stillPending  # outbox sends
 RestoreChecksStoppedDTO.stopped  # outbox sends
+RestoreHoldRaisedDTO.marked  # outbox sends
 RestoreOutcomeCountDTO.sends
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
@@ -404,6 +419,7 @@ ReviewTimingDTO.waitingLong
 ReviewTimingStageDTO.count
 ReviewTimingStageDTO.medianSeconds
 ReviewTimingStageDTO.p90Seconds
+ReviewTraceResultsDTO.total
 ReviewUsageAttemptDTO.attempt
 ReviewUsageAttemptDTO.cacheReadTokens
 ReviewUsageAttemptDTO.cacheWriteTokens
@@ -430,29 +446,21 @@ ScanCountsDTO.reused
 ScanCountsDTO.reviewed
 ScanCountsDTO.withheld
 ScanExcludedFileDTO.sizeBytes
-ScanPracticeRefDTO.number
 ScanPracticeReportDTO.number
-ScanProgressDTO.activeJobs
-ScanProgressDTO.listedPairs
-ScanProgressDTO.queuedJobs
-ScanProgressDTO.terminalPairs
-ScanSummaryDTO.practiceCount
 ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
-SlackUserWorkspacePreferencesDTO.activeMonitoredChannelCount  # channels
+StoppedPracticesEvidenceDTO.practicesStopped  # practices
+WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
-SupportShareDTO.readCount  # reads of the caller's own share by its one recipient
-SupportSharePreviewDTO.validForDays
-SupportShareTurnDTO.attempt
-SupportShareTurnDTO.failedCallStatus  # an HTTP status
 SyncJobDTO.id  # identifier
 SyncJobDTO.itemsProcessed
 SyncJobDTO.itemsTotal
-SyncJobDTO.progress  # opaque: progress of a sync job in work items
 SyncJobDTO.triggeredByAccountId  # identifier
+SyncJobProgressDTO.unitsCompleted
+SyncJobProgressDTO.unitsTotal
 SyncResourceCountDTO.count  # mirrored work items
 SyncResourceStateDTO.backfillPercent
 SyncResourceStateDTO.id  # identifier

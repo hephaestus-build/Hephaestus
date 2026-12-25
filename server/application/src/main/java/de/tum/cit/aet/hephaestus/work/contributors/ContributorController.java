@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.contributors;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -24,19 +26,20 @@ import org.springframework.web.bind.annotation.RestController;
 @WorkspaceAgnostic("Lists the contributors of the Hephaestus project from GitHub; it reads no workspace data")
 public class ContributorController {
 
-    private final ContributorService contributorService;
+    private final ProjectContributors contributors;
 
     /**
      * List all Hephaestus project contributors.
      *
      * @return list of contributors sorted by contribution count
      */
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping
     @Operation(
             summary = "List global contributors",
             description = "Returns contributors to the Hephaestus project (for the About page)")
     @SecurityRequirements
     public ResponseEntity<List<ContributorDTO>> listGlobalContributors() {
-        return ResponseEntity.ok(contributorService.getGlobalContributors());
+        return ResponseEntity.ok(contributors.getGlobalContributors());
     }
 }

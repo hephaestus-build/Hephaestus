@@ -93,12 +93,12 @@ class CookieAuthenticationIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldFollowTheCanonicalExportLocationWithPublicWorkspaceHostsOn() {
+    void shouldFollowTheCanonicalExportLocationFromAnotherHost() {
         IssuedAccount issued = issueRealTokenForNewAccount("Export Location");
         var response = webTestClient
                 .post()
                 .uri("/user/exports")
-                // A host that is not the apex. A workspace host never reaches the API: the host rules redirect it away.
+                // A host that is not the instance host.
                 .header(HttpHeaders.HOST, "server.cluster.internal")
                 .headers(headers -> headers.setBearerAuth(issued.token()))
                 .exchange()

@@ -86,21 +86,25 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
               LEFT JOIN practice_group g ON g.id=p.group_id AND g.workspace_id=p.workspace_id
               WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
                 AND (q->>'practiceSlug' IS NULL OR p.slug=q->>'practiceSlug')
-                AND (q->>'groupSlug' IS NULL OR g.slug=q->>'groupSlug')))
+                AND (q->>'groupSlug' IS NULL OR g.slug=q->>'groupSlug')
+                AND\s""" + TeamAudience.STAFF_RESULT + """
+            ))
         )
         """;
 
     /**
      * The conversation that each piece's first posted chat copy was shown in, to the piece's own developer, and the
      * words that its answer shows for the piece, read from the answer ({@code conversation_receipt_words}) and never
-     * from the copy: once the answer is redacted, they are none. A piece without such a copy is absent.
+     * from the copy: once the answer is redacted, they are none. {@code turnAt} is when the turn of that answer began.
+     * A piece without such a copy is absent.
      */
     @Query(value = """
         SELECT DISTINCT ON (c.feedback_id) c.feedback_id AS "feedbackId",e.conversation_id AS "conversationId",
           conversation_receipt_words(c.workspace_id,c.feedback_id,c.conversation_entry_id,c.conversation_turn_id)
-            AS "words"
+            AS "words",t.created_at AS "turnAt"
         FROM feedback_copy c
         JOIN conversation_entry e ON e.id=c.conversation_entry_id AND e.workspace_id=c.workspace_id
+        LEFT JOIN conversation_turn t ON t.id=e.turn_id AND t.workspace_id=e.workspace_id
         JOIN conversation mc ON mc.id=e.conversation_id AND mc.workspace_id=e.workspace_id
         JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
         WHERE c.workspace_id=:workspaceId AND c.feedback_id IN (:feedbackIds)
@@ -118,6 +122,9 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
         @Nullable
         String getWords();
+
+        @Nullable
+        Instant getTurnAt();
     }
 
     @Query(
@@ -148,15 +155,15 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("endedReviews") String endedReviews,
             Pageable pageable);
 
-    @Query(value = FILTERED + "SELECT count(*) FROM filtered", nativeQuery = true)
-    long countMatching(
-            @Param("workspaceId") long workspaceId,
-            @Param("filter") String filter,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+    /** How many rows {@link #page} selects. Each row has one location, so the counts by location add up to them all. */
+    default long countMatching(long workspaceId, String filter, String readableTeams, String endedReviews) {
+        return counts(workspaceId, filter, true, readableTeams, endedReviews).stream()
+                .mapToLong(CountRow::getCount)
+                .sum();
+    }
 
     @Query(value = FILTERED + """
-        SELECT CASE WHEN :byLocation THEN location ELSE shown_stop_reason END AS reason,count(*) AS count
+        SELECT count(*) AS count,CASE WHEN :byLocation THEN location ELSE shown_stop_reason END AS reason
         FROM filtered WHERE :byLocation OR shown_stop_reason IS NOT NULL
         GROUP BY reason
         ORDER BY reason
@@ -187,23 +194,6 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     @Query(value = ISSUE_RECEIPTS + " AND i.source_id=:issueId", nativeQuery = true)
     List<IssueReceipt> issueReceipts(
             @Param("issueId") long issueId,
-            @Param("issueKind") String issueKind,
-            @Param("summaryKind") String summaryKind,
-            @Param("states") List<String> states);
-
-    @WorkspaceAgnostic("Provider-ingest provenance for a repository's issues across its monitoring workspaces;"
-            + " the caller's workspace must monitor the repository")
-    @Query(value = ISSUE_RECEIPTS + """
-        AND parent.source_id=:repositoryId
-        AND EXISTS (
-          SELECT 1 FROM item permitted
-          WHERE permitted.workspace_id=:workspaceId AND permitted.kind=parent.kind
-            AND permitted.source_id=parent.source_id
-        )
-        """, nativeQuery = true)
-    List<IssueReceipt> repositoryReceipts(
-            @Param("workspaceId") long workspaceId,
-            @Param("repositoryId") long repositoryId,
             @Param("issueKind") String issueKind,
             @Param("summaryKind") String summaryKind,
             @Param("states") List<String> states);

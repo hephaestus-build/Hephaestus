@@ -74,6 +74,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	PRACTICE_REQUIRES_APPROVAL: "POLICY",
 	BACKFILL_QUIET: "POLICY",
 	INSTANCE_SILENCED: "POLICY",
+	PRACTICE_STOPPED: "POLICY",
 	FEEDBACK_OFF: "POLICY",
 	FEEDBACK_ON_REQUEST: "POLICY",
 	WORKSPACE_DISABLED: "POLICY",
@@ -105,6 +106,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	DEADLINE_PASSED: "HOUSEKEEPING",
 	RESTORE_HELD: "HOUSEKEEPING",
 	LINEAGE_CLOSED: "HOUSEKEEPING",
+	WRITTEN_BY_ANOTHER_ACCOUNT: "HOUSEKEEPING",
 };
 
 /**
@@ -129,18 +131,21 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	ITEM_MERGED: "The work was already merged, so a note on it would arrive too late.",
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
 	ISSUE_SNAPSHOT_CHANGED: "The issue changed before this feedback could be posted.",
-	REVIEWED_VERSION_CHANGED: "The work changed before this feedback could be posted.",
+	REVIEWED_VERSION_CHANGED:
+		"The work or the practice changed before this feedback could be posted.",
 	SOURCE_BRANCH_MISSING: "The open merge request’s source branch is missing.",
 	REVIEW_CANCELLED: "The review was cancelled before another write could start.",
 	VOLUME_CAPPED: "Over the limit on how much feedback one person gets from a single review.",
 	PRACTICE_REQUIRES_APPROVAL: "This feedback is waiting for a workspace admin to approve it.",
 	BACKFILL_QUIET: "Found while reviewing past work, which is measured but never sent.",
 	INSTANCE_SILENCED: "Silent mode was on for the whole instance.",
+	PRACTICE_STOPPED: "An admin stopped the practice, so its waiting feedback was not sent.",
 	FEEDBACK_OFF: "The practice’s feedback mode is Off.",
 	FEEDBACK_ON_REQUEST:
 		"The practice’s feedback mode is On request, so its feedback is not sent on its own.",
 	WORKSPACE_DISABLED: "Practice feedback is not enabled for this workspace.",
-	WORKSPACE_DELIVERY_PAUSED: "Sending feedback is paused for this workspace.",
+	WORKSPACE_DELIVERY_PAUSED:
+		"Sending feedback was paused for this workspace, so this feedback was not sent.",
 	STALE_ROLLOUT_REVISION:
 		"Review settings changed after this review started, so its feedback was not sent.",
 	OUTSIDE_CURRENT_SCOPE:
@@ -177,6 +182,8 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	RESTORE_HELD: "A check after a restore held the copy past its deadline.",
 	LINEAGE_CLOSED:
 		"Its first version is past the retention period, so the edit was not sent. A later review posts new feedback.",
+	WRITTEN_BY_ANOTHER_ACCOUNT:
+		"Another account than the one Hephaestus uses now wrote the comment, so the edit was not sent.",
 };
 
 export function withholdingFamily(reason: WithholdingReason): WithholdingFamily {
@@ -189,6 +196,27 @@ export function withholdingReasonSentence(reason: WithholdingReason): string {
 		reason,
 		"Unknown reason. Reload to check for an update.",
 	);
+}
+
+/**
+ * Why the work got nothing from a review, given all of that review's feedback for the work. Undefined when something
+ * was posted or can still be posted, and when the review has no feedback for the work.
+ */
+export function nothingPostedSentence(
+	onWork: readonly Pick<ReviewFeedback, "state" | "stopReason">[],
+): string | undefined {
+	if (onWork.length === 0 || onWork.some(({ state }) => state !== "WITHHELD")) {
+		return undefined;
+	}
+	const reasons = new Set(
+		onWork.map(({ stopReason }) =>
+			stopReason === null ? undefined : withholdingReasonSentence(stopReason),
+		),
+	);
+	const [reason] = reasons;
+	return reasons.size === 1 && reason !== undefined
+		? `Nothing was posted on the work. ${reason === REASON_NOT_SHOWN ? "Hephaestus does not show the reason here." : reason}`
+		: "Nothing was posted on the work. The withheld feedback gives each reason that Hephaestus shows here.";
 }
 
 function isWithholdingReason(value: string): value is WithholdingReason {

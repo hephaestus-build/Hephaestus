@@ -27,6 +27,7 @@ public class OrganizationService {
 
     /**
      * Ensure an organization row exists (by stable native id + provider) and keep its login up to date (rename-safe).
+     * An organization that still has the login from before gives it up, because the provider gave it to this one.
      *
      * @param nativeId   the provider's native numeric ID for the organization
      * @param login      the organization login name
@@ -38,12 +39,21 @@ public class OrganizationService {
             throw new IllegalArgumentException("login required");
         }
 
+        organizations
+                .findByLoginIgnoreCaseAndProviderId(login, providerId)
+                .filter(holder -> holder.getNativeId() != nativeId)
+                .ifPresent(holder -> rename(holder, "RENAMED_" + holder.getId()));
         organizations.insertIfAbsent(nativeId, providerId, login);
         Organization organization =
                 organizations.findByNativeIdAndProviderId(nativeId, providerId).orElseThrow();
         if (!login.equals(organization.getLogin())) {
-            organization.setLogin(login);
+            rename(organization, login);
         }
         return organization;
+    }
+
+    private void rename(Organization organization, String login) {
+        organization.setLogin(login);
+        organizations.saveAndFlush(organization);
     }
 }

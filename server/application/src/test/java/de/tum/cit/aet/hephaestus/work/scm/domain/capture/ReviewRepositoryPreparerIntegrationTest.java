@@ -1,22 +1,25 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -28,12 +31,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -41,7 +44,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -54,9 +56,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private TransactionTemplate transactions;
+
     @Autowired
     private PullRequestRepository pullRequests;
 
@@ -65,6 +71,9 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityProviderLookup providerLookup;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -76,7 +85,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRows;
 
     @Autowired
-    private ConnectionService connections;
+    private SourceConnections connections;
 
     @Autowired
     private PullRequestReviewCommentRepository comments;
@@ -91,7 +100,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     private PullRequest pullRequest;
     private ScmCaptureContext context;
     private ReviewRepositoryPreparer preparer;
-    private ScmTokenSource tokens;
+    private GitCredentials credentials;
     private MockWebServer upstream;
     private String serverUrl;
 
@@ -108,7 +117,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         var provider = providers.save(new IdentityProvider(IdentityProviderType.GITLAB, serverUrl));
         var repository = new Repository();
         repository.setNativeId(200L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repo");
         repository.setNameWithOwner("owner/repo");
         repository.setHtmlUrl(serverUrl + "/owner/repo");
@@ -118,7 +127,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         repository = repositories.save(repository);
         var pr = new PullRequest();
         pr.setNativeId(300L);
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         pr.setRepository(repository);
         pr.setNumber(42);
         pr.setTitle("Reviewed change");
@@ -136,6 +145,10 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequests.recordMergeRequestDiscussion(
                         workspaceId, pullRequest.getId(), true, UnstoredNotes.NONE, null))
                 .isOne();
+        long connectionId = connections
+                .findActive(workspaceId, IntegrationKind.GITLAB)
+                .orElseThrow()
+                .connectionId();
         context = ScmCaptureFixtures.context(
                 JsonMapper.builder()
                         .build()
@@ -146,28 +159,16 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                         .put("body", "Retained description")
                         .put("commit_sha", HEAD)
                         .put("base_ref_oid", "b".repeat(40)),
-                workspaceId,
-                false);
-        var previous = context.pinned();
-        context = new ScmCaptureContext(
-                ItemFixtures.snapshot(previous.item(), previous.state())
-                        .version(previous.version())
-                        .integration(new IntegrationRef(IntegrationKind.GITLAB, workspaceId, null))
-                        .roles(previous.roles())
-                        .label(previous.label())
-                        .build(),
-                context.request(),
-                context.work(),
-                context.preparation(),
-                context.capturedAt());
-        tokens = mock(ScmTokenSource.class);
-        when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(tokens.serverUrl(workspaceId)).thenReturn(Optional.of(serverUrl));
-        when(tokens.accessToken(workspaceId)).thenReturn(Optional.of("private-token"));
+                false,
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspaceId, null, connectionId));
+        credentials = mock(GitCredentials.class);
+        when(credentials.find(eq(workspaceId), eq(IntegrationKind.GITLAB), startsWith(serverUrl + "/")))
+                .thenReturn(Optional.of(signIn("private-token")));
         var git = mock(GitRepositoryManager.class);
         when(git.isRepositoryCloned(any())).thenReturn(true);
         when(git.commitExists(any(), anyString())).thenReturn(true);
-        preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        preparer =
+                new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
     }
 
     @AfterEach
@@ -184,7 +185,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                 new FabricLayout(temporary.resolve("fabric").toString()),
                 GitTransportFixtures.simulator(upstream.getPort()),
                 new SimpleMeterRegistry());
-        var realPreparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        var realPreparer =
+                new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
 
         var remote = realPreparer.remote(context.pinned(), context.work());
 
@@ -204,7 +206,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         var git = new GitRepositoryManager(properties, locks, layout, transports, new SimpleMeterRegistry());
         var snapshots =
                 new GitTreeSnapshots(git, properties, locks, layout, transports, GitTransportFixtures.copyFence());
-        var realPreparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        var realPreparer =
+                new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
         var content =
                 new PullRequestContentSource(new JsonMapper(), git, pullRequests, comments, realPreparer, delivered);
         var tree = new RepositoryTreeContentSource(git, snapshots, realPreparer, personCopies);
@@ -212,7 +215,9 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                 context.pinned(), context.request(), context.work(), new ScmCapturePreparation(), context.capturedAt());
         var remote = realPreparer.remote(capture.pinned(), capture.work());
         capture.preparation().fetch(() -> realPreparer.fetch(remote));
-        var captured = content.capture(capture, content.sourceKinds());
+        // The product captures an item in one transaction, which loads what the record needs.
+        var captured =
+                Objects.requireNonNull(transactions.execute(status -> content.capture(capture, content.sourceKinds())));
         var repository = tree.capture(capture, Set.of(RepositoryTreeContentSource.KIND));
         try {
             assertThat(new String(

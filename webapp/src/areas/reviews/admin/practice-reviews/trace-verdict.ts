@@ -191,14 +191,10 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 		case "UNCONFIRMED": {
 			if (at !== undefined && feedback.destination === "ON_WORK") {
 				return {
-					end: end(
-						"delivered",
-						"part of it reached the developer, and the rest is not confirmed yet",
-						{
-							at,
-							label: "Partly delivered",
-						},
-					),
+					end: end("delivered", "part of it reached the developer, and the rest is not confirmed", {
+						at,
+						label: "Partly delivered",
+					}),
 					clause: ["was partly delivered", "were partly delivered"],
 					phrase: "partly delivered",
 				};
@@ -276,7 +272,7 @@ function feedbackSentence(feedback: LineageFeedback, item: ItemRef | undefined):
 		case "UNCONFIRMED": {
 			return feedback.deliveredAt === null || feedback.destination !== "ON_WORK"
 				? "This feedback was sent, but no record confirms that it reached the developer."
-				: `Part of this feedback reached the developer ${place}, and the rest is not confirmed yet.`;
+				: `Part of this feedback reached the developer ${place}, and the rest is not confirmed.`;
 		}
 		case "WITHHELD": {
 			return feedback.deliveredAt === null
@@ -463,14 +459,14 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const review = chainReview(records);
 	if (review === undefined && records.reviews.length > 1) {
 		return {
-			sentence: `This work has ${countOf(records.reviews.length, "review", "reviews")}, so open one to see what it did.`,
+			sentence: `This trace lists ${countOf(records.reviews.length, "review", "reviews")}, so open one to see what it did.`,
 			end: end("none", "each review tells what it did", { label: "Several reviews" }),
 		};
 	}
 	if (review === undefined) {
 		return {
-			sentence: "The record of this review is gone, so this view cannot tell what it did.",
-			end: end("none", "the record of the review is gone", { label: "Not known" }),
+			sentence: "This trace lists no review, so it cannot tell what a review did.",
+			end: end("none", "this trace lists no review", { label: "Not known" }),
 		};
 	}
 	const results = ownResults(records);

@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -16,7 +19,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,53 +31,53 @@ public class GitHubTeamProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubTeamProcessor.class);
 
     private final TeamRepository teamRepository;
+    private final OrganizationRepository organizationRepository;
+    private final IdentityProviderLookup providers;
     private final ApplicationEventPublisher eventPublisher;
 
-    public GitHubTeamProcessor(TeamRepository teamRepository, ApplicationEventPublisher eventPublisher) {
+    public GitHubTeamProcessor(
+            TeamRepository teamRepository,
+            OrganizationRepository organizationRepository,
+            IdentityProviderLookup providers,
+            ApplicationEventPublisher eventPublisher) {
         this.teamRepository = teamRepository;
+        this.organizationRepository = organizationRepository;
+        this.providers = providers;
         this.eventPublisher = eventPublisher;
     }
 
+    /** The stored GitHub organization with this login. A GitLab group can have the same login (ADR 0012). */
+    public @Nullable Organization findOrganization(String login) {
+        var github = providers.findIdsByType(IdentityProviderType.GITHUB);
+        return organizationRepository
+                .findByLoginIgnoreCaseAndProviderIdIn(login, github)
+                .orElse(null);
+    }
+
+    /** The stored GitHub organization with this ID. */
+    public Optional<Organization> findOrganization(long nativeId, long providerId) {
+        return organizationRepository.findByNativeIdAndProviderId(nativeId, providerId);
+    }
+
+    /**
+     * Stores the team as one of {@code organization}, whose ID GitHub named together with the team.
+     */
     @Transactional
     public @Nullable Team process(
-            GitHubTeamEventDTO.GitHubTeamDTO dto, String orgLogin, @NonNull ProcessingContext context) {
+            GitHubTeamEventDTO.GitHubTeamDTO dto, Organization organization, @NonNull EventContext context) {
         if (dto == null || dto.id() == null) {
             log.warn("Skipped team processing: reason=nullOrMissingId");
             return null;
         }
 
-        // First try natural key lookup (organization + name), scoped to this provider so a
-        // same-named
-        // team in a same-named org on another provider is never adopted and overwritten.
-        Optional<Team> existingTeam = Optional.empty();
-        if (orgLogin != null && dto.name() != null) {
-            existingTeam = teamRepository.findByOrganizationIgnoreCaseAndNameAndProviderId(
-                    orgLogin, dto.name(), Objects.requireNonNull(context.providerId()));
-        }
-
-        // Fall back to nativeId lookup if natural key not found (handles renames)
-        if (existingTeam.isEmpty()) {
-            existingTeam = teamRepository.findByNativeIdAndProviderId(
-                    Objects.requireNonNull(dto.id()), Objects.requireNonNull(context.providerId()));
-        }
-
-        Team team = existingTeam.orElseGet(() -> {
-            Team t = new Team();
-            t.setNativeId(Objects.requireNonNull(dto.id()));
-            t.setProvider(Objects.requireNonNull(context.provider()));
-            return t;
-        });
-
+        String slug = dto.slug() != null ? dto.slug() : dto.name();
+        Team team = teamRepository.findOrCreateForWrite(Objects.requireNonNull(dto.id()), organization, slug);
+        String orgLogin = organization.getLogin();
         boolean isNew = team.getName() == null;
 
         // Update fields
         if (dto.name() != null) {
             team.setName(dto.name());
-        }
-        // Persist slug (URL-safe identifier); fall back to name if not provided
-        String slug = dto.slug() != null ? dto.slug() : dto.name();
-        if (slug != null) {
-            team.setSlug(slug);
         }
         if (dto.description() != null) {
             team.setDescription(dto.description());
@@ -83,11 +85,11 @@ public class GitHubTeamProcessor {
         // htmlUrl is required - use DTO value or construct from org and team slug/name
         if (dto.htmlUrl() != null) {
             team.setHtmlUrl(dto.htmlUrl());
-        } else if (team.getHtmlUrl() == null && orgLogin != null && dto.slug() != null) {
+        } else if (team.getHtmlUrl() == null && dto.slug() != null) {
             // Construct htmlUrl from org and slug as fallback
             team.setHtmlUrl("https://github.com/orgs/" + orgLogin + "/teams/" + dto.slug());
             log.debug("Constructed htmlUrl from org and slug for team: teamSlug={}", dto.slug());
-        } else if (team.getHtmlUrl() == null && orgLogin != null && dto.name() != null) {
+        } else if (team.getHtmlUrl() == null && dto.name() != null) {
             // Fallback: use name if slug is not available
             team.setHtmlUrl("https://github.com/orgs/" + orgLogin + "/teams/" + dto.name());
             log.debug("Constructed htmlUrl from org and name for team: teamName={}", dto.name());
@@ -101,38 +103,14 @@ public class GitHubTeamProcessor {
         if (dto.updatedAt() != null) {
             team.setUpdatedAt(dto.updatedAt());
         }
-        if (isNew && orgLogin != null) {
-            team.setOrganization(orgLogin);
-        }
 
-        Team saved;
-        try {
-            saved = teamRepository.save(team);
-        } catch (DataIntegrityViolationException e) {
-            // Unique constraint violation on (provider_id, organization, slug)
-            // This can happen when:
-            // 1. Team A had slug "core" in org "myorg", renamed to "platform"
-            // 2. Team B (new) was created with slug "core" in org "myorg"
-            // 3. We're processing Team B but Team A still has "core" in our DB
-            //
-            // Solution: Find and update the conflicting team's slug first
-            if (isSlugConflict(e)) {
-                saved = handleSlugConflict(team, orgLogin, dto, context);
-                if (saved == null) {
-                    return null;
-                }
-            } else {
-                throw e;
-            }
-        }
-
+        Team saved = teamRepository.save(team);
         if (isNew) {
-            eventPublisher.publishEvent(
-                    new ScmDomainEvent.TeamCreated(ScmEventPayload.TeamData.from(saved), EventContext.from(context)));
+            eventPublisher.publishEvent(new ScmDomainEvent.TeamCreated(ScmEventPayload.TeamData.from(saved), context));
             log.debug("Created team: teamId={}, teamSlug={}", saved.getId(), saved.getName());
         } else {
             eventPublisher.publishEvent(new ScmDomainEvent.TeamUpdated(
-                    ScmEventPayload.TeamData.from(saved), Set.of("name", "description"), EventContext.from(context)));
+                    ScmEventPayload.TeamData.from(saved), Set.of("name", "description"), context));
             log.debug("Updated team: teamId={}, teamSlug={}", saved.getId(), saved.getName());
         }
 
@@ -148,92 +126,27 @@ public class GitHubTeamProcessor {
      * persistence context.
      *
      * @param nativeId the team's native provider ID
-     * @param context processing context with scope information
+     * @param providerId the provider that issued the native ID
+     * @param context event context with scope information
      */
     @Transactional
-    public void delete(Long nativeId, @NonNull ProcessingContext context) {
+    public void delete(Long nativeId, long providerId, @NonNull EventContext context) {
         if (nativeId == null) {
             return;
         }
 
-        teamRepository
-                .findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(context.providerId()))
-                .ifPresent(team -> {
-                    Long teamId = team.getId();
-                    String teamName = team.getName();
+        teamRepository.findByNativeIdAndProviderId(nativeId, providerId).ifPresent(team -> {
+            Long teamId = team.getId();
+            String teamName = team.getName();
 
-                    // Clear collections to avoid stale references in persistence context
-                    team.getMemberships().clear();
-                    team.getRepoPermissions().clear();
+            // Clear collections to avoid stale references in persistence context
+            team.getMemberships().clear();
+            team.getRepoPermissions().clear();
 
-                    teamRepository.delete(team);
-                    eventPublisher.publishEvent(
-                            new ScmDomainEvent.TeamDeleted(teamId, teamName, EventContext.from(context)));
-                    log.info("Deleted team: teamId={}, teamSlug={}", teamId, teamName);
-                });
-    }
-
-    /**
-     * Check if the exception is a team slug unique constraint violation.
-     */
-    private boolean isSlugConflict(DataIntegrityViolationException e) {
-        String message = e.getMessage();
-        if (message == null) {
-            return false;
-        }
-        return (message.contains("uk_team_provider_organization_slug")
-                || (message.contains("team") && message.contains("slug")));
-    }
-
-    /**
-     * Handle a slug conflict by finding the conflicting team and resolving it.
-     * <p>
-     * When a team is renamed, another team can take the old slug. This method:
-     * 1. Finds the team with the conflicting slug
-     * 2. Updates that team's slug and name to a placeholder
-     * 3. Retries the save for the new team
-     *
-     * @return the saved team, or null if unable to resolve
-     */
-    private @Nullable Team handleSlugConflict(
-            Team team, String orgLogin, GitHubTeamEventDTO.GitHubTeamDTO dto, ProcessingContext context) {
-        String teamSlug = dto.slug() != null ? dto.slug() : dto.name();
-
-        // Only teams on the same provider can contend for this slug.
-        Optional<Team> conflicting = teamRepository.findByOrganizationIgnoreCaseAndSlugAndProviderId(
-                orgLogin, teamSlug, Objects.requireNonNull(context.providerId()));
-        if (conflicting.isEmpty()) {
-            // Conflict resolved concurrently
-            log.debug("Team slug conflict resolved concurrently: teamNativeId={}", dto.id());
-            return teamRepository.save(team);
-        }
-
-        Team oldTeam = conflicting.get();
-        if (oldTeam.getId().equals(team.getId())) {
-            // Same team - shouldn't happen but handle gracefully
-            log.debug("Team slug conflict was for same team: teamId={}", team.getId());
-            return teamRepository.save(team);
-        }
-
-        // Rename the old team to free up the slug
-        String renamedSlug = "RENAMED_" + oldTeam.getId();
-        log.info(
-                "Freeing up team slug for renamed team: oldTeamId={}, oldSlug={}, newSlug={}, newTeamId={}",
-                oldTeam.getId(),
-                teamSlug,
-                renamedSlug,
-                team.getId());
-        oldTeam.setSlug(renamedSlug);
-        oldTeam.setName("RENAMED_" + oldTeam.getId());
-        teamRepository.save(oldTeam);
-
-        // Retry the save
-        try {
-            return teamRepository.save(team);
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Team save still failed after freeing slug: teamId={}, slug={}", team.getId(), teamSlug, e);
-            return null;
-        }
+            teamRepository.delete(team);
+            eventPublisher.publishEvent(new ScmDomainEvent.TeamDeleted(teamId, teamName, context));
+            log.info("Deleted team: teamId={}, teamSlug={}", teamId, teamName);
+        });
     }
 
     private Team.Privacy mapPrivacy(String privacy) {

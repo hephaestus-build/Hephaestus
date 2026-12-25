@@ -1,13 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.common;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import jakarta.persistence.Column;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
 import java.time.Instant;
 import lombok.Getter;
@@ -23,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>{@link #id} — Synthetic auto-generated primary key</li>
  *   <li>{@link #nativeId} — The provider's original numeric ID (always positive)</li>
- *   <li>{@link #provider} — FK to {@link IdentityProvider} identifying the provider instance</li>
+ *   <li>{@link #providerId} — ID of the provider instance</li>
  *   <li>{@link #createdAt} / {@link #updatedAt} — Audit timestamps from the provider</li>
  * </ul>
  * <p>
@@ -45,7 +41,7 @@ public abstract class BaseGitServiceEntity {
      * The provider's original numeric ID, stored as a positive value. One exception: the erasure replaces the ID of an
      * erased person's GitLab review with {@code -id}, because GitLab sync derived it from that person's user ID.
      * <p>
-     * Combined with {@link #provider}, this uniquely identifies the entity
+     * Combined with {@link #providerId}, this uniquely identifies the entity
      * across all provider instances.
      */
     @Column(name = "native_id", nullable = false)
@@ -55,10 +51,8 @@ public abstract class BaseGitServiceEntity {
 
     protected @Nullable Instant updatedAt;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "provider_id", nullable = false)
-    @ToString.Exclude
-    protected IdentityProvider provider;
+    @Column(name = "provider_id", nullable = false)
+    protected Long providerId;
 
     /**
      * Same row: ids are only unique per table, so two entities are equal when they share an id and the

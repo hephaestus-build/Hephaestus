@@ -14,7 +14,8 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Minimal exact identity held separately from non-content erasure receipts to prevent reprocessing.
+ * Minimal exact identity, or the hash of an address, held separately from non-content erasure receipts to prevent
+ * reprocessing.
  */
 @Entity
 @Table(
@@ -22,7 +23,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_identity_restriction_key",
-                        columnNames = {"provider_id", "provider_user_key", "team_key", "kind"}))
+                        columnNames = {"provider_id", "provider_user_key", "provider_team_id", "kind"}))
 @Getter
 @Setter
 public class IdentityRestriction {
@@ -39,8 +40,8 @@ public class IdentityRestriction {
     private String providerUserKey;
 
     @ColumnDefault("''")
-    @Column(name = "team_key", nullable = false, length = 255)
-    private String teamKey = "";
+    @Column(name = "provider_team_id", nullable = false, length = 255)
+    private String providerTeamId = "";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -48,6 +49,8 @@ public class IdentityRestriction {
 
     public enum Kind {
         ERASED,
-        HIDE_PUBLIC
+        HIDE_PUBLIC,
+        /** The key is the hash of an address, not an identity ({@link ErasedAddressHashes}). */
+        ERASED_ADDRESS
     }
 }

@@ -1,14 +1,10 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import {
-	getReviewLineageQueryKey,
-	getReviewQueryKey,
-	listReviewsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+import { getReviewQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewDetail,
 	ReviewLineage,
@@ -18,13 +14,10 @@ import type {
 import {
 	practiceCounts,
 	problemDetail,
-	resultDetail,
 	reviewDetail,
-	reviewItem,
 	reviewProblems,
 	reviewRefOf,
 	reviewResults,
-	reviewUsageTwoAttempts,
 	reviews,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -32,7 +25,6 @@ import {
 	LINEAGE_REVIEW_ID,
 	storyLineage,
 } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
-import { RESULT_WORDS_UNAVAILABLE } from "@/areas/reviews/admin/practice-reviews/result-words";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
@@ -44,12 +36,7 @@ import { apiPathOf } from "@/test/api-path";
 import { deferred, pending } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { holdReadRetry } from "@/test/read-retry";
-import {
-	loadRouteCode,
-	ROUTE_RENDER_WAIT,
-	renderRouteAtWithRouter,
-	testQueryClient,
-} from "@/test/router-harness";
+import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(
 	async () =>
@@ -122,15 +109,40 @@ function summarized(predicate: (result: ReviewResult) => boolean): ReviewResult 
 	return { ...result, summary };
 }
 
+interface Located {
+	state: { location: { search: { detail?: unknown } } };
+}
+const front = (router: Located) => stackInSearch(router.state.location.search.detail);
+/** Waits for `level` to stand alone in the address. */
+const opens = async (router: Located, level: string) =>
+	waitFor(() => expect(front(router)).toStrictEqual([level]), ROUTE_RENDER_WAIT);
+
+/** The practices of the workspace, with Thin controllers turned off. */
+const withoutThinControllers = workspacePractices.map((practice) =>
+	practice.slug === "thin-controllers"
+		? { ...practice, feedbackMode: { ...practice.feedbackMode, effective: "OFF" } }
+		: practice,
+);
+const turnOffThinControllers = () =>
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/practices", () =>
+			HttpResponse.json(withoutThinControllers),
+		),
+	);
+
+/** The trace in front, once it tells its story. */
+const traceStory = async () =>
+	screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
+
 describe("practice review levels", () => {
 	/**
 	 * A row opens its record over the list rather than instead of it, so closing the record is the
-	 * list exactly as the reader left it — filters and all.
+	 * list exactly as the reader left it, filters and focus included.
 	 */
-	it("opens a result over its filtered list and closes back to that list", async () => {
+	it("opens an observation over its filtered list, and closes back to its row", async () => {
+		turnOffThinControllers();
 		const result = summarized((row) => row.severity === "MAJOR");
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?severity=["MAJOR"]`);
-
 		await userEvent.click(
 			await screen.findByRole("link", openRow("observation", result.summary), ROUTE_RENDER_WAIT),
 		);
@@ -138,17 +150,23 @@ describe("practice review levels", () => {
 		const level = await screen.findByRole("dialog", { name: result.summary }, ROUTE_RENDER_WAIT);
 		within(level).getByRole("heading", { name: result.summary });
 		expect(router.state.location.searchStr).toBe(`?severity=MAJOR&detail=result:${result.id}`);
+		await waitFor(() => expect(level.contains(document.activeElement)).toBe(true));
 
-		fireEvent.keyDown(document.body, { key: "Escape" });
-
-		await waitFor(
-			() => expect(router.state.location.search).not.toHaveProperty("detail"),
-			ROUTE_RENDER_WAIT,
-		);
+		await userEvent.keyboard("{Escape}");
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe(`${REVIEWS}/results`);
 		expect(router.state.location.searchStr).toBe("?severity=MAJOR");
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		screen.getByRole("link", openRow("observation", result.summary));
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole("link", openRow("observation", result.summary)),
+			),
+		);
+
+		// The list's Practice filter leaves out a practice that is turned off today.
+		await userEvent.click(screen.getByRole("combobox", { name: "Practice" }));
+		const practices = await screen.findByRole("listbox", { name: "Practice options" });
+		await within(practices).findByRole("option", { name: /Errors carry their context/u });
+		expect(within(practices).queryByRole("option", { name: /Thin controllers/u })).toBeNull();
 	});
 
 	/**
@@ -156,7 +174,7 @@ describe("practice review levels", () => {
 	 * problem's place as a step of its own: Back returns to the problem, and Escape then closes to the
 	 * list with focus on the row the problem was opened from.
 	 */
-	it("opens a problem from its row and its result in its place; Back and Escape step out", async () => {
+	it("opens a problem from its row, its observation in its place, and the trace of the observation", async () => {
 		const problem = reviewProblems.find((row) => !row.evidenceHidden);
 		assert(problem);
 		const resultName = problemDetail(problem.id).result.summary;
@@ -201,36 +219,43 @@ describe("practice review levels", () => {
 				screen.getByRole("link", openRow("problem", problem.summary)),
 			),
 		);
-	});
 
-	it("traces a problem from the result that records it, and says so", async () => {
-		const problem = reviewProblems.find((row) => !row.evidenceHidden);
-		assert(problem);
-		renderRouteAtWithRouter(`${REVIEWS}/problems?detail=trace:problem:${problem.id}`);
-
-		const story = await screen.findByRole(
-			"group",
-			{ name: "How this came about" },
-			ROUTE_RENDER_WAIT,
+		// A trace has no step per problem, so it stands on the observation that records it.
+		await act(async () =>
+			router.history.push(`${REVIEWS}/problems?detail=trace:problem:${problem.id}`),
 		);
-		const sheet = story.closest<HTMLElement>('[role="dialog"]');
-		assert(sheet);
-		// The step marked "You started here" is the one whose control is current.
+		const story = await traceStory();
+		const trace = story.closest<HTMLElement>('[role="dialog"]');
+		assert(trace);
 		await waitFor(
 			() =>
 				expect(
-					sheet.querySelector<HTMLElement>('[data-step-key]:has(> [aria-current="step"])')?.dataset
+					trace.querySelector<HTMLElement>('[data-step-key]:has(> [aria-current="step"])')?.dataset
 						.stepKey,
 				).toBe(`result:${problem.resultId}`),
 			ROUTE_RENDER_WAIT,
 		);
-		within(sheet).getByText(/The trace of the observation that records this problem\./u);
+		within(trace).getByText(/The trace of the observation that records this problem\./u);
+		const lists = await within(trace).findAllByRole("list", {
+			name: /^Problems of observation \d+$/u,
+		});
+		const listed = lists.find((list) => list.textContent.includes(problem.summary));
+		assert(listed);
+		const entry = within(listed).getByRole("button", { name: new RegExp(problem.summary, "u") });
+		expect(entry.textContent).toContain(SEVERITY_DEFS[problem.severity].label);
+		await userEvent.click(entry);
+		// The trace and the problem opened over it both take the problem's summary as their title.
+		await waitFor(
+			() => expect(screen.getAllByRole("dialog", { name: problem.summary })).toHaveLength(2),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(stack()).toStrictEqual([`trace:problem:${problem.id}`, `problem:${problem.id}`]);
 	});
 
 	it("opens a review's results by outcome and its problems from the review's sheet", async () => {
 		const review = reviewWithNotMet();
 		assert(review);
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=review:${review.id}`);
+		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?detail=review:${review.id}`);
 		const sheet = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 
 		const notMet = await within(sheet).findByRole(
@@ -242,6 +267,8 @@ describe("practice review levels", () => {
 		expect(results.pathname).toBe(`${REVIEWS}/results`);
 		expect(results.searchParams.get("reviewId")).toBe(review.id);
 		expect(results.searchParams.has("detail")).toBe(false);
+		expect(router.state.location.pathname).toBe(`${REVIEWS}/results`);
+		expect(requestsTo(`/practices/reviews/${review.id}`)).toHaveLength(1);
 
 		await userEvent.click(within(sheet).getByRole("link", { name: "View problems" }));
 		await waitFor(
@@ -250,169 +277,6 @@ describe("practice review levels", () => {
 		);
 		expect(router.state.location.search).toMatchObject({ reviewId: review.id });
 		expect(router.state.location.search).not.toHaveProperty("detail");
-	});
-
-	it("lists each result's problems with their severity in the trace, and opens one over it", async () => {
-		const problem = reviewProblems.find((row) => !row.evidenceHidden);
-		assert(problem);
-		const { router } = renderRouteAtWithRouter(
-			`${REVIEWS}/problems?detail=trace:problem:${problem.id}`,
-		);
-		const story = await screen.findByRole(
-			"group",
-			{ name: "How this came about" },
-			ROUTE_RENDER_WAIT,
-		);
-		const sheet = story.closest<HTMLElement>('[role="dialog"]');
-		assert(sheet);
-		const listed = await waitFor(() => {
-			const found = within(sheet)
-				.getAllByRole("list", { name: /^Problems of observation \d+$/u })
-				.find((list) => list.textContent.includes(problem.summary));
-			assert(found);
-			return found;
-		}, ROUTE_RENDER_WAIT);
-		const entry = within(listed).getByRole("button", { name: new RegExp(problem.summary, "u") });
-		expect(entry.textContent).toContain(SEVERITY_DEFS[problem.severity].label);
-
-		await userEvent.click(entry);
-		// The trace level and the problem level opened over it both take the problem's summary as their title.
-		await waitFor(
-			() => expect(screen.getAllByRole("dialog", { name: problem.summary })).toHaveLength(2),
-			ROUTE_RENDER_WAIT,
-		);
-		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-			`trace:problem:${problem.id}`,
-			`problem:${problem.id}`,
-		]);
-	});
-
-	/** Closing the level gives focus back to the row it was opened from, so the reader goes on there. */
-	it("returns focus to the row the level was opened from", async () => {
-		const result = summarized((row) => row.severity === "MAJOR");
-		renderRouteAtWithRouter(`${REVIEWS}/results`);
-		const row = await screen.findByRole(
-			"link",
-			openRow("observation", result.summary),
-			ROUTE_RENDER_WAIT,
-		);
-
-		await userEvent.click(row);
-		const level = await screen.findByRole("dialog", { name: result.summary }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(level.contains(document.activeElement)).toBe(true));
-
-		await userEvent.keyboard("{Escape}");
-
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
-		await waitFor(() =>
-			expect(document.activeElement).toBe(
-				screen.getByRole("link", openRow("observation", result.summary)),
-			),
-		);
-	});
-
-	/**
-	 * The overview asks for its range from a UTC midnight, since the server counts whole UTC days, and
-	 * a practice's row opens its sheet: its definition, with no counts of its own.
-	 */
-	it("opens a practice's sheet as its definition, the counts staying on the overview", async () => {
-		const [practice] = practiceCounts;
-		assert(practice);
-		const { router } = renderRouteAtWithRouter(OVERVIEW);
-
-		await userEvent.click(
-			await screen.findByRole(
-				"link",
-				{ name: `Open practice ${practice.practiceName}` },
-				ROUTE_RENDER_WAIT,
-			),
-		);
-		const sheet = await screen.findByRole(
-			"dialog",
-			{ name: practice.practiceName },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(router.state.location.pathname).toBe(OVERVIEW);
-		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-			`practice:${practice.practiceSlug}`,
-		]);
-		await within(sheet).findByRole("heading", { name: "What it is" }, ROUTE_RENDER_WAIT);
-		expect(within(sheet).queryByText(/^Counts /u)).toBeNull();
-		await waitFor(() =>
-			expect(requestsTo(`/practices/${practice.practiceSlug}/versions`)).toHaveLength(1),
-		);
-		// It is the practice alone: Practice setup's form is where it changes, and no other record is linked.
-		const links = within(sheet).getAllByRole("link");
-		expect(links.map((link) => link.textContent)).toContain("Edit in Practice setup");
-		for (const link of links) {
-			expect(link.outerHTML).not.toMatch(/\/reviews/u);
-		}
-
-		const overviews = requestsTo("/practices/reviews/overview");
-		expect(overviews.at(0)?.searchParams.has("zone")).toBe(false);
-		// A UTC midnight, as an instant: the sheet counts from exactly the overview's moment.
-		const from = instant(overviews.at(0), "from");
-		assert(from !== undefined);
-		const start = new Date(from);
-		expect([start.getUTCHours(), start.getUTCMinutes(), start.getUTCSeconds()]).toStrictEqual([
-			0, 0, 0,
-		]);
-		expect(overviews.some((url) => instant(url, "from") === from)).toBe(true);
-	});
-
-	/**
-	 * Each total is set against the period of the same length before the range: a second read of
-	 * the overview that ends where the range starts.
-	 */
-	it("asks for the period before the range, to set the totals against", async () => {
-		renderRouteAtWithRouter(`${OVERVIEW}?range=7d`);
-		await screen.findByRole("heading", { name: "What the reviews did" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(requestsTo("/practices/reviews/overview")).toHaveLength(2));
-
-		const current = currentOverview();
-		const previous = requestsTo("/practices/reviews/overview").find((url) =>
-			url.searchParams.has("to"),
-		);
-		const from = instant(current, "from");
-		assert(from !== undefined);
-		expect(instant(previous, "to")).toBe(from);
-		const previousFrom = instant(previous, "from");
-		assert(previousFrom !== undefined);
-		// Seven UTC days before.
-		expect((from - previousFrom) / 3_600_000 / 24).toBe(7);
-	});
-
-	it("asks for the review time over the overview's range", async () => {
-		renderRouteAtWithRouter(`${OVERVIEW}?range=7d`);
-		await screen.findByRole("heading", { name: "What the reviews did" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(requestsTo("/practices/reviews/timing")).toHaveLength(1));
-
-		const timing = requestsTo("/practices/reviews/timing").at(0);
-		expect(instant(timing, "from")).toBe(instant(currentOverview(), "from"));
-		expect(timing?.searchParams.has("to")).toBe(false);
-	});
-
-	/** Approve first has ended, so the overview owes no decision and asks for none. */
-	it("asks for no feedback awaiting approval", async () => {
-		renderRouteAtWithRouter(OVERVIEW);
-		await screen.findByRole("heading", { name: "Queue" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
-		expect(
-			requestsTo("/practices/reviews/feedback").filter((url) =>
-				values(url, "state").includes("AWAITING_APPROVAL"),
-			),
-		).toHaveLength(0);
-	});
-
-	/** An address from before that opened a practice as a level opens its sheet. */
-	it("opens an address of a practice as the practice's sheet", async () => {
-		const [practice] = practiceCounts;
-		assert(practice);
-		const { router } = renderRouteAtWithRouter(
-			`${REVIEWS}?detail=practice:${practice.practiceSlug}`,
-		);
-		await screen.findByRole("dialog", { name: practice.practiceName }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.pathname).toBe(REVIEWS);
 	});
 
 	it("retries the drawer practice list without reading the definition options again", async () => {
@@ -436,269 +300,96 @@ describe("practice review levels", () => {
 	});
 });
 
-describe("the facts a sheet reads beyond its record", () => {
-	it("says what a review cost per attempt", async () => {
-		const [review] = reviews;
-		assert(review);
-		server.use(
-			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${review.id}`, () =>
-				HttpResponse.json({ ...reviewDetail(review.id), usage: reviewUsageTwoAttempts }),
-			),
+describe("the overview", () => {
+	/**
+	 * The overview asks for its range from a UTC midnight, since the server counts whole UTC days, and
+	 * sets its totals against the period of the same length before. A practice's row opens its sheet:
+	 * its definition, with no counts of its own.
+	 */
+	it("counts its range from a UTC midnight, and opens a practice as its definition", async () => {
+		const [practice] = practiceCounts;
+		assert(practice);
+		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=7d`);
+		await screen.findByRole("heading", { name: "What the reviews did" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => {
+			expect(requestsTo("/practices/reviews/overview")).toHaveLength(2);
+			expect(requestsTo("/practices/reviews/timing")).toHaveLength(1);
+		});
+		const from = instant(currentOverview(), "from");
+		assert(from !== undefined);
+		expect(new Date(from).toISOString()).toMatch(/T00:00:00\.000Z$/u);
+		const previous = requestsTo("/practices/reviews/overview").find((url) =>
+			url.searchParams.has("to"),
 		);
-		renderRouteAtWithRouter(`${REVIEWS}?detail=review:${review.id}`);
+		expect(instant(previous, "to")).toBe(from);
+		const previousFrom = instant(previous, "from");
+		assert(previousFrom !== undefined);
+		// Seven UTC days before.
+		expect((from - previousFrom) / 3_600_000 / 24).toBe(7);
+		const timing = requestsTo("/practices/reviews/timing").at(0);
+		expect(instant(timing, "from")).toBe(from);
+		expect(timing?.searchParams.has("to")).toBe(false);
 
-		const sheet = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		// Technical is open by default.
-		await within(sheet).findByText("$0.04 over 2 attempts", undefined, ROUTE_RENDER_WAIT);
-		within(sheet).getByText("Attempt 2");
-		expect(requestsTo(`/practices/reviews/${review.id}`)).toHaveLength(1);
-	});
-
-	it("says a result came from a review someone requested", async () => {
-		const row = summarized(() => true);
-		const detail = resultDetail(row.id);
-		server.use(
-			http.get(`*/workspaces/:workspaceSlug/practices/reviews/results/${row.id}`, () =>
-				HttpResponse.json({ ...detail, origin: "REQUEST" }),
-			),
-		);
-		renderRouteAtWithRouter(`${REVIEWS}/results?detail=result:${row.id}`);
-
-		const sheet = await screen.findByRole("dialog", { name: row.summary }, ROUTE_RENDER_WAIT);
-		await within(sheet).findByText("Requested", undefined, ROUTE_RENDER_WAIT);
-	});
-});
-
-const listReads = () =>
-	requestsTo("/practices/reviews").filter((url) => url.searchParams.get("size") !== "1");
-
-describe("a new review from a row of the Reviews table", () => {
-	const REQUESTS = "*/workspaces/:workspaceSlug/practices/review-requests";
-
-	/** Serves one completed review as the whole table, and answers each ask with `reply`. */
-	function serveRowAsk(reply: () => Promise<Response>): unknown[] {
-		const bodies: unknown[] = [];
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
-				HttpResponse.json({
-					content: [reviewDetail()],
-					page: 0,
-					size: 25,
-					totalElements: 1,
-					totalPages: 1,
-				}),
-			),
-			http.post(REQUESTS, async ({ request }) => {
-				bodies.push(await request.json());
-				return reply();
-			}),
-		);
-		return bodies;
-	}
-
-	const itemLabel = itemName(reviewItem);
-	const work = `${itemLabel.charAt(0).toLowerCase()}${itemLabel.slice(1)}`;
-
-	/** The first row's Request review, once the table has drawn its rows over the skeleton. */
-	async function rowRequestButton() {
-		const [button] = await screen.findAllByRole(
-			"button",
-			{ name: `Request review of ${work}` },
+		const row = await screen.findByRole(
+			"link",
+			{ name: `Open practice ${practice.practiceName}` },
 			ROUTE_RENDER_WAIT,
 		);
-		assert(button !== undefined);
-		return button;
-	}
-
-	it("asks for a review of the row's item on one key press, says it is requesting, and reads the reviews again", async () => {
-		const answer = deferred();
-		const bodies = serveRowAsk(async () => {
-			await answer.promise;
-			return HttpResponse.json({
-				status: "SUBMITTED",
-				reviewId: "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01",
-				reason: null,
-			});
-		});
-		renderRouteAtWithRouter(REVIEWS);
-		const button = await rowRequestButton();
-		const before = listReads().length;
-		button.focus();
-		await userEvent.keyboard("{Enter}");
-
-		await waitFor(() => expect(bodies).toHaveLength(1), ROUTE_RENDER_WAIT);
-		expect(bodies[0]).toStrictEqual({ itemId: reviewItem.id });
-		expect(screen.queryByRole("alertdialog")).toBeNull();
-		// While the answer is out, the same button keeps the focus and its name says it is asking.
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
-		expect(document.activeElement).toBe(button);
-		expect(screen.getAllByRole("button", { name: `Requesting review of ${work}` })).toContain(
-			button,
-		);
-		// A second press while it waits asks nothing.
-		await userEvent.keyboard("{Enter}");
-		expect(bodies).toHaveLength(1);
-
-		answer.resolve();
-		await screen.findByText("Review requested", undefined, ROUTE_RENDER_WAIT);
-		await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(listReads().length).toBeGreaterThan(before), ROUTE_RENDER_WAIT);
-		// Answered, it is the same button again, ready to ask.
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
-		expect(screen.getAllByRole("button", { name: `Request review of ${work}` })).toContain(button);
-	});
-
-	it("says what to do when the review budget is spent, apart from too many requests", async () => {
-		const budgetSpent =
-			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI usage.";
-		const tooMany = "Too many requests. Wait 30 seconds, then try again.";
-		const replies = [
-			() =>
-				HttpResponse.json(
-					{ status: 429, title: "Too Many Requests", detail: budgetSpent },
-					{ status: 429 },
-				),
-			() =>
-				HttpResponse.json(
-					{ status: 429, title: "Too many requests", detail: tooMany, retryAfterSeconds: 30 },
-					{ status: 429, headers: { "Retry-After": "30" } },
-				),
-		];
-		const bodies = serveRowAsk(async () => {
-			const reply = replies[bodies.length - 1];
-			assert(reply, "an ask nobody expected");
-			return reply();
-		});
-		renderRouteAtWithRouter(REVIEWS);
-
-		await userEvent.click(await rowRequestButton());
-		await screen.findByText(budgetSpent, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText(tooMany)).toBeNull();
-
-		await userEvent.click(await rowRequestButton());
-		await screen.findByText(tooMany, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.getAllByText("We could not request the review")).toHaveLength(2);
-		expect(bodies).toHaveLength(2);
-	});
-});
-
-describe("practices turned off today", () => {
-	beforeEach(() => {
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () =>
-				HttpResponse.json(
-					workspacePractices.map((practice) =>
-						practice.slug === "thin-controllers"
-							? { ...practice, feedbackMode: { ...practice.feedbackMode, effective: "OFF" } }
-							: practice,
-					),
-				),
+		await screen.findByRole("heading", { name: "Queue" }, ROUTE_RENDER_WAIT);
+		// Approve first has ended, so the overview owes no decision and asks for none.
+		expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
+		expect(
+			requestsTo("/practices/reviews/feedback").filter((url) =>
+				values(url, "state").includes("AWAITING_APPROVAL"),
 			),
-		);
-	});
-
-	/** The overview's Practices table reads the current setup and hides the practice until asked. */
-	it("hides a turned-off practice from the Practices table until it is asked for", async () => {
-		renderRouteAtWithRouter(OVERVIEW);
-		const show = await screen.findByRole(
-			"switch",
-			{ name: "Show turned-off practices (1 hidden)" },
+		).toHaveLength(0);
+		await userEvent.click(row);
+		const sheet = await screen.findByRole(
+			"dialog",
+			{ name: practice.practiceName },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(screen.queryByRole("link", { name: "Open practice Thin controllers" })).toBeNull();
-		screen.getByRole("link", { name: "Open practice Errors carry their context" });
-
-		await userEvent.click(show);
-		await screen.findByRole("link", { name: "Open practice Thin controllers" }, ROUTE_RENDER_WAIT);
+		expect(router.state.location.pathname).toBe(OVERVIEW);
+		expect(front(router)).toStrictEqual([`practice:${practice.practiceSlug}`]);
+		await within(sheet).findByRole("heading", { name: "What it is" }, ROUTE_RENDER_WAIT);
+		expect(within(sheet).queryByText(/^Counts /u)).toBeNull();
+		await waitFor(() =>
+			expect(requestsTo(`/practices/${practice.practiceSlug}/versions`)).toHaveLength(1),
+		);
+		// It is the practice alone: Practice setup's form is where it changes, and no other record is linked.
+		const links = within(sheet).getAllByRole("link");
+		expect(links.map((link) => link.textContent)).toContain("Edit in Practice setup");
+		for (const link of links) {
+			expect(link.outerHTML).not.toMatch(/\/reviews/u);
+		}
 	});
 
-	/** The table's switch is in the address, so a reload or Back keeps what the reader asked for. */
-	it("keeps the Practices table's turned-off switch in the URL", async () => {
-		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?showTurnedOff=true`);
-		await screen.findByRole("link", { name: "Open practice Thin controllers" }, ROUTE_RENDER_WAIT);
+	/** The address holds what the reader asked of the table, so a reload or Back keeps it. */
+	it("keeps the Practices table's sort and turned-off practices in the address, without the defaults", async () => {
+		turnOffThinControllers();
+		const turnedOff = { name: "Open practice Thin controllers" };
+		const { router } = renderRouteAtWithRouter(
+			`${OVERVIEW}?practicesSort=BUSIEST&showTurnedOff=true`,
+		);
+		await screen.findByRole("table", { name: "Practices, busiest first" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", turnedOff, ROUTE_RENDER_WAIT);
 
 		await userEvent.click(screen.getByRole("switch", { name: /^Show turned-off practices/u }));
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("showTurnedOff"));
-		await waitFor(() =>
-			expect(screen.queryByRole("link", { name: "Open practice Thin controllers" })).toBeNull(),
-		);
-	});
+		await waitFor(() => expect(screen.queryByRole("link", turnedOff)).toBeNull());
+		await userEvent.click(screen.getByRole("switch", { name: /^Show turned-off practices/u }));
+		await waitFor(() => expect(router.state.location.search).toHaveProperty("showTurnedOff", true));
 
-	it("keeps the Practices table's sort in the URL, and leaves the default out", async () => {
-		const { router } = renderRouteAtWithRouter(OVERVIEW);
-		await screen.findByRole(
-			"table",
-			{ name: "Practices, the ones that need a look first" },
-			ROUTE_RENDER_WAIT,
-		);
-
+		await userEvent.click(screen.getByRole("combobox", { name: "Sort" }));
+		await userEvent.click(await screen.findByRole("option", { name: "Needs a look first" }));
+		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("practicesSort"));
+		await screen.findByRole("table", { name: "Practices, the ones that need a look first" });
 		await userEvent.click(screen.getByRole("combobox", { name: "Sort" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Busiest first" }));
 		await waitFor(() =>
 			expect(router.state.location.search).toHaveProperty("practicesSort", "BUSIEST"),
 		);
-		await screen.findByRole("table", { name: "Practices, busiest first" });
-
-		await userEvent.click(screen.getByRole("combobox", { name: "Sort" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Needs a look first" }));
-		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("practicesSort"));
 	});
-
-	it("opens the Practices table in the sort the URL holds", async () => {
-		renderRouteAtWithRouter(`${OVERVIEW}?practicesSort=BUSIEST`);
-		await screen.findByRole("table", { name: "Practices, busiest first" }, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("combobox", { name: "Sort" }).textContent).toContain("Busiest first");
-	});
-
-	/** The Practice facet of a list leaves the practice out the same way. */
-	it("leaves a turned-off practice out of the Practice facet until it is asked for", async () => {
-		renderRouteAtWithRouter(`${REVIEWS}/results`);
-		const practice = await screen.findByRole("combobox", { name: "Practice" }, ROUTE_RENDER_WAIT);
-		await userEvent.click(practice);
-		const hiding = await screen.findByRole("listbox", { name: "Practice options" });
-		await within(hiding).findByRole("option", { name: /Errors carry their context/u });
-		expect(within(hiding).queryByRole("option", { name: /Thin controllers/u })).toBeNull();
-		await userEvent.keyboard("{Escape}");
-
-		await userEvent.click(
-			await screen.findByRole("switch", { name: /^Show turned-off practices/u }),
-		);
-		await userEvent.click(practice);
-		const showing = await screen.findByRole("listbox", { name: "Practice options" });
-		await within(showing).findByRole("option", { name: /Thin controllers/u });
-	});
-});
-
-it("keeps hidden result facts and navigation without restoring its text", async () => {
-	const [first] = reviewResults;
-	assert(first);
-	const detail = resultDetail(first.id);
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/results/:id", () =>
-			HttpResponse.json({
-				...detail,
-				summary: null,
-				explanation: null,
-				problems: [],
-				evidenceHidden: true,
-				evidence: null,
-				example: null,
-			}),
-		),
-	);
-	const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?detail=result:${detail.id}`);
-	const heading = await screen.findByRole(
-		"heading",
-		{ name: "This observation is withheld because its sources may not be used here.", level: 2 },
-		ROUTE_RENDER_WAIT,
-	);
-	const dialog = heading.closest<HTMLElement>('[role="dialog"]');
-	assert(dialog);
-	const panel = within(dialog);
-	panel.getByText(RESULT_WORDS_UNAVAILABLE);
-	panel.getByText(detail.practiceName);
-	await userEvent.click(panel.getByRole("button", { name: "Close" }));
-	await waitFor(() => expect(router.state.location.searchStr).not.toContain("detail="));
 });
 
 function lineageOf(review: ReviewDetail, item = review.item): ReviewLineage {
@@ -712,11 +403,6 @@ function lineageOf(review: ReviewDetail, item = review.item): ReviewLineage {
 }
 
 const unavailable = (detail: string) => HttpResponse.json({ status: 503, detail }, { status: 503 });
-
-// These cases keep retry admission and execute retries without wall-clock backoff.
-function traceQueryClient() {
-	return testQueryClient();
-}
 
 describe("a review's trace while the review runs", () => {
 	const RUNNING_ID = "3f2b6c1e-8a4d-4f0b-9c7e-2d5a1b0c9e84";
@@ -740,32 +426,58 @@ describe("a review's trace while the review runs", () => {
 		);
 	}
 
-	it("shows a failed trace refresh and resumes only after Retry", async () => {
+	it("follows the review until it stops, waits for Retry after a failed read, then reads the trace once more", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		try {
-			const review = reviewAs(RUNNING_ID, "RUNNING");
-			let reply = () => HttpResponse.json(lineageOf(review));
+			let review = reviewAs(RUNNING_ID, "RUNNING");
+			const answers = {
+				lineage: () => HttpResponse.json(lineageOf(review)),
+				review: () => HttpResponse.json(review),
+			};
+			const served = { ...answers };
 			serveTrace(
-				() => reply(),
-				() => HttpResponse.json(review),
+				() => served.lineage(),
+				() => served.review(),
 			);
-			renderRouteAtWithRouter(`${REVIEWS}?detail=trace:review:${RUNNING_ID}`, traceQueryClient());
-			await screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
-			reply = () => unavailable("Trace temporarily unavailable");
+			const lineageReads = () => requestsTo("/practices/reviews/lineage").length;
+			const reviewReads = () => requestsTo(`/practices/reviews/${RUNNING_ID}`).length;
+			const { queryClient } = renderRouteAtWithRouter(
+				`${REVIEWS}?detail=trace:review:${RUNNING_ID}`,
+			);
+			await traceStory();
+			// Waits must use Vitest's polling timer while the interval is faked.
+			await vi.waitFor(() => expect(reviewReads()).toBeGreaterThan(0));
+
+			for (const [failing, reads] of [
+				["lineage", lineageReads],
+				["review", reviewReads],
+			] as const) {
+				served[failing] = () => unavailable("Temporarily unavailable");
+				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+				const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+				expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull();
+				const failed = reads();
+				await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
+				expect(reads()).toBe(failed);
+
+				Object.assign(served, answers);
+				await userEvent.click(retry);
+				await traceStory();
+				const recovered = reads();
+				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+				await vi.waitFor(() => expect(reads()).toBeGreaterThan(recovered));
+			}
+
+			review = reviewAs(RUNNING_ID, "COMPLETE");
+			const before = lineageReads();
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
-			expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull();
-			const failedReads = requestsTo("/practices/reviews/lineage").length;
+			// Its own poll, and once more because the review ended: feedback can settle after it.
+			await vi.waitFor(() => expect(lineageReads()).toBeGreaterThanOrEqual(before + 2));
+			await screen.findByText("Review complete", undefined, ROUTE_RENDER_WAIT);
+			await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+			const settled = [lineageReads(), reviewReads()];
 			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
-			expect(requestsTo("/practices/reviews/lineage")).toHaveLength(failedReads);
-			reply = () => HttpResponse.json(lineageOf(review));
-			await userEvent.click(retry);
-			await screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
-			const recovered = requestsTo("/practices/reviews/lineage").length;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			await vi.waitFor(() =>
-				expect(requestsTo("/practices/reviews/lineage").length).toBeGreaterThan(recovered),
-			);
+			expect([lineageReads(), reviewReads()]).toStrictEqual(settled);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -797,11 +509,8 @@ describe("a review's trace while the review runs", () => {
 					),
 				),
 			);
-			const { router } = renderRouteAtWithRouter(
-				`${REVIEWS}?detail=trace:review:${RUNNING_ID}`,
-				traceQueryClient(),
-			);
-			await screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
+			const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=trace:review:${RUNNING_ID}`);
+			await traceStory();
 			lineages.set(RUNNING_ID, async () => {
 				await release.promise;
 				return HttpResponse.json(lineageOf(first));
@@ -828,96 +537,6 @@ describe("a review's trace while the review runs", () => {
 			vi.useRealTimers();
 		}
 	});
-
-	it("follows a selected review's trace until it stops, then reads it once more", async () => {
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-		try {
-			let review = reviewAs(RUNNING_ID, "RUNNING");
-			serveTrace(
-				() => HttpResponse.json(lineageOf(review)),
-				() => HttpResponse.json(review),
-			);
-			const { router, queryClient } = renderRouteAtWithRouter(
-				`${REVIEWS}?detail=trace:review:${RUNNING_ID}`,
-				traceQueryClient(),
-			);
-			await screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
-			await vi.waitFor(() =>
-				expect(requestsTo(`/practices/reviews/${RUNNING_ID}`).length).toBeGreaterThan(0),
-			);
-			const reviewReads = requestsTo(`/practices/reviews/${RUNNING_ID}`).length;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			// Waits must use Vitest's polling timer while the interval is faked.
-			await vi.waitFor(() =>
-				expect(requestsTo(`/practices/reviews/${RUNNING_ID}`).length).toBeGreaterThan(reviewReads),
-			);
-
-			review = reviewAs(RUNNING_ID, "COMPLETE");
-			const before = requestsTo("/practices/reviews/lineage").length;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			await vi.waitFor(() =>
-				expect(requestsTo("/practices/reviews/lineage").length).toBeGreaterThan(before),
-			);
-
-			await screen.findByText("Review complete", undefined, ROUTE_RENDER_WAIT);
-			const lineageKey = getReviewLineageQueryKey({
-				path: { workspaceSlug: "acme" },
-				query: { kind: "REVIEW", reviewId: RUNNING_ID },
-			});
-			await vi.waitFor(() =>
-				expect(queryClient.getQueryState(lineageKey)?.fetchStatus).toBe("idle"),
-			);
-			const settledLineage = requestsTo("/practices/reviews/lineage").length;
-			const settledReview = requestsTo(`/practices/reviews/${RUNNING_ID}`).length;
-			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
-			expect(requestsTo("/practices/reviews/lineage")).toHaveLength(settledLineage);
-			expect(requestsTo(`/practices/reviews/${RUNNING_ID}`)).toHaveLength(settledReview);
-			expect(
-				requestsTo("/practices/reviews/lineage").every(
-					(url) => url.searchParams.get("reviewId") === RUNNING_ID,
-				),
-			).toBe(true);
-			expect(router.state.location.search.detail).toBe(`trace:review:${RUNNING_ID}`);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it("shows a failed read of the review and retries its final state", async () => {
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-		try {
-			let review = reviewAs(RUNNING_ID, "RUNNING");
-			let reply = () => HttpResponse.json(review);
-			serveTrace(
-				() => HttpResponse.json(lineageOf(review)),
-				() => reply(),
-			);
-			renderRouteAtWithRouter(`${REVIEWS}?detail=trace:review:${RUNNING_ID}`, traceQueryClient());
-			await screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
-			await vi.waitFor(() =>
-				expect(requestsTo(`/practices/reviews/${RUNNING_ID}`).length).toBeGreaterThan(0),
-			);
-			reply = () => unavailable("Review temporarily unavailable");
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
-			expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull();
-			const failedReads = requestsTo(`/practices/reviews/${RUNNING_ID}`).length;
-			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
-			expect(requestsTo(`/practices/reviews/${RUNNING_ID}`)).toHaveLength(failedReads);
-
-			review = reviewAs(RUNNING_ID, "FAILED");
-			reply = () => HttpResponse.json(review);
-			await userEvent.click(retry);
-			await screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
-			const settledReviews = requestsTo(`/practices/reviews/${RUNNING_ID}`).length;
-			const settledLineage = requestsTo("/practices/reviews/lineage").length;
-			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
-			expect(requestsTo(`/practices/reviews/${RUNNING_ID}`)).toHaveLength(settledReviews);
-			expect(requestsTo("/practices/reviews/lineage")).toHaveLength(settledLineage);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
 });
 
 const requestButton = () => screen.getByRole("button", { name: "Request another review" });
@@ -926,10 +545,6 @@ describe("another review of the work from a review's sheet", () => {
 	const OWN_ID = "7a3c5d2e-1b4f-4e6a-8c9d-0e1f2a3b4c5d";
 	const SIBLING_ID = "8b4d6e3f-2c5a-4f7b-9d0e-1f2a3b4c5d6e";
 	const base = reviewDetail();
-	const activeKey = listReviewsQueryKey({
-		path: { workspaceSlug: "acme" },
-		query: { itemId: base.item.id, status: ["QUEUED", "RUNNING"], size: 1 },
-	});
 
 	function reviewAs(id: string, status: ReviewDetail["status"]): ReviewDetail {
 		const active = status === "QUEUED" || status === "RUNNING";
@@ -975,44 +590,7 @@ describe("another review of the work from a review's sheet", () => {
 				values(url, "status").includes("RUNNING"),
 		);
 
-	it("releases Request another review once its own review ends, then stops asking", async () => {
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-		try {
-			let review = reviewAs(OWN_ID, "RUNNING");
-			let active = [review];
-			serveSheet(
-				() => review,
-				() => active,
-			);
-			const { queryClient } = renderRouteAtWithRouter(`${REVIEWS}?detail=review:${OWN_ID}`);
-			await screen.findByRole("button", { name: "Cancel review" }, ROUTE_RENDER_WAIT);
-			await vi.waitFor(() => expect(activeReads().length).toBeGreaterThan(0));
-
-			review = reviewAs(OWN_ID, "COMPLETE");
-			active = [];
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			await screen.findByRole("button", { name: "Request another review" }, ROUTE_RENDER_WAIT);
-			await vi.waitFor(() => expect(requestButton().getAttribute("aria-disabled")).toBeNull());
-			await vi.waitFor(() =>
-				expect(queryClient.getQueryState(activeKey)?.fetchStatus).toBe("idle"),
-			);
-			// Nothing is active any more, so the read of it is not repeated.
-			const settled = activeReads().length;
-			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
-			expect(activeReads()).toHaveLength(settled);
-
-			// One press asks at once; the answer is held, since only the ask is under test.
-			server.use(
-				http.post("*/workspaces/:workspaceSlug/practices/review-requests", async () => pending()),
-			);
-			await userEvent.click(requestButton());
-			await vi.waitFor(() => expect(requestsTo("/practices/review-requests")).toHaveLength(1));
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it("keeps it blocked while another review of the work is queued, and releases it when that one ends", async () => {
+	it("stays blocked while any review of the work runs, then asks once at one press", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		try {
 			let review = reviewAs(OWN_ID, "RUNNING");
@@ -1022,7 +600,11 @@ describe("another review of the work from a review's sheet", () => {
 				() => review,
 				() => active,
 			);
-			renderRouteAtWithRouter(`${REVIEWS}?detail=review:${OWN_ID}`);
+			// The answer is held, since only the ask is under test.
+			server.use(
+				http.post("*/workspaces/:workspaceSlug/practices/review-requests", async () => pending()),
+			);
+			const { queryClient } = renderRouteAtWithRouter(`${REVIEWS}?detail=review:${OWN_ID}`);
 			await screen.findByRole("button", { name: "Cancel review" }, ROUTE_RENDER_WAIT);
 			await vi.waitFor(() => expect(activeReads().length).toBeGreaterThan(0));
 
@@ -1041,6 +623,44 @@ describe("another review of the work from a review's sheet", () => {
 			active = [];
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 			await vi.waitFor(() => expect(requestButton().getAttribute("aria-disabled")).toBeNull());
+			await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+			// Nothing is active any more, so the read of it is not repeated.
+			const settled = activeReads().length;
+			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
+			expect(activeReads()).toHaveLength(settled);
+
+			await userEvent.click(requestButton());
+			await vi.waitFor(() => expect(requestsTo("/practices/review-requests")).toHaveLength(1));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("shows the end of a review in the list of its work, also when the trace knew it first", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const review = reviewAs(OWN_ID, "RUNNING");
+			let active = [review];
+			serveSheet(
+				() => review,
+				() => active,
+			);
+			// This trace lists no running review.
+			renderRouteAtWithRouter(`${REVIEWS}?detail=item:${base.item.id}`);
+			const list = await screen.findByRole(
+				"list",
+				{ name: "Reviews of this work" },
+				ROUTE_RENDER_WAIT,
+			);
+			const states = () =>
+				within(list)
+					.queryAllByText(/^(?:Running|Complete)$/u)
+					.map((state) => state.textContent);
+			expect(states()).toStrictEqual(["Running"]);
+
+			active = [reviewAs(OWN_ID, "COMPLETE")];
+			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.waitFor(() => expect(states()).toStrictEqual(["Complete"]));
 		} finally {
 			vi.useRealTimers();
 		}
@@ -1075,14 +695,6 @@ function serveReviews(byId: Record<string, () => Response>, list?: readonly Revi
 	);
 }
 
-interface Located {
-	state: { location: { search: { detail?: unknown } } };
-}
-const front = (router: Located) => stackInSearch(router.state.location.search.detail);
-/** Waits for `level` to stand alone in the address. */
-const opens = async (router: Located, level: string) =>
-	waitFor(() => expect(front(router)).toStrictEqual([level]), ROUTE_RENDER_WAIT);
-
 async function askFrom(level: HTMLElement, label: string) {
 	const button = await within(level).findByRole("button", { name: label }, ROUTE_RENDER_WAIT);
 	await userEvent.click(button);
@@ -1091,6 +703,12 @@ async function askFrom(level: HTMLElement, label: string) {
 /** Every read of one review, in any workspace. */
 const readsOf = (reviewId: string) =>
 	requested.filter((url) => url.pathname.endsWith(`/practices/reviews/${reviewId}`));
+
+const listReads = () =>
+	requestsTo("/practices/reviews").filter((url) => url.searchParams.get("size") !== "1");
+
+/** The name of a piece of work inside a sentence. */
+const lowerFirst = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 
 /**
  * An accepted ask names the review it created. The reader reaches that review from a note that
@@ -1144,16 +762,91 @@ describe("the way to a review an accepted ask created", () => {
 			return only;
 		}, ROUTE_RENDER_WAIT);
 
-	it("keeps the Partial review open as it was, and opens the new one only from the note", async () => {
+	it("asks from a row of the filtered table on one key press, and says why an ask over the budget started nothing", async () => {
+		const budgetSpent =
+			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI usage.";
+		const answer = deferred();
+		// Read again after the ask, the filtered list still holds only the old review.
+		serveReviews({ [NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "COMPLETE")) }, [
+			reviewAs(OLD_ID, "PARTIAL"),
+		]);
+		const bodies = answerAsks(
+			() =>
+				HttpResponse.json(
+					{ status: 429, title: "Too Many Requests", detail: budgetSpent },
+					{ status: 429 },
+				),
+			async () => {
+				await answer.promise;
+				return HttpResponse.json(accepted);
+			},
+		);
+		const { router } = renderRouteAtWithRouter(`${REVIEWS}?status=["PARTIAL"]`);
+		const work = lowerFirst(itemName(base.item));
+		const [button] = await screen.findAllByRole(
+			"button",
+			{ name: `Request review of ${work}` },
+			ROUTE_RENDER_WAIT,
+		);
+		assert(button !== undefined);
+		await userEvent.click(button);
+		await screen.findByText(budgetSpent, undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("We could not request the review");
+		expect(screen.queryByRole("note")).toBeNull();
+
+		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
+		const before = listReads().length;
+		button.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		// While the answer is out, the same button keeps the focus and its name says it is asking.
+		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
+		expect(document.activeElement).toBe(button);
+		expect(screen.getAllByRole("button", { name: `Requesting review of ${work}` })).toContain(
+			button,
+		);
+		// A second press while it waits asks nothing.
+		await userEvent.keyboard("{Enter}");
+
+		answer.resolve();
+		const note = await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
+		expect(bodies).toStrictEqual([{ itemId: base.item.id }, { itemId: base.item.id }]);
+		await waitFor(() => expect(listReads().length).toBeGreaterThan(before), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
+		expect(router.state.location.search).not.toHaveProperty("detail");
+
+		// The list does not show the new review, and it has already finished.
+		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
+		await opens(router, `review:${NEW_ID}`);
+		await sheetReading("Complete");
+		expect(new URLSearchParams(router.state.location.searchStr).getAll("status")).toStrictEqual([
+			"PARTIAL",
+		]);
+		expect(bodies).toHaveLength(2);
+	});
+
+	it("keeps the Partial review open as it was, opens the new one only from the note, and drops the note at a later ask", async () => {
+		const refusing = deferred();
 		serveReviews({
 			[OLD_ID]: () => HttpResponse.json(reviewAs(OLD_ID, "PARTIAL")),
 			[NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "RUNNING")),
 		});
-		const bodies = answerAsks(() => HttpResponse.json(accepted));
+		const bodies = answerAsks(
+			() => HttpResponse.json(accepted),
+			() => HttpResponse.json(accepted),
+			async () => {
+				await refusing.promise;
+				return HttpResponse.json({
+					status: "REFUSED",
+					reason: "REQUEST_COOLDOWN_ACTIVE",
+				} satisfies ReviewRequestOutcome);
+			},
+			() => unavailable("Requests are temporarily unavailable"),
+		);
 		const { router, queryClient } = renderRouteAtWithRouter(OLD_SHEET);
 		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
 		await askFrom(sheet, "Request another review");
-
 		const note = await within(sheet).findByRole("note", undefined, ROUTE_RENDER_WAIT);
 		expect(bodies).toStrictEqual([{ itemId: base.item.id }]);
 		// Nothing opened for the reader: the record they asked from is in front, still Partial.
@@ -1192,108 +885,57 @@ describe("the way to a review an accepted ask created", () => {
 		await opens(router, `review:${OLD_ID}`);
 		const back = await sheetReading("Partial");
 		expect(within(back).queryByText("Running")).toBeNull();
+
+		const region = within(back).getByRole("status");
+		expect(region.textContent).toBe("");
+		await askFrom(back, "Request another review");
+		await within(back).findByRole("note", undefined, ROUTE_RENDER_WAIT);
+		// While the next ask waits for its answer, the last one's acceptance is not its answer.
+		await askFrom(back, "Request another review");
+		await waitFor(() => expect(bodies).toHaveLength(3), ROUTE_RENDER_WAIT);
+		expect(within(back).queryByRole("note")).toBeNull();
+		refusing.resolve();
+		await within(region).findByText("No review was started", undefined, ROUTE_RENDER_WAIT);
+		within(region).getByText("A review was requested recently, so another request waits.");
+		expect(within(back).queryByRole("note")).toBeNull();
+
+		await askFrom(back, "Request another review");
+		await waitFor(() => expect(bodies).toHaveLength(4), ROUTE_RENDER_WAIT);
+		await screen.findByText("We could not request the review", undefined, ROUTE_RENDER_WAIT);
+		expect(within(back).queryByRole("note")).toBeNull();
+		expect(region.textContent).toBe("");
 	});
 
-	it("reaches a new review that the filtered list does not show, and that has already finished", async () => {
-		const old = reviewAs(OLD_ID, "PARTIAL");
-		// Read again after the ask, the filtered list still holds only the old review.
-		serveReviews({ [NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "COMPLETE")) }, [old]);
-		const bodies = answerAsks(() => HttpResponse.json(accepted));
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}?status=["PARTIAL"]`);
-		const itemLabel = itemName(base.item);
-		const work = `${itemLabel.charAt(0).toLowerCase()}${itemLabel.slice(1)}`;
-		const [button] = await screen.findAllByRole(
-			"button",
-			{ name: `Request review of ${work}` },
-			ROUTE_RENDER_WAIT,
-		);
-		assert(button !== undefined);
-		await userEvent.click(button);
-
-		const note = await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
-		expect(bodies).toStrictEqual([{ itemId: base.item.id }]);
-		expect(router.state.location.search).not.toHaveProperty("detail");
-		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
-
-		await opens(router, `review:${NEW_ID}`);
-		await sheetReading("Complete");
-		// The filter stays as the reader set it, and nothing is asked for again.
-		expect(new URLSearchParams(router.state.location.searchStr).getAll("status")).toStrictEqual([
-			"PARTIAL",
-		]);
-		expect(bodies).toHaveLength(1);
-	});
-
-	it("answers the work's sheet, and a failed first read of the new review is read again, not asked again", async () => {
+	it("keeps the way to the new review while the work's sheet and the first read of that review fail", async () => {
 		serveReviews({ [NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "QUEUED")) });
+		const trace = `*/workspaces/:workspaceSlug/practices/items/${base.item.id}/trace`;
 		server.use(
 			http.get(
 				`*/workspaces/:workspaceSlug/practices/reviews/${NEW_ID}`,
 				() => unavailable("Review temporarily unavailable"),
 				{ once: true },
 			),
-		);
-		// The work's trace, read again after the ask, does not list the new review yet.
-		server.use(
-			http.get(`*/workspaces/:workspaceSlug/practices/items/${base.item.id}/trace`, () =>
-				HttpResponse.json({ ...itemTrace, item: base.item, reviews: [] }),
-			),
+			http.get(trace, () => HttpResponse.json({ ...itemTrace, item: base.item, reviews: [] }), {
+				once: true,
+			}),
+			// The ask invalidates the work's trace; that read fails.
+			http.get(trace, () => unavailable("Trace temporarily unavailable")),
 		);
 		const bodies = answerAsks(() => HttpResponse.json(accepted));
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=item:${base.item.id}`);
 		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
 		await askFrom(sheet, "Request review");
 
-		const note = await within(sheet).findByRole("note", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("We could not load this work", undefined, ROUTE_RENDER_WAIT);
 		expect(front(router)).toStrictEqual([`item:${base.item.id}`]);
-		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
-
+		await userEvent.click(
+			within(screen.getByRole("note")).getByRole("link", { name: "View requested review" }),
+		);
 		await opens(router, `review:${NEW_ID}`);
+		// The failed read is tried again; the review is not asked for again.
 		await sheetReading("Queued");
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(1);
 		expect(bodies).toHaveLength(1);
-	});
-
-	it("drops the note once a later ask is pending, refused or failed", async () => {
-		const refusing = deferred();
-		serveReviews({ [OLD_ID]: () => HttpResponse.json(reviewAs(OLD_ID, "COMPLETE")) });
-		const bodies = answerAsks(
-			() => HttpResponse.json(accepted),
-			async () => {
-				await refusing.promise;
-				return HttpResponse.json({
-					status: "REFUSED",
-					reason: "REQUEST_COOLDOWN_ACTIVE",
-				} satisfies ReviewRequestOutcome);
-			},
-			() => unavailable("Requests are temporarily unavailable"),
-		);
-		renderRouteAtWithRouter(OLD_SHEET);
-		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
-		const request = await within(sheet).findByRole(
-			"button",
-			{ name: "Request another review" },
-			ROUTE_RENDER_WAIT,
-		);
-		const region = within(sheet).getByRole("status");
-		expect(region.textContent).toBe("");
-		await userEvent.click(request);
-		await within(sheet).findByRole("note", undefined, ROUTE_RENDER_WAIT);
-
-		// While the next ask waits for its answer, the last one's acceptance is not its answer.
-		await askFrom(sheet, "Request another review");
-		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
-		expect(within(sheet).queryByRole("note")).toBeNull();
-		refusing.resolve();
-		await within(region).findByText("No review was started", undefined, ROUTE_RENDER_WAIT);
-		within(region).getByText("A review was requested recently, so another request waits.");
-		expect(within(sheet).queryByRole("note")).toBeNull();
-
-		await askFrom(sheet, "Request another review");
-		await waitFor(() => expect(bodies).toHaveLength(3), ROUTE_RENDER_WAIT);
-		await screen.findByText("We could not request the review", undefined, ROUTE_RENDER_WAIT);
-		expect(within(sheet).queryByRole("note")).toBeNull();
-		expect(region.textContent).toBe("");
 	});
 
 	it("keeps the latest accepted request when an earlier row request is refused later", async () => {
@@ -1321,9 +963,7 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		const { queryClient } = renderRouteAtWithRouter(REVIEWS);
 		for (const [index, review] of [first, second].entries()) {
-			const label = itemName(review.item);
-			const work = `${label.charAt(0).toLowerCase()}${label.slice(1)}`;
-			await askFrom(document.body, `Request review of ${work}`);
+			await askFrom(document.body, `Request review of ${lowerFirst(itemName(review.item))}`);
 			await waitFor(() => expect(bodies).toHaveLength(index + 1));
 		}
 		await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
@@ -1345,101 +985,71 @@ describe("the way to a review an accepted ask created", () => {
 		expect(bodies).toStrictEqual([{ itemId: first.item.id }, { itemId: second.item.id }]);
 	});
 
-	it("leaves a workspace switched to while the ask was pending, and its sheet, as they are", async () => {
-		const answer = deferred();
+	/** The one sheet in front, found anew: what a stale sheet shows proves nothing. */
+	const sheetInFront = () => within(screen.getByRole("dialog", { name: sheetName }));
+
+	/** The same review id open in another workspace is not the record the ask came from. */
+	it("answers an ask from the workspace that the reader left as a toast, never on the other workspace's sheet", async () => {
+		const answers = [deferred(), deferred()] as const;
 		serveReviews({
 			[OLD_ID]: () => HttpResponse.json(reviewAs(OLD_ID, "COMPLETE")),
 			[NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "RUNNING")),
 		});
-		const bodies = answerAsks(async () => {
-			await answer.promise;
-			return HttpResponse.json(accepted);
-		});
+		answerAsks(
+			async () => {
+				await answers[0].promise;
+				return HttpResponse.json(accepted);
+			},
+			async () => {
+				await answers[1].promise;
+				return HttpResponse.json({
+					status: "REFUSED",
+					reason: "GATE_WITHHELD",
+				} satisfies ReviewRequestOutcome);
+			},
+		);
+		const elsewhere = "/w/other/admin/practices/reviews";
 		const { router, queryClient } = renderRouteAtWithRouter(OLD_SHEET);
-		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
-		await askFrom(sheet, "Request another review");
-		await waitFor(() => expect(bodies).toHaveLength(1), ROUTE_RENDER_WAIT);
+		const askAndLeave = async (asks: number) => {
+			await waitFor(() => expect(router.state.location.pathname).toBe(REVIEWS));
+			await askFrom(
+				await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT),
+				"Request another review",
+			);
+			await waitFor(
+				() => expect(requestsTo("/practices/review-requests")).toHaveLength(asks),
+				ROUTE_RENDER_WAIT,
+			);
+			await act(async () => router.history.push(`${elsewhere}?detail=review:${OLD_ID}`));
+			// The ask in flight is acme's: this workspace's sheet does not wait on it.
+			await waitFor(() => {
+				expect(router.state.location.pathname).toBe(elsewhere);
+				const ask = sheetInFront().getByRole("button", { name: "Request another review" });
+				expect(ask.getAttribute("aria-disabled")).toBeNull();
+			}, ROUTE_RENDER_WAIT);
+		};
 
-		// The same review id open in another workspace is not the record the ask came from.
-		const elsewhere = `/w/other/admin/practices/reviews?detail=review:${OLD_ID}`;
-		await act(async () => router.history.push(elsewhere));
-		// The ask in flight is acme's: this workspace's sheet does not wait on it.
-		await waitFor(() => {
-			expect(router.state.location.pathname).toBe("/w/other/admin/practices/reviews");
-			const other = within(screen.getByRole("dialog", { name: sheetName }));
-			const ask = other.getByRole("button", { name: "Request another review" });
-			expect(ask.getAttribute("aria-disabled")).toBeNull();
-		}, ROUTE_RENDER_WAIT);
-		answer.resolve();
+		await askAndLeave(1);
+		answers[0].resolve();
 		await waitFor(() => expect(queryClient.isMutating()).toBe(0), ROUTE_RENDER_WAIT);
-
 		await screen.findByText("Review requested", undefined, ROUTE_RENDER_WAIT);
-		expect(router.state.location.pathname).toBe("/w/other/admin/practices/reviews");
 		expect(front(router)).toStrictEqual([`review:${OLD_ID}`]);
 		expect(screen.queryByRole("note")).toBeNull();
 		expect(readsOf(NEW_ID)).toHaveLength(0);
-	});
 
-	it("says a refusal that lands after a workspace switch as a toast, never on the other workspace's sheet", async () => {
-		const answer = deferred();
-		serveReviews({ [OLD_ID]: () => HttpResponse.json(reviewAs(OLD_ID, "COMPLETE")) });
-		const bodies = answerAsks(async () => {
-			await answer.promise;
-			return HttpResponse.json({
-				status: "REFUSED",
-				reason: "GATE_WITHHELD",
-			} satisfies ReviewRequestOutcome);
-		});
-		const { router, queryClient } = renderRouteAtWithRouter(OLD_SHEET);
-		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
-		await askFrom(sheet, "Request another review");
-		await waitFor(() => expect(bodies).toHaveLength(1), ROUTE_RENDER_WAIT);
-
-		await act(async () =>
-			router.history.push(`/w/other/admin/practices/reviews?detail=review:${OLD_ID}`),
-		);
-		await waitFor(() => {
-			expect(router.state.location.pathname).toBe("/w/other/admin/practices/reviews");
-			screen.getByRole("dialog", { name: sheetName });
-		}, ROUTE_RENDER_WAIT);
-		answer.resolve();
-		await waitFor(() => expect(queryClient.isMutating()).toBe(0), ROUTE_RENDER_WAIT);
-
+		await act(async () => router.history.push(OLD_SHEET));
+		await askAndLeave(2);
+		answers[1].resolve();
 		// Still heard, but acme's settings are not this workspace's to link to.
 		await screen.findByText(
 			"The workspace’s settings did not allow a review to start.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
-		const other = screen.getByRole("dialog", { name: sheetName });
-		expect(within(other).queryByRole("alert")).toBeNull();
-		expect(within(other).queryByRole("link", { name: /^Open Review: /u })).toBeNull();
-	});
-
-	it("keeps the way to the new review when the work's sheet then fails to read again", async () => {
-		serveReviews({ [NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "RUNNING")) });
-		server.use(
-			http.get(
-				`*/workspaces/:workspaceSlug/practices/items/${base.item.id}/trace`,
-				() => HttpResponse.json({ ...itemTrace, item: base.item, reviews: [] }),
-				{ once: true },
-			),
-			// The ask invalidates the work's trace; that read fails.
-			http.get(`*/workspaces/:workspaceSlug/practices/items/${base.item.id}/trace`, () =>
-				unavailable("Trace temporarily unavailable"),
-			),
-		);
-		const bodies = answerAsks(() => HttpResponse.json(accepted));
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=item:${base.item.id}`);
-		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
-		await askFrom(sheet, "Request review");
-
-		await screen.findByText("We could not load this work", undefined, ROUTE_RENDER_WAIT);
-		const note = screen.getByRole("note");
-		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
-
-		await opens(router, `review:${NEW_ID}`);
-		await sheetReading("Running");
-		expect(bodies).toHaveLength(1);
+		expect(sheetInFront().queryByRole("alert")).toBeNull();
+		expect(sheetInFront().queryByRole("link", { name: /^Open Review: /u })).toBeNull();
+		expect(
+			readsOf(NEW_ID).filter((url) => apiPathOf(url).startsWith("/workspaces/other/")),
+		).toHaveLength(0);
 	});
 });

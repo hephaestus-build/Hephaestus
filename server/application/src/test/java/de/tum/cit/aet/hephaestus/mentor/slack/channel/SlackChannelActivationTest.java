@@ -39,7 +39,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
     private static final long REQUEST = 42L;
     private static final String CHANNEL = "C1";
     private static final UUID MARKER = UUID.fromString("f351dd84-23fe-4bec-a737-756f2e841f4f");
-    private static final SlackChannelActivatedEvent ACTIVATION_KICK = new SlackChannelActivatedEvent(WS, CHANNEL);
+    private static final SlackChannelActivatedEvent ACTIVATION_KICK = new SlackChannelActivatedEvent(WS, CHANNEL, 11L);
 
     @Mock
     private SlackMonitoredChannelRepository channels;
@@ -96,6 +96,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
         when(events.findLatestActivationRevision(WS, CHANNEL)).thenReturn(REQUEST);
 
         assertThat(activation().isCurrent(WS, announcement())).isTrue();
+        assertThat(activation().holdCurrent(WS, announcement())).isTrue();
     }
 
     @Test
@@ -104,6 +105,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
         when(events.findLatestActivationRevision(WS, CHANNEL)).thenReturn(REQUEST + 1);
 
         assertThat(activation().isCurrent(WS, announcement())).isFalse();
+        assertThat(activation().holdCurrent(WS, announcement())).isFalse();
     }
 
     @Test
@@ -112,6 +114,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
         c.setConsentAnnouncementId(UUID.randomUUID());
 
         assertThat(activation().isCurrent(WS, announcement())).isFalse();
+        assertThat(activation().holdCurrent(WS, announcement())).isFalse();
     }
 
     @ParameterizedTest
@@ -122,6 +125,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
         channel(state);
 
         assertThat(activation().isCurrent(WS, announcement())).isFalse();
+        assertThat(activation().holdCurrent(WS, announcement())).isFalse();
     }
 
     @Test

@@ -7,15 +7,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
@@ -24,14 +28,13 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import tools.jackson.databind.ObjectMapper;
 
 class SlackManifestContractTest extends ReadOnlyManifestContractTest implements EventIntakeContract {
 
     @Override
     public IntegrationManifest manifest() {
-        return new SlackManifest(true);
+        return new SlackManifest();
     }
 
     @Override
@@ -46,7 +49,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.SlackConfig("T1", "Team", null, Set.of());
+        return new SlackConfig("T1", "Team", null);
     }
 
     @Override
@@ -56,8 +59,10 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     Read readableItem(Connection connection) {
-        var connections = mock(ConnectionService.class);
-        when(connections.findActiveConnections(WORKSPACE, connection.getKind())).thenReturn(List.of(connection));
+        var activeConnections = mock(ConnectionQueries.class);
+        when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK))
+                .thenReturn(List.of(new WorkspaceConnectionRef(
+                        connection.getKind(), WORKSPACE, connection.getProviderAccountId(), connection.getId())));
         var threads = mock(SlackThreadRepository.class);
         var thread = mock(SlackThreadRepository.SettledCandidateRow.class);
         when(thread.getSlackTeamId()).thenReturn("T1");
@@ -66,7 +71,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
         when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE)).thenReturn(Optional.of(thread));
         var messages = mock(SlackMessageRepository.class);
         when(messages.countLiveTurns(WORKSPACE, "C1", "1.0")).thenReturn(2L);
-        when(messages.countHumanStandingReadableTurns(WORKSPACE, "C1", "1.0")).thenReturn(2L);
+        when(messages.countVisibleTurns(WORKSPACE, "T1", "C1", "1.0")).thenReturn(2L);
         var projection = mock(SlackThreadProjector.class);
         when(projection.threadReadability(WORKSPACE, "C1", "1.0"))
                 .thenReturn(ThreadProjection.ThreadReadability.READABLE);
@@ -77,7 +82,8 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                 mock(ThreadCaptureSource.class),
                 mock(GitProviderRegistry.class),
                 new ObjectMapper(),
-                connections);
+                mock(SlackConnections.class),
+                activeConnections);
         return new Read(
                 reader,
                 ThreadEvents.THREAD,
@@ -86,8 +92,8 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                         case ITEM_WITHDRAWN ->
                             when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE))
                                     .thenReturn(Optional.empty());
-                        case SUSPENDED ->
-                            when(connections.findActiveConnections(WORKSPACE, connection.getKind()))
+                        case DISCONNECTED ->
+                            when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK))
                                     .thenReturn(List.of());
                         case FOREIGN_INSTANCE -> when(thread.getSlackTeamId()).thenReturn("T2");
                         case OTHER_WORKSPACE ->

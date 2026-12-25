@@ -84,6 +84,7 @@ Git fetches through an HTTP proxy are refused, because the proxy chooses the add
 Git fetches with certificate verification turned off are refused too.
 
 If you remove a host from the list, sign-in and API calls to it stop after the next restart.
+Hephaestus then also cannot remove its webhooks there, so disconnect the workspaces from this host first.
 
 If your GitLab runs in this cluster, an `ipBlock` does not reliably match its Pod addresses.
 Add a NetworkPolicy that lets the server Pods reach the GitLab Pods.

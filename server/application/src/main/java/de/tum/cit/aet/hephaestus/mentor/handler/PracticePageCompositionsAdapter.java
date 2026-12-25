@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.CopySupport;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.QuietDecision;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.Support;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
@@ -28,12 +28,14 @@ import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions.Sealed;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -67,6 +69,9 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>An answer decides each practice that the person did not meet once: a card, or a withholding. A card follows the
  * rules of {@link PracticePageCards}, and the page's support must admit its practice. The drafts that a checked answer
  * builds are the ones that preparation admits at the mentor's commit.
+ *
+ * <p>A practice that only one piece of work shows gets no card. The server then leaves a note about it for the person's
+ * next conversation with Hephaestus ({@link #note}). No model writes the note.
  */
 @Component
 @ConditionalOnServerRole
@@ -74,6 +79,20 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 class PracticePageCompositionsAdapter implements PracticePageCompositions {
     static final String TOOL = "write_practice_page";
+
+    /** The most characters of a card's body, and of its next step. The prompt asks for half of each. */
+    static final int BODY = 1200;
+
+    static final int NEXT_STEP = 600;
+
+    /**
+     * A card, or a note that Hephaestus raised, keeps the next note about its practice away for as long. The time counts
+     * from when the person saw it, or from its preparation while a card is unread.
+     */
+    static final Duration NOTE_PAUSE = Duration.ofDays(14);
+
+    /** The most pieces of the person's private feedback that are read to find the cards and the raised notes. */
+    private static final int PIECES_READ = 100;
 
     private static final String SYSTEM = """
             You are the person's mentor. You write the private feedback on their practice page after a review of their \
@@ -87,16 +106,19 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             `privateHistory` shows that you already said the same.
 
             Base each decision only on that practice's results and problems, by their ids. Write in plain, kind, direct \
-            language, in the second person.""".formatted(PracticePageCards.MIN_DISTINCT_ITEMS);
+            language, in the second person. Aim for at most %d characters in a body and %d in a next step. Do not repeat \
+            the title or the next step in the body.""".formatted(PracticePageCards.MIN_DISTINCT_ITEMS, BODY / 2, NEXT_STEP / 2);
 
     private static final String DESCRIPTION =
             "Decide the practice page: one decision for each practice in the results, a card or a withholding.";
 
     private final SealedAdmissions admissions;
     private final SealedReviewReads sealed;
+    private final RunModelRoutes routes;
     private final AttemptCopyReceipts receipts;
     private final FeedbackCompositionService composition;
     private final AdmittedResultProjectionService projection;
+    private final FeedbackHistoryQuery history;
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
 
@@ -105,6 +127,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         var job = job(review);
         var identity = job == null ? null : identity(job);
         if (job == null || identity == null) return Optional.empty();
+        if (!permits(review, accountId)) return Optional.empty();
         Opened opened;
         try {
             opened = receipts.indexLateRead(
@@ -146,8 +169,12 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         var input = mapper.createObjectNode();
         var results = input.putArray("results");
         own.practices().forEach((slug, owned) -> owned.forEach(row -> results.add(result(row, slug, own.answered()))));
-        input.set("practicePageSupport", mapper.valueToTree(FeedbackCompositionService.page(read)));
-        input.set("privateHistory", mapper.valueToTree(FeedbackCompositionService.privateHistory(read)));
+        input.set(
+                "practicePageSupport",
+                PracticePageBlocks.shown(mapper.valueToTree(FeedbackCompositionService.page(read)), 2));
+        input.set(
+                "privateHistory",
+                PracticePageBlocks.history(mapper.valueToTree(FeedbackCompositionService.privateHistory(read))));
         return Optional.of(new PracticePageCompositions.Session.Open(new Prompt(
                 SYSTEM,
                 input.toString(),
@@ -155,6 +182,15 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 DESCRIPTION,
                 parameters(own.practices().keySet()),
                 opened.cutoff())));
+    }
+
+    /** A review only about the person, or one whose model is now within the person's own AI choice. */
+    private boolean permits(SealedReviewRef review, long accountId) {
+        long workspaceId = review.workspaceId();
+        if (sealed.onlyAbout(workspaceId, review.reviewId(), accountId)) return true;
+        return routes.routeForPeople(workspaceId, RunModelUse.PRACTICE_REVIEW, List.of(accountId))
+                .filter(route -> routes.allows(workspaceId, accountId, route.target()))
+                .isPresent();
     }
 
     @Override
@@ -183,7 +219,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                             built -> new AttemptCopyReceipts.LateCopies(built.copies()))
                     .check();
         } catch (FeedbackTextRefusedException e) {
-            return refused(CheckRefusal.TEXT_REFUSED, message(e));
+            return refused(CheckRefusal.TEXT_REFUSED, e.correction());
         } catch (AdmissionConflictException e) {
             return refused(CheckRefusal.ADMISSION_CONFLICT, message(e));
         } catch (EvidenceReceipts.CopyUnavailableException e) {
@@ -214,7 +250,11 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 switch (verdict(answer, own.practices(), read.context().practicePageSupport())) {
                     case Decided(List<ComposedFeedback> pieces) ->
                         new WorkPlaceCompositions.Check.Checked(
-                                draftId(prompt, tool, arguments), drafts(job, rows, own, pieces, read));
+                                draftId(prompt, tool, arguments),
+                                Stream.concat(
+                                                drafts(job, rows, own, pieces, read).stream(),
+                                                note(job, accountId, rows, own, read, prompt.answerCutoff()).stream())
+                                        .toList());
                     case Rejected(List<String> errors) ->
                         new WorkPlaceCompositions.Check.Refused(CheckRefusal.DRAFT_INVALID, errors);
                 },
@@ -229,7 +269,64 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             List<ComposedFeedback> decided,
             FeedbackCompositionService.Read read) {
         var pieces = new ArrayList<>(decided);
-        own.closed().values().forEach(ids -> pieces.add(closed(ids)));
+        own.closed().values().forEach(ids -> pieces.add(PracticePagePieces.closed(ids)));
+        return build(job, rows, pieces, read);
+    }
+
+    /**
+     * The note of this review for the person's next conversation: at most one, about the first practice that the page
+     * cannot speak about because only one piece of work shows it. The conversation's own rules must admit the result, and
+     * the practice must have had no card and no raised note lately. A note that still waits is replaced at the commit.
+     *
+     * <p>A result with a problem that the person answered gives no note, because its words can repeat that problem. Nor
+     * does a result whose words the text policy refuses: the card must not fail for words that the model did not write.
+     */
+    private Optional<FeedbackDraft> note(
+            Sealed job,
+            long accountId,
+            List<AdmittedResultSnapshot> rows,
+            Own own,
+            FeedbackCompositionService.Read read,
+            Instant cutoff) {
+        var support = read.context().practicePageSupport();
+        var eligibility = read.context().conversationEligibility();
+        if (support == null || eligibility == null) return Optional.empty();
+        var single = support.practices().stream()
+                .filter(practice -> practice.decision() == PracticePageDecision.UNCORROBORATED)
+                .map(PracticePageSupport.PracticeSupport::practiceSlug)
+                .collect(Collectors.toSet());
+        var admitted = eligibility.results().stream()
+                .filter(result -> result.decision() == ConversationDecision.ADMIT)
+                .map(ConversationEligibility.ResultDecision::resultId)
+                .collect(Collectors.toSet());
+        single.retainAll(own.practices().keySet());
+        if (single.isEmpty() || admitted.isEmpty()) return Optional.empty();
+        // A card counts too: after one, a single new piece of work is all that its practice's support holds.
+        history.privateForDeveloper(job.workspaceId(), accountId, cutoff.minus(NOTE_PAUSE), PIECES_READ).stream()
+                .filter(entry ->
+                        entry.state() != FeedbackState.READY || entry.destination() != FeedbackDestination.CONVERSATION)
+                .forEach(entry -> single.removeAll(entry.practiceSlugs()));
+        return own.practices().entrySet().stream()
+                .filter(practice -> single.contains(practice.getKey()))
+                .flatMap(practice -> practice.getValue().stream())
+                .filter(row -> admitted.contains(row.id())
+                        && row.problems().stream()
+                                .noneMatch(problem -> own.answered().contains(problem.id())))
+                .flatMap(row -> {
+                    try {
+                        return build(job, rows, List.of(PracticePagePieces.note(row)), read).stream();
+                    } catch (FeedbackTextRefusedException refused) {
+                        return Stream.empty();
+                    }
+                })
+                .findFirst();
+    }
+
+    private List<FeedbackDraft> build(
+            Sealed job,
+            List<AdmittedResultSnapshot> rows,
+            List<ComposedFeedback> pieces,
+            FeedbackCompositionService.Read read) {
         var resultIds = new LinkedHashSet<UUID>();
         pieces.forEach(piece -> resultIds.addAll(piece.resultIds()));
         return FeedbackDraftBuilder.build(
@@ -241,6 +338,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                         job.composerModel()),
                 new FeedbackPackage(List.copyOf(resultIds), pieces, false, null),
                 rows,
+                Set.of(),
                 read.support(),
                 projection.anchors(job.workspaceId(), job.jobId(), rows));
     }
@@ -252,6 +350,11 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 .flatMap(attempt -> receipts.captureAttempt(review.jobId(), review.workspaceId(), attempt))
                 .filter(attempt -> receipts.vouchesForLiveAttempt(review.jobId(), review.workspaceId(), attempt))
                 .isPresent();
+    }
+
+    @Override
+    public boolean maySend(SealedReviewRef review, long accountId) {
+        return vouches(review) && permits(review, accountId);
     }
 
     /** The answer as the page's decisions, or every rule that it breaks. */
@@ -285,7 +388,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             var primary = owned.getFirst().id();
             String action = card.path("action").asString("");
             if (action.equals("WITHHOLD")) {
-                decided.put(slug, withheld(basis.keySet(), primary));
+                decided.put(slug, PracticePagePieces.withheld(basis.keySet(), primary));
                 continue;
             }
             if (!action.equals("NEW")) {
@@ -299,7 +402,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             }
             decided.put(
                     slug,
-                    card(
+                    PracticePagePieces.card(
                             basis.keySet(),
                             primary,
                             new ComposedFeedback.Page(
@@ -344,6 +447,9 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         } catch (IllegalArgumentException tooLong) {
             return "the title, body or next step is too long";
         }
+        if (body.length() > BODY || nextStep.length() > NEXT_STEP)
+            return "the body has at most " + BODY + " characters and the next step " + NEXT_STEP
+                    + "; keep the evidence and remove repetition";
         // Preparation stores the three as one text, and a longer one would fail the commit of the work's feedback too.
         if (!PracticePageCards.fits(title, body, nextStep))
             return "the title, body and next step are too long together";
@@ -397,63 +503,6 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             basis.put(found, Objects.requireNonNull(practice));
         }
         return basis;
-    }
-
-    private static ComposedFeedback card(Set<Support> basis, UUID primary, ComposedFeedback.Page page) {
-        return new ComposedFeedback(
-                FeedbackDestination.PRACTICE_PAGE,
-                resultIds(basis),
-                null,
-                List.of(),
-                null,
-                new FeedbackCompositionTrace(
-                        List.of(new CopySupport(FeedbackCopyKind.SUMMARY, 0, List.copyOf(basis))),
-                        List.of(),
-                        null,
-                        primary),
-                page);
-    }
-
-    private static ComposedFeedback withheld(Set<Support> basis, UUID primary) {
-        return new ComposedFeedback(
-                FeedbackDestination.PRACTICE_PAGE,
-                resultIds(basis),
-                null,
-                List.of(),
-                FeedbackStopReason.COMPOSER_WITHHELD,
-                new FeedbackCompositionTrace(
-                        List.of(),
-                        List.of(new QuietDecision(List.copyOf(basis), "BELOW_BAR", List.of())),
-                        null,
-                        primary),
-                null);
-    }
-
-    /** The page has nothing new to say about the practice of these results, as the support read decided. */
-    private static ComposedFeedback closed(List<UUID> resultIds) {
-        return new ComposedFeedback(
-                FeedbackDestination.PRACTICE_PAGE,
-                resultIds,
-                null,
-                List.of(),
-                FeedbackStopReason.NOTHING_NEW,
-                new FeedbackCompositionTrace(
-                        List.of(),
-                        List.of(new QuietDecision(
-                                resultIds.stream()
-                                        .map(id -> new Support(id, null))
-                                        .toList(),
-                                QuietDecision.NOT_COMPOSED,
-                                List.of())),
-                        null,
-                        resultIds.getFirst()),
-                null);
-    }
-
-    private static List<UUID> resultIds(Set<Support> basis) {
-        var ids = new LinkedHashSet<UUID>();
-        basis.forEach(support -> ids.add(support.resultId()));
-        return List.copyOf(ids);
     }
 
     /** The results whose every problem the person answered. */
@@ -542,8 +591,8 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 .putObject("items")
                 .put("type", "string");
         properties.putObject("title").put("type", "string").put("maxLength", 255);
-        properties.putObject("body").put("type", "string").put("maxLength", 8000);
-        properties.putObject("nextStep").put("type", "string").put("maxLength", 2000);
+        properties.putObject("body").put("type", "string").put("maxLength", BODY);
+        properties.putObject("nextStep").put("type", "string").put("maxLength", NEXT_STEP);
         return schema.toString();
     }
 

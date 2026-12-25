@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Erases a closed workspace ({@link WorkspaceClosing}) at its erasure date. Only an owner's confirmation sets the date,
- * and a new installation on the same organization clears it.
+ * and a new installation on the same account clears it.
  */
 public interface ClosedWorkspaceErasure {
     /** The closed workspaces whose erasure date has passed, by erasure date. */
@@ -14,7 +14,7 @@ public interface ClosedWorkspaceErasure {
 
     /**
      * Erases a closed workspace as an owner's deletion does, if it is still due under its lock. The caller has no
-     * transaction open: the provider removals run first, each in its own transaction.
+     * transaction open: the removals at a provider run first, each in its own transaction.
      *
      * @return whether it erased the workspace
      */
@@ -23,8 +23,8 @@ public interface ClosedWorkspaceErasure {
     /**
      * A closed workspace whose erasure date has passed.
      *
-     * @param organizationId the organization that a new installation reopens the workspace for, or null for a personal
-     *     account, which a new installation never reopens
+     * @param organizationId the organization that a new installation reopens the workspace for, or null if the
+     *     workspace has none, as one of a personal account
      */
     record DueErasure(long workspaceId, @Nullable Long organizationId) {}
 }

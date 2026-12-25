@@ -287,6 +287,23 @@ describe("instance workspaces route", () => {
 		screen.getByText("grace");
 	});
 
+	it("offers the appointment in a closed workspace, not in one that an admin suspended", async () => {
+		serveWorkspaces([
+			{ ...ownerlessDesignLab, status: "SUSPENDED", closingAt: "2026-06-01T09:00:00Z" },
+			{ ...aet, status: "SUSPENDED", ownerLogin: undefined, hasOwner: false },
+		]);
+		const read = serveMembers([member("21", "Grace Hopper")]);
+		renderRouteAt("/admin/workspaces");
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+		);
+
+		await screen.findByRole("radio", { name: /Grace Hopper/u });
+		expect(read.active).toContain("true");
+		expect(screen.queryByRole("button", { name: "Appoint owner of AET", hidden: true })).toBeNull();
+	});
+
 	it("offers a candidate whom a full page of members who left or never signed in sorts after", async () => {
 		serveWorkspaces([ownerlessDesignLab]);
 		serveMembers([

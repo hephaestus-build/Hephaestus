@@ -1,0 +1,76 @@
+---
+title: Prepare an instance for production
+description: Before people rely on an instance, publish the legal pages, keep the keys outside the cluster, test a restore, set up alerts, and turn off silent mode.
+page_type: how-to
+---
+
+Do this procedure once, before you give other people access to the instance or connect their repositories.
+Each step links to the page that gives its details.
+Do the stages in this order. Silent mode stays on until the last stage.
+
+## Before you start
+
+- You are an instance admin, and you have `kubectl` access to the release namespace.
+- You did [First steps](./first-steps) up to the first practice review, and silent mode is still on.
+- You have an S3-compatible bucket for this instance alone, or your own backup of the database.
+
+## 1. Meet the duties of the controller
+
+1. Complete your record of processing ([Data-protection documentation](./dsms)).
+2. Publish your imprint and privacy notice ([Publish the legal pages](./legal-pages)).
+3. Optional: set `server.securityContact`, so that `/.well-known/security.txt` names your contact ([Helm chart](./helm-chart)).
+
+## 2. Check the configuration
+
+1. Open **Instance administration → Overview**.
+2. On the **Configuration readiness** card, correct each item under **Action required** ([Configuration readiness](./configuration-readiness)).
+3. If the release runs practice reviews, run the [sandbox isolation gate](./sandboxes#sandbox-isolation-gate).
+   Do not continue until it passes.
+
+## 3. Turn on backups
+
+1. Turn on the backups of the bundled PostgreSQL ([Back up the database](./backup-restore#back-up-the-database)).
+   Back up an external PostgreSQL with your own tools.
+   If you back up the bundled PostgreSQL another way, set `postgresql.backup.externallyManaged: true`.
+2. If the chart writes no backups, set `privacyJournal.bucket` ([Keep the privacy journal outside the database](./backup-restore#keep-the-privacy-journal-outside-the-database)).
+3. Take a full backup ([Take a backup now](./backup-restore#take-a-backup-now)).
+
+## 4. Keep the keys outside the cluster
+
+1. Copy the required keys from the release Secret ([Copy the keys from the Secret](./secret-custody#copy-the-keys-from-the-secret)).
+   With chart backups, the copy includes `BACKUP_CIPHER_PASS`.
+2. Keep the copy away from the backup bucket and its credentials ([Keep the required keys outside the cluster](./secret-custody#keep-the-required-keys-outside-the-cluster)).
+3. On one host, also keep the [platform recovery material](./backup-restore#platform-recovery-material).
+
+## 5. Test a restore
+
+1. Restore the backup on an isolated clone, with your copy of the keys ([Isolated restore drill](./backup-restore#isolated-restore-drill)).
+2. Sign in to the clone.
+3. Record the time that the restore took.
+
+## 6. Set up alerts
+
+1. Scrape the metrics of the server ([Scrape metrics](./monitoring#scrape-metrics)), or [run the monitoring stack](./monitoring#run-the-monitoring-stack) of the chart.
+2. If you use your own Prometheus or vmalert, load the alert rules of the release ([Load the alert rules](./monitoring#load-the-alert-rules)).
+3. Send the alerts to a person who can follow [Respond to an alert](./production-operations-runbook).
+4. Send `HephaestusWatchdog` to an outside dead-man check ([Alert rules](./alert-rules)).
+5. Optional: [ship the logs to a log store](./monitoring#ship-logs-to-a-log-store) with an age limit.
+
+## 7. Limit the AI spend
+
+1. Open **Instance administration → AI usage**.
+2. On the row of each workspace, select **Set budget**.
+3. Enter the monthly budget for the shared models ([Usage](./instance-admin#usage)).
+
+## 8. Turn off silent mode
+
+Prove that the instance sends nothing, then turn off silent mode ([Prove silence, then turn off silent mode](./silent-deployment)).
+That page also gives the check of the first post.
+
+## Check that it worked
+
+1. The **Configuration readiness** card shows **Every check that applies to this instance passes.**
+2. The query `up{job="hephaestus"}` returns `1` for each server Pod.
+3. Your dead-man check receives `HephaestusWatchdog`.
+4. You signed in to the restored clone, and your copy of the keys is outside the cluster.
+5. Under **Instance administration → Instance settings**, the **Silent mode** card shows **Off**.

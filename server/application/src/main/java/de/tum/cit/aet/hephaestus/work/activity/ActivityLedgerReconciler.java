@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +25,8 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private final ActivityPersonWriteAdmission admission;
     private final PlatformTransactionManager transactionManager;
     private final WorkspaceActorSelector actors;
+    private final IdentityProviderLookup providers;
+    private final WorkspaceLocks workspaceLocks;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -31,9 +36,17 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int clearErasedCommitActors(List<Long> commitIds) {
+        return commitIds.isEmpty() ? 0 : repository.clearErasedCommitActors(commitIds);
+    }
+
+    @Override
     public int reconcileRepository(long workspaceId, long repositoryId) {
-        var providerId = actors.connectedProviderId(workspaceId);
-        if (providerId.isEmpty() || !repository.isMonitored(workspaceId, repositoryId, providerId.get())) return 0;
+        var connectedProvider = actors.connectedProviderId(workspaceId).flatMap(providers::findById);
+        if (connectedProvider.isEmpty()) return 0;
+        var provider = connectedProvider.get();
+        if (!repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
         var transaction = new TransactionTemplate(transactionManager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         int inserted = 0;
@@ -47,8 +60,8 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
             // One transaction per source: each holds its own sorted set of actor locks, and two sets in one
             // transaction could deadlock with an erasure that locks them in the other order.
             for (Source source : Source.values()) {
-                inserted += Objects.requireNonNull(
-                        transaction.execute(status -> reconcileSource(workspaceId, repositoryId, source, lower, last)));
+                inserted += Objects.requireNonNull(transaction.execute(
+                        status -> reconcileSource(workspaceId, repositoryId, provider, source, lower, last)));
             }
             after = last;
         }
@@ -62,23 +75,40 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
         return inserted;
     }
 
-    private int reconcileSource(long workspaceId, long repositoryId, Source source, long after, long last) {
+    private int reconcileSource(
+            long workspaceId,
+            long repositoryId,
+            IdentityProviderLookup.Provider provider,
+            Source source,
+            long after,
+            long last) {
+        var chunk = new ActivityLedgerRepository.Chunk(provider.type().name(), source.name(), after, last);
         if (source == Source.REPLY_REVIEW) {
-            repository.deleteReplyEvents(workspaceId, repositoryId, source.name(), after, last);
+            repository.deleteReplyEvents(workspaceId, repositoryId, chunk);
             return 0;
         }
         if (source == Source.INVALID_ISSUE) {
-            repository.deleteInvalidIssueEvents(workspaceId, repositoryId, source.name(), after, last);
+            repository.deleteInvalidIssueEvents(workspaceId, repositoryId, chunk);
             return 0;
         }
-        var candidates = repository.findChunkActors(repositoryId, source.name(), after, last);
+        if (source == Source.MERGED_WORK) {
+            repository.deleteClosesOfMergedWork(workspaceId, repositoryId, after, last);
+            return 0;
+        }
+        var candidates = repository.findChunkActors(repositoryId, chunk);
         var admitted = admission.holdActors(candidates);
         if (admitted.isEmpty()) return 0;
-        return repository.insertChunk(workspaceId, repositoryId, source.name(), after, last, admitted);
+        // An erasure of the workspace's mirror locks the workspace first and deletes the activity before the monitors.
+        // The other workspaces of the repository keep its rows, so only this check keeps the repair from restoring
+        // them.
+        if (!workspaceLocks.holdActive(workspaceId)
+                || !repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
+        return repository.insertChunk(workspaceId, repositoryId, chunk, admitted);
     }
 
     private enum Source {
         INVALID_ISSUE,
+        MERGED_WORK,
         ISSUE,
         REVIEW,
         REPLY_REVIEW,

@@ -95,3 +95,25 @@ export const FilteredEmpty = meta.story({
 		await expect(args.state.onClearFilters).toHaveBeenCalledTimes(1);
 	},
 });
+
+/** A list that leaves some records out says so, because clearing the filters does not bring them back. */
+export const FilteredEmptyWithNote = meta.story({
+	args: {
+		state: { status: "empty", filtered: true, onClearFilters: fn() },
+		words: {
+			errorTitle: "We could not load the problems",
+			icon: CircleAlertIcon,
+			emptyTitle: "No problems listed",
+			filteredTitle: "No problem matches these filters",
+			emptyDescription: "Personal reviews stay off this list.",
+			filteredNote: "Personal reviews stay off this list.",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"Change or clear the filters to see more. Personal reviews stay off this list.",
+			),
+		).toBeVisible();
+	},
+});

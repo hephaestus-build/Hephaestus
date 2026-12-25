@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,7 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
@@ -23,7 +24,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -41,6 +44,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -52,8 +56,16 @@ class ReviewRequestServiceTest extends BaseUnitTest {
     final MembershipRepository memberships = mock(MembershipRepository.class);
     final WorkspaceAdminAssurance assurance = mock(WorkspaceAdminAssurance.class);
     final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
+    final ReviewRequestAdmission admission = mock(ReviewRequestAdmission.class);
     final ReviewRequestService service = new ReviewRequestService(
-            items, identities, access, reviews, WorkspacePortFixtures.memberships(memberships), assurance, descriptors);
+            items,
+            identities,
+            access,
+            reviews,
+            WorkspacePortFixtures.memberships(memberships),
+            assurance,
+            descriptors,
+            admission);
 
     @Test
     void authorAndAssigneeCanRequestTheirOwnItem() {
@@ -117,6 +129,75 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         assertThat(outcome.status()).isEqualTo(ReviewRequestStatus.REFUSED);
         assertThat(outcome.reason()).isEqualTo(ReviewRequestReason.CONCURRENT_DUPLICATE);
         assertThat(outcome.reviewId()).isNull();
+    }
+
+    /** The limits, the budget and the practices of the workspace are in the request, so none of them can answer first. */
+    @Test
+    void shouldAnswerWithTheRequestersOwnChoiceBeforeTheRequestIsMade() {
+        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
+        var own = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(own);
+        when(items.refusingWriters(own)).thenReturn(Set.of(7L));
+
+        assertThatThrownBy(() -> service.request(1, 3, 7))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED));
+        verify(reviews, never()).request(any());
+    }
+
+    /** Another person's choice is private. The request records it like any other withheld review. */
+    @Test
+    void shouldMakeTheRequestWhenAnotherWriterRefuses() {
+        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
+        var item = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(item);
+        when(items.refusingWriters(item)).thenReturn(Set.of(8L));
+
+        assertThat(service.request(1, 3, 7).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+    }
+
+    /** The pin of a document or a thread reads the choices of its writers, so the workspace answers before it. */
+    @Test
+    void shouldAnswerForTheWorkspaceBeforeThePin() {
+        requesting(snapshot(1, AboutRole.AUTHOR, true));
+        when(admission.refusalOfTheWorkspace(1))
+                .thenReturn(Optional.of(ReviewRequestReason.GATE_WITHHELD))
+                .thenThrow(ReviewRequestRejected.modelUnavailable());
+
+        assertThat(service.request(1, 3, 7).reason()).isEqualTo(ReviewRequestReason.GATE_WITHHELD);
+        assertThatThrownBy(() -> service.request(1, 3, 7))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+        verify(items, never()).pin(any(), any());
+        verify(reviews, never()).request(any());
+    }
+
+    /** Any other answer than the one for a stranger tells that the writer did not choose No AI, or that they did. */
+    @ParameterizedTest
+    @EnumSource(ItemCaptureCode.class)
+    void shouldTellOnlyAnAdminWhyAPinThatReadsChoicesFailed(ItemCaptureCode code) {
+        var item = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(item);
+        when(items.pinReadsAiChoices(item.item())).thenReturn(true);
+        when(items.pin(item.item(), null)).thenThrow(new ItemCaptureException(code, "Not available"));
+
+        assertThatThrownBy(() -> service.request(1, 3, 7)).isInstanceOf(AccessForbiddenException.class);
+        when(access.isAdmin()).thenReturn(true);
+        assertThatThrownBy(() -> service.request(1, 3, 7)).isInstanceOf(ItemCaptureException.class);
+    }
+
+    @Test
+    void shouldTellEverybodyWhyAPinThatReadsNoChoiceFailed() {
+        var item = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(item);
+        when(items.pin(item.item(), null))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Not available"));
+
+        assertThatThrownBy(() -> service.request(1, 3, 7)).isInstanceOf(ItemCaptureException.class);
     }
 
     @Test
@@ -189,13 +270,13 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         var descriptor = mock(ItemDescriptor.class);
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptors.descriptorFor(snapshot.item().kind())).thenReturn(Optional.of(descriptor));
-        when(items.pin(snapshot.item(), null)).thenReturn(snapshot);
+        lenient().when(items.pin(snapshot.item(), null)).thenReturn(snapshot);
     }
 
     ItemSnapshot snapshot(long ws, AboutRole role, boolean human) {
         var person = new PersonIdentity(1, "native-user", null);
         return ItemFixtures.snapshot(new ItemRef(ws, 3, new ItemKind("scm.pull_request"), 3L, null, null), Map.of())
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, "Test", null))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))
                 .roles(List.of(new RoleHolder(role, person, human, false)))
                 .label(ItemFixtures.label()
                         .itemId(3)

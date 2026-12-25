@@ -77,7 +77,8 @@ public class ScmItemEventRecorder {
                     null,
                     name,
                     event.context(),
-                    ScmEventIdentity.of(event));
+                    ScmEventIdentity.of(event),
+                    false);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -100,7 +101,15 @@ public class ScmItemEventRecorder {
         if (name == null && !linkedChange) return;
         var audience = audience(issue.repository().id());
         if (name != null)
-            record(audience, issue.id(), ScmItemEvents.ISSUE, null, name, event.context(), ScmEventIdentity.of(event));
+            record(
+                    audience,
+                    issue.id(),
+                    ScmItemEvents.ISSUE,
+                    null,
+                    name,
+                    event.context(),
+                    ScmEventIdentity.of(event),
+                    false);
         if (event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
@@ -116,13 +125,16 @@ public class ScmItemEventRecorder {
                         null,
                         ScmItemEvents.ISSUE_UPDATED,
                         event.context(),
-                        ScmEventIdentity.of(event));
+                        ScmEventIdentity.of(event),
+                        false);
         }
         if (!linkedChange) return;
         for (long workspace : audience.workspaces()) {
             for (var parent : queries.closingPullRequests(workspace, issue.id())) {
                 // A workspace that monitors only the pull request cannot receive the linked issue's update.
-                var target = new Audience(claim(parent.getRepositoryId()), List.of(workspace));
+                var holder = claim(parent.getRepositoryId());
+                var target =
+                        new Audience(holder, queries.claimMonitoringWorkspaces(holder.getNameWithOwner(), workspace));
                 pinUnresolved(target, parent.getSourceId());
                 record(
                         target,
@@ -131,7 +143,8 @@ public class ScmItemEventRecorder {
                         null,
                         ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
                         event.context(),
-                        ScmEventIdentity.of(event));
+                        ScmEventIdentity.of(event),
+                        false);
             }
         }
     }
@@ -158,6 +171,16 @@ public class ScmItemEventRecorder {
         }
     }
 
+    /** Only an issue has an event for its deletion. The items of the reviews go with {@link #onReviewDeleted}. */
+    @EventListener
+    @Transactional
+    public void onPullRequestDeleted(ScmDomainEvent.PullRequestDeleted event) {
+        for (var item : queries.deletedItems(ScmItemEvents.PULL_REQUEST.value(), event.pullRequestId())) {
+            writer.remove(
+                    item.getWorkspaceId(), item.getItemId(), event.context().occurredAt());
+        }
+    }
+
     /** A review that the mirror removed is no item in any workspace, as an issue that its provider deleted is not. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {
@@ -178,7 +201,8 @@ public class ScmItemEventRecorder {
                     review.pullRequestId(),
                     ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED,
                     event.context(),
-                    ScmEventIdentity.of(event));
+                    ScmEventIdentity.of(event),
+                    event.repeated());
     }
 
     private record Audience(Repository repository, List<Long> workspaces) {}
@@ -190,7 +214,7 @@ public class ScmItemEventRecorder {
 
     private Audience audience(long repositoryId) {
         var repository = claim(repositoryId);
-        return new Audience(repository, queries.monitoredWorkspaces(repository.getNameWithOwner()));
+        return new Audience(repository, queries.claimMonitoringWorkspaces(repository.getNameWithOwner(), null));
     }
 
     private void record(
@@ -200,12 +224,15 @@ public class ScmItemEventRecorder {
             @Nullable Long parentSourceId,
             ItemEventName name,
             EventContext context,
-            @Nullable String sourceKey) {
+            @Nullable String sourceKey,
+            boolean repeated) {
         var repository = audience.repository();
         long repositoryId = repository.getId();
+        if (audience.workspaces().isEmpty()) return;
+        var provider = access.provider(repository);
         for (long workspace : audience.workspaces()) {
             try {
-                access.authorize(workspace, repository);
+                access.authorize(workspace, repository, provider);
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
@@ -224,6 +251,11 @@ public class ScmItemEventRecorder {
             writer.lock(workspace, item.itemId());
             ItemVersion version;
             FoundBy foundBy = context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC;
+            if (repeated) {
+                // The event of the first report can be past its retention, or older than the workspace's monitor.
+                events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
+                continue;
+            }
             try {
                 version = items.pin(item, null).version();
             } catch (ItemCaptureException unavailable) {

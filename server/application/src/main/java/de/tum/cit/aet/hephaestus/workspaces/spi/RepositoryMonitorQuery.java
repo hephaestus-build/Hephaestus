@@ -2,9 +2,20 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import java.util.List;
 
-/** Monitor identities across workspaces; callers lock and recheck an exclusion before withdrawal. */
+/** Facts of monitors that need no monitor row. */
 public interface RepositoryMonitorQuery {
-    List<MonitorRef> findByNameIgnoringCase(String nameWithOwner);
+    /**
+     * The workspaces that monitor a repository with this ID, whatever provider gave it, also while their source is
+     * disconnected. The caller locks each workspace and checks its source.
+     */
+    List<Long> workspacesMonitoring(long nativeId);
 
-    record MonitorRef(long workspaceId, long monitorId) {}
+    /** The workspaces that monitor a repository with exactly this name, in any state. */
+    List<Long> workspacesMonitoringPath(String nameWithOwner);
+
+    /** The workspace's monitored repositories that the provider has not reported as missing. */
+    List<MonitoredRepository> available(long workspaceId);
+
+    /** {@code nativeId} is the provider's own ID. It stays when the repository moves, and its old name can name another. */
+    record MonitoredRepository(String nameWithOwner, long nativeId) {}
 }

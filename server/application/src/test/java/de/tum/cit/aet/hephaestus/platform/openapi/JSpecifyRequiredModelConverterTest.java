@@ -44,8 +44,7 @@ class JSpecifyRequiredModelConverterTest {
         Schema<?> schema = Objects.requireNonNull(resolve(Sample.class).get("Sample"));
 
         // Required iff the member is explicitly @NonNull, or declares @Schema(requiredMode = REQUIRED)
-        // as a primitive does (mirrors the real GitLabPreflightResponseDTO#valid). @Nullable,
-        // unannotated, and *bare* primitive members stay optional.
+        // as a primitive does. @Nullable, unannotated, and *bare* primitive members stay optional.
         assertThat(schema.getRequired()).containsExactlyInAnyOrder("nonNull", "requiredPrimitive", "items", "nested");
     }
 
@@ -85,9 +84,9 @@ class JSpecifyRequiredModelConverterTest {
                 Objects.requireNonNull(resolve(CompleteResponse.class).get("CompleteResponse"));
         var serialized = Json31.mapper().valueToTree(schema);
         assertThat(serialized.path("properties").path("detail").path("anyOf"))
-                .anySatisfy(branch -> assertThat(branch.path("type").asText()).isEqualTo("null"));
+                .anySatisfy(branch -> assertThat(branch.path("type").asString()).isEqualTo("null"));
         assertThat(serialized.path("required"))
-                .anySatisfy(key -> assertThat(key.asText()).isEqualTo("detail"));
+                .anySatisfy(key -> assertThat(key.asString()).isEqualTo("detail"));
     }
 
     @Test

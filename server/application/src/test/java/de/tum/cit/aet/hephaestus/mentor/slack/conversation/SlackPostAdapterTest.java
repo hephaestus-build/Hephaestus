@@ -6,17 +6,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Map;
 import java.util.UUID;
@@ -35,7 +35,8 @@ class SlackPostAdapterTest extends BaseUnitTest {
     void setUp() {
         var beans = new StaticListableBeanFactory(Map.of("slack", mock(SlackMessageService.class)));
         var replies = mock(ConversationSlackReplies.class);
-        when(replies.payload(any())).thenReturn(new ConversationSlackReplies.Payload(UUID.randomUUID(), null, null));
+        when(replies.payload(any()))
+                .thenReturn(new ConversationSlackReplies.Payload(UUID.randomUUID(), null, null, null));
         adapter = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
                 replies,
@@ -44,7 +45,8 @@ class SlackPostAdapterTest extends BaseUnitTest {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> false, () -> false));
+                EgressGuards.open(),
+                mock(SlackReplyRemoval.class));
     }
 
     private ActionAttempt attempt(boolean started) {
@@ -58,6 +60,7 @@ class SlackPostAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 started ? 2L : 1L,
                 started,
+                false,
                 null,
                 proof -> false,
                 new PersonIdentity(7L, "U1", "T1"));

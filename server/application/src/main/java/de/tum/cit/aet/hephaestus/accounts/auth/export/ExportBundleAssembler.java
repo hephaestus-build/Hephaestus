@@ -144,12 +144,16 @@ public class ExportBundleAssembler {
                 List.of(),
                 List.of(),
                 null,
+                null,
+                List.of(),
+                List.of(),
+                List.of(),
                 List.of());
     }
 
     private static GitProviderRegistry.IdentityKey key(Identity identity) {
         return new GitProviderRegistry.IdentityKey(
-                identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 
     private ExportBundle.Identity toIdentity(Identity il, GitProviderRegistry.@Nullable IdentityProfile profile) {

@@ -5,12 +5,16 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 import { bashRead, bashReadRanges } from "./pi-bash-reads.ts";
 
+import type { DiffIndex } from "./pi-diff-scope.ts";
 import type { CitableText } from "./pi-folder-index.ts";
 import type { BriefSource } from "./pi-review-brief.ts";
-import { TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
+import { DIFF_SOURCE, TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
 import {
 	CANDIDATE_LIMITS,
 	type Coverage,
+	DIFF_PATCH,
+	type DiffReviewScope,
+	type Citation,
 	type Omission,
 	type ReadReceipt,
 	searchedPattern,
@@ -65,6 +69,7 @@ export class SessionReads {
 	readonly cutSearches: string[] = [];
 	readonly failed: string[] = [];
 	readonly unknown: string[] = [];
+	#diff?: { index: DiffIndex; scope?: DiffReviewScope };
 	readonly #required = new Set<string>();
 	readonly #supplied = new Set<string>();
 	readonly pending = new Map<string, unknown>();
@@ -143,6 +148,53 @@ export class SessionReads {
 				this.#observedContent.add(key);
 			}
 		}
+	}
+
+	requireScope(index: DiffIndex): void {
+		this.#diff = { index };
+	}
+
+	setScope(scope: DiffReviewScope): void {
+		if (!this.#diff || this.#diff.scope) {
+			throw new Error("The review is not waiting for a scope.");
+		}
+		this.#diff.scope = scope;
+		this.#required.add(DIFF_PATCH);
+		this.ranges.expect(DIFF_PATCH, scope.ranges);
+	}
+
+	/** Recompute citation requirements on each attempt. A revised result can drop a citation. */
+	requireCitedChanges(citations: readonly Citation[]): void {
+		if (!this.#diff?.scope) {
+			return;
+		}
+		const { index, scope } = this.#diff;
+		const required = [...scope.ranges];
+		for (const citation of citations) {
+			if (citation.sourceKind !== DIFF_SOURCE) {
+				continue;
+			}
+			const file =
+				citation.side === "OLD"
+					? (index.renamedFrom.get(citation.path) ?? index.files.get(citation.path))
+					: index.files.get(citation.path);
+			if (!file) {
+				required.push({ start: 1, end: index.lines });
+				continue;
+			}
+			const included = scope.ranges.some((r) => r.start <= file.end && r.end >= file.start);
+			if (!included) {
+				required.push(file);
+				continue;
+			}
+			const cited = file.hunks.filter((h) => {
+				const [start, count] =
+					citation.side === "OLD" ? [h.oldStart, h.oldCount] : [h.newStart, h.newCount];
+				return start <= citation.endLine && start + count > citation.startLine;
+			});
+			required.push(...(cited.length > 0 ? cited : [file]));
+		}
+		this.ranges.expect(DIFF_PATCH, required);
 	}
 
 	#key(target: string): string {
@@ -537,12 +589,29 @@ export class SessionReads {
 				reason: "unavailable",
 			});
 		}
+		const scope = this.#diff?.scope;
+		const patchReceipts: ReadReceipt[] =
+			scope === undefined
+				? []
+				: this.ranges.observed(DIFF_PATCH).map(({ start, end }) => ({
+						sourceKind: DIFF_SOURCE,
+						sourcePath: DIFF_PATCH,
+						path: DIFF_PATCH,
+						version: scope.version,
+						status: "COMPLETE",
+						startLine: start,
+						endLine: end,
+					}));
 		const receipts = {
+			...(this.#diff && { scopeRequired: true }),
+			...(scope && { scope }),
 			source: "host" as const,
 			reads: this.reads + domainReads.reads,
 			truncatedReads: truncated.length + domainReads.truncatedReads,
 			failedReads: failed.length + domainReads.failedReads,
-			receipts: reader?.readReceipts ?? this.treeReceipts(),
+			receipts:
+				reader?.readReceipts ??
+				[...patchReceipts, ...this.treeReceipts()].slice(0, CANDIDATE_LIMITS.receipts),
 		};
 		const [first, ...rest] = omitted;
 		return first === undefined
@@ -713,6 +782,20 @@ const LIST_END = /^(?:and|or|nor)[ \t\r\n\u00A0]+/iu;
 const SENTENCE_END = /[.;:]$/u;
 
 const PLAIN_SEARCH = new RegExp(`^(?:${ABSENCE_PLAIN_SEARCH})$`, "u");
+/** What a plain search does not hold, once its leading flag and its word boundaries are gone. */
+const OTHER_SYNTAX = /[^\p{L}\p{N}_|-]/gu;
+const SYNTAX_NAMES: Readonly<Record<string, string>> = {
+	" ": "a space",
+	"/": "a slash",
+	"\\": "a backslash",
+	".": "a dot",
+	"(": "a bracket",
+	")": "a bracket",
+	"[": "a bracket",
+	"]": "a bracket",
+	"{": "a bracket",
+	"}": "a bracket",
+};
 const WORD_BREAK = /(?<=\p{Ll})(?=\p{Lu})|[^\p{L}\p{N}]+/u;
 const TOKEN_BREAK = /[^\p{L}\p{N}_-]+/u;
 const WORD_CHARACTER = /[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]/u;
@@ -763,6 +846,34 @@ function termsOf(pattern: string): SearchTerm[] {
 			bounded: word.endsWith(String.raw`\b`),
 		}))
 		.filter(({ word }) => content(word).length > 0 && !/^[_-]|[_-]$/u.test(word));
+}
+
+/**
+ * Why a search names nothing, in words that tell the session what to change; undefined when it names a word.
+ * `AbsenceClaims.java` gives the same reasons at admission, and `search-count-cases.json` holds on both sides.
+ */
+export function uncountedSearch(pattern: string): string | undefined {
+	if (PLAIN_SEARCH.test(pattern)) {
+		return termsOf(pattern).length === 0
+			? "each of its words is too short, too general, or starts or ends with _ or -"
+			: undefined;
+	}
+	const words = withoutFlag(pattern).replaceAll(String.raw`\b`, "");
+	const other = [
+		...new Set(
+			(words.match(OTHER_SYNTAX) ?? []).map(
+				(found) => SYNTAX_NAMES[found] ?? `the character "${found}"`,
+			),
+		),
+	].slice(0, 3);
+	return other.length === 0
+		? "it is not a list of single words"
+		: `it holds ${other.join(" and ")}`;
+}
+
+/** A pattern without its leading flag, which can stand for an option that the session gave the grep tool. */
+function withoutFlag(pattern: string): string {
+	return pattern.startsWith("(?i)") ? pattern.slice("(?i)".length) : pattern;
 }
 
 /**
@@ -850,6 +961,41 @@ const claimed = (clause: string) =>
 /** Whether a text says the repository lacks something, clause by clause. */
 export function claimsAbsence(text: string): boolean {
 	return text.split(CLAUSE_END).some(claimed);
+}
+
+/**
+ * The two signals of a problem that states a part of the work that the review did not read: a summary marker and a
+ * read phrase in the explanation. `docs/contributor/practice-review-pipeline.mdx` owns the rule, and
+ * `UnconfirmedProblems.java` holds the same markers.
+ */
+export const UNCONFIRMED_SUMMARY_MARKERS = [
+	String.raw`\b(?:I|we)\b[^.;]{0,30}?(?:\b(?:did|could|have)(?: not|n['\u2019]t)|\bcannot|\bcan['\u2019]t|\b(?:was|were|am) (?:not able|unable) to) (?:yet )?(?:\w+ )?(?:read|open|verify|confirm|check|inspect|examine|settle|tell|determine|establish|trace)\b`,
+	String.raw`\b(?:claims?|statements?|guarantees?)\b[^.;]{0,60}\b(?:is|are|remains?|was|were) (?:still )?(?:unverified|unconfirmed|unsettled|not (?:yet )?(?:been )?(?:verified|confirmed|settled|established))\b(?! by (?!(?:this|the) review\b|me\b|us\b))`,
+	String.raw`^(?=[\s\S]*?\b(?:unverified|unconfirmed|unread|unsettled|unexamined|uninspected|not (?:yet )?(?:been )?(?:verified|confirmed|settled|read|opened|inspected|examined|established|traced)|could(?: not|n['\u2019]t) be (?:verified|confirmed|settled|read|opened|inspected|examined|established|determined))\b(?! by (?!(?:this|the) review\b|me\b|us\b)))(?=[\s\S]*?(?:\b\d+ (?:of|out of) (?:the |its |all )?\d+\b|\bremaining\b|\bthe rest\b|\bat this (?:head|commit|revision)\b|\b(?:in|by) (?:this|the) review\b|\bby (?:me|us)\b))`,
+];
+export const UNREAD_PART_MARKERS = [
+	String.raw`\b(?:was|were)(?: not|n['\u2019]t) (?:yet )?(?:read|opened|inspected)\b(?! by (?!(?:this|the) review\b|me\b|us\b))`,
+	String.raw`\b(?:has|have|had)(?: not|n['\u2019]t) (?:yet )?(?:been )?(?:read|opened|inspected)\b(?! by (?!(?:this|the) review\b|me\b|us\b))`,
+	String.raw`\b(?:I|we|this review|the review|this session|the session)\b[^.;]{0,20}?\b(?:did|could)(?: not|n['\u2019]t) (?:yet )?(?:\w+ )?(?:read|open|inspect)\b`,
+	String.raw`\bleft (?:unread|unopened|uninspected)\b`,
+];
+const UNCONFIRMED_SUMMARY_PATTERNS = UNCONFIRMED_SUMMARY_MARKERS.map(
+	(marker) => new RegExp(marker, "iu"),
+);
+const UNREAD_PART_PATTERNS = UNREAD_PART_MARKERS.map((marker) => new RegExp(marker, "iu"));
+
+/** The clause of the summary that states the part, if the explanation says the review did not read it. */
+export function uncheckedPart(problem: {
+	readonly summary: string;
+	readonly explanation: string;
+}): string | undefined {
+	if (!UNREAD_PART_PATTERNS.some((pattern) => pattern.test(problem.explanation))) {
+		return undefined;
+	}
+	return problem.summary
+		.split(CLAUSE_END)
+		.find((clause) => UNCONFIRMED_SUMMARY_PATTERNS.some((pattern) => pattern.test(clause)))
+		?.trim();
 }
 
 /** The texts of a result that the absence check reads. */
@@ -960,8 +1106,8 @@ function scopeOf(claim: string): string {
 }
 
 /**
- * The session's own search patterns, as an ask quotes them: plain ones first, because only they name anything, then
- * at most five, each cut to 120 code points.
+ * The session's own search patterns, as an ask quotes them, each with the reason if it does not count: plain ones
+ * first, because only they name anything, then at most five, each cut to 120 code points.
  */
 function searchList(patterns: readonly string[]): string {
 	const unique = [...new Set(patterns.filter((pattern) => pattern !== ""))].toSorted(
@@ -969,7 +1115,9 @@ function searchList(patterns: readonly string[]): string {
 	);
 	const shown = unique.slice(0, 5).map((pattern) => {
 		const points = codePoints(pattern);
-		return `"${points.length > 120 ? `${points.slice(0, 120).join("")}…` : pattern}"`;
+		const quoted = `"${points.length > 120 ? `${points.slice(0, 120).join("")}…` : pattern}"`;
+		const reason = uncountedSearch(pattern);
+		return reason === undefined ? quoted : `${quoted} (does not count, because ${reason})`;
 	});
 	return unique.length > shown.length
 		? `${shown.join(", ")} and ${String(unique.length - shown.length)} more`
@@ -1087,6 +1235,27 @@ export interface UnreadCheckoutClaim {
 }
 
 /**
+ * What to ask a scan whose result reads as if the repository lacks something beyond its cited lines. A scan reads files
+ * and has no search, so nothing it reads can show that. The markers also match a quoted policy or a class called
+ * repository, so this only asks: the session decides, and admission withholds nothing for it. A next step tells the
+ * reader what to do and claims nothing.
+ */
+export function scanAbsenceQuestion(submission: AbsenceCheckInput): string | undefined {
+	// A could-not-determine result says nothing about the work.
+	if (submission.outcome === "COULD_NOT_DETERMINE") {
+		return undefined;
+	}
+	const problems = submission.problems?.map(({ nextStep: _nextStep, ...problem }) => problem);
+	const claims = textsOf({ ...submission, problems })
+		.flatMap((text) => text.split(CLAUSE_END))
+		.filter(claimed)
+		.map((clause) => `"${clause}"`);
+	return claims.length === 0
+		? undefined
+		: `the result is kept, with one question. It seems to say what the rest of the repository lacks: ${[...new Set(claims)].join(", ")}. A scan has no search, so a read of files cannot show that. If the cited lines show it, leave it. Otherwise remove it, keep what the cited lines show, and submit the whole result again.`;
+}
+
+/**
  * A submission whose search for something missing, or whose ruling-out of a prerequisite, names the repository tree
  * needs a search of the whole checkout in this session: a complete read of one file is a complete source of that file,
  * not of the tree (ADR 0064 § Absence). A submission of a review that reads a checkout, whose words say the repository
@@ -1141,7 +1310,7 @@ export function unreadCheckoutClaim(
 			const field = claimField(unsearched, search !== undefined, inapplicability !== undefined);
 			return {
 				kind: "untied",
-				text: `no search of the whole checkout names what ${field} says is absent: "${unsearched.text}". Your searches of the checkout were ${searchList(searches)}, and a search names only the plain words of its pattern. Either reword ${field} to hold a word of the search that looked for it, or call the grep tool with ignoreCase and a plain word that ${field} holds, alternatives joined by |. Never add a word that you searched for something else. A pattern with any other syntax names nothing. If you can do neither, remove the claim and keep only what the cited lines show.`,
+				text: `no search of the whole checkout names what ${field} says is absent: "${unsearched.text}". Your searches of the checkout were ${searchList(searches)}, and a search names only the plain words of its pattern. Either reword ${field} to hold a word of the search that looked for it, or call the grep tool with ignoreCase and a plain word that ${field} holds, alternatives joined by |. Never add a word that you searched for something else. Search with single words: a pattern with a space, a slash, a dot, a bracket or any other syntax names nothing. If you can do neither, remove the claim and keep only what the cited lines show.`,
 			};
 		}
 		const unexplained = claimWithHits(subject, textsOf(submission), withMatches, consulted);
@@ -1179,6 +1348,6 @@ export function unreadCheckoutClaim(
 		: "If you cannot, remove the claim about the rest of the repository and keep only what the cited lines show.";
 	return {
 		// A grep in bash runs, but it leaves no receipt that admission can read, so the model must hear which tool counts.
-		text: `${claim}${first === undefined ? "" : `: "${first}"`}, but this session ran no search of the whole checkout. Call the grep tool, not grep in bash, with ignoreCase, a plain word that the claim holds, alternatives joined by |, and path "${checkout.root}", without a glob. A pattern with any other syntax names nothing, and a search in bash proves nothing to admission. If the search is cut, raise limit or use a longer word of the claim. Or reword the claim to name what you searched for. ${exit}`,
+		text: `${claim}${first === undefined ? "" : `: "${first}"`}, but this session ran no search of the whole checkout. Call the grep tool, not grep in bash, with ignoreCase, a plain word that the claim holds, alternatives joined by |, and path "${checkout.root}", without a glob. Search with single words: a pattern with a space, a slash, a dot, a bracket or any other syntax names nothing, and a search in bash proves nothing to admission. If the search is cut, raise limit or use a longer word of the claim. Or reword the claim to name what you searched for. ${exit}`,
 	};
 }

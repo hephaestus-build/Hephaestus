@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -44,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -55,6 +57,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
+    private final ReviewJobOutputs outputs = mock(ReviewJobOutputs.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewService reviews = mock(ReviewService.class);
 
@@ -89,6 +92,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 jobs,
                 mock(ReviewWriteGuard.class),
                 assignments,
+                outputs,
                 members,
                 reviews,
                 mock(ReviewJobLifecycleService.class),
@@ -240,9 +244,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         job.setExitCode(1);
-        var output = new JsonMapper().createObjectNode();
-        output.putObject(ReviewJobTerminal.MEASURED).put("status", ReviewJobStatus.FAILED.name());
-        job.setOutput(output);
+        job.keepReport(new JsonMapper().createObjectNode(), MeasuredStatus.FAILED, null);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -260,7 +262,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "COMPOSITION_UNCONFIRMED"));
+        job.dropReport(RefusalOutcome.COMPOSITION_UNCONFIRMED);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -343,7 +345,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "PROVIDER_UNAVAILABLE"));
+        job.dropReport(RefusalOutcome.PROVIDER_UNAVAILABLE);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -368,7 +370,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "PROVIDER_UNAVAILABLE"));
+        job.dropReport(RefusalOutcome.PROVIDER_UNAVAILABLE);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -380,13 +382,19 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                                 && completion.reason() == ReviewStopReason.PROVIDER_UNAVAILABLE));
     }
 
-    @Test
-    void shouldCancelAReviewWhoseAccessNarrowedBeforeItAdmittedAndCarryEachPractice() {
+    @ParameterizedTest
+    @CsvSource({
+        "AUTHORITY_CHANGED, NOT_RUN",
+        "PRACTICES_DISABLED, NOT_RUN",
+        "TEAM_AI_NOT_PERMITTED, TEAM_AI_NOT_PERMITTED"
+    })
+    void shouldCancelARefusedReviewBeforeItAdmittedAndSayWhatItsPracticesWaitFor(
+            ReviewStopReason refused, ReviewStopReason practice) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "AUTHORITY_CHANGED"));
+        job.dropReport(RefusalOutcome.valueOf(refused.name()));
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -395,23 +403,24 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.NOT_RUN,
-                        "The execution ended without an admitted result (AUTHORITY_CHANGED).");
+                        practice,
+                        "The execution ended without an admitted result (" + refused + ").");
         verify(reviews)
                 .complete(
                         anyLong(),
                         any(),
-                        argThat(completion -> completion.status() == ReviewStatus.CANCELLED
-                                && completion.reason() == ReviewStopReason.AUTHORITY_CHANGED));
+                        argThat(completion ->
+                                completion.status() == ReviewStatus.CANCELLED && completion.reason() == refused));
     }
 
-    @Test
-    void shouldCloseAnAdmittedReviewWhoseAccessNarrowedBeforeItComposedWithThatReason() {
+    @ParameterizedTest
+    @EnumSource(names = {"AUTHORITY_CHANGED", "PRACTICES_DISABLED"})
+    void shouldCloseARefusedReviewAfterItAdmittedWithThatReason(ReviewStopReason refused) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "AUTHORITY_CHANGED"));
+        job.dropReport(RefusalOutcome.valueOf(refused.name()));
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -419,12 +428,18 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .complete(
                         anyLong(),
                         any(),
-                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.AUTHORITY_CHANGED));
+                        argThat(completion ->
+                                completion.status() == ReviewStatus.PARTIAL && completion.reason() == refused));
     }
 
-    @Test
-    void shouldCloseAnAdmittedPartialRunWithItsRuntimeNonResultReason() {
+    @ParameterizedTest
+    @CsvSource({
+        "BUDGET,false,EXECUTION_INCOMPLETE",
+        "EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
+        "EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
+    })
+    void shouldCloseAnAdmittedPartialRunWithItsRuntimeNonResultReason(
+            ReviewStopReason reason, boolean separateRefusal, ReviewStopReason expected) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
@@ -433,7 +448,10 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         capture.putArray("nonResults")
                 .addObject()
                 .put("practiceSlug", "clear-names")
-                .put("reason", "BUDGET");
+                .put("reason", reason.name());
+        var withheld = capture.putArray("withheld");
+        withheld.addObject().put("practiceSlug", "clear-names").put("reason", reason.name());
+        if (separateRefusal) withheld.addObject().put("practiceSlug", "other").put("reason", "malformed_candidate");
         job.setCapture(capture);
         var service = service(job, ReviewKind.ITEM);
         var assignment = RuntimeReviewTestData.assignment(null, null);
@@ -444,12 +462,12 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         assignment.id(),
                         job.getId(),
-                        ReviewStopReason.BUDGET,
-                        "Runtime execution ended without a result for this practice (BUDGET).");
+                        reason,
+                        "Runtime execution ended without a result for this practice (" + reason.name() + ").");
         var completion = ArgumentCaptor.forClass(ReviewCompletion.class);
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
-        assertThat(completion.getValue().reason()).isEqualTo(ReviewStopReason.EXECUTION_INCOMPLETE);
+        assertThat(completion.getValue().reason()).isEqualTo(expected);
     }
 
     /**
@@ -458,10 +476,10 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
      */
     @ParameterizedTest
     @CsvSource({"INSUFFICIENT_EVIDENCE,READINESS_REFUSED", "WORKSPACE_REFUSED,EVIDENCE_TOO_LARGE"})
-    void capturedRefusalClosesAsNotReviewedWithItsOwnReason(String outcome, ReviewStopReason reason) {
+    void capturedRefusalClosesAsNotReviewedWithItsOwnReason(RefusalOutcome outcome, ReviewStopReason reason) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", outcome));
+        job.dropReport(outcome);
         service(job, ReviewKind.ITEM).tick();
         verify(members)
                 .fail(
@@ -535,9 +553,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.TIMED_OUT);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        var output = new JsonMapper().createObjectNode();
-        output.putObject(ReviewJobTerminal.MEASURED).put("status", ReviewJobStatus.TIMED_OUT.name());
-        job.setOutput(output);
+        job.keepReport(new JsonMapper().createObjectNode(), MeasuredStatus.TIMED_OUT, null);
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim")
                 .putObject("snapshot")
@@ -567,7 +583,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "PROVIDER_UNAVAILABLE"));
+        job.dropReport(RefusalOutcome.PROVIDER_UNAVAILABLE);
         job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
 
         service(job, ReviewKind.ITEM).tick();
@@ -697,12 +713,15 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"COMPLETED,,COMPLETE,", "FAILED,COMPOSITION_UNCONFIRMED,PARTIAL,COMPOSITION_UNCONFIRMED"})
     void shouldNotRelabelADeliveredReviewWhenTheTeamAiRuleChangesAfterwards(
-            ReviewJobStatus ended, @Nullable String outcome, ReviewStatus status, @Nullable ReviewStopReason reason) {
+            ReviewJobStatus ended,
+            @Nullable RefusalOutcome outcome,
+            ReviewStatus status,
+            @Nullable ReviewStopReason reason) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ended);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("delivered");
-        if (outcome != null) job.setOutput(new JsonMapper().createObjectNode().put("outcome", outcome));
+        if (outcome != null) job.dropReport(outcome);
         var capture = new JsonMapper().createObjectNode();
         keptResult(capture);
         job.setCapture(capture);
@@ -766,6 +785,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 jobs,
                 mock(ReviewWriteGuard.class),
                 assignments,
+                outputs,
                 members,
                 reviews,
                 lifecycle,

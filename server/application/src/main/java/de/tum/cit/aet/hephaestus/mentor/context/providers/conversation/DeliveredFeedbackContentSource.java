@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -15,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -38,8 +42,10 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     static final int MAX_BODY_CHARS = 2_000;
 
     private final FeedbackHistoryQuery feedback;
+    private final ProblemAnswers answers;
     private final HistoryCopies copies;
     private final ConversationConsentGate consentGate;
+    private final SurfaceRemovals removals;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -50,12 +56,12 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        files.put(
-                OUTPUT_KEY,
-                objectMapper.writeValueAsBytes(buildPayload(
-                        request.workspaceId(),
-                        request.developerId(),
-                        request.sources().everySurface())));
+        var payload = buildPayload(
+                request.workspaceId(), request.developerId(), request.sources().everySurface());
+        payload.path("deliveredFeedback")
+                .forEach(row -> request.sources()
+                        .feedback(UUID.fromString(row.path("feedbackId").asString()), OUTPUT_KEY));
+        files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
     }
 
     public ObjectNode buildPayload(Long workspaceId, Long developerId, boolean everySurface) {
@@ -64,9 +70,18 @@ public class DeliveredFeedbackContentSource implements ContentSource {
         var selected = feedback.forDeveloper(workspaceId, developerId, now.minus(90, ChronoUnit.DAYS), 31);
         root.putObject("coverage").put("lookbackDays", 90).put("maxEntries", 30).put("hasMore", selected.size() > 30);
         consentGate.writeUntrustedEnvelope(root);
+        var removedAt = removals.removedAt(workspaceId).orElse(null);
+        var listed = selected.stream().limit(30).toList();
+        var answered = answers.answeredNow(
+                workspaceId,
+                developerId,
+                listed.stream()
+                        .flatMap(entry -> entry.problemIds().stream())
+                        .distinct()
+                        .toList());
         var states = root.putArray("feedbackStates");
         var delivered = root.putArray("deliveredFeedback");
-        for (var entry : selected.stream().limit(30).toList()) {
+        for (var entry : listed) {
             // The practices and results behind the piece; each result's detail names its review and problems.
             var state = states.addObject()
                     .put("feedbackId", entry.feedbackId().toString())
@@ -77,8 +92,8 @@ public class DeliveredFeedbackContentSource implements ContentSource {
             entry.practiceSlugs().forEach(practices::add);
             var results = state.putArray("resultIds");
             entry.resultIds().forEach(id -> results.add(id.toString()));
-            if (!shown(entry, everySurface) || !readable(entry)) continue;
-            // Joined to its state entry by feedbackId; the words are cut here and whole in the detail.
+            if (!shown(entry, everySurface, removedAt) || !readable(entry)) continue;
+            // Joined to its state entry by feedbackId; the detail has more of the words.
             var row = delivered
                     .addObject()
                     .put("feedbackId", entry.feedbackId().toString())
@@ -86,9 +101,18 @@ public class DeliveredFeedbackContentSource implements ContentSource {
                             "deliveredAt",
                             Objects.requireNonNull(entry.deliveredAt()).toString())
                     .put("destination", entry.destination().name());
+            response(row, entry);
+            var answeredHere =
+                    entry.problemIds().stream().filter(answered::containsKey).toList();
+            if (setsAside(entry.resolution()) || !answeredHere.isEmpty()) {
+                // Hephaestus does not raise what the developer disagreed with. The words stay in the detail, for a
+                // question about them.
+                if (!answeredHere.isEmpty()) row.set("answeredProblemIds", objectMapper.valueToTree(answeredHere));
+                row.put("resource", resourceOf(entry.feedbackId()));
+                continue;
+            }
             putBody(row, Objects.requireNonNull(entry.body()), LISTED_BODY_CHARS);
             if (row.path("bodyTruncated").asBoolean(false)) row.put("resource", resourceOf(entry.feedbackId()));
-            response(row, entry);
         }
         return root;
     }
@@ -102,11 +126,13 @@ public class DeliveredFeedbackContentSource implements ContentSource {
             var root =
                     objectMapper.createObjectNode().put("readAt", Instant.now().toString());
             consentGate.writeUntrustedEnvelope(root);
+            var removedAt = removals.removedAt(workspaceId).orElse(null);
             var found = feedback.find(workspaceId, id, accountId)
-                    .filter(entry -> shown(entry, sources.everySurface()))
+                    .filter(entry -> shown(entry, sources.everySurface(), removedAt))
                     .filter(this::readable);
             if (found.isEmpty()) return root.put("status", "NOT_FOUND");
             var entry = found.get();
+            sources.feedback(entry.feedbackId(), path);
             root.put("feedbackId", entry.feedbackId().toString())
                     .put(
                             "deliveredAt",
@@ -142,15 +168,22 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     /**
      * Whether the turn may read the piece's words. A conversation piece's words are those its answer showed, and a
      * turn that reads one surface reads no answer on another (ADR 0123 decision 4). An answer on the turn's own
-     * surface is in the turn's path.
+     * surface is in the turn's path. A turn that began before the removal of a tool can repeat its data in its answer,
+     * also when the answer ends after the removal. So no turn reads that answer while the data waits for its erasure.
      */
-    private static boolean shown(FeedbackHistoryEntry entry, boolean everySurface) {
-        return everySurface || entry.destination() != FeedbackDestination.CONVERSATION;
+    private static boolean shown(FeedbackHistoryEntry entry, boolean everySurface, @Nullable Instant removedAt) {
+        if (entry.destination() != FeedbackDestination.CONVERSATION) return true;
+        var turnAt = entry.shownByTurnAt();
+        return everySurface && (removedAt == null || (turnAt != null && turnAt.isAfter(removedAt)));
     }
 
     /** Whether the piece's delivered words may be shown here, which also records their copy. */
     private boolean readable(FeedbackHistoryEntry entry) {
         return entry.deliveredAt() != null && entry.body() != null && copies.record(copies.of(entry.custody()));
+    }
+
+    private static boolean setsAside(@Nullable FeedbackResolution resolution) {
+        return resolution == FeedbackResolution.DISAGREE || resolution == FeedbackResolution.NOT_APPLICABLE;
     }
 
     private static void response(ObjectNode row, FeedbackHistoryEntry entry) {

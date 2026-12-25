@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,15 +38,43 @@ public class ConversationSituation {
 
     static final int MAX_THREADS = 10;
     private static final int EXCERPT_CHARS = 120;
+    private static final int CLOSING_CHARS = 200;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
+    /**
+     * The question that ends an answer when Hephaestus asks for the next try. The prompt gives this question in English
+     * and German. In another language the turn has only the prompt's rule.
+     */
+    private static final Pattern ASKS_FOR_THEIR_WORDS = Pattern.compile(
+            "(?:\\bhow would you (?:write|say|put) (?:it|that|this)(?: (?:to|at|in (?:the|that|your|a))\\b[^?\\n]*)?(?: now)?"
+                    + "|\\bwie würdest du\\b(?=[^?\\n]*\\b(?:das|es)\\b)[^?\\n]*\\b(?:schreiben|sagen|formulieren))"
+                    + "(?:, [^?\\n]*)?\\?[^\\p{L}\\p{N}]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * The prompt's "Words for somebody else" in short, beside the message that it is about. A next try can end with a
+     * question for its reader, which looks like a question to Hephaestus. The prompt has the complete rule.
+     */
+    private static final String NEXT_TRY = """
+            You asked for their next try. Their message is that try: the text for that person, word for word, not a \
+            message to you. "You" in it is that person, and a question to "you" is for that person: do not answer or \
+            decide it. Say how the text works for that person. It is for you only when it asks why you said something, \
+            "How do I …?", for your view of the text or for an example, thanks you, or has nothing to do with the text. \
+            When it hints that they may hurt themselves, only that counts.
+            """;
+
     private static final List<ConversationEntry.Kind> MESSAGES = Arrays.stream(ConversationEntry.Kind.values())
             .filter(ConversationEntry.Kind::isMessage)
+            .toList();
+    private static final List<ConversationEntry.Kind> FROM_HEPHAESTUS = MESSAGES.stream()
+            .filter(kind -> kind != ConversationEntry.Kind.USER)
             .toList();
 
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationBasis basis;
+    private final SurfaceRemovals removals;
     private final Clock clock;
 
     @Transactional
@@ -78,21 +107,26 @@ public class ConversationSituation {
                     .append(WHITESPACE.matcher(page).replaceAll(" ").strip())
                     .append(".\n");
         }
-        Set<ConversationEntry.Surface> readable = turn.getSurface().readable();
+        Set<ConversationEntry.Surface> readable = readable(workspaceId, turn.getSurface());
         // A turn that reads one surface describes only that surface: "here" (ADR 0123 decision 4).
         String here = turn.getSurface().readsEverySurface() ? "" : " here";
         previousMessage(workspaceId, conversation, question, readable)
                 .ifPresentOrElse(
-                        previous -> text.append("Their conversation")
-                                .append(here)
-                                .append(" was quiet for ")
-                                .append(span(Duration.between(previous.getCreatedAt(), question.getCreatedAt())))
-                                .append(" before this message; the message before it is from ")
-                                .append(at(previous.getCreatedAt(), zone))
-                                .append(".\n"),
+                        previous -> {
+                            text.append("Their conversation")
+                                    .append(here)
+                                    .append(" was quiet for ")
+                                    .append(span(Duration.between(previous.getCreatedAt(), question.getCreatedAt())))
+                                    .append(" before this message; the message before it is from ")
+                                    .append(at(previous.getCreatedAt(), zone))
+                                    .append(".\n");
+                        },
                         () -> text.append("This is the first message of the conversation")
                                 .append(here)
                                 .append(".\n"));
+        if (awaitsTheirWords(workspaceId, conversation, question, readable)) {
+            text.append(NEXT_TRY);
+        }
         if (conversation.isThread()) {
             thread(workspaceId, conversation, zone, turn.getSurface(), text, quoted);
         } else {
@@ -103,6 +137,33 @@ public class ConversationSituation {
             basis.bind(workspaceId, attemptBasis, quoted);
         }
         return text.append("</situation>").toString();
+    }
+
+    /**
+     * Whether the last message from Hephaestus that the turn can read asked for their next try. A message of theirs whose
+     * turn failed or was stopped before an answer text does not end that request: they often send the same try again.
+     */
+    private boolean awaitsTheirWords(
+            long workspaceId,
+            Conversation conversation,
+            ConversationEntry question,
+            Set<ConversationEntry.Surface> readable) {
+        Optional<ConversationEntry> last = entries.findLastAnsweredOrRedacted(
+                workspaceId, conversation.getId(), question.getSeq(), FROM_HEPHAESTUS, readable);
+        UUID parent = conversation.getParentEntryId();
+        if (last.isEmpty() && parent != null) {
+            last = entries.findByIdAndWorkspaceId(parent, workspaceId)
+                    .filter(entry -> readable.contains(entry.getSurface()));
+        }
+        return last.filter(entry -> !entry.isRedacted() && entry.getKind() == ConversationEntry.Kind.ANSWER)
+                .filter(entry -> asksForTheirWords(entry.getText()))
+                .isPresent();
+    }
+
+    static boolean asksForTheirWords(String answer) {
+        return ASKS_FOR_THEIR_WORDS
+                .matcher(answer.substring(Math.max(0, answer.length() - CLOSING_CHARS)))
+                .find();
     }
 
     /**
@@ -136,7 +197,8 @@ public class ConversationSituation {
         if (parentId == null) {
             return;
         }
-        var parents = entries.findModelAnchors(workspaceId, List.of(parentId));
+        var parents = entries.findModelAnchors(
+                workspaceId, List.of(parentId), removals.removedAt(workspaceId).orElse(null));
         if (parents.isEmpty()) {
             text.append("This is a thread on a deleted message.\n");
             return;
@@ -159,7 +221,7 @@ public class ConversationSituation {
         }
         text.append(" You see the main conversation only up to that message.\n");
         ConversationEntryRepository.MessageSpan since =
-                entries.findMessageSpan(workspaceId, thread.rootId(), message.getSeq(), surface.readable());
+                entries.findMessageSpan(workspaceId, thread.rootId(), message.getSeq(), readable(workspaceId, surface));
         Instant newest = since.getNewest();
         if (since.getCount() == 0 || newest == null) {
             text.append("The main conversation has no newer message.\n");
@@ -184,7 +246,7 @@ public class ConversationSituation {
         List<ConversationEntryRepository.ThreadSummary> threads = entries.findThreadSummariesOfMain(
                 workspaceId,
                 main.getId(),
-                surface.readable().stream().map(Enum::name).toList(),
+                readable(workspaceId, surface).stream().map(Enum::name).toList(),
                 surface.readsEverySurface(),
                 MAX_THREADS + 1);
         if (threads.isEmpty()) {
@@ -201,7 +263,8 @@ public class ConversationSituation {
                         workspaceId,
                         listed.stream()
                                 .map(ConversationEntryRepository.ThreadSummary::getParentEntryId)
-                                .toList())
+                                .toList(),
+                        removals.removedAt(workspaceId).orElse(null))
                 .stream()
                 .collect(Collectors.toMap(ConversationEntryRepository.ModelAnchor::getId, Function.identity()));
         text.append("Threads on messages of this conversation, latest activity first")
@@ -229,6 +292,14 @@ public class ConversationSituation {
             }
             text.append(".\n");
         }
+    }
+
+    /** The surfaces that the turn reads now: only Hephaestus while the data of a removed tool waits for its erasure. */
+    private Set<ConversationEntry.Surface> readable(long workspaceId, ConversationTurn.Surface surface) {
+        if (removals.removedAt(workspaceId).isEmpty()) return surface.readable();
+        return surface.readable().stream()
+                .filter(ConversationEntry.Surface::isOwn)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static String at(Instant instant, ZoneId zone) {

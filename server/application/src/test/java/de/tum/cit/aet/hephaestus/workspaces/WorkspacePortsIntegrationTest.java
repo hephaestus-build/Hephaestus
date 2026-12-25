@@ -111,7 +111,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var otherBefore = queries.llmBudgets(other.getId()).orElseThrow();
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(status -> {
-            var instance = commands.updateInstanceLlmBudget(own.getWorkspaceSlug(), new BigDecimal("12.00"));
+            var instance = commands.updateInstanceLlmBudget(own.getWorkspaceSlug(), () -> new BigDecimal("12.00"));
             var provider = commands.updateOwnProviderLlmBudget(own.getId(), new BigDecimal("3.50"));
             assertThat(instance.workspaceId()).isEqualTo(own.getId());
             assertThat(instance.previousLimit()).isEqualTo(before.instanceBudgetUsd());
@@ -132,7 +132,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
                         .single())
                 .isEqualByComparingTo("3.50");
         transaction.executeWithoutResult(status -> {
-            commands.updateInstanceLlmBudget(own.getWorkspaceSlug(), null);
+            commands.updateInstanceLlmBudget(own.getWorkspaceSlug(), () -> null);
             commands.updateOwnProviderLlmBudget(own.getId(), null);
             status.setRollbackOnly();
         });
@@ -170,6 +170,11 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(retained.isHidden()).isTrue();
         assertThat(retained.getLeftAt()).isNotNull();
+        assertThat(retained.isNeverJoined()).isTrue();
+        assertThat(retained.getLastLeftAt())
+                .as("a contributor who never joined left nothing")
+                .isNull();
+        assertThat(members.hasMembership(own.workspace().getId(), otherAccount)).isFalse();
         assertThat(retained.getRole()).isEqualTo(Membership.WorkspaceRole.MEMBER);
         assertThat(members.activeRole(own.workspace().getId(), otherAccount)).isEmpty();
         var leftAt = retained.getLeftAt();
@@ -270,7 +275,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var organization = new Organization();
         organization.setNativeId(own + 940_000L);
         organization.setLogin("org-" + own);
-        organization.setProvider(provider);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
         long organizationId = organizations.save(organization).getId();
         var transaction = new TransactionTemplate(transactions);
 

@@ -16,8 +16,8 @@
  *       {@code app_role}, contact email, preferences. <em>Not</em> the same as the git-provider
  *       actor mirror ({@code work.scm.domain.user.User}).
  *   <li><b>{@link de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity Identity}</b> — exact
- *       provider identity; includes {@code team_key} for team-scoped subjects. Active keys are
- *       unique on {@code (provider_id, provider_user_key, team_key)}. Lookup is <em>always</em> by
+ *       provider identity; includes {@code provider_team_id} for team-scoped subjects. Active keys are
+ *       unique on {@code (provider_id, provider_user_key, provider_team_id)}. Lookup is <em>always</em> by
  *       {@code (provider, subject)}, never email (nOAuth defense). Provider mirrors resolve display
  *       data by the exact key.
  *   <li><b>{@link de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent AuthEvent}</b> — append-only

@@ -6,7 +6,7 @@ import nodePath from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { readCutoverSeeds } from "./lib/cutover-seeds.ts";
+import { type CutoverSeed, readCutoverSeeds } from "./lib/cutover-seeds.ts";
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
@@ -42,8 +42,9 @@ if (previousImage === "" || candidateImage === "" || postgresImage === "") {
 	);
 }
 
-// The upgrade also starts the previous release on the candidate's schema, unless the candidate's migration
-// guide entries say that its release stops every role. Those entries come after the previous version.
+// The upgrade also starts the previous release on the candidate's schema, unless the previous release is below 1.0.0
+// or the candidate's migration guide entries say that its release stops every role. Those entries come after the
+// previous version.
 const previousVersion = process.env.PREVIOUS_VERSION ?? "";
 const previousAgentImage = process.env.PREVIOUS_AGENT_IMAGE ?? "";
 if (parseVersion(previousVersion) === undefined) {
@@ -78,7 +79,7 @@ const postgres = `${runId}-postgres`;
 // The provider recorder runs the drill's own TypeScript (`scripts/lib`) on the Node image of the capacity fixture.
 const recorder = `${runId}-providers`;
 const RECORDER_IMAGE =
-	"node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7";
+	"node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e";
 const recorderFiles = mkdtempSync(nodePath.join(tmpdir(), "hephaestus-upgrade-providers-"));
 const RECORDER_CA = "/etc/hephaestus/upgrade-drill-ca.crt";
 /** The recorder's CA on this host, once `startRecorder` wrote it. */
@@ -348,7 +349,7 @@ async function assertRecorderCatchesARepeat(): Promise<void> {
  * calls gitlab.com from its JVM, through the drill's DNS and the recorder's CA.
  */
 async function assertCandidateReachesRecorder(api: string, session: Session): Promise<void> {
-	const response = await fetchWithTimeout(`${api}/workspaces/gitlab/preflight`, {
+	const response = await fetchWithTimeout(`${api}/workspaces/gitlab/token-validation`, {
 		method: "POST",
 		headers: {
 			"content-type": "application/json",
@@ -356,9 +357,8 @@ async function assertCandidateReachesRecorder(api: string, session: Session): Pr
 			...session.writeHeaders,
 		},
 		body: JSON.stringify({
-			personalAccessToken: "upgrade-fixture-token",
+			accessToken: "upgrade-fixture-token",
 			serverUrl: "https://gitlab.com",
-			groupFullPath: WORKSPACE_SLUG,
 		}),
 	});
 	await response.body?.cancel();
@@ -576,7 +576,13 @@ async function assertCoreReads(api: string, session: Session): Promise<void> {
 	}
 }
 
-async function seedWorkspace(api: string, session: Session, workspaceSlug: string): Promise<void> {
+/** The previous release names the token field `personalAccessToken`, and the candidate names it `accessToken`. */
+async function seedWorkspace(
+	api: string,
+	session: Session,
+	workspaceSlug: string,
+	tokenField: "accessToken" | "personalAccessToken",
+): Promise<void> {
 	const response = await fetchWithTimeout(`${api}/workspaces`, {
 		method: "POST",
 		headers: {
@@ -588,9 +594,10 @@ async function seedWorkspace(api: string, session: Session, workspaceSlug: strin
 			workspaceSlug,
 			displayName: "Upgrade Fixture",
 			accountLogin: workspaceSlug,
+			// The release before the upgrade requires it.
 			accountType: "ORG",
 			kind: "GITHUB",
-			personalAccessToken: "upgrade-fixture-token",
+			[tokenField]: "upgrade-fixture-token",
 		}),
 	});
 	if (response.status !== 201) {
@@ -653,10 +660,10 @@ async function assertInstalledCatalog(api: string, session: Session): Promise<vo
 
 function linkWorkspaceIdentity(): void {
 	// Native entity initializers and @CreationTimestamp are not database defaults, so every
-	// non-null identity column is written.
+	// non-null identity column without a database default is written.
 	const link = `INSERT INTO identity
-        (account_id, provider_id, provider_user_key, team_key, linked_at, linked_via)
-        SELECT fixture.account_id, created.provider_id, created.native_id::text, '', now(), 'MANUAL'`;
+        (account_id, provider_id, provider_user_key, linked_at, linked_via)
+        SELECT fixture.account_id, created.provider_id, created.native_id::text, now(), 'MANUAL'`;
 	const linked = query(`WITH fixture AS (
 		   SELECT account.id AS account_id, identity_provider.id AS provider_id
 		   FROM account CROSS JOIN identity_provider
@@ -816,6 +823,23 @@ function appliedChangeCount(database = "hephaestus"): number {
 	return count("SELECT count(*) FROM databasechangelog;", database);
 }
 
+/** Every change set that ran, with its checksum and the time it ran. */
+function migrationHistory(): string {
+	return query(
+		"SELECT row_to_json(change)::text FROM databasechangelog AS change ORDER BY orderexecuted, id, author, filename",
+	);
+}
+
+/** Checks each seeded row in a read-only transaction, so an assertion cannot repair what it checks. */
+function assertDispositions(seeds: readonly CutoverSeed[], stage: string): void {
+	for (const seed of seeds) {
+		executeSql(
+			`Expected disposition of conversion seed ${seed.name} ${stage}`,
+			`SET TRANSACTION READ ONLY;\n${seed.expect}`,
+		);
+	}
+}
+
 function copyStoppedFixture(database: string): void {
 	docker("exec", postgres, "createdb", "--username=root", "--template=hephaestus", database);
 }
@@ -857,7 +881,7 @@ async function assertPreviousReleaseRuns(database: string, schema: string): Prom
 		const session = await login(api, "alice");
 		await completeTransparencyNotice(api, session);
 		await assertCoreReads(api, session);
-		await seedWorkspace(api, session, PREVIOUS_RELEASE_WORKSPACE_SLUG);
+		await seedWorkspace(api, session, PREVIOUS_RELEASE_WORKSPACE_SLUG, "personalAccessToken");
 		await bindReviewModel(api, session);
 	} catch (error) {
 		printLogs(name);
@@ -1096,7 +1120,7 @@ try {
 	await completeTransparencyNotice(api, previousSession);
 	await login(api, "root");
 	linkWorkspaceIdentity();
-	await seedWorkspace(api, previousSession, WORKSPACE_SLUG);
+	await seedWorkspace(api, previousSession, WORKSPACE_SLUG, "personalAccessToken");
 	await assertCoreReads(api, previousSession);
 	await releaseStops(application);
 	docker("stop", "--time", "30", application);
@@ -1129,9 +1153,7 @@ try {
 	api = apiOf(port);
 	const upgradedData = dataFingerprint(preserved);
 	executeFixture("assert-migrated.sql");
-	for (const seed of seeds) {
-		executeSql(`Expected disposition of conversion seed ${seed.name}`, seed.expect);
-	}
+	assertDispositions(seeds, "after the upgrade");
 	if (upgradedData !== seededData) {
 		throw new Error("Seeded application data changed during upgrade");
 	}
@@ -1152,11 +1174,19 @@ try {
 	await assertCoreReads(api, candidateSession);
 	await assertCandidateReachesRecorder(api, candidateSession);
 
-	await seedWorkspace(api, candidateSession, ADOPTION_WORKSPACE_SLUG);
+	await seedWorkspace(api, candidateSession, ADOPTION_WORKSPACE_SLUG, "accessToken");
 	await assertInstalledCatalog(api, candidateSession);
 	const installedPractices = workspacePracticeCount(ADOPTION_WORKSPACE_SLUG);
 	await releaseStops(application);
-	docker("restart", "--time", "30", application);
+	docker("stop", "--time", "30", application);
+	// Each rollout runs the migration again, also on a database that the candidate already serves.
+	const history = migrationHistory();
+	migrateRelease(candidateImage);
+	if (migrationHistory() !== history) {
+		throw new Error("The migration changed the Liquibase history when it ran again");
+	}
+	assertDispositions(seeds, "after the repeated migration");
+	docker("start", application);
 	registerRelease(application, "hephaestus");
 	port = publishedPort(application);
 	await waitUntilReady(application, port);

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.errors;
 
+import io.netty.channel.unix.Errors;
+import io.netty.handler.timeout.ReadTimeoutException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
@@ -17,6 +19,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.netty.http.client.PrematureCloseException;
 
 /**
  * Whether a failure is an outage that the same work survives when it runs again: a dropped connection, a provider
@@ -46,7 +49,12 @@ public final class TransientFailures {
                     || cause instanceof TransientDataAccessException
                     || cause instanceof DataAccessResourceFailureException
                     || cause instanceof MaintenanceInProgressException
-                    || cause instanceof WebClientRequestException) {
+                    || cause instanceof WebClientRequestException
+                    // WebClient wraps no failure that comes after the headers of an answer.
+                    || cause instanceof PrematureCloseException
+                    // A reset by the other side on Linux. Elsewhere Netty gives a SocketException.
+                    || cause instanceof Errors.NativeIoException
+                    || cause instanceof ReadTimeoutException) {
                 return true;
             }
             if (cause instanceof WebClientResponseException response
@@ -60,6 +68,15 @@ public final class TransientFailures {
             if (cause instanceof SQLException sql && isTransientSqlState(sql.getSQLState())) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /** Whether PostgreSQL rolled the transaction back whole to end a deadlock, so the same work can run again. */
+    public static boolean isDeadlock(Throwable failure) {
+        Set<Throwable> seen = new HashSet<>();
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && "40P01".equals(sql.getSQLState())) return true;
         }
         return false;
     }

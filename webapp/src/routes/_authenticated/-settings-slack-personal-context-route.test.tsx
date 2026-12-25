@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -6,9 +6,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type {
 	IdentityProviderView,
 	IdentityView,
-	SlackUserWorkspacePreferences,
+	WorkspaceSlackPreferences,
 } from "@/api/types.gen";
-import { SLACK_PERSONAL_CONTEXT_TERMS_VERSION } from "@/areas/accounts/settings/SlackPersonalContextField";
 import type { Wire } from "@/lib/dates";
 import { identityProviders, linkedIdentities } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
@@ -29,41 +28,31 @@ const slackIdentity: Wire<IdentityView> = {
 	displayName: "Octo in Slack",
 };
 
-const ALPHA: Wire<SlackUserWorkspacePreferences> = {
+const ALPHA: Wire<WorkspaceSlackPreferences> = {
 	workspaceSlug: "alpha-lab",
 	workspaceName: "Alpha Lab",
 	slackTeamId: "T0ALPHA",
 	slackTeamName: "Alpha Slack",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
-	paused: false,
+	removed: false,
 	slackAccountConnected: true,
-	personalContext: { granted: false, termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION },
+	bindingRevision: "revision-1",
+	personalContext: { granted: true, grantedAt: "2026-12-02T09:00:00Z", termsVersion: 1 },
 };
 
-/** How the server answers a grant. */
-type GrantAnswer = "accept" | "notConnected" | "termsChanged";
-
-/**
- * One Slack workspace, its grant as the server stores it, and every grant and revocation it got. A
- * paused workspace is listed only while the person holds a grant there, as on the server.
- */
-function serveSlack(grantAnswer: GrantAnswer = "accept", granted = false, paused = false) {
+/** One Slack workspace, its grant as the server stores it, and every revocation it got. */
+function serveSlack({ granted = true }: { granted?: boolean } = {}) {
 	const slack = {
 		workspace: structuredClone(ALPHA),
-		grants: [] as unknown[],
 		revocations: 0,
 		reads: 0,
+		failRead: false,
+		failRevocation: false,
 	};
-	slack.workspace.personalContext = granted
-		? {
-				granted: true,
-				grantedAt: "2026-12-02T09:00:00Z",
-				termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
-			}
-		: slack.workspace.personalContext;
-	slack.workspace.paused = paused;
-	const path = "*/workspaces/alpha-lab/slack/me/personal-context";
+	if (!granted) {
+		slack.workspace.personalContext = { granted: false, termsVersion: 1 };
+	}
 	server.use(
 		// The settings page lists the reader's workspaces; this reader has none beyond Slack's.
 		http.get("*/workspaces", () => HttpResponse.json([])),
@@ -73,117 +62,85 @@ function serveSlack(grantAnswer: GrantAnswer = "accept", granted = false, paused
 		http.get("*/user/identities", () => HttpResponse.json([...linkedIdentities, slackIdentity])),
 		http.get("*/user/slack/preferences", () => {
 			slack.reads += 1;
-			const listed = !slack.workspace.paused || slack.workspace.personalContext.granted;
-			return HttpResponse.json({ workspaces: listed ? [slack.workspace] : [] });
+			return slack.failRead
+				? new HttpResponse(null, { status: 503 })
+				: HttpResponse.json({ workspaces: [slack.workspace] });
 		}),
-		http.put(path, async ({ request }) => {
-			slack.grants.push(await request.json());
-			if (grantAnswer === "notConnected") {
-				return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
-			}
-			if (grantAnswer === "termsChanged") {
-				slack.workspace.personalContext.termsVersion = SLACK_PERSONAL_CONTEXT_TERMS_VERSION + 1;
-				return HttpResponse.json({ status: 409, title: "Conflict" }, { status: 409 });
-			}
-			slack.workspace.personalContext = {
-				granted: true,
-				grantedAt: "2026-12-06T10:00:00Z",
-				termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
-			};
-			return HttpResponse.json(slack.workspace);
-		}),
-		http.delete(path, () => {
+		http.delete("*/workspaces/alpha-lab/slack/me/personal-context", () => {
 			slack.revocations += 1;
-			slack.workspace.personalContext = {
-				granted: false,
-				termsVersion: slack.workspace.personalContext.termsVersion,
-			};
+			if (slack.failRevocation) {
+				return new HttpResponse(null, { status: 503 });
+			}
+			slack.workspace.personalContext = { granted: false, termsVersion: 1 };
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
 	return slack;
 }
 
-const SWITCH_NAME = "Use my personal context in Slack DMs with Alpha Slack";
+const SWITCH = { name: "Use my personal context in Slack DMs with Alpha Slack" };
 
-/** The switch once the page shows the workspace. */
-async function personalContextSwitch() {
-	const group = await screen.findByRole(
-		"group",
-		{ name: "Alpha Lab Slack preferences" },
-		ROUTE_RENDER_WAIT,
-	);
-	return within(group).getByRole("switch", { name: SWITCH_NAME });
-}
-
-/** The switch as the page shows it now. */
-function switchNow() {
-	const group = screen.getByRole("group", { name: "Alpha Lab Slack preferences" });
-	return within(group).getByRole("switch", { name: SWITCH_NAME });
+/** The page once it shows the workspace. */
+async function openSettings() {
+	renderRouteAt("/settings");
+	await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
 }
 
 describe("the personal context in Slack DMs on the settings page", () => {
-	it("turns it on for the terms the page shows, and shows since when it is on", async () => {
-		const slack = serveSlack();
-		renderRouteAt("/settings");
+	it("asks a person without a grant for nothing", async () => {
+		serveSlack({ granted: false });
+		await openSettings();
 
-		await userEvent.click(await personalContextSwitch());
-
-		await waitFor(() => expect(switchNow().getAttribute("aria-checked")).toBe("true"));
-		expect(slack.grants).toStrictEqual([{ termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION }]);
-		screen.getByText(/^On since /u);
+		expect(screen.queryByRole("switch", SWITCH)).toBeNull();
 	});
 
-	it("turns it off with one action, and reads the preferences again for the result", async () => {
-		const slack = serveSlack("accept", true);
-		renderRouteAt("/settings");
-		const control = await personalContextSwitch();
-		expect(control.getAttribute("aria-checked")).toBe("true");
+	it("turns it off with one action, says so, and reads the preferences again", async () => {
+		const slack = serveSlack();
+		await openSettings();
 		const readsBefore = slack.reads;
 
-		await userEvent.click(control);
+		await userEvent.click(screen.getByRole("switch", SWITCH));
 
-		await waitFor(() => expect(switchNow().getAttribute("aria-checked")).toBe("false"));
+		await screen.findByText("Your personal context in Slack DMs is off.");
+		await waitFor(() => expect(screen.queryByRole("switch", SWITCH)).toBeNull());
+		await waitFor(() => expect(slack.reads).toBeGreaterThan(readsBefore));
 		expect(slack.revocations).toBe(1);
-		expect(slack.reads).toBeGreaterThan(readsBefore);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 	});
 
-	it("says Slack is not connected here when the server finds no Slack link", async () => {
-		serveSlack("notConnected");
-		renderRouteAt("/settings");
+	it("keeps a grant revocable when the server does not supply a revision", async () => {
+		const slack = serveSlack();
+		slack.workspace.bindingRevision = undefined;
+		await openSettings();
 
-		await userEvent.click(await personalContextSwitch());
+		await userEvent.click(screen.getByRole("switch", SWITCH));
 
-		await screen.findByText("Slack is not connected here");
-		expect(screen.queryByText("Your change was not saved")).toBeNull();
-		expect(switchNow().getAttribute("aria-checked")).toBe("false");
-	});
-
-	it("asks for a reload, and offers no turning on, when the terms changed", async () => {
-		const slack = serveSlack("termsChanged");
-		renderRouteAt("/settings");
-		const readsBefore = slack.reads;
-
-		await userEvent.click(await personalContextSwitch());
-
-		await screen.findByText("The terms changed");
-		await waitFor(() => expect(slack.reads).toBeGreaterThan(readsBefore));
-		expect(switchNow().getAttribute("aria-disabled")).toBe("true");
-	});
-
-	it("lists a paused workspace while the grant holds, turns the grant off, and the row is gone", async () => {
-		const slack = serveSlack("accept", true, true);
-		renderRouteAt("/settings");
-		const control = await personalContextSwitch();
-		screen.getByText("Slack is paused");
-		expect(screen.queryByRole("switch", { name: "Use your channel messages" })).toBeNull();
-
-		await userEvent.click(control);
-
-		await waitFor(() =>
-			expect(screen.queryByRole("group", { name: "Alpha Lab Slack preferences" })).toBeNull(),
-		);
+		await waitFor(() => expect(screen.queryByRole("switch", SWITCH)).toBeNull());
 		expect(slack.revocations).toBe(1);
+	});
+
+	it("does not show a withdrawn grant again when the read after it fails", async () => {
+		const slack = serveSlack();
+		await openSettings();
+		slack.failRead = true;
+
+		await userEvent.click(screen.getByRole("switch", SWITCH));
+
+		await screen.findByText("We could not refresh your Slack preferences", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("switch", SWITCH)).toBeNull();
+	});
+
+	it("keeps the switch on and says so when the withdrawal fails, and a second try works", async () => {
+		const slack = serveSlack();
+		slack.failRevocation = true;
+		await openSettings();
+
+		await userEvent.click(screen.getByRole("switch", SWITCH));
+		await screen.findByText("Your change was not saved");
+		expect(screen.getByRole("switch", SWITCH).getAttribute("aria-checked")).toBe("true");
+
+		slack.failRevocation = false;
+		await userEvent.click(screen.getByRole("switch", SWITCH));
+		await waitFor(() => expect(screen.queryByRole("switch", SWITCH)).toBeNull());
 	});
 });

@@ -15,9 +15,9 @@ import org.junit.jupiter.api.Test;
  *
  * <ol>
  *   <li>{@code work/scm/sync/} holds no production code of its own, only its subpackages do.
- *       The unified consumer fleet lives under {@code connections/consumer/}, and each sync driver
+ *       The unified consumer fleet lives under {@code connections/inbox/}, and each sync driver
  *       lives with its provider. New code there would re-grow the coupling this boundary exists to prevent.</li>
- *   <li>The code that runs for the agent role never imports {@code connections.consumer..}.
+ *   <li>The code that runs for the agent role never imports {@code connections.inbox..}.
  *       Consumer beans are server-role-only ({@link de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole#SERVER_PROPERTY});
  *       letting the agent role link against them would re-introduce the bean-cluster
  *       leak that ADR 0008 separates by role.</li>
@@ -38,7 +38,7 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
 
         assertThat(violations)
                 .as("work/scm/sync/ must be empty of production code: the unified consumer lives under "
-                        + "connections/consumer/ and the sync drivers live with their provider")
+                        + "connections/inbox/ and the sync drivers live with their provider")
                 .isEmpty();
     }
 
@@ -51,9 +51,9 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
                 .resideInAPackage(BASE_PACKAGE + ".reviews..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.connections.consumer..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.connections.inbox..")
                 .because("the agent run queue is PostgreSQL-backed; depending on "
-                        + "connections.consumer would mix bean clusters across roles and break the "
+                        + "connections.inbox would mix bean clusters across roles and break the "
                         + "runtime-role isolation locked by RuntimeRoleBoundaryTest")
                 .check(classes);
     }

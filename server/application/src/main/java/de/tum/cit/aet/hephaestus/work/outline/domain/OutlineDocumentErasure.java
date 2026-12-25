@@ -1,27 +1,39 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
-import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure.Reason;
 import java.util.List;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Erases mirrored documents and what Hephaestus wrote from them, in the caller's transaction. It locks the rows first,
- * then publishes {@link OutlineDocumentsErasedEvent}, then deletes exactly the rows it locked. After the publish it
- * changes only rows it already holds, so the listeners' locks come after every document row. A listener holds the
- * workspace's context fence exclusively, so the caller may then take later rows of the lock order in its own order
- * ({@code docs/contributor/transactions.mdx} § Lock in one order).
+ * Erases mirrored documents in the caller's transaction, and has the other modules erase what of theirs goes with them.
+ * It locks the rows first, then calls {@link ItemErasure}, then deletes exactly the rows it locked. After the call it
+ * changes only rows it already holds, so the locks of the other modules come after every document row. The Mentor holds
+ * the workspace's context fence exclusively, so the caller may then take later rows of the lock order in its own order
+ * ({@code docs/contributor/transactions.mdx} § Lock in one order). A workspace purge ends the workspace's connections
+ * first, so it erases the documents on the way of a disconnect.
  */
 @Component
 public class OutlineDocumentErasure {
     private final OutlineDocumentRepository documents;
-    private final ApplicationEventPublisher events;
+    private final List<ItemErasure> modules;
 
-    public OutlineDocumentErasure(OutlineDocumentRepository documents, ApplicationEventPublisher events) {
+    public OutlineDocumentErasure(OutlineDocumentRepository documents, List<ItemErasure> modules) {
         this.documents = documents;
-        this.events = events;
+        this.modules = modules;
+    }
+
+    /**
+     * Erases the Mentor's answers that read a document which Outline no longer lists. The results of the document's
+     * reviews and their feedback stay. The caller holds the row and keeps it as a tombstone, which a later sync can
+     * take back (ADR 0094).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deletedInOutline(long workspaceId, long id) {
+        tellModules(workspaceId, List.of(id), Reason.DELETED_AT_TOOL);
     }
 
     /** Erases one collection's documents and returns how many it deleted. */
@@ -30,40 +42,25 @@ public class OutlineDocumentErasure {
         return erase(workspaceId, documents.lockIdsOfCollection(workspaceId, connectionId, collectionId));
     }
 
-    /**
-     * Locks the workspace's documents and publishes their erasure, for a caller that erases more before it deletes them
-     * ({@link #delete}). It returns the ids.
-     */
+    /** Locks the workspace's documents, for a caller that takes the context fence before it erases them. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Long> lockAndAnnounceWorkspace(long workspaceId) {
-        List<Long> locked = documents.lockIdsOfWorkspace(workspaceId);
-        announce(workspaceId, locked);
-        return locked;
+    public void lockWorkspace(long workspaceId) {
+        documents.lockIdsOfWorkspace(workspaceId);
     }
 
-    /** Locks the workspace's documents and returns their ids, for a workspace purge, which publishes nothing. */
+    /** Erases the workspace's documents and returns how many it deleted. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Long> lockWorkspace(long workspaceId) {
-        return documents.lockIdsOfWorkspace(workspaceId);
-    }
-
-    /** Deletes these documents, which the caller locked, and returns how many it deleted. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public long delete(long workspaceId, List<Long> lockedIds) {
-        return deleteLocked(workspaceId, lockedIds);
+    public long eraseWorkspace(long workspaceId) {
+        return erase(workspaceId, documents.lockIdsOfWorkspace(workspaceId));
     }
 
     private long erase(long workspaceId, List<Long> lockedIds) {
-        announce(workspaceId, lockedIds);
-        return deleteLocked(workspaceId, lockedIds);
+        if (lockedIds.isEmpty()) return 0;
+        tellModules(workspaceId, lockedIds, Reason.REMOVED_HERE);
+        return documents.deleteByIds(workspaceId, lockedIds.toArray(Long[]::new));
     }
 
-    private long deleteLocked(long workspaceId, List<Long> lockedIds) {
-        return lockedIds.isEmpty() ? 0 : documents.deleteByIds(workspaceId, lockedIds.toArray(Long[]::new));
-    }
-
-    // Published after the rows are held: the listeners take the context fence and the conversation rows after them.
-    private void announce(long workspaceId, List<Long> lockedIds) {
-        if (!lockedIds.isEmpty()) events.publishEvent(new OutlineDocumentsErasedEvent(workspaceId, lockedIds));
+    private void tellModules(long workspaceId, List<Long> ids, Reason reason) {
+        modules.forEach(module -> module.erase(workspaceId, DocumentEvents.DOCUMENT, ids, reason));
     }
 }

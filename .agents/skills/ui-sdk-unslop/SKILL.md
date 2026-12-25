@@ -88,7 +88,7 @@ The JSDoc of a story is its published docs page: dimension 8 of `/storybook-comp
 
 1. List what you'll change, by file, before touching anything.
 2. Make the changes.
-3. **(Hephaestus)** Run `cd webapp && vp lint .` (lint and type check), `vp run format`, and the unit tests and story tests for the files you touched (`/ui-sdk-write-code` § 4). Check exit codes.
+3. **(Hephaestus)** Run `cd webapp && vp lint .` (lint and type check), `vp run format`, and the unit tests and story tests for the files you touched (`/ui-sdk-write-code` § 4), if they did not run since your last edit. Check exit codes.
 4. Delete each comment left in the diff and reread the code. If it still reads right, leave it deleted.
 5. Read the diff once more. Revert any change that doesn't make the code easier to read.
 6. **(Hephaestus)** If one pattern showed up in three or more files, propose an oxlint rule for it in `webapp/tools/oxlint/rules/`.

@@ -4,24 +4,20 @@ import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaMethod;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.modulith.events.ApplicationModuleListener;
 
 /**
  * Checks the changelog that the move tool generated for each move, not the fixture that drives
@@ -32,43 +28,26 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
-    /** Every move in the order in which a database runs them. A later move can rename a class again. */
-    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners");
+    /** Every move after the upgrade floor, in the order in which a database runs them. A later move can rename a class again. */
+    private static final List<String> MOVES =
+            List.of("all", "twelve-owners", "connections-folders", "connections-final-names");
+
+    /** The moves that also give a class a new simple name. Every other move changes the package alone. */
+    private static final Set<String> RENAMES = Set.of("connections-final-names");
+
+    /** A listener that is gone, and the events of listeners that are gone. A later move leaves these names as they are. */
+    private static final Set<String> WITHOUT_LISTENER = Set.of(
+            ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
+            ROOT + "work.activity" + ".ActivityFact",
+            ROOT + "work.activity" + ".ActivityFactDelivery");
 
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */
     private static final Pattern AGGREGATE = Pattern.compile("string_agg\\(((?:[^()]|\\([^()]*\\))*)\\)");
 
-    // A listener that arrives after a move never had an old name, so a later one would fail this check. It covers only
-    // the pilot, under the names that the pilot gave. The fixtures of the other moves come from the listeners on both
-    // sides of those moves.
-    @Test
-    void shouldRenameExactlyTheClassesThatTheStoredDeliveriesNameWhenThePilotMoves() throws IOException {
-        var forward = pairs(sections("pilot")[0]);
-        var participants = new TreeSet<String>();
-        for (JavaClass type : classes) {
-            for (JavaMethod method : type.getMethods()) {
-                if (method.isAnnotatedWith(ApplicationModuleListener.class)) {
-                    // The registry stores the owner and the event: one of the two may have moved.
-                    participants.add(type.getFullName());
-                    method.getRawParameterTypes().forEach(parameter -> participants.add(parameter.getFullName()));
-                }
-            }
-        }
-        var later = laterMoves("pilot");
-        var pilotNames = participants.stream()
-                .map(name -> namedBefore(later, name))
-                .filter(PublicationMoveChangelogTest::isPilot)
-                .collect(Collectors.toCollection(TreeSet::new));
-
-        assertThat(new TreeSet<>(forward.values()))
-                .as("classes that a stored delivery names, which moved into accounts or operations")
-                .isEqualTo(pilotNames);
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
-    void shouldMoveOnlyThePackageOfEachRenamedClass(String move) throws IOException {
+    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
+    void shouldNameTheClassOfTodayWhenEveryMoveRan(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var existing = new TreeSet<String>();
         classesWithTests.forEach(type -> existing.add(type.getFullName()));
@@ -76,18 +55,23 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
         assertThat(forward).isNotEmpty();
         forward.forEach((before, after) -> {
-            assertThat(after.substring(after.lastIndexOf('.')))
-                    .as("%s keeps its simple name", before)
-                    .isEqualTo(before.substring(before.lastIndexOf('.')));
-            assertThat(existing)
-                    .as("the class that %s names after the move and the moves that follow it", before)
-                    .contains(namedAfter(later, after));
+            if (!RENAMES.contains(move)) {
+                assertThat(after.substring(after.lastIndexOf('.')))
+                        .as("%s keeps its simple name", before)
+                        .isEqualTo(before.substring(before.lastIndexOf('.')));
+            }
+            String today = namedAfter(later, after);
+            if (!WITHOUT_LISTENER.contains(today)) {
+                assertThat(existing)
+                        .as("the class that %s names after the move and the moves that follow it", before)
+                        .contains(today);
+            }
             assertThat(existing).as("the old name of %s", after).doesNotContain(before);
         });
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
     void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
         var sections = sections(move);
         var forward = pairs(sections[0]);
@@ -107,7 +91,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     // PostgreSQL does not promise the input order of an aggregate. A plan can keep the parts in order without the
     // clause, so a database run alone cannot show that it is missing.
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
     void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
         for (String section : sections(move)) {
             assertTokensInOrder(sql(section));
@@ -115,7 +99,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
     void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
         for (String section : sections(move)) {
             String sql = sql(section);
@@ -140,7 +124,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
     void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var fixture = new TreeSet<String>();
@@ -167,29 +151,11 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
         return current;
     }
 
-    /** The name of a class before {@code moves}, which left it under {@code name}. */
-    private static String namedBefore(List<Map<String, String>> moves, String name) {
-        String then = name;
-        for (var move : moves.reversed()) {
-            for (var pair : move.entrySet()) {
-                if (pair.getValue().equals(then)) {
-                    then = pair.getKey();
-                    break;
-                }
-            }
-        }
-        return then;
-    }
-
     /** The renames of each move after {@code move}, old name to new name. */
     private static List<Map<String, String>> laterMoves(String move) throws IOException {
         var later = new ArrayList<Map<String, String>>();
         for (String next : MOVES.subList(MOVES.indexOf(move) + 1, MOVES.size())) later.add(pairs(sections(next)[0]));
         return later;
-    }
-
-    private static boolean isPilot(String name) {
-        return name.startsWith(ROOT + "accounts.") || name.startsWith(ROOT + "operations.");
     }
 
     // The forward statement, then the rollback statement.

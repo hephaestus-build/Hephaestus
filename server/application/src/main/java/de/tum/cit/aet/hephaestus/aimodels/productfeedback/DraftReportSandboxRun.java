@@ -148,7 +148,7 @@ class DraftReportSandboxRun implements SandboxRunKind, ProductFeedbackDrafts.Que
         } else {
             reason = AgentRunStopReason.FAILED;
             detail = switch (cause) {
-                case "invalid_context", "quota_exhausted" -> cause;
+                case "invalid_context", "quota_exhausted", "budget_blocked" -> cause;
                 case null, default -> "model_failed";
             };
         }

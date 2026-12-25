@@ -11,12 +11,14 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -66,6 +69,9 @@ class ItemEventReviewListenerCaptureTest {
     private final ReviewService reviews = mock(ReviewService.class);
     private final PracticeItemOptions itemOptions = mock(PracticeItemOptions.class);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
+    private final ReviewRepository reviewRows = mock(ReviewRepository.class);
+    private final ReviewStart starts = mock(ReviewStart.class);
+    private final ReviewFreshness freshness = mock(ReviewFreshness.class);
     private final UUID occasion = UUID.randomUUID();
 
     private final ItemEventReviewListener listener = new ItemEventReviewListener(
@@ -73,13 +79,13 @@ class ItemEventReviewListenerCaptureTest {
             items,
             workspaces,
             reviews,
-            mock(ReviewRepository.class),
+            reviewRows,
             mock(ResultCurrentness.class),
             itemOptions,
             Clock.fixed(NOW, ZoneOffset.UTC),
             transactions,
-            mock(ReviewStart.class),
-            mock(ReviewFreshness.class),
+            starts,
+            freshness,
             mock(ApplicationEventPublisher.class));
 
     @ParameterizedTest
@@ -99,6 +105,21 @@ class ItemEventReviewListenerCaptureTest {
                 .doesNotThrowAnyException();
 
         verify(events).decide(WORKSPACE, occasion, ItemEventState.RECORDED, ItemEventState.WITHHELD, reason);
+    }
+
+    /** An erasure holds the fence and locks its reviews before the workspace row, which the replacement holds first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReplaceAStaleQueuedReviewOnlyWhileNoErasureRuns(boolean shared) {
+        offer(ItemCaptureCode.ITEM_NOT_VISIBLE);
+        var stale = UUID.randomUUID();
+        when(reviewRows.findQueuedEventReviewIds(WORKSPACE, ITEM)).thenReturn(List.of(stale));
+        when(freshness.capturedCurrentness(WORKSPACE, stale)).thenReturn(Currentness.STALE);
+        when(transactions.tryShareContext(WORKSPACE)).thenReturn(shared);
+
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+
+        verify(starts, times(shared ? 1 : 0)).replaceByNewerOccasion(WORKSPACE, stale);
     }
 
     @Test
@@ -136,6 +157,19 @@ class ItemEventReviewListenerCaptureTest {
 
         assertThatThrownBy(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
                 .isInstanceOf(ItemCaptureException.class);
+
+        verify(events, never()).decide(anyLong(), any(), any(), any(), any());
+    }
+
+    /** The ledger offers an open occasion every hour, so a failed publication would only end as an alert. */
+    @Test
+    void shouldCompleteThePublicationAndDecideNothingWhileTheToolRefusesTheWork() {
+        offer(ItemCaptureCode.SOURCE_NOT_READY);
+        when(items.refusedForNow(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null, null)))
+                .thenReturn(true);
+
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+                .doesNotThrowAnyException();
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
     }
@@ -343,6 +377,23 @@ class ItemEventReviewListenerCaptureTest {
                             ItemEventState.WITHHELD,
                             ReviewRequestReason.NO_ACTIVE_PRACTICE);
         verify(events, never()).decide(anyLong(), any(), any(), any(), eq(ReviewRequestReason.COALESCED));
+    }
+
+    /** The wait ends with a link or with a readable mirror, so each occasion of the window still selects then. */
+    @ParameterizedTest
+    @CsvSource({"COMMIT_AUTHOR_UNKNOWN, COMMIT_AUTHOR_UNKNOWN", "COMMITS_UNREADABLE, COMMITS_UNREADABLE"})
+    void shouldKeepTheWholeWindowWaitingWhileTheCommitsNameNobodyKnown(
+            ReviewRequestReason reason, ReviewRefusal refusal) {
+        var older = twoOccasionWindow(ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE);
+        doThrow(new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, refusal, reason))
+                .when(reviews)
+                .request(any());
+
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+                .doesNotThrowAnyException();
+
+        for (var id : List.of(older, occasion))
+            verify(events).decide(WORKSPACE, id, ItemEventState.RECORDED, ItemEventState.WAITING, reason);
     }
 
     @Test

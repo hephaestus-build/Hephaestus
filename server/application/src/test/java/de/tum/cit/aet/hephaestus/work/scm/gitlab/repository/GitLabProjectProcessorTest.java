@@ -6,8 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Kind;
@@ -32,7 +30,6 @@ class GitLabProjectProcessorTest {
             String visibility, Kind kind, Repository.@Nullable Visibility expectedVisibility) {
         var store = mock(RepositoryObservationStore.class);
         var processor = new GitLabProjectProcessor(store);
-        var provider = TestEntities.gitProvider(2L, IdentityProviderType.GITLAB);
         var project = new GitLabProjectResponse(
                 "gid://gitlab/Project/123",
                 "course/project",
@@ -46,7 +43,7 @@ class GitLabProjectProcessorTest {
                 null,
                 new GitLabProjectResponse.RepositoryInfo("develop"));
 
-        processor.processGraphQlResponse(project, null, provider, UNMONITORED);
+        processor.processGraphQlResponse(project, null, 2L, UNMONITORED);
 
         var observation = ArgumentCaptor.forClass(Observation.class);
         verify(store).observe(eq(UNMONITORED), observation.capture());
@@ -65,7 +62,6 @@ class GitLabProjectProcessorTest {
     void rejectsMissingProjectAndMismatchedProvider() {
         var store = mock(RepositoryObservationStore.class);
         var processor = new GitLabProjectProcessor(store);
-        var other = TestEntities.gitProvider(3L, IdentityProviderType.GITLAB);
         var project = new GitLabProjectResponse(
                 "gid://gitlab/Project/123",
                 "course/project",
@@ -79,9 +75,9 @@ class GitLabProjectProcessorTest {
                 null,
                 null);
 
-        assertThat(processor.processGraphQlResponse(null, null, other, UNMONITORED))
+        assertThat(processor.processGraphQlResponse(null, null, 3L, UNMONITORED))
                 .isNull();
-        assertThat(processor.processGraphQlResponse(project, null, other, UNMONITORED))
+        assertThat(processor.processGraphQlResponse(project, null, 3L, UNMONITORED))
                 .isNull();
         verifyNoInteractions(store);
     }

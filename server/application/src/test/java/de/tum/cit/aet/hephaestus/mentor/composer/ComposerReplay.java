@@ -43,7 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -437,11 +437,11 @@ final class ComposerReplay {
             when(items.descriptorFor(any())).thenReturn(Optional.of(descriptor));
             when(compositionAdmissions.privateProgress(job)).thenAnswer(invocation -> progress());
             when(compositionAdmissions.compositionAdmission(job))
-                    .thenAnswer(invocation ->
-                            new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
+                    .thenAnswer(invocation -> new CompositionAdmissions.CompositionAdmission(
+                            admissionResponse(), Set.of(), Map.of(), null));
             when(compositionAdmissions.beforeAnswers(job))
-                    .thenAnswer(invocation ->
-                            new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
+                    .thenAnswer(invocation -> new CompositionAdmissions.CompositionAdmission(
+                            admissionResponse(), Set.of(), Map.of(), null));
             JsonNode history = basis.history();
             if (history != null)
                 when(compositionAdmissions.publicFeedbackHistory(any()))

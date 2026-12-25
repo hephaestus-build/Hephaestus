@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -28,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -57,13 +56,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected ProductItemQuery productItems;
 
     @MockitoSpyBean
-    protected WorkDeliveryTarget deliveryTargets;
-
-    /**
-     * The same spy as {@link #deliveryTargets}: one target resolver serves both ports, so Spring replaces one bean, and
-     * the restore checks read the stub set here.
-     */
-    protected WorkRestoreTarget restoreTargets;
+    protected Evidence workEvidence;
 
     protected static final SourceKind CORE = new SourceKind("scm.pull-request.core");
     protected static final Map<SourceKind, String> CURRENT_SOURCES = Map.of(CORE, "a".repeat(64));
@@ -115,6 +108,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     protected static final Instant AT = Instant.parse("2026-10-14T00:00:00Z");
 
+    /** The provider id of the next work that {@link #laterResult} adds; the fixture's own work has 42. */
+    private long nextSourceId = 1000;
+
     @BeforeEach
     void createFeedbackContext() {
         var owner = persistUser("feedback-owner");
@@ -129,11 +125,19 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         // NullAway checks the initializer alone, so the field is set here before the helper sets it again.
         reviewId = UUID.randomUUID();
         createReviewOn(fixtureItemId);
-        doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspace.getId(), fixtureItemId);
-        restoreTargets = (WorkRestoreTarget) deliveryTargets;
-        doReturn(Optional.of(new WorkRestoreTarget.Target("github:123#31", fixtureItemId, null, AT)))
-                .when(restoreTargets)
-                .restoreTarget(workspace.getId(), fixtureItemId);
+        workIs(fixtureItemId, "github:123#31");
+    }
+
+    /** The work that Work names for the item; null when the workspace cannot reach it. */
+    protected void workIs(long workItemId, @Nullable String target) {
+        workIs(workItemId, target, "https://github.com", "feedback-org/feedback");
+    }
+
+    protected void workIs(long workItemId, @Nullable String target, String serverUrl, String path) {
+        doReturn(Optional.ofNullable(target)
+                        .map(name -> new Evidence.Work(name, serverUrl, path, workItemId, null, AT)))
+                .when(workEvidence)
+                .work(workspace.getId(), workItemId);
     }
 
     protected void createReviewOn(long reviewedItemId) {
@@ -262,7 +266,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     """
                     {"name":"Regression tests","criteria":"Cover failures.","about":"AUTHOR",
                      "reviewOn":{"events":["scm.pull_request.updated"],"state":{}},"appliesWhen":null,
-                     "reads":{"contract":"3.1.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
+                     "reads":{"contract":"3.2.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
                      "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
                      "script":null,"scan":null,"lineNotes":false,
                      "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
@@ -291,13 +295,54 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     itemId,
                     workspace.getId());
         });
+        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, AT);
+    }
+
+    /**
+     * A result on the practice of {@code sibling}, about new work, from a new review that the work occasioned. The
+     * review then becomes {@link #reviewId}, and its work {@link #itemId}.
+     */
+    protected Result laterResult(Result sibling, ResultOutcome outcome, Instant recordedAt) {
+        long work = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
+                        + " (?,'scm.pull_request',?,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                nextSourceId++,
+                Timestamp.from(AT)));
+        UUID siblingReview = sibling.getReviewId();
+        createReviewOn(work);
+        jdbc.update("UPDATE review SET origin='EVENT' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(
+                    "INSERT INTO"
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level)"
+                            + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level"
+                            + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
+                    reviewId,
+                    workspace.getId(),
+                    siblingReview,
+                    sibling.getPracticeId());
+            jdbc.update(
+                    "INSERT INTO"
+                            + " review_item(review_id,practice_id,item_id,workspace_id,item_version,state)"
+                            + " VALUES (?,?,?,?,'v1','LISTED')",
+                    reviewId,
+                    sibling.getPracticeId(),
+                    itemId,
+                    workspace.getId());
+        });
+        return resultRow(sibling.getPracticeId(), sibling.getPracticeVersionId(), outcome, recordedAt);
+    }
+
+    private Result resultRow(long practiceId, @Nullable Long versionId, ResultOutcome outcome, Instant recordedAt) {
         var evidence = AdmittedResultFixtures.evidence("scm.pull-request.core");
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             var row = results.saveAndFlush(Result.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
                     .reviewId(reviewId)
-                    .practiceId(Objects.requireNonNull(practiceId))
+                    .practiceId(practiceId)
                     .practiceVersionId(versionId)
                     .itemId(itemId)
                     .itemVersion("v1")
@@ -319,7 +364,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                             .set("receipts", JsonNodeFactory.instance.arrayNode()))
                     .evidence(evidence)
                     .evidenceVersion((short) 1)
-                    .recordedAt(AT)
+                    .recordedAt(recordedAt)
                     .build());
             if (outcome == ResultOutcome.NOT_MET) {
                 problems.saveAndFlush(Problem.builder()

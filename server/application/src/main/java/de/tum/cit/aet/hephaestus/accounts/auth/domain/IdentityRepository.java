@@ -46,7 +46,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     @Query(value = """
         SELECT identifier FROM identity
          WHERE provider_id = :providerId AND account_id = :accountId
-           AND team_key = '' AND disabled_at IS NULL AND identifier IS NOT NULL
+           AND provider_team_id = '' AND disabled_at IS NULL AND identifier IS NOT NULL
            AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId)
         """, nativeQuery = true)
     Optional<String> findIdentifier(
@@ -56,7 +56,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
 
     @Query(value = """
         SELECT account_id FROM identity
-         WHERE provider_id = :providerId AND identifier = :identifier AND team_key = '' AND disabled_at IS NULL
+         WHERE provider_id = :providerId AND identifier = :identifier AND provider_team_id = '' AND disabled_at IS NULL
            AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId)
          LIMIT :limit
         """, nativeQuery = true)
@@ -77,7 +77,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     @Query("""
         UPDATE Identity i SET i.identifier = :identifier
          WHERE i.providerId = :providerId AND i.providerUserKey = :subject
-           AND i.teamKey = '' AND i.disabledAt IS NULL AND i.account.id = :accountId
+           AND i.providerTeamId = '' AND i.disabledAt IS NULL AND i.account.id = :accountId
         """)
     void updateOidcIdentifier(
             @Param("providerId") long providerId,
@@ -100,22 +100,24 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
 
     @Query("""
         SELECT i FROM Identity i JOIN FETCH i.account
-        WHERE i.providerId = :providerId AND i.providerUserKey = :key AND i.teamKey = :teamKey
+        WHERE i.providerId = :providerId AND i.providerUserKey = :key AND i.providerTeamId = :providerTeamId
         ORDER BY CASE WHEN i.disabledAt IS NULL THEN 0 ELSE 1 END, i.id DESC
         """)
     List<Identity> findByExactKey(
-            @Param("providerId") long providerId, @Param("key") String key, @Param("teamKey") String teamKey);
+            @Param("providerId") long providerId,
+            @Param("key") String key,
+            @Param("providerTeamId") String providerTeamId);
 
     @Modifying
     @Query("""
         DELETE FROM Identity i
-        WHERE i.providerId = :providerId AND i.providerUserKey = :subject AND i.teamKey = :teamKey
+        WHERE i.providerId = :providerId AND i.providerUserKey = :subject AND i.providerTeamId = :providerTeamId
           AND i.disabledAt IS NOT NULL AND i.account.id <> :linkingAccountId
         """)
     void deleteDisconnectedLinksOfOtherAccounts(
             @Param("providerId") long providerId,
             @Param("subject") String subject,
-            @Param("teamKey") String teamKey,
+            @Param("providerTeamId") String providerTeamId,
             @Param("linkingAccountId") long linkingAccountId);
 
     List<Identity> findByAccount_Id(Long accountId);
@@ -129,7 +131,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
           FROM Identity il
          WHERE il.providerId = :gitProviderId
            AND il.providerUserKey = :subject
-           AND COALESCE(il.teamKey, '') = COALESCE(:teamId, '')
+           AND COALESCE(il.providerTeamId, '') = COALESCE(:teamId, '')
            AND il.disabledAt IS NULL
         """)
     Optional<Identity> findActiveByProviderSubject(
@@ -144,6 +146,24 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
          WHERE il.id = :id
         """)
     int touchLastLogin(@Param("id") Long id, @Param("now") Instant now);
+
+    /** Moves the date of a stored identity up to a later one. The entity cannot: it writes the column once. */
+    @Modifying
+    @Query(value = """
+        UPDATE identity SET linked_at = :date
+         WHERE provider_id = :providerId AND provider_user_key = :subject AND provider_team_id = :providerTeamId
+           AND linked_at < :date
+        """, nativeQuery = true)
+    void raiseLinkedAt(
+            @Param("providerId") long providerId,
+            @Param("subject") String subject,
+            @Param("providerTeamId") String providerTeamId,
+            @Param("date") Instant date);
+
+    /** Gives an identity that a restore recovery made the date that the lost one had. */
+    @Modifying
+    @Query(value = "UPDATE identity SET linked_at = :date WHERE id = :id", nativeQuery = true)
+    void restoreLinkedAt(@Param("id") long id, @Param("date") Instant date);
 
     /**
      * Active identity links in linking order, keeping the representative actor stable when another
@@ -160,18 +180,32 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository$ActiveLink(
-            i.account.id, i.id, i.providerId, i.providerUserKey, i.teamKey)
+            i.account.id, i.id, i.providerId, i.providerUserKey, i.providerTeamId)
         FROM Identity i
         WHERE i.account.id IN :accountIds AND i.disabledAt IS NULL ORDER BY i.id
         """)
     List<ActiveLink> findActiveLinksByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 
     /** An enabled link of an account. */
-    record ActiveLink(long accountId, long identityId, long providerId, String providerUserKey, String teamKey) {}
+    record ActiveLink(
+            long accountId, long identityId, long providerId, String providerUserKey, String providerTeamId) {}
 
     /** Every link of the accounts, disabled ones too, with its account. */
     @Query("SELECT i FROM Identity i JOIN FETCH i.account WHERE i.account.id IN :accountIds ORDER BY i.id")
     List<Identity> findByAccountIds(@Param("accountIds") Collection<Long> accountIds);
+
+    /** The accounts with an enabled link in this provider's namespace and none in the other namespaces. */
+    @Query(value = """
+            SELECT DISTINCT i.account_id FROM identity i
+             WHERE i.provider_id = :providerId AND i.disabled_at IS NULL
+               AND NOT EXISTS (
+                   SELECT FROM identity other
+                    WHERE other.account_id = i.account_id AND other.disabled_at IS NULL
+                      AND other.provider_id = ANY(CAST(:otherProviderIds AS bigint[])))
+             ORDER BY i.account_id
+            """, nativeQuery = true)
+    List<Long> findAccountsSigningInOnlyThrough(
+            @Param("providerId") long providerId, @Param("otherProviderIds") Long[] otherProviderIds);
 
     /** Whether an active account holds an enabled link in the provider's namespace. */
     @Query(value = """
@@ -183,26 +217,46 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             """, nativeQuery = true)
     boolean existsActiveLinkOfActiveAccount(@Param("providerId") long providerId);
 
+    /**
+     * How many active accounts hold an enabled link in the provider's namespace and none in the namespaces of
+     * {@code otherProviderIds}.
+     */
+    @Query(value = """
+            SELECT count(*) FROM account a
+            WHERE a.status = 'ACTIVE'
+              AND EXISTS (
+                SELECT FROM identity i
+                WHERE i.account_id = a.id AND i.disabled_at IS NULL AND i.provider_id = :providerId
+              )
+              AND NOT EXISTS (
+                SELECT FROM identity i
+                WHERE i.account_id = a.id AND i.disabled_at IS NULL
+                  AND i.provider_id = ANY(CAST(:otherProviderIds AS bigint[]))
+              )
+            """, nativeQuery = true)
+    long countActiveAccountsLinkedOnlyTo(
+            @Param("providerId") long providerId, @Param("otherProviderIds") Long[] otherProviderIds);
+
     /** Whether the account holds the exact active link; it takes no lock, because the account row guards an unlink. */
     @Query(value = """
             SELECT EXISTS (
                 SELECT FROM identity
                 WHERE account_id = :accountId AND provider_id = :providerId AND provider_user_key = :subject
-                  AND team_key = :teamKey AND disabled_at IS NULL
+                  AND provider_team_id = :providerTeamId AND disabled_at IS NULL
             )
             """, nativeQuery = true)
     boolean isActiveLink(
             @Param("accountId") long accountId,
             @Param("providerId") long providerId,
             @Param("subject") String subject,
-            @Param("teamKey") String teamKey);
+            @Param("providerTeamId") String providerTeamId);
 
     /** Confirms the exact source identity after the account locks are held. */
     @Query(value = """
             SELECT EXISTS (
                 SELECT FROM identity
                 WHERE account_id = :accountId AND provider_id = :providerId AND provider_user_key = :subject
-                  AND team_key = :teamKey AND disabled_at IS NULL
+                  AND provider_team_id = :providerTeamId AND disabled_at IS NULL
                 FOR SHARE
             )
             """, nativeQuery = true)
@@ -210,7 +264,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("accountId") long accountId,
             @Param("providerId") long providerId,
             @Param("subject") String subject,
-            @Param("teamKey") String teamKey);
+            @Param("providerTeamId") String providerTeamId);
 
     @Modifying
     @Query("UPDATE Identity i SET i.account.id = :target WHERE i.account.id = :source")

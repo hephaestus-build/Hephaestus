@@ -127,11 +127,11 @@ export const Default = meta.story({
 			panel.queryByRole("group", { name: "How this came about" }),
 		).not.toBeInTheDocument();
 		const links = panel.queryAllByRole("link");
-		// A sheet links its own relatives: the result's problems and feedback. A reference with nowhere to go
-		// has no address.
+		// A sheet links its own relatives: its review, its problems and its feedback. A reference with nowhere
+		// to go has no address.
 		for (const link of links) {
 			await expect(String(link.getAttribute("href"))).toMatch(
-				/^(?:https:\/\/|null$)|\?detail=(?:problem|feedback):[^&]+$/u,
+				/^(?:https:\/\/|null$)|\?detail=(?:review|problem|feedback):[^&]+$/u,
 			);
 		}
 		await expect(
@@ -143,51 +143,6 @@ export const Default = meta.story({
 			SHEET_SECTIONS.technical,
 		]);
 		panel.getByRole("heading", { name: "Why this observation", level: 4 });
-		// One line between each two sections, one section size, and every section folds.
-		await expectSectionLines(panelElement, 3);
-		await expectSectionHeadings(panelElement);
-		await expectSectionsFold(panelElement, userEvent);
-		await expect(panel.getByText("Not met · 3 problems")).toBeVisible();
-		await expect(panel.getAllByText("Major")).toHaveLength(2);
-		await expect(panel.queryByText(/citations/u)).not.toBeInTheDocument();
-		await expect(panel.getByRole("button", { name: "Mark incorrect" })).toBeEnabled();
-		await expect(panel.getByRole("button", { name: "Mark accepted" })).toBeEnabled();
-		await expect(panel.queryByRole("button", { name: "Remove mark" })).not.toBeInTheDocument();
-	},
-});
-
-export const ByHand = meta.story({
-	args: { result: ready({ ...reviewResultDetail, origin: "REQUEST" }) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("Started by");
-		await expect(panel.getByText("Requested")).toBeVisible();
-		panel.getByText("Someone asked for this review.");
-	},
-});
-
-export const MarkdownExplanation = meta.story({
-	args: {
-		result: ready({
-			...reviewResultDetail,
-			explanation:
-				"### Access check\n\n`CacheService.find` returns 404 for a cache miss and for a caller who may not read the entry. The second case is a `403`.",
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { name: "Why this observation", level: 4 });
-		await expect(panel.getByRole("heading", { name: "Access check", level: 5 })).toBeVisible();
-		const code = panel.getByText("CacheService.find", { selector: "code" });
-		await expect(code).toBeVisible();
-		// The typography plugin draws a backtick on each side of inline code unless told not to.
-		await expect(getComputedStyle(code, "::before").content).toBe("none");
-	},
-});
-
-export const Problems = meta.story({
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
 		// The admin reads the same words the developer does, with the same AI label.
 		await expect(panel.getByText(WRITTEN_BY_HEPHAESTUS)).toBeVisible();
 		const rows = [...panel.getByRole("list", { name: "Problems" }).children].filter(
@@ -218,6 +173,38 @@ export const Problems = meta.story({
 		await expect(panel.queryByText("Example from this work")).not.toBeInTheDocument();
 		await expect(panel.queryByText(/maps every error in one handler/u)).not.toBeInTheDocument();
 		await expect(panel.queryByRole("region", { name: "Open questions" })).not.toBeInTheDocument();
+		// A developer's answer never shows here (ADR 0164).
+		await expect(panel.queryByText(/disagree/iu)).toBeNull();
+		await expect(panel.queryByRole("alert")).toBeNull();
+		// One line between each two sections, one section size, and every section folds.
+		await expectSectionLines(panelElement, 3);
+		await expectSectionHeadings(panelElement);
+		await expectSectionsFold(panelElement, userEvent);
+		await expect(panel.getByText("Not met · 3 problems")).toBeVisible();
+		await expect(panel.getAllByText("Major")).toHaveLength(2);
+		await expect(panel.queryByText(/citations/u)).not.toBeInTheDocument();
+		await expect(panel.getByRole("button", { name: "Mark incorrect" })).toBeEnabled();
+		await expect(panel.getByRole("button", { name: "Mark accepted" })).toBeEnabled();
+		await expect(panel.queryByRole("button", { name: "Remove mark" })).not.toBeInTheDocument();
+	},
+});
+
+export const MarkdownExplanation = meta.story({
+	args: {
+		result: ready({
+			...reviewResultDetail,
+			explanation:
+				"### Access check\n\n`CacheService.find` returns 404 for a cache miss and for a caller who may not read the entry. The second case is a `403`.",
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		panel.getByRole("heading", { name: "Why this observation", level: 4 });
+		await expect(panel.getByRole("heading", { name: "Access check", level: 5 })).toBeVisible();
+		const code = panel.getByText("CacheService.find", { selector: "code" });
+		await expect(code).toBeVisible();
+		// The typography plugin draws a backtick on each side of inline code unless told not to.
+		await expect(getComputedStyle(code, "::before").content).toBe("none");
 	},
 });
 
@@ -257,9 +244,23 @@ export const OneProblem = meta.story({
 });
 
 export const Met = meta.story({
-	args: { result: ready(resultDetail("55555555-5555-5555-5555-555555555555")) },
+	args: {
+		result: ready({
+			...resultDetail("55555555-5555-5555-5555-555555555555"),
+			origin: "REQUEST",
+			feedback: [],
+		}),
+	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
+		panel.getByText("Started by");
+		await expect(panel.getByText("Requested")).toBeVisible();
+		panel.getByText("Someone asked for this review.");
+		// A record that lists no feedback has no feedback section, and claims none.
+		await expect(panel.queryByRole("heading", { name: "Feedback", level: 4 })).toBeNull();
+		await expect(
+			panel.queryByRole("list", { name: "Feedback written from this observation" }),
+		).toBeNull();
 		await expect(panel.getAllByText("Met")[0]).toBeVisible();
 		await expect(panel.queryByRole("list", { name: "Problems" })).not.toBeInTheDocument();
 		within(panel.getByRole("region", { name: "Evidence" })).getByText(
@@ -273,24 +274,6 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
-	},
-});
-
-/** A delivered, then withdrawn piece keeps its receipt, flagged. A developer's answer never shows here (ADR 0164). */
-export const WithdrawnFeedback = meta.story({
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByText(/disagree/iu)).toBeNull();
-		await expect(panel.queryByRole("alert")).toBeNull();
-		await expect(
-			reviewResultDetail.feedback.map((entry) => `/?detail=feedback:${entry.id}`),
-		).toContain(
-			// The result's practice-page feedback was delivered, then withdrawn: its receipt stays, flagged.
-			panel
-				.getByRole("link", { name: "On the practice page, Delivered, withdrawn" })
-				.getAttribute("href"),
-		);
-		panel.getByRole("button", { name: "Mark incorrect" });
 	},
 });
 
@@ -325,24 +308,6 @@ export const SetupDeleted = meta.story({
 		panel.getByText("No longer current");
 		panel.getByText("Its setup was deleted.");
 		await expect(panel.queryByText("The work it is about was removed.")).toBeNull();
-	},
-});
-
-/** Its record is missing or from an earlier review version: the panel says so and names no time. */
-export const UnverifiableRecordMissing = meta.story({
-	args: {
-		result: ready({
-			...resultDetail("bbbbbbbb-2222-2222-2222-222222222222"),
-			currentness: "UNVERIFIABLE",
-			unverifiableReason: "RECORD_MISSING",
-			capturedAt: null,
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("Unverified observation");
-		panel.getByText(/^The record of what this observation was based on is missing/u);
-		await expect(panel.queryByText("Cannot verify now")).toBeNull();
 	},
 });
 
@@ -406,28 +371,6 @@ export const EvidenceWithheld = meta.story({
 	},
 });
 
-export const MarkIncorrect = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: "Mark incorrect" }));
-		const popover = await screen.findByRole("dialog", {
-			name: "Mark this observation incorrect",
-		});
-		const reason = within(popover).getByRole("textbox", { name: "Reason" });
-		await expectSettledVisible(reason);
-		const submit = within(popover).getByRole("button", { name: "Mark incorrect" });
-		await expectGenuinelyDisabled(submit);
-		await userEvent.type(reason, "  The 404 comes from the router, not the cache.  ");
-		await userEvent.click(submit);
-		await expect(args.onMark).toHaveBeenCalledWith(
-			"INCORRECT",
-			"The 404 comes from the router, not the cache.",
-		);
-		await waitFor(async () => expect(screen.queryByRole("textbox", { name: "Reason" })).toBeNull());
-	},
-});
-
 const unmarked: ReviewResultDetail = { ...reviewResultDetail, marks: [] };
 const markByKeyboard = fn<ResultLevelProps["onMark"]>(async () => undefined);
 
@@ -473,6 +416,7 @@ export const MarkIncorrectByKeyboard = meta.story({
 		});
 		const reason = within(popover).getByRole("textbox", { name: "Reason" });
 		await waitFor(async () => expect(reason).toHaveFocus());
+		await expectGenuinelyDisabled(within(popover).getByRole("button", { name: "Mark incorrect" }));
 
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () =>
@@ -487,7 +431,7 @@ export const MarkIncorrectByKeyboard = meta.story({
 		await waitFor(async () =>
 			expect(within(again).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
 		);
-		await userEvent.keyboard("The 404 comes from the router.");
+		await userEvent.paste("  The 404 comes from the router.  ");
 		await userEvent.tab();
 		await userEvent.tab();
 		await expect(within(again).getByRole("button", { name: "Mark incorrect" })).toHaveFocus();
@@ -520,7 +464,8 @@ export const MarkIncorrectFails = meta.story({
 		});
 		const reason = within(popover).getByRole("textbox", { name: "Reason" });
 		await expectSettledVisible(reason);
-		await userEvent.type(reason, "The 404 comes from the router.");
+		await userEvent.click(reason);
+		await userEvent.paste("The 404 comes from the router.");
 		await userEvent.click(within(popover).getByRole("button", { name: "Mark incorrect" }));
 		await expect(args.onMark).toHaveBeenCalledOnce();
 		await expect(within(popover).getByRole("textbox", { name: "Reason" })).toHaveValue(
@@ -531,7 +476,7 @@ export const MarkIncorrectFails = meta.story({
 
 export const MarkedIncorrect = meta.story({
 	args: { result: ready(markedIncorrect) },
-	play: async () => {
+	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		const [chip, ...others] = panel.getAllByText("Marked incorrect", {
@@ -555,28 +500,22 @@ export const MarkedIncorrect = meta.story({
 			expect.stringMatching(/^Mark removed.*by an account that no longer exists/u),
 			expect.stringMatching(/^Marked incorrect.*by Ada Admin/u),
 		]);
-	},
-});
-
-export const RemoveIncorrectMark = meta.story({
-	args: { result: ready(markedIncorrect) },
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: "Remove mark" }));
 		const popover = await screen.findByRole("dialog", { name: "Remove the incorrect mark" });
 		await expectSettledVisible(
 			within(popover).getByText(
-				/Feedback that was stopped stays stopped, and nothing is sent again/u,
+				/withdrawn comments get their original words back, and feedback that was never sent can go out/u,
 			),
 		);
 		const reason = within(popover).getByRole("textbox", { name: "Reason" });
-		await userEvent.type(reason, "The router does return the cache's 404.");
+		await userEvent.click(reason);
+		await userEvent.paste("The router does return the cache's 404.");
 		await userEvent.click(within(popover).getByRole("button", { name: "Remove mark" }));
 		await expect(args.onRemoveMark).toHaveBeenCalledWith(
 			"mark-2",
 			"The router does return the cache's 404.",
 		);
+		await waitFor(async () => expect(screen.queryByRole("textbox", { name: "Reason" })).toBeNull());
 	},
 });
 
@@ -591,7 +530,8 @@ export const MarkedAccepted = meta.story({
 		const popover = await screen.findByRole("dialog", { name: "Remove the accepted mark" });
 		const reason = within(popover).getByRole("textbox", { name: "Reason" });
 		await expectSettledVisible(reason);
-		await userEvent.type(reason, "Accepted by mistake.");
+		await userEvent.click(reason);
+		await userEvent.paste("Accepted by mistake.");
 		await userEvent.click(within(popover).getByRole("button", { name: "Remove mark" }));
 		await expect(args.onRemoveMark).toHaveBeenCalledWith("mark-3", "Accepted by mistake.");
 	},
@@ -827,17 +767,5 @@ export const WithItsFeedback = meta.story({
 		// The withdrawn ready piece names its withdrawal in its outcome, so only the delivered one gets the flag.
 		await expect(list.getAllByText(FEEDBACK_DECISION_DEFS.WITHDRAW.label)).toHaveLength(1);
 		await expect(list.queryByText("Ready for conversation")).toBeNull();
-	},
-});
-
-/** A result whose record lists no feedback has no feedback section, and claims none. */
-export const WithoutFeedback = meta.story({
-	args: { result: ready({ ...reviewResultDetail, feedback: [] }) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: "Feedback", level: 4 })).toBeNull();
-		await expect(
-			panel.queryByRole("list", { name: "Feedback written from this observation" }),
-		).toBeNull();
 	},
 });

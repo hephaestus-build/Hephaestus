@@ -28,32 +28,44 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(value = "SELECT NOT " + RestoreBarrier.DOWN, nativeQuery = true)
     boolean isUp();
 
+    /** Locks the barrier row only if it was raised at {@code heldSince} and lifted at {@code liftedAt}. */
+    @WorkspaceAgnostic("Locks the instance's one barrier row")
+    @Query(value = """
+            SELECT count(*) FROM (SELECT 1 FROM restore_barrier
+             WHERE id = 1 AND held_since = :heldSince AND lifted_at = :liftedAt FOR UPDATE) b
+            """, nativeQuery = true)
+    int lockIfLifted(@Param("heldSince") Instant heldSince, @Param("liftedAt") Instant liftedAt);
+
     /** Raises the barrier now, also over a barrier that a backup restored up. Returns the barrier's time. */
     @WorkspaceAgnostic("Writes the instance's one barrier row")
     @Query(value = """
-            INSERT INTO restore_barrier (id, held_since) VALUES (1, clock_timestamp())
-            ON CONFLICT (id) DO UPDATE SET held_since = clock_timestamp(), lifted_at = NULL, lift_counts = NULL
+            INSERT INTO restore_barrier (id, held_since, raised_for_restore_point)
+            VALUES (1, clock_timestamp(), :raisedForRestorePoint)
+            ON CONFLICT (id) DO UPDATE SET held_since = clock_timestamp(), lifted_at = NULL, lift_counts = NULL,
+                raised_for_restore_point = EXCLUDED.raised_for_restore_point
             RETURNING held_since
             """, nativeQuery = true)
-    Instant raise();
+    Instant raise(@Param("raisedForRestorePoint") @Nullable Instant raisedForRestorePoint);
 
     /**
      * Gives every live action the barrier and its first outcome, replacing an older barrier's. A row that this build
      * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
      * decoding test is NULL, not false, so it counts as undecodable explicitly. It locks the rows in id order, as a
-     * claim does that moves the actions of an account, so the two never wait for each other in a cycle.
+     * claim does that moves the actions of an account, so the two never wait for each other in a cycle. The removal of a
+     * Slack reply repeats, although a reply is checked ({@link ActionKind#restoreScopeRule(Wanted)}).
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
     @Query(
             value = """
             WITH locked AS MATERIALIZED (
-              SELECT id FROM agent_action WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
+              SELECT id, kind IN (:repeat) OR (kind = 'SLACK_POST' AND wanted = 'GONE') AS repeats
+                FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
                    restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
-                     , false) THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
+                     , false) THEN 'NOT_DECODED' WHEN locked.repeats THEN 'REPEATS' ELSE 'PENDING' END,
                    check_after = CASE WHEN COALESCE(\s""" + AgentActionRepository.DECODABLE + """
-                     , false) AND kind NOT IN (:repeat) THEN clock_timestamp() END,
+                     , false) AND NOT locked.repeats THEN clock_timestamp() END,
                    check_leased_until = NULL, check_token = NULL, checks = 0
              FROM locked WHERE agent_action.id = locked.id
             """,
@@ -138,12 +150,16 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
         Instant getLiftedAt();
 
         @Nullable
+        Instant getRaisedForRestorePoint();
+
+        @Nullable
         String getLiftCounts();
     }
 
     @WorkspaceAgnostic("Reads the instance's one barrier row")
     @Query(value = """
-            SELECT held_since AS "heldSince", lifted_at AS "liftedAt", lift_counts::text AS "liftCounts"
+            SELECT held_since AS "heldSince", lifted_at AS "liftedAt",
+                   raised_for_restore_point AS "raisedForRestorePoint", lift_counts::text AS "liftCounts"
               FROM restore_barrier WHERE id = 1
             """, nativeQuery = true)
     Optional<BarrierRow> findBarrier();
@@ -200,14 +216,15 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("Ends one action by its id")
     @Query(value = """
             WITH ended AS (
-              UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', restore_outcome = :outcome,
+              UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', seen = 'UNKNOWN',
+                     restore_outcome = :outcome,
                      restore_reason = CAST(:reason AS text),
                      check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,
                      leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
-               WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+               WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('ADMITTED', 'EXECUTING')
                  AND (CAST(:token AS uuid) IS NULL OR check_token = :token)
                  AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
             """ + AgentActionRepository.ENDED, nativeQuery = true)
     Optional<AgentActionRepository.SettledRow> endUnproven(
             @Param("id") UUID id,
@@ -290,13 +307,13 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("Settles one check by its action and token")
     @Query(value = """
             WITH ended AS (
-              UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', restore_outcome = 'FOUND',
+              UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', seen = wanted, restore_outcome = 'FOUND',
                      readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref), check_after = NULL,
                      check_leased_until = NULL, check_token = NULL, payload = NULL, leased_until = NULL,
                      ended_at = clock_timestamp(), updated_at = clock_timestamp()
                WHERE id = :id AND check_token = :token AND restore_outcome = 'PENDING'
                  AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
             """ + AgentActionRepository.ENDED, nativeQuery = true)
     Optional<AgentActionRepository.SettledRow> found(
             @Param("id") UUID id, @Param("token") UUID token, @Param("ref") @Nullable String readbackRef);

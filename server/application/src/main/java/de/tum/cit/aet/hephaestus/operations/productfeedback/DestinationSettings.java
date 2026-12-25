@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import java.util.ArrayList;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** Reads the destination singleton; before an operator saves one, nothing is configured. */
@@ -10,9 +12,15 @@ import org.springframework.stereotype.Component;
 public class DestinationSettings {
     private final ProductFeedbackDestinationRepository repository;
 
-    /** The instance's private destination cannot be a workspace source. */
-    public boolean excludesRepository(String nameWithOwner) {
-        return nameWithOwner.equalsIgnoreCase(current().getPrivateRepository());
+    /** @param nativeId GitHub's ID, or null while it is not known */
+    public record PrivateRepository(
+            String nameWithOwner, @Nullable Long nativeId) {}
+
+    /** The instance's private destination, which cannot be a workspace source. */
+    public Optional<PrivateRepository> privateRepository() {
+        ProductFeedbackDestination destination = current();
+        return Optional.ofNullable(destination.getPrivateRepository())
+                .map(name -> new PrivateRepository(name, destination.getPrivateRepositoryNativeId()));
     }
 
     ProductFeedbackDestination current() {

@@ -269,5 +269,10 @@ public class HephaestusJwtIssuer {
      * The freshly-minted token. {@link #value()} is what goes into the cookie; {@link #jti()}
      * is exposed so callers can correlate audit rows.
      */
-    public record Token(String value, UUID jti, Instant expiresAt) {}
+    public record Token(String value, UUID jti, Instant expiresAt) {
+        @Override
+        public String toString() {
+            return "Token[value=***, jti=" + jti + ", expiresAt=" + expiresAt + "]";
+        }
+    }
 }

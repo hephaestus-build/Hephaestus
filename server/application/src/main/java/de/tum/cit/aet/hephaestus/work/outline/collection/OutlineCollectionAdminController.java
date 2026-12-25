@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -19,6 +21,7 @@ import java.net.URI;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -51,6 +54,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 @Validated
 @Tag(name = "Outline collections", description = "Per-workspace Outline collection mirroring control plane")
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an admin of this workspace",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class OutlineCollectionAdminController {
 
     private final OutlineCollectionAdminService adminService;
@@ -74,11 +81,12 @@ public class OutlineCollectionAdminController {
         return ResponseEntity.ok(adminService.listCollections(workspace.id()));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/candidates")
     @Operation(
             operationId = "listOutlineCollectionCandidates",
             summary = "List the Outline collections available to mirror (live proxy; doubles as connectivity probe)",
-            description = "Proxies Outline's collections.list with the stored token under a bounded interactive page "
+            description = "Proxies Outline's collections.list with the stored API key under a bounded interactive page "
                     + "budget. Served with Cache-Control: no-store — the live upstream view must not be cached.")
     @ApiResponse(responseCode = "200", description = "Candidate collections returned (Cache-Control: no-store)")
     @ApiResponse(
@@ -101,6 +109,7 @@ public class OutlineCollectionAdminController {
                 .body(adminService.listCandidates(workspace.id()));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Operation(
             operationId = "registerOutlineCollection",
@@ -109,6 +118,19 @@ public class OutlineCollectionAdminController {
             responseCode = "201",
             description = "Collection registered; the Location header points at the collection resource")
     @ApiResponse(responseCode = "200", description = "Collection was already registered (idempotent repeat)")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The collection ID is absent or not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "502",
+            description = "The Outline server could not be reached or answered with an error",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description =
+                    "Outline limited the request rate. The Retry-After header carries the seconds to wait before retrying.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "The workspace has no ACTIVE Outline connection",
@@ -145,10 +167,18 @@ public class OutlineCollectionAdminController {
                     + "requesting the current state is an idempotent no-op.")
     @ApiResponse(responseCode = "200", description = "Collection state after the transition returned")
     @ApiResponse(
+            responseCode = "400",
+            description = "The target state is absent or not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
             responseCode = "404",
             description =
                     "The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection",
             content = @Content(schema = @Schema(hidden = true)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The collection was deleted in Outline",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @AuditExempt(
             reason =
                     "which collections are mirrored is ingestion scope, not a control that gates delivery; not recorded")
@@ -156,7 +186,8 @@ public class OutlineCollectionAdminController {
             WorkspaceContext workspace,
             @PathVariable String collectionId,
             @Valid @RequestBody UpdateOutlineCollectionStateRequestDTO request) {
-        return ResponseEntity.ok(adminService.updateState(workspace.id(), collectionId, request.state()));
+        return ResponseEntity.ok(adminService.updateState(
+                workspace.id(), collectionId, request.state().mirrorState()));
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the collection again, and the next sync restores it")

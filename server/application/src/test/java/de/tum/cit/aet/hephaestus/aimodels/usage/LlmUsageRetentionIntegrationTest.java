@@ -7,8 +7,11 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +47,22 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
+    void keepsOnlyCurrentMonthInstanceCallsWhenTheCutoffFallsWithinTheMonth() {
+        Instant start =
+                LlmBudgetService.MonthWindow.of(YearMonth.now(ZoneOffset.UTC)).from();
+        var previous = event(null, start.minusSeconds(1));
+        var current = event(null, start);
+        var workspaceCall = event(workspace("usage-retention-installation"), start);
+        repository.saveAllAndFlush(List.of(previous, current, workspaceCall));
+
+        deleteExpired(start.plusSeconds(1), 500);
+
+        assertThat(repository.findAllById(List.of(previous.getId(), current.getId(), workspaceCall.getId())))
+                .extracting(LlmUsageEvent::getId)
+                .containsExactly(current.getId());
+    }
+
+    @Test
     void deletesNoMoreThanOneBatchPerCall() {
         Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
         Workspace workspace = workspace("usage-retention-batched");
@@ -67,13 +86,19 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
         return createWorkspace(slug, "Usage retention", slug + "-org", AccountType.ORG, owner);
     }
 
-    private LlmUsageEvent event(Workspace workspace, Instant occurredAt) {
+    private LlmUsageEvent event(@Nullable Workspace workspace, Instant occurredAt) {
         LlmUsageEvent event = new LlmUsageEvent();
         event.setId(UUID.randomUUID());
-        event.setWorkspaceId(workspace.getId());
-        event.setJobType("PRACTICE_REVIEW");
         event.setSourceId(UUID.randomUUID());
-        event.setSourceType(UsageSourceType.REVIEW_JOB);
+        if (workspace == null) {
+            event.setJobType("MODEL_CAPABILITY_PROBE");
+            event.setSourceType(UsageSourceType.PROBE);
+            event.setSettleAfter(occurredAt.plusSeconds(60));
+        } else {
+            event.setWorkspaceId(workspace.getId());
+            event.setJobType("PRACTICE_REVIEW");
+            event.setSourceType(UsageSourceType.REVIEW_JOB);
+        }
         event.setOccurredAt(occurredAt);
         event.setStartedAt(event.getOccurredAt());
         return event;

@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Ve
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,9 +13,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.graphql.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -26,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -43,7 +47,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.ClientGraphQlRequest;
@@ -96,10 +99,9 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    /** The application's GitLab GraphQL client, with the codecs and filters production builds. */
+    /** Brings the codecs of the application. */
     @Autowired
-    @Qualifier("gitLabGraphQlClient")
-    private HttpGraphQlClient productionGraphQlClient;
+    private WebClient.Builder applicationWebClients;
 
     @Autowired
     private JsonMapper applicationJsonMapper;
@@ -148,7 +150,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         assertUnrelatedLink();
 
         clients = mock(GitLabGraphQlClientProvider.class);
-        when(clients.forScope(scopeId)).thenReturn(gitLabClient());
+        when(clients.forScope(eq(scopeId), any())).thenReturn(gitLabClient());
         service = new GitLabSubIssueSyncService(
                 issues,
                 repositories,
@@ -161,7 +163,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepReportedProjectParentWhenItsIidCollidesWithALocalIssue() {
         var parentProjectPath = "team/parent-" + UUID.randomUUID();
-        var parentRepository = repository(repository.getProvider(), 3, parentProjectPath);
+        var parentRepository =
+                repository(providers.findById(repository.getProviderId()).orElseThrow(), 3, parentProjectPath);
         var reportedParent = issue(parentRepository, 6, 1, null);
         existingChild.setParentIssue(reportedParent);
         issues.save(existingChild);
@@ -201,7 +204,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldResolveParentUnderCurrentProviderWhenAnotherProviderHasTheSameProjectPathAndIid() {
         var parentProjectPath = "team/shared-parent-" + UUID.randomUUID();
-        var parentRepository = repository(repository.getProvider(), 3, parentProjectPath);
+        var parentRepository =
+                repository(providers.findById(repository.getProviderId()).orElseThrow(), 3, parentProjectPath);
         var reportedParent = issue(parentRepository, 6, 7, null);
         var otherProvider = providers.save(new IdentityProvider(
                 IdentityProviderType.GITLAB, "https://" + UUID.randomUUID() + ".gitlab.example.test"));
@@ -232,7 +236,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         assertThat(incomplete).isEqualTo(SyncResult.abortedError(1));
         assertUnrelatedLink();
 
-        var parentRepository = repository(repository.getProvider(), 3, parentProjectPath);
+        var parentRepository =
+                repository(providers.findById(repository.getProviderId()).orElseThrow(), 3, parentProjectPath);
         var reportedParent = issue(parentRepository, 6, 1, null);
         answers.add(page(3, false, null, node(1, null, true), node(2, 1, parentProjectPath), node(3, 1)));
 
@@ -479,7 +484,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveStoredParentAndCompleteWhenProductionGraphQlCodecsReadExplicitlyAbsentParents() {
-        when(clients.forScope(scopeId)).thenReturn(productionCodecClient());
+        var client = productionCodecClient();
+        when(clients.forScope(eq(scopeId), any())).thenReturn(client);
         answers.add(page(3, false, null, node(1, null, true), node(2, null), node(3, null)));
 
         var result = sync();
@@ -508,7 +514,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                         + "\"hasChildren\":false}"
             })
     void shouldPreserveStoredParentAndAbortWhenProductionGraphQlCodecsReadAnUnconfirmedAbsence(String hierarchy) {
-        when(clients.forScope(scopeId)).thenReturn(productionCodecClient());
+        var client = productionCodecClient();
+        when(clients.forScope(eq(scopeId), any())).thenReturn(client);
         answers.add(page(3, false, null, node(1, null, true), """
                 {"iid":"2","widgets":[%s]}
                 """.formatted(hierarchy), node(3, null)));
@@ -556,7 +563,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         var created = new Repository();
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         created.setNativeId(nativeId);
         created.setName(path.substring(path.lastIndexOf('/') + 1));
         created.setNameWithOwner(path);
@@ -568,7 +575,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private Issue issue(Repository repo, long nativeId, int iid, @Nullable Issue parentIssue) {
         var created = new Issue();
-        created.setProvider(repo.getProvider());
+        created.setProviderId(repo.getProviderId());
         created.setNativeId(nativeId);
         created.setRepository(repo);
         created.setNumber(iid);
@@ -625,14 +632,16 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The application's GitLab GraphQL client, answered by the supplied pages. A last filter returns the page in place
-     * of the connector, so nothing leaves the test, and the exchange strategies keep the codecs the application builds.
+     * The application's GitLab client, answered by the supplied pages. They replace the connector, so nothing leaves the
+     * test, and the client keeps the codecs that the application builds.
      */
     private HttpGraphQlClient productionCodecClient() {
-        return productionGraphQlClient
+        var gitlab = GitLabCallsFixture.over(
+                GitLabCallsFixture.connected(scopeId, "https://gitlab.example.test", "synthetic-token"),
+                () -> applicationWebClients.clone().exchangeFunction(request -> Mono.fromSupplier(this::answer)));
+        return new GitLabGraphQlClientProvider(gitlab)
+                .forScope(scopeId, Duration.ofSeconds(5))
                 .mutate()
-                .url("https://gitlab.example.test/api/graphql")
-                .webClient(builder -> builder.filter((request, next) -> Mono.just(answer())))
                 .interceptor(recordRequest())
                 .build();
     }

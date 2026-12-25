@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
@@ -27,8 +28,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -68,14 +69,14 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     private AdminBootstrapPolicy adminBootstrapPolicy;
     private LoginProviderRepository loginProviderRepository;
     private GitProviderRegistry gitProviderRegistry;
-    private final PersonDataWriteFence writeFence = mock(PersonDataWriteFence.class);
+    private final Removals removals = mock(Removals.class);
     private final PeopleRegistryService people = mock(PeopleRegistryService.class);
     private AccountProvisioningService service;
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
     @BeforeEach
     void setUp() {
-        lenient().when(writeFence.holdForWrite(any())).thenReturn(true);
+        lenient().when(removals.holdForWrite(any())).thenReturn(true);
         accountRepository = mock(AccountRepository.class);
         lenient().when(accountRepository.lockStatusForUpdate(anyLong())).thenReturn(Optional.of("ACTIVE"));
         identityRepository = mock(IdentityRepository.class);
@@ -109,7 +110,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 adminBootstrapPolicy,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 events,
-                writeFence,
+                removals,
                 people,
                 AuthPropertiesFixture.defaults());
         ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
@@ -186,7 +187,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void outlineLink_withFlatTeamId_bindsToCurrentAccountWithTeamKey() {
+    void outlineLink_withFlatTeamId_bindsToCurrentAccountWithProviderTeamId() {
         useOutlineProvider();
         afterVerifiedClaim("0aa1bb2c-user", "9ff8ee7d-team");
         OAuth2User outlinePrincipal = new DefaultOAuth2User(
@@ -202,7 +203,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         ArgumentCaptor<Identity> saved = ArgumentCaptor.forClass(Identity.class);
         verify(identityRepository).save(saved.capture());
         assertThat(saved.getValue().getProviderUserKey()).isEqualTo("0aa1bb2c-user");
-        assertThat(saved.getValue().getTeamKey()).isEqualTo("9ff8ee7d-team");
+        assertThat(saved.getValue().getProviderTeamId()).isEqualTo("9ff8ee7d-team");
         assertThat(saved.getValue().getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
     }
 
@@ -279,7 +280,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         var identity = linkOn(accountWithId(42L));
         identity.setId(17L);
         identity.setProviderUserKey(subject);
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         when(people.ensureHuman(any(), any())).thenReturn(new HumanAccount.Ensured(52L));
         when(accountRepository.findById(42L)).thenReturn(Optional.of(identity.getAccount()));
         when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq(subject), any()))
@@ -384,7 +385,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
         service.resolveOrProvision("github", "777", principal(), AuthIntentCookie.Intent.login(null, null));
 
-        verify(gitProviderRegistry, never()).actor(anyLong());
+        verify(gitProviderRegistry, never()).actors(any());
         verify(gitProviderRegistry, never()).accountActors(anyLong());
     }
 
@@ -471,7 +472,10 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("authenticated account binding");
 
-        verifyNoInteractions(people, identityRepository);
+        verifyNoInteractions(people);
+        // The key is the only thing that the refusal takes.
+        verify(identityRepository).lockOwnership(any(), any(), any());
+        verifyNoMoreInteractions(identityRepository);
         verify(accountRepository, never()).save(any());
     }
 
@@ -484,7 +488,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         when(loginProviderRepository.findByRegistrationId("figma")).thenReturn(Optional.of(provider));
         when(gitProviderRegistry.findProviderId("FIGMA", "https://figma.example"))
                 .thenReturn(Optional.of(PROVIDER_ID));
-        when(writeFence.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
                 .thenReturn(false);
         assertThatThrownBy(() ->
                         service.resolveOrProvision("figma", "42", principal(), AuthIntentCookie.Intent.link(42L, null)))
@@ -502,7 +506,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
     @Test
     void erasedProviderIdentity_cannotCreateAnotherAccountOrAttachANewLink() {
-        when(writeFence.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
                 .thenReturn(false);
         assertThatThrownBy(() -> service.resolveOrProvision("github", "42", mock(OAuth2User.class), null))
                 .isInstanceOf(OAuth2AuthenticationException.class);

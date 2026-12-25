@@ -23,7 +23,7 @@ public class AccountJitCreator {
 
     @Transactional
     public Account create(Account account, Identity link) {
-        var key = PersonIdentity.of(link.getProviderId(), link.getProviderUserKey(), link.getTeamKey());
+        var key = PersonIdentity.of(link.getProviderId(), link.getProviderUserKey(), link.getProviderTeamId());
         long id = people.ensureHuman(key, account.getDisplayName()).requireAccountId();
         var saved = accountRepository.findById(id).orElseThrow();
         boolean unclaimed = saved.getStatus() == Account.Status.UNCLAIMED;

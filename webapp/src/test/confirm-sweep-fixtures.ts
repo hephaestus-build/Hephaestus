@@ -3,8 +3,11 @@ import { HttpResponse, http } from "msw";
 import type {
 	AccountAiChoice,
 	ActivityCounts,
+	ActivityWork,
+	ActivityWorkList,
 	ConsentStatus,
 	IdentityView,
+	MentoringPlan,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
@@ -23,7 +26,7 @@ import type {
 	TeamVersion,
 	TeamVersionContent,
 	FeedbackModeRollup,
-	GitHubInstallationRequest,
+	GitHubInstallation,
 	IntegrationCatalogEntry,
 	ModelAssignment,
 	PublicActivityWorkspaceSettings,
@@ -41,10 +44,17 @@ import type {
 	ReviewResult,
 	ReviewSummary,
 	TeamDecision,
+	WorkspaceProviders,
 } from "@/api/types.gen";
-import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
+import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
-import { receivedShares } from "@/areas/mentor/support-share/fixtures";
+import {
+	DRAFT_PLAN,
+	PLAN_SUMMARIES,
+	TIMELINES,
+	VERSIONS,
+} from "@/areas/mentor/admin/plans/fixtures";
+import { OWN_PLAN } from "@/areas/mentor/plans/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -77,12 +87,10 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
 	COMPLETE_REPORT,
-	COMPLETE_SCAN,
+	COMPLETE_REVIEW,
 	ITEM_ENTRIES,
 	PROBLEM_ENTRIES,
-	SCANS,
-	scanDetail,
-} from "@/areas/reviews/admin/practice-scans/fixtures";
+} from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
@@ -148,6 +156,16 @@ export function seedJoinLink(): void {
 	);
 }
 
+export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
+/** One row of each kind: more of them would only repeat the same controls. */
+const SWEPT_PLAN: MentoringPlan = {
+	...DRAFT_PLAN,
+	draft: {
+		...DRAFT_PLAN.draft,
+		milestones: DRAFT_PLAN.draft.milestones?.slice(0, 2),
+		moments: DRAFT_PLAN.draft.moments?.filter(({ key }) => key !== "before-the-talk"),
+	},
+};
 export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
 export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
 export const TEAM_VERSION_ID = "3b000000-0000-4000-8000-000000000001";
@@ -224,16 +242,20 @@ const destinations = {
 
 const installation = {
 	installationId: 11,
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	accountLogin: "acme",
 	receivedAt: CREATED,
 	status: "PENDING",
-} satisfies Wire<GitHubInstallationRequest>;
+	waitsFor: "APPROVAL",
+	joinsWorkspace: false,
+} satisfies Wire<GitHubInstallation>;
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
 	http.get("*/admin/settings", () => HttpResponse.json({ silentModeEngaged: false, etag: '"1"' })),
-	http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: true })),
+	http.get("*/admin/settings/public-activity", () =>
+		HttpResponse.json({ allowed: true, etag: '"1"' }),
+	),
 	http.get("*/admin/settings/public-usage", () =>
 		HttpResponse.json({ allowed: true, withdrawals: [] }),
 	),
@@ -268,12 +290,17 @@ export const instanceHandlers = [
 			],
 		}),
 	),
-	http.get("*/admin/email/status", () => HttpResponse.json({ configured: true })),
+	http.get("*/admin/email/status", () =>
+		HttpResponse.json({ configured: true, waitingForRetry: 0 }),
+	),
 	http.get("*/admin/product-feedback/destinations", () => HttpResponse.json(destinations)),
 	http.get("*/admin/product-feedback/needs-action", () =>
 		HttpResponse.json({ items: [], cleanups: [] }),
 	),
 	http.get("*/admin/github-installations", () => HttpResponse.json([installation])),
+	http.get("*/admin/login-providers/:registrationId/dependent-accounts", () =>
+		HttpResponse.json({ count: 12 }),
+	),
 	http.get("*/admin/login-providers", () =>
 		HttpResponse.json([
 			loginProvider("github", "GitHub", true),
@@ -290,21 +317,23 @@ export const instanceHandlers = [
 	http.get("*/admin/llm/settings", () =>
 		HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 	),
+	http.get("*/admin/llm/new-workspace-budget", () =>
+		HttpResponse.json({ choice: "LIMIT", monthlyBudgetUsd: 50 }),
+	),
 	http.get("*/admin/llm/personal", () => HttpResponse.json({ models: [], etag: '"1"' })),
 	http.get("*/admin/llm/usage", ({ request }) =>
-		HttpResponse.json({
-			month: new URL(request.url).searchParams.get("month") ?? "2026-12",
-			workspaces: [],
-		}),
+		HttpResponse.json(
+			adminUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12", []),
+		),
 	),
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
-	http.get("*/admin/support-shares", () => HttpResponse.json(receivedShares)),
 ];
 
 /**
  * The reader's account, workspace list and role, which every signed-in page reads. The reader owns
  * `acme`, has a passkey, a Slack identity and a product feedback report, and the instance runs research
- * and the weekly digest, so every section of User settings shows its controls.
+ * and the weekly digest, so every section of User settings shows its controls. A workspace can start with
+ * GitHub, or with the GitLab server where the reader has a linked account.
  */
 export const accountHandlers = [
 	http.get("*/workspaces", () =>
@@ -317,6 +346,16 @@ export const accountHandlers = [
 				practicesEnabled: true,
 			}),
 		]),
+	),
+	// Before the page's own `*/workspaces/:workspaceSlug`, which matches this path too.
+	http.get("*/workspaces/providers", () =>
+		HttpResponse.json({
+			creationPolicy: "SELF_SERVICE",
+			available: [
+				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
+				{ kind: "GITLAB", setupUrl: "https://gitlab.lrz.de" },
+			],
+		} satisfies WorkspaceProviders),
 	),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
@@ -418,9 +457,11 @@ export const accountHandlers = [
 					// Off: turning it on writes at once, and turning it off asks first.
 					channelMessagesAllowed: false,
 					activeMonitoredChannelCount: 2,
-					personalContext: { granted: false, termsVersion: 1 },
-					paused: false,
+					// A given grant, so that the page shows its switch.
+					personalContext: { granted: true, termsVersion: 1 },
+					removed: false,
 					slackAccountConnected: true,
+					bindingRevision: "revision-1",
 				},
 			],
 		} satisfies SlackUserPreferences),
@@ -490,7 +531,6 @@ const teamReview = {
 
 const teamReviewDetail = {
 	...teamReview,
-	evidence: [],
 	generatedPaths: null,
 	runtime: null,
 	usage: {
@@ -579,30 +619,27 @@ const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
-		connectable: true,
-		appInstallation: true,
+		nextAction: "SYNC",
+		managedAtProvider: true,
 		credentialsStored: false,
-		connected: true,
 		connectionId: 1,
 		connectionState: "ACTIVE",
 	},
 	{
 		kind: "SLACK",
 		displayName: "Slack",
-		connectable: true,
-		appInstallation: false,
+		nextAction: "SYNC",
+		managedAtProvider: false,
 		credentialsStored: true,
-		connected: true,
 		connectionId: 2,
 		connectionState: "ACTIVE",
 	},
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
-		connectable: true,
-		appInstallation: false,
+		nextAction: "SYNC",
+		managedAtProvider: false,
 		credentialsStored: true,
-		connected: true,
 		connectionId: 3,
 		connectionState: "ACTIVE",
 	},
@@ -626,20 +663,28 @@ const gitLabIntegrations = integrations.map((entry) =>
 				...entry,
 				kind: "GITLAB",
 				displayName: "GitLab",
-				appInstallation: false,
+				managedAtProvider: false,
 				credentialsStored: true,
 			}
 		: entry,
 );
+
+const INTEGRATION_FAMILY: Record<string, string> = {
+	SLACK: "MESSAGING",
+	OUTLINE: "DOCUMENTATION",
+};
 
 const connections = integrations.map(
 	({ kind, displayName, connectionId, connectionState }) =>
 		({
 			id: connectionId,
 			kind,
+			family: INTEGRATION_FAMILY[kind] ?? "SCM",
 			displayName,
 			state: connectionState,
 			createdAt: CREATED,
+			updatedAt: CREATED,
+			etag: '"1"',
 		}) satisfies Wire<ConnectionSummary>,
 );
 
@@ -757,6 +802,12 @@ const publicActivity = {
 } satisfies PublicActivityWorkspaceSettings;
 
 const people = peopleOf(PEOPLE);
+
+/** The answer that the text to copy is made from: opening the dialog reads it. */
+function wholeRange(content: ActivityWork[]): ActivityWorkList {
+	return { content, coverage: people.coverage, from: people.from, to: people.to, tooLong: false };
+}
+
 const quiet = {
 	activeWeeks: 4,
 	comments: 6,
@@ -816,9 +867,12 @@ export function workspaceHandlers() {
 			HttpResponse.json({
 				id: Number(params.connectionId),
 				kind: "GITLAB",
+				family: "SCM",
 				displayName: "GitLab",
 				state: "ACTIVE",
 				createdAt: CREATED,
+				updatedAt: CREATED,
+				etag: '"1"',
 			} satisfies Wire<ConnectionDetail>),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json(connections)),
@@ -832,6 +886,7 @@ export function workspaceHandlers() {
 					integrations.find(({ connectionId }) => connectionId === Number(params.connectionId))
 						?.kind ?? "GITHUB",
 				backfillSupported: false,
+				freshness: "NEVER",
 				resourceCounts: { errored: 0, pending: 0, stale: 0, total: 2 },
 			} satisfies Wire<ConnectionSyncStatus>),
 		),
@@ -854,7 +909,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/outline/collections/candidates", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/outline/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>
@@ -911,10 +966,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
-		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practice-repository",
-			() => new HttpResponse(null, { status: 204 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/releases", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
@@ -980,18 +1031,17 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
 			HttpResponse.json(page(reviews)),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/scans", () => HttpResponse.json(page(SCANS))),
-		http.get("*/workspaces/:workspaceSlug/practices/scans/:scanId", () =>
-			HttpResponse.json(scanDetail(COMPLETE_SCAN)),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/scans/:scanId/report", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report", () =>
 			HttpResponse.json(COMPLETE_REPORT),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/scans/:scanId/report/items", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report/items", () =>
 			HttpResponse.json({ content: ITEM_ENTRIES }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/scans/:scanId/report/problems", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report/problems", () =>
 			HttpResponse.json({ content: PROBLEM_ENTRIES }),
+		),
+		http.get(`*/workspaces/:workspaceSlug/practices/reviews/${COMPLETE_REVIEW.id}`, () =>
+			HttpResponse.json(COMPLETE_REVIEW),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId", ({ params }) =>
 			HttpResponse.json(reviewDetail(String(params.reviewId))),
@@ -1058,6 +1108,21 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/mine`, () =>
 			HttpResponse.json([{ id: TEAM_PROJECT_ID, name: "Wayfinding" }]),
 		),
+		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans`, () =>
+			HttpResponse.json([{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
+			HttpResponse.json(PLAN_SUMMARIES),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}`, () =>
+			HttpResponse.json(SWEPT_PLAN),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/preview`, () =>
+			HttpResponse.json({ revision: DRAFT_PLAN.revision, problems: [], timelines: TIMELINES }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
+			HttpResponse.json(VERSIONS),
+		),
 		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects/${TEAM_PROJECT_ID}/join-link`, () =>
 			HttpResponse.json({
 				token: "made-up-token",
@@ -1084,6 +1149,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
 			HttpResponse.json({ content: WORK_LOG }),
 		),
+		http.get("*/workspaces/:workspaceSlug/activity/me/work/list", () =>
+			HttpResponse.json(wholeRange(WORK_LOG)),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(ownActivity)),
 		http.get("*/workspaces/:workspaceSlug/activity/members/:login/open-work", () =>
 			HttpResponse.json(OPEN_WORK),
@@ -1091,6 +1159,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
 			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/work/list", () =>
+			HttpResponse.json(wholeRange(WORKSPACE_WORK_LOG)),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
 			HttpResponse.json({ repositories: REPOSITORIES, teams: TEAMS }),

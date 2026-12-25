@@ -103,6 +103,7 @@ const dangerZoneProps = {
 	deletion: {
 		available: true,
 		deleting: false,
+		solelyOwned: { status: "ready", items: [] },
 		onDelete: fn(),
 		confirmation: {
 			open: false,
@@ -116,11 +117,6 @@ const dangerZoneProps = {
 		},
 	},
 } satisfies SettingsPageProps["dangerZoneProps"];
-
-const supportSharesProps = {
-	state: { status: "ready", shares: [] },
-	onRevoke: fn(),
-} satisfies SettingsPageProps["supportSharesProps"];
 
 const operatorStatementProps = {
 	state: { status: "ready", statement: { name: "Example University", notEmployer: true } },
@@ -137,15 +133,15 @@ const defaultSlackPreferencesProps = {
 			channelMessagesAllowed: true,
 			activeMonitoredChannelCount: 2,
 			personalContext: { granted: false, termsVersion: 1 },
-			paused: false,
+			removed: false,
 			slackAccountConnected: true,
+			bindingRevision: "revision-1",
 		},
 	],
 	isSlackLinked: true,
 	canConnectSlack: true,
 	onConnectSlack: fn(),
 	onToggleChannelMessages: fn(),
-	onGrantPersonalContext: fn(),
 	onRevokePersonalContext: fn(),
 };
 
@@ -174,7 +170,6 @@ export const Default = meta.story({
 		publicActivityProps: defaultPublicActivityProps,
 		linkedAccountsProps: defaultLinkedAccountsProps,
 		slackPreferencesProps: defaultSlackPreferencesProps,
-		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
 	},
@@ -187,7 +182,6 @@ export const Default = meta.story({
 			"Preferences",
 			"Research participation",
 			"Workspaces",
-			"Support shares",
 			"Who runs this server",
 			"Danger zone",
 		]);
@@ -236,7 +230,6 @@ export const AllTogglesDisabled = meta.story({
 		publicActivityProps: defaultPublicActivityProps,
 		linkedAccountsProps: defaultLinkedAccountsProps,
 		slackPreferencesProps: defaultSlackPreferencesProps,
-		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
 	},
@@ -261,7 +254,6 @@ export const Loading = meta.story({
 		publicActivityProps: defaultPublicActivityProps,
 		linkedAccountsProps: defaultLinkedAccountsProps,
 		slackPreferencesProps: defaultSlackPreferencesProps,
-		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
 	},
@@ -321,7 +313,6 @@ export const ResearchHidden = meta.story({
 		publicActivityProps: defaultPublicActivityProps,
 		linkedAccountsProps: defaultLinkedAccountsProps,
 		slackPreferencesProps: defaultSlackPreferencesProps,
-		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
 	},

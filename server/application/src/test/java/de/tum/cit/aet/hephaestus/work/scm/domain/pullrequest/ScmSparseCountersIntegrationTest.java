@@ -133,7 +133,7 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(providerType, "https://scm-" + UUID.randomUUID() + ".example.test"));
         Repository repository = new Repository();
         repository.setNativeId(2001L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repo");
         repository.setNameWithOwner("owner/repo");
         repository.setHtmlUrl("https://scm.example/owner/repo");
