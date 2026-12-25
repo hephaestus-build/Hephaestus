@@ -657,7 +657,14 @@ The reaper treats that transaction's rollback as an expected no-op, without a fa
 Other failures keep their failure signal.
 At the kind's limit, or past its deadline, a run ends.
 A queued run that passes either [time limit](#clocks) ends in the same transaction as its domain row.
-A run whose take-back fails is skipped until the next tick, so it cannot hold back the runs behind it.
+After a failed take-back rolls back, a separate transaction records the first failure, count and next try on the run.
+The write checks the state, lease epoch, failure count and expiry again.
+Two replicas that read the same failure count can schedule only one retry.
+The first wait is 30 seconds. Each failure doubles the wait up to 15 minutes.
+Each replica skips that run until the database clock reaches `reap_retry_at`.
+A new claim, a requeue or an end clears the retry. These retries spend no claim attempts.
+After an hour, [the alert](/admin/alert-rules) gives the first failure time.
+The `agent.run.reaper.failed` record names the run and the next try.
 
 `agent.run.continued` and the `continued` reaper outcome count a committed continuation. The event also names `run.next_id`.
 Each take-back writes one event that names `run.id`, `run.epoch` and `subject.key` ([Log records](/admin/log-records#agent-run-and-outbox-events)).
