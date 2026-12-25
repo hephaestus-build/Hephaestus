@@ -28,6 +28,16 @@ The board says why.
 
 const idOf = (value: Readonly<Record<string, unknown>>, name = "id") => String(value[name]);
 
+const PLAN = {
+	name: "First release",
+	goal: "Ship a first version that others can try.",
+	startsOn: "2027-01-04",
+	endsOn: "2027-02-14",
+	timeZone: "Europe/Berlin",
+	milestones: [{ key: "merged", name: "First change merged", date: "2027-01-15" }],
+	moments: [],
+};
+
 export async function everyRecord() {
 	const base = await reviewedWorkspace();
 	const { place, ids, workspace, review } = base;
@@ -137,6 +147,14 @@ export async function everyRecord() {
 		await owner.json("PUT", `${place}/practices/${slug}/group`, { groupSlug: idOf(group, "slug") });
 	}
 
+	const planned = await made("/admin/mentoring-plans", { draft: PLAN });
+	const plan = idOf(planned);
+	// The reads of a member and of a version answer only for a published plan.
+	await owner.json("PATCH", `${place}/admin/mentoring-plans/${plan}/status`, {
+		revision: planned.revision,
+		status: "PUBLISHED",
+	});
+
 	const reviewSettings = await owner.json("GET", `${place}/practices/review-settings`);
 	const onboarding = await owner.json("GET", `${place}/onboarding/settings`);
 	const draft = `draft-${workspace.id}`;
@@ -170,6 +188,7 @@ export async function everyRecord() {
 		modelConnection: idOf(modelConnection),
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
 		owner: ownerAccount,
+		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(boardPractice),
 		practiceVersion: asString(

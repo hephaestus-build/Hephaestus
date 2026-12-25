@@ -25,6 +25,7 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	WORKSPACE_ROLE: "Workspace role",
 	ACTIVITY_AUTOMATION: "Activity automation",
 	WORKSPACE_FEATURES: "Feature flags",
+	MENTORING_PLAN: "Mentoring plan",
 	TEAM_PROJECT: "Team project",
 	TEAM_WORK_RETENTION: "Team work end",
 	TEAM_PROJECT_WORK_END: "Team project work end",

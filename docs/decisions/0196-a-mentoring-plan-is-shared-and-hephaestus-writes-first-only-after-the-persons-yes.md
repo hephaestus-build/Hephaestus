@@ -5,7 +5,7 @@
 **Authors:** Hephaestus maintainers
 **Supersedes:** [ADR 0168](0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) and [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md)
 
-**Amends:** [ADR 0133](0133-a-check-in-is-an-agreed-contact-with-a-scope.md) decisions 8, 9 and 15 and its update of 2026-11-26, [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md) decisions 3, 4, 9 and 16, [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) decisions 6, 7 and 14
+**Amends:** [ADR 0133](0133-a-check-in-is-an-agreed-contact-with-a-scope.md) decisions 8, 9 and 15 and its update of 2026-11-26, [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md) decisions 3, 4, 9 and 16, [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) decisions 6, 7 and 14, [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) decision 4, [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (COMMITMENTS)
 
 **Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md)
 
@@ -41,7 +41,7 @@ The real constraint is trust. A message that nobody asked for costs more than a 
 
 2\. A milestone has a date, or a number of days after a person joined. A moment is a time around a milestone, or a weekly time.
 
-3\. The document names no person. The people that a plan is for, and the person to ask for help, are stored beside it. Thus, a name can go, and a published version never changes.
+3\. The document names no person. The people that a plan is for, and the person to ask for help, are stored beside it. Thus, a name can go, and a published version never changes. Only admins see who a plan is for. The export of a person's data is the exception: it names each plan that names this person, also a draft.
 
 4\. The keys of milestones and moments stay the same in each version.
 
@@ -102,7 +102,12 @@ A message about a plan is a contact of its own kind. For it, the rules below rep
 - `SpeakFirstTest` fails when Hephaestus may write without a yes, during a pause, in quiet hours, too late, beside an unread message or twice a day.
 - `PlanPreviewTest` fails when the preview differs from that function.
 
-Decisions 3 to 5, 8 to 11, 17 to 21 and the second question of decision 12 are not enforced yet. The pull request that brings each part adds its test.
+- `MentoringPlanRoutesIntegrationTest` fails when a name stays after its person left, or when a new version changes an old one (decision 3). It also fails when a change by an admin adds a message, a task or an unfinished event to the tables where they start, or when an answer to a person names somebody else of the audience.
+- `StoredRefusalDatabaseTest` fails when the database accepts a change of a published version (decision 3).
+
+Decision 3 is enforced. Of decision 5, the routes let only an admin publish, and no MCP tool for plans exists yet. Of decision 11, no route holds an answer or a change of a person yet.
+
+Decisions 4, 8 to 11, 17 to 21, the MCP part of decision 5 and the second question of decision 12 are not enforced yet. The pull request that brings each part adds its test.
 
 ## Revisit trigger
 

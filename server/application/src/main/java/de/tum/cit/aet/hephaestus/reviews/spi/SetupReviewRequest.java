@@ -28,7 +28,8 @@ public record SetupReviewRequest(long workspaceId, UUID setupId, ReviewedItem it
 
     /**
      * The key of a member's private review of a version that they captured: one review for each version and set of
-     * practice versions, and a new one after each review of them that failed or stopped partway ({@code retries}).
+     * practice versions, and a new one after each review of them that failed, stopped partway or was cancelled
+     * ({@code retries}).
      */
     public static UUID privateKey(UUID versionId, String practiceVersions, long retries) {
         return nameBased(versionId, "private/" + practiceVersions + "/" + retries);

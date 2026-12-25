@@ -638,6 +638,7 @@ class CascadeTableTest extends BaseUnitTest {
     static final Set<String> STORE_ROWS = Set.of(
             "PostgreSQL GitHub App installations",
             "PostgreSQL MCP client grants",
+            "PostgreSQL Mentoring Plans",
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
             "PostgreSQL Slack mirror",
@@ -781,6 +782,7 @@ class CascadeTableTest extends BaseUnitTest {
             "mentor_place",
             "mentor_request",
             "mentor_source",
+            "mentoring_plan_person",
             "milestone",
             "notification_subscription",
             "oauth_state_nonce",

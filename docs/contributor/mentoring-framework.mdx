@@ -165,7 +165,7 @@ Each concept links to the one entry that defines it.
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
 | [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | The composition run exists. The composer of one work place is built in part, off. |
-| [Mentoring Plan](#mentoring-plans) | The document, its check and its preview exist. Nothing uses them yet. |
+| [Mentoring Plan](#mentoring-plans) | The routes for admins and for the people of a plan exist. No page and no message uses them yet. |
 
 ### The trust commitments
 
@@ -615,12 +615,16 @@ Hephaestus infers no goal, assigns no owner and declares no agreement.
 
 A Mentoring Plan says what people work toward, and when Hephaestus may help.
 [ADR 0196](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) decides it.
-Today the code has the document, its check and its preview. No page, route or message uses them yet.
+Today the server keeps plans, and its routes show, publish and withdraw them. No page and no message uses them yet.
 
 - A plan has a start, an end, milestones and moments. It is optional.
-- A milestone has a date, or a number of days after a person joined.
+- A milestone has a date, or a number of days after a person joined. A person who leaves the workspace and comes back keeps their first joining date.
 - A moment is a time around a milestone, or a weekly time.
-- An admin publishes a plan in the app. That contacts nobody.
+- An admin publishes a plan in the app, for the whole workspace or for named people. That contacts nobody.
+- People see the published version. It never changes. An admin changes the draft, and publishes it as the next version.
+- The audience and the contact of a plan are not part of its draft. A change of them counts at once.
+- In the app and the API, only admins see who a plan is for. The export of a person's data also lists the plans that name this person, drafts included.
+- While a plan is published, its contact sees it. They can take their own name off.
 - A person can mark a milestone as done, leave it out, or move it some days later. This changes only the help of Hephaestus for this person.
 - Hephaestus writes first only to a person who said yes to that plan.
 
@@ -669,7 +673,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 | Personal goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists on **Our work**. No review or answer reads it. |
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team project | ADR 0162 decision 2 | Not built, and after January (ADR 0162, update of 2026-11-27) |
 | Team decision | What a team will try about one problem | The member who records it | The team project | ADR 0165 decision 8 | Built, off |
-| Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | The plan has its document and preview. Nothing uses them yet |
+| Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | Admins can publish a plan through its routes. No page or message uses it yet |
 | Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
 | Observation | What a review found in one version of the work | Practice Review | The review | ADR 0085 | Exists |
 
@@ -826,7 +830,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
 | Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |
 | Goal revisits | Not built | [#5255](https://github.com/hephaestus-build/Hephaestus/issues/5255) |
-| Mentoring Plans | The document, its check and its preview. Nothing uses them yet | ADR 0196 |
+| Mentoring Plans | Built in part: the routes for admins and for the people of a plan. No page and no message uses them yet | ADR 0196, `MentoringPlanController`, `OwnMentoringPlanController` |
 
 ## Research use
 

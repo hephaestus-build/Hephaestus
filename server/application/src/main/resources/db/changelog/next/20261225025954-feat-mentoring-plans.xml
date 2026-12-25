@@ -1,0 +1,442 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798131960000-1" author="hephaestus">
+        <comment>A Mentoring Plan of a workspace (ADR 0196): its draft, who it is for and which version is published. It holds no person.</comment>
+        <createTable tableName="mentoring_plan">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="mentoring_planPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="draft" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revision" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="audience" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="published_version" type="INT"/>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1798131960000-2" author="hephaestus">
+        <comment>What an admin published. A version names no person, so a person can go and no version changes.</comment>
+        <createTable tableName="mentoring_plan_version">
+            <column name="plan_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="mentoring_plan_versionPK"/>
+            </column>
+            <column name="number" type="INT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="mentoring_plan_versionPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="document" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+            <column name="published_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1798131960000-3" author="hephaestus">
+        <comment>The people beside a plan: the named audience, the contact, and who published it last. These rows are the only place of the three tables that names a person.</comment>
+        <createTable tableName="mentoring_plan_person">
+            <column name="plan_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="mentoring_plan_personPK"/>
+            </column>
+            <column name="role" type="VARCHAR(16)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="mentoring_plan_personPK"/>
+            </column>
+            <column name="account_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="mentoring_plan_personPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1798131960000-4" author="hephaestus">
+        <addUniqueConstraint columnNames="id, workspace_id" constraintName="uk_mentoring_plan_workspace" tableName="mentoring_plan"/>
+    </changeSet>
+    <changeSet id="1798131960000-5" author="hephaestus">
+        <createIndex indexName="idx_mentoring_plan_workspace" tableName="mentoring_plan">
+            <column name="workspace_id"/>
+        </createIndex>
+        <createIndex indexName="idx_mentoring_plan_published_version" tableName="mentoring_plan">
+            <column name="id"/>
+            <column name="published_version"/>
+        </createIndex>
+        <createIndex indexName="idx_mentoring_plan_version_plan" tableName="mentoring_plan_version">
+            <column name="plan_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <createIndex indexName="idx_mentoring_plan_person_plan" tableName="mentoring_plan_person">
+            <column name="plan_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <createIndex indexName="idx_mentoring_plan_person_account" tableName="mentoring_plan_person">
+            <column name="account_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798131960000-6" author="hephaestus">
+        <comment>A plan has at most one contact and one last publisher. Only the bound workspace opens the rows. The database refuses each change of a published version.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentoring_plan
+    ADD CONSTRAINT ck_mentoring_plan_draft CHECK (jsonb_typeof(draft) = 'object'),
+    ADD CONSTRAINT ck_mentoring_plan_audience CHECK (audience IN ('WORKSPACE', 'NAMED_PEOPLE')),
+    ADD CONSTRAINT sfk_mentoring_plan_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace(id) ON DELETE CASCADE;
+ALTER TABLE public.mentoring_plan_version
+    ADD CONSTRAINT ck_mentoring_plan_version_document CHECK (jsonb_typeof(document) = 'object'),
+    ADD CONSTRAINT ck_mentoring_plan_version_number CHECK (number > 0),
+    ADD CONSTRAINT sfk_mentoring_plan_version_plan FOREIGN KEY (plan_id, workspace_id)
+        REFERENCES public.mentoring_plan(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE public.mentoring_plan
+    ADD CONSTRAINT sfk_mentoring_plan_published_version FOREIGN KEY (id, published_version)
+        REFERENCES public.mentoring_plan_version(plan_id, number);
+ALTER TABLE public.mentoring_plan_person
+    ADD CONSTRAINT ck_mentoring_plan_person_role CHECK (role IN ('AUDIENCE', 'CONTACT', 'PUBLISHER')),
+    ADD CONSTRAINT sfk_mentoring_plan_person_plan FOREIGN KEY (plan_id, workspace_id)
+        REFERENCES public.mentoring_plan(id, workspace_id) ON DELETE CASCADE,
+    ADD CONSTRAINT sfk_mentoring_plan_person_account FOREIGN KEY (account_id)
+        REFERENCES public.account(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX uk_mentoring_plan_person_one ON public.mentoring_plan_person (plan_id, role)
+    WHERE role IN ('CONTACT', 'PUBLISHER');
+
+ALTER TABLE public.mentoring_plan ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentoring_plan_owner ON public.mentoring_plan TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+ALTER TABLE public.mentoring_plan_version ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentoring_plan_version_owner ON public.mentoring_plan_version TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+ALTER TABLE public.mentoring_plan_person ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentoring_plan_person_owner ON public.mentoring_plan_person TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+CREATE FUNCTION public.guard_mentoring_plan_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'a published plan version never changes' USING ERRCODE = '23514';
+END $$;
+CREATE TRIGGER mentoring_plan_version_immutable AFTER UPDATE ON public.mentoring_plan_version
+    FOR EACH ROW EXECUTE FUNCTION public.guard_mentoring_plan_version();
+        ]]></sql>
+        <rollback>
+            <sql>
+                ALTER TABLE public.mentoring_plan DROP CONSTRAINT sfk_mentoring_plan_published_version;
+                DROP TRIGGER mentoring_plan_version_immutable ON public.mentoring_plan_version;
+                DROP FUNCTION public.guard_mentoring_plan_version();
+                DROP POLICY mentoring_plan_person_owner ON public.mentoring_plan_person;
+                ALTER TABLE public.mentoring_plan_person DISABLE ROW LEVEL SECURITY;
+                DROP POLICY mentoring_plan_version_owner ON public.mentoring_plan_version;
+                ALTER TABLE public.mentoring_plan_version DISABLE ROW LEVEL SECURITY;
+                DROP POLICY mentoring_plan_owner ON public.mentoring_plan;
+                ALTER TABLE public.mentoring_plan DISABLE ROW LEVEL SECURITY;
+                DROP INDEX public.uk_mentoring_plan_person_one;
+                ALTER TABLE public.mentoring_plan_person DROP CONSTRAINT sfk_mentoring_plan_person_account, DROP CONSTRAINT sfk_mentoring_plan_person_plan, DROP CONSTRAINT ck_mentoring_plan_person_role;
+                ALTER TABLE public.mentoring_plan_version DROP CONSTRAINT sfk_mentoring_plan_version_plan, DROP CONSTRAINT ck_mentoring_plan_version_number, DROP CONSTRAINT ck_mentoring_plan_version_document;
+                ALTER TABLE public.mentoring_plan DROP CONSTRAINT sfk_mentoring_plan_workspace, DROP CONSTRAINT ck_mentoring_plan_audience, DROP CONSTRAINT ck_mentoring_plan_draft;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798131960000-7" author="hephaestus">
+        <comment>An export or an erasure binds one account and spans workspaces, so it reaches the person's rows through these two functions. Who leaves a workspace is no longer named by its plans; who published stays until the erasure of the person.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.person_mentoring_plans()
+    RETURNS TABLE(plan_id uuid, role text, workspace_id bigint, created_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT p.plan_id, p.role, p.workspace_id, p.created_at
+    FROM public.mentoring_plan_person p WHERE p.account_id = public.current_owner_account()
+$$;
+REVOKE ALL ON FUNCTION public.person_mentoring_plans() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.person_mentoring_plans() TO hephaestus_app;
+
+CREATE FUNCTION public.erase_person_mentoring_plans() RETURNS bigint
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH erased AS (
+        DELETE FROM public.mentoring_plan_person p WHERE p.account_id = public.current_owner_account() RETURNING 1
+    ) SELECT count(*) FROM erased
+$$;
+REVOKE ALL ON FUNCTION public.erase_person_mentoring_plans() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_person_mentoring_plans() TO hephaestus_app;
+
+-- The writer that ends a membership binds no workspace, so without the owner's rights this would delete nothing.
+CREATE FUNCTION public.end_mentoring_plan_names() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    DELETE FROM public.mentoring_plan_person p
+    WHERE p.account_id = NEW.account_id AND p.workspace_id = NEW.workspace_id AND p.role IN ('AUDIENCE', 'CONTACT');
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.end_mentoring_plan_names() FROM PUBLIC;
+CREATE TRIGGER membership_end_mentoring_plan_names AFTER UPDATE OF left_at ON public.membership
+    FOR EACH ROW WHEN (NEW.left_at IS NOT NULL) EXECUTE FUNCTION public.end_mentoring_plan_names();
+        ]]></sql>
+        <rollback>
+            <sql>
+                DROP TRIGGER membership_end_mentoring_plan_names ON public.membership;
+                DROP FUNCTION public.end_mentoring_plan_names();
+                DROP FUNCTION public.erase_person_mentoring_plans();
+                DROP FUNCTION public.person_mentoring_plans();
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798131960000-8" author="hephaestus">
+        <comment>The two admitted rules of person_row_sweep take the plans too: a workspace purge deletes them, and a claimed account takes over the names of the unclaimed account.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)
+    RETURNS integer
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+DECLARE
+    changed integer := 0;
+    counted integer;
+    clash record;
+    absorbed record;
+    admitted boolean;
+    bound timestamp with time zone;
+BEGIN
+    IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
+        -- Hash the supplied and expected MACs before comparing their bytes.
+        SELECT EXISTS (
+            SELECT FROM lifecycle_private.sweep_key k
+            WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+                concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                          pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+                'UTF8'))), 'hex'), 'UTF8'))
+                = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+        ) INTO admitted;
+    END IF;
+    IF rule = 'WORKSPACE_PURGE' THEN
+        -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
+        IF subject_id IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: WORKSPACE_PURGE needs the workspace' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- A personal space is purged only by its owner's erasure, which suspends it first.
+        PERFORM FROM public.workspace w
+        WHERE w.id = subject_id
+          AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
+        FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'person_row_sweep: workspace is unavailable for purge'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        DELETE FROM public.conversation_entry WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation_turn WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- After the feedback, so no delete of feedback keeps another place.
+        DELETE FROM public.feedback_copy_location WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Its versions and its people go with each plan.
+        DELETE FROM public.mentoring_plan WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPIRED_EXPORTS' THEN
+        -- cutoff is now: a ready export past its expiry loses its payload. A cutoff in the future counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_EXPORTS needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call expires at most 100 exports, by expiry and key. Account erasure locks the account before its
+        -- exports, so a busy account is skipped, and so is an export that another transaction holds: the job commits
+        -- each call and calls again, and its next run retries what it skipped (ExportRetentionSweeper). The bound is a
+        -- variable, so the ready-expiry index can range on it.
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
+            WHERE x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
+            ORDER BY x.expires_at, x.id
+            LIMIT 100
+            FOR UPDATE OF x SKIP LOCKED
+            FOR SHARE OF a SKIP LOCKED
+        )
+        UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+        FROM due
+        WHERE x.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+    ELSIF rule = 'ACCOUNT_ABSORB' THEN
+        -- subject_id is the absorbed account and other_id the account that claimed it. Where both have a main
+        -- conversation in a workspace, the absorbed main's entries follow the claiming main's entries, its turns and
+        -- threads move, and it is deleted. Every other conversation of the absorbed account changes owner.
+        IF subject_id IS NULL OR other_id IS NULL OR subject_id = other_id THEN
+            RAISE EXCEPTION 'person_row_sweep: ACCOUNT_ABSORB needs two different accounts'
+                USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
+        -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
+        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id) ORDER BY a.id FOR UPDATE;
+        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.status = 'UNCLAIMED')
+           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
+            RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        FOR clash IN
+            SELECT a.workspace_id, a.id AS absorbed_id, k.id AS kept_id FROM public.conversation a
+            JOIN public.conversation k ON k.workspace_id = a.workspace_id
+                AND k.account_id = other_id AND k.parent_conversation_id IS NULL
+            WHERE a.account_id = subject_id AND a.parent_conversation_id IS NULL
+            ORDER BY a.id
+            FOR UPDATE OF a, k
+        LOOP
+            -- The caller prepares each clash first: it returns a running turn of the absorbed main to the queue, moves
+            -- the absorbed main's queued runs to the claiming main, and erases the absorbed main's summaries, which
+            -- summarize a conversation that no longer exists alone.
+            IF EXISTS (SELECT FROM public.conversation_turn t
+                       WHERE t.conversation_id = clash.absorbed_id AND t.status = 'RUNNING')
+               OR EXISTS (SELECT FROM public.agent_run r
+                          WHERE r.workspace_id = clash.workspace_id AND r.state = 'QUEUED'
+                            AND r.concurrency_key = 'conversation:' || clash.absorbed_id)
+               OR EXISTS (SELECT FROM public.conversation_entry e
+                          WHERE e.conversation_id = clash.absorbed_id AND e.kind = 'SUMMARY' AND e.redacted_at IS NULL) THEN
+                RAISE EXCEPTION 'person_row_sweep: the absorbed conversation % is not prepared', clash.absorbed_id
+                    USING ERRCODE = 'object_not_in_prerequisite_state';
+            END IF;
+            UPDATE public.conversation_entry e SET conversation_id = clash.kept_id, account_id = other_id,
+                seq = top.seq + moved.position
+            FROM (SELECT x.id, row_number() OVER (ORDER BY x.seq) AS position
+                  FROM public.conversation_entry x WHERE x.conversation_id = clash.absorbed_id) moved,
+                 (SELECT COALESCE(max(y.seq), 0) AS seq FROM public.conversation_entry y
+                  WHERE y.conversation_id = clash.kept_id) top
+            WHERE e.id = moved.id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation_turn SET conversation_id = clash.kept_id, account_id = other_id
+            WHERE conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation SET parent_conversation_id = clash.kept_id
+            WHERE parent_conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            SELECT c.slack_team_id, c.slack_user_id, c.slack_channel_id, c.last_activity_at, c.last_read_at
+            INTO absorbed FROM public.conversation c WHERE c.id = clash.absorbed_id;
+            DELETE FROM public.conversation WHERE id = clash.absorbed_id;
+            -- The Slack identity moves with the merge when the claiming main has none, so the DM keeps its conversation.
+            UPDATE public.conversation SET
+                slack_user_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_user_id ELSE slack_user_id END,
+                slack_channel_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_channel_id ELSE slack_channel_id END,
+                slack_team_id = COALESCE(slack_team_id, absorbed.slack_team_id),
+                last_activity_at = GREATEST(last_activity_at, absorbed.last_activity_at),
+                last_read_at = GREATEST(last_read_at, absorbed.last_read_at)
+            WHERE id = clash.kept_id;
+        END LOOP;
+        UPDATE public.conversation SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.feedback_copy_location SET person_account_id = other_id WHERE person_account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Where both accounts have a record of one review, the claiming account's record takes the stronger state.
+        UPDATE public.review_feedback kept SET state = other.state, reason = other.reason, changed_at = other.changed_at
+        FROM public.review_feedback other
+        WHERE kept.account_id = other_id AND other.account_id = subject_id
+          AND other.review_id = kept.review_id AND other.workspace_id = kept.workspace_id
+          AND ((kept.state = 'OPEN' AND other.state <> 'OPEN') OR (kept.state = 'SILENT' AND other.state = 'FEEDBACK'));
+        DELETE FROM public.review_feedback other USING public.review_feedback kept
+        WHERE other.account_id = subject_id AND kept.account_id = other_id
+          AND kept.review_id = other.review_id AND kept.workspace_id = other.workspace_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- A plan that names both accounts keeps the row of the claiming account.
+        DELETE FROM public.mentoring_plan_person p WHERE p.account_id = subject_id
+            AND EXISTS (SELECT FROM public.mentoring_plan_person k
+                        WHERE k.plan_id = p.plan_id AND k.role = p.role AND k.account_id = other_id);
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
+        IF pg_catalog.pg_trigger_depth() = 0 THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+        IF subject_id IS NOT NULL THEN
+            -- Keep publication behind an open source change, but leave export row locks until all source writes finish.
+            PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+                pg_catalog.hashtext('account-export-sources'), pg_catalog.hashtext(CAST(subject_id AS text)) & 63);
+            INSERT INTO lifecycle_private.export_expiry_queue (transaction_id, account_id)
+            VALUES (pg_current_xact_id(), subject_id) ON CONFLICT DO NOTHING;
+        ELSE
+            -- The first deferred trigger drains this transaction's owners.
+            -- See "Account export locks" in docs/contributor/transactions.mdx.
+            WITH owners AS (
+                DELETE FROM lifecycle_private.export_expiry_queue
+                WHERE transaction_id = pg_current_xact_id()
+                RETURNING account_id
+            ), due AS MATERIALIZED (
+                SELECT x.id FROM public.account_export x
+                WHERE x.status = 'READY' AND x.account_id IN (SELECT account_id FROM owners)
+                ORDER BY x.id
+                FOR UPDATE OF x
+            )
+            UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+            FROM due WHERE x.id = due.id;
+            GET DIAGNOSTICS changed = ROW_COUNT;
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'person_row_sweep: unknown rule %', rule USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    RETURN changed;
+END
+$$;
+        ]]></sql>
+        <rollback changeSetId="1798092312000-3" changeSetAuthor="hephaestus"
+                  changeSetPath="db/changelog/next/20261224131550-feat-review-feedback.xml"/>
+    </changeSet>
+    <changeSet id="1798131960000-9" author="hephaestus">
+        <comment>The configuration audit admits a change of a Mentoring Plan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION', 'TEAM_PROJECT_WORK_END', 'PROJECT_SELECTION', 'STOPPED_PROJECT_WORK', 'MENTORING_PLAN')) NOT VALID</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $mentoring_plan_config_audit_event_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE config_audit_event IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM config_audit_event WHERE entity_type = 'MENTORING_PLAN') THEN
+        RAISE EXCEPTION 'The configuration audit holds changes of a Mentoring Plan; keep the check that admits them';
+    END IF;
+    ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION', 'TEAM_PROJECT_WORK_END', 'PROJECT_SELECTION', 'STOPPED_PROJECT_WORK'));
+END
+$mentoring_plan_config_audit_event_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1798131960000-10" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event VALIDATE CONSTRAINT ck_config_audit_event_entity_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

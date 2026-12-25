@@ -161,6 +161,10 @@ BEGIN
         DELETE FROM public.feedback_copy_location WHERE workspace_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
+        -- Its versions and its people go with each plan.
+        DELETE FROM public.mentoring_plan WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
         DELETE FROM public.captured_version WHERE workspace_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
@@ -308,6 +312,15 @@ BEGIN
         UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
+        -- A plan that names both accounts keeps the row of the claiming account.
+        DELETE FROM public.mentoring_plan_person p WHERE p.account_id = subject_id
+            AND EXISTS (SELECT FROM public.mentoring_plan_person k
+                        WHERE k.plan_id = p.plan_id AND k.role = p.role AND k.account_id = other_id);
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
     ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
         IF pg_catalog.pg_trigger_depth() = 0 THEN
             RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
@@ -343,8 +356,8 @@ BEGIN
 END
 $$;
         ]]></sql>
-        <rollback changeSetId="1798092312000-3" changeSetAuthor="hephaestus"
-                  changeSetPath="db/changelog/next/20261224131550-feat-review-feedback.xml"/>
+        <rollback changeSetId="1798131960000-8" changeSetAuthor="hephaestus"
+                  changeSetPath="db/changelog/next/20261225025954-feat-mentoring-plans.xml"/>
     </changeSet>
     <changeSet id="1798132260000-4" author="hephaestus">
         <comment>An account export holds the member's captured work, so a deleted version expires the owner's ready exports.</comment>

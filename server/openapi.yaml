@@ -65,6 +65,9 @@ tags:
   name: LLM Usage
 - description: OAuth endpoints and consent for MCP clients
   name: MCP authorization
+- description: "What people work toward, and when Hephaestus may write first about\
+    \ it"
+  name: Mentoring plans
 - description: The model that serves each purpose in a workspace
   name: Model assignments
 - name: Notification preferences
@@ -9710,6 +9713,691 @@ paths:
       summary: List all activity of the workspace or a team in the range at once
       tags:
       - Activity
+  /workspaces/{workspaceSlug}/admin/mentoring-plans:
+    get:
+      operationId: listMentoringPlans
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MentoringPlanSummary"
+          description: "The plans, the one changed last first"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the Mentoring Plans of the workspace
+      tags:
+      - Mentoring plans
+    post:
+      description: The draft can have problems. Only the admins of the workspace see
+        it.
+      operationId: createMentoringPlan
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMentoringPlanRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlan"
+          description: The new plan
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The draft has a field or a value that a plan does not have,\
+            \ the draft is too long, or the workspace has 100 plans"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Create a Mentoring Plan as a draft
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}:
+    delete:
+      description: "Deletes the draft, every version and every name for good. Withdraw\
+        \ the plan if you want to keep it."
+      operationId: deleteMentoringPlan
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: revision
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: The plan is deleted
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The plan changed since this revision (problem type changed-since-shown),\
+            \ or another change got in the way"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete a Mentoring Plan
+      tags:
+      - Mentoring plans
+    get:
+      operationId: getMentoringPlan
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlan"
+          description: The plan
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a Mentoring Plan with its draft and its problems
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience:
+    put:
+      description: "Belongs to the plan and not to the draft: a change counts at once,\
+        \ also while the plan is published. The list replaces the earlier one. A person\
+        \ who leaves the workspace leaves the list, and does not come back to it by\
+        \ themself."
+      operationId: setMentoringPlanAudience
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetMentoringPlanAudienceRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlan"
+          description: The plan with its new audience
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Somebody on the list is not a current member of the workspace,\
+            \ the list does not fit the audience, or the plan is published and the\
+            \ list is empty"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The plan changed since this revision (problem type changed-since-shown),\
+            \ or another change got in the way"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Choose who a Mentoring Plan is for
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact:
+    delete:
+      description: "Counts at once, also while the plan is published. A plan without\
+        \ a contact stays as it is."
+      operationId: removeMentoringPlanContact
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: revision
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlan"
+          description: The plan without a contact
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The plan changed since this revision (problem type changed-since-shown),\
+            \ or another change got in the way"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Take the contact off a Mentoring Plan
+      tags:
+      - Mentoring plans
+    put:
+      description: "Belongs to the plan and not to the draft: a change counts at once,\
+        \ also while the plan is published. Everybody who sees the plan sees the name\
+        \ of the contact. While the plan is published, the contact sees it and that\
+        \ you named them. They can take their name off."
+      operationId: setMentoringPlanContact
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetMentoringPlanContactRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlan"
+          description: The plan with its new contact
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The body names nobody, or the person is not a current member\
+            \ of the workspace who has signed in"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The plan changed since this revision (problem type changed-since-shown),\
+            \ or another change got in the way"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Choose whom people can ask about a Mentoring Plan
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/draft:
+    put:
+      description: The draft can have problems. People keep the published version
+        until you publish the draft.
+      operationId: saveMentoringPlanDraft
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveMentoringPlanDraftRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlan"
+          description: The plan with the saved draft
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The draft has a field or a value that a plan does not have,\
+            \ or the draft is too long"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The plan changed since this revision (problem type changed-since-shown),\
+            \ or another change got in the way"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save the draft of a Mentoring Plan
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/preview:
+    get:
+      description: "Shows when Hephaestus would write to four invented people, and\
+        \ when it would stay silent and why. It reads no person and calls no model."
+      operationId: previewMentoringPlan
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlanPreview"
+          description: "The preview, or the problems of the draft"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Preview what the draft of a Mentoring Plan would do
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status:
+    patch:
+      description: "PUBLISHED makes the draft the version that people see. If the\
+        \ plan is published already and the draft changed, the draft becomes the next\
+        \ version. WITHDRAWN shows the plan to nobody until you publish it again,\
+        \ and changes nothing if the plan is not published. Neither writes to anybody."
+      operationId: setMentoringPlanStatus
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetMentoringPlanStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlan"
+          description: The plan with its new status
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The draft has problems, the plan is for named people and names\
+            \ nobody, or the status is DRAFT"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The plan changed since this revision (problem type changed-since-shown),\
+            \ or another change got in the way"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Publish or withdraw a Mentoring Plan
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions:
+    get:
+      operationId: listMentoringPlanVersions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MentoringPlanVersionSummary"
+          description: "The versions, the newest first"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such plan
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the published versions of a Mentoring Plan
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions/{number}:
+    get:
+      operationId: getMentoringPlanVersion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringPlanVersion"
+          description: The version. It never changes
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such plan, or the plan has no such version"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a published version of a Mentoring Plan
+      tags:
+      - Mentoring plans
   /workspaces/{workspaceSlug}/admin/team-projects:
     get:
       operationId: listTeamProjects
@@ -14505,6 +15193,132 @@ paths:
       summary: Let the provider decide a member's role again
       tags:
       - membership
+  /workspaces/{workspaceSlug}/mentoring-plans:
+    get:
+      description: "The published plans that are for you or that name you as the person\
+        \ to ask, with your own dates."
+      operationId: listOwnMentoringPlans
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OwnMentoringPlan"
+          description: "The plans, the one that starts first at the top"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the Mentoring Plans that you see
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/mentoring-plans/{planId}:
+    get:
+      operationId: getOwnMentoringPlan
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnMentoringPlan"
+          description: The plan
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No published plan that is for you or names you
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a Mentoring Plan with your own dates
+      tags:
+      - Mentoring plans
+  /workspaces/{workspaceSlug}/mentoring-plans/{planId}/contact:
+    delete:
+      description: Nobody sees you as the person to ask any more. You keep seeing
+        the plan only if it is for you.
+      operationId: leaveMentoringPlanContact
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: "The plan does not name you as the person to ask. This is also\
+            \ the answer for a plan that never did, or that does not exist"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Take your name off a Mentoring Plan
+      tags:
+      - Mentoring plans
   /workspaces/{workspaceSlug}/model-assignments:
     get:
       operationId: listModelAssignments
@@ -24349,6 +25163,32 @@ components:
           pattern: "^[1-9][0-9]*$"
       required:
       - accountId
+    AroundMilestonePlanMoment:
+      allOf:
+      - $ref: "#/components/schemas/PlanMoment"
+      - type: object
+        properties:
+          days:
+            type: number
+            format: decimal
+            description: Days from the milestone. A negative number is before it
+            maximum: 60
+            minimum: -60
+          help:
+            type: string
+            maxLength: 500
+            minLength: 0
+          key:
+            type: string
+            maxLength: 64
+            minLength: 0
+            pattern: "[a-z0-9]+(-[a-z0-9]+)*"
+          milestone:
+            type: string
+            description: The key of the milestone
+          time:
+            type: string
+            example: 09:00
     AskTeamQuestionRequest:
       type: object
       description: A member's question to Hephaestus about a team review. The team
@@ -25403,6 +26243,7 @@ components:
       - WORKSPACE_ROLE
       - ACTIVITY_AUTOMATION
       - WORKSPACE_FEATURES
+      - MENTORING_PLAN
       - TEAM_PROJECT
       - TEAM_WORK_RETENTION
       - TEAM_PROJECT_WORK_END
@@ -26838,6 +27679,13 @@ components:
       - clientSecret
       - registrationId
       - type
+    CreateMentoringPlanRequest:
+      type: object
+      properties:
+        draft:
+          $ref: "#/components/schemas/MentoringPlanDocument"
+      required:
+      - draft
     CreatePracticeGroupRequest:
       type: object
       properties:
@@ -31625,6 +32473,196 @@ components:
       - OWNER
       - ADMIN
       - MEMBER
+    MentoringPlan:
+      type: object
+      description: A Mentoring Plan as the admins of its workspace see it.
+      properties:
+        audience:
+          $ref: "#/components/schemas/PlanAudience"
+        contact:
+          $ref: "#/components/schemas/MentoringPlanPerson"
+          description: The person whom people can ask about the plan
+        draft:
+          $ref: "#/components/schemas/MentoringPlanDocument"
+        id:
+          type: string
+          format: uuid
+        people:
+          type: array
+          description: The people whom the plan is for. Empty when it is for the workspace
+          items:
+            $ref: "#/components/schemas/MentoringPlanPerson"
+        problems:
+          type: array
+          description: What must change in the draft before it can be published
+          items:
+            $ref: "#/components/schemas/MentoringPlanProblem"
+        publishedAt:
+          type: string
+          format: date-time
+          description: When that version was published for the first time
+        publishedBy:
+          $ref: "#/components/schemas/MentoringPlanPerson"
+          description: The admin who published the plan last. Absent after that person
+            is erased
+        publishedVersion:
+          type: integer
+          format: int32
+          description: The version that people see. Absent while the plan is not published
+        revision:
+          type: integer
+          format: int64
+          description: Send it with each change of the plan
+        status:
+          $ref: "#/components/schemas/MentoringPlanStatus"
+        unpublishedChanges:
+          type: boolean
+          description: "True when the draft differs from the newest version, and when\
+            \ there is no version"
+      required:
+      - audience
+      - draft
+      - id
+      - people
+      - problems
+      - revision
+      - status
+      - unpublishedChanges
+    MentoringPlanDocument:
+      type: object
+      description: What a Mentoring Plan says. A draft can leave out each field. A
+        published version has no problems
+      properties:
+        endsOn:
+          type: string
+          example: 2027-02-14
+        goal:
+          type: string
+          maxLength: 2000
+          minLength: 0
+        milestones:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanMilestone"
+          maxItems: 30
+          minItems: 1
+        moments:
+          type: array
+          items:
+            oneOf:
+            - $ref: "#/components/schemas/AroundMilestonePlanMoment"
+            - $ref: "#/components/schemas/WeeklyPlanMoment"
+          maxItems: 20
+          minItems: 0
+        name:
+          type: string
+          maxLength: 120
+          minLength: 0
+        startsOn:
+          type: string
+          example: 2027-01-04
+        timeZone:
+          type: string
+          example: Europe/Berlin
+    MentoringPlanPerson:
+      type: object
+      properties:
+        accountId:
+          type: string
+        name:
+          type: string
+      required:
+      - accountId
+      - name
+    MentoringPlanPreview:
+      type: object
+      properties:
+        problems:
+          type: array
+          description: What must change before the draft can be previewed
+          items:
+            $ref: "#/components/schemas/MentoringPlanProblem"
+        revision:
+          type: integer
+          format: int64
+          description: The revision of the draft that this shows
+        timelines:
+          type: array
+          description: What the plan would do for invented people. Empty while the
+            draft has problems
+          items:
+            $ref: "#/components/schemas/PlanPreviewTimeline"
+      required:
+      - problems
+      - revision
+      - timelines
+    MentoringPlanProblem:
+      type: object
+      properties:
+        field:
+          type: string
+          description: "the place in the document, such as <code>milestones[1].date</code>"
+        message:
+          type: string
+      required:
+      - field
+      - message
+    MentoringPlanStatus:
+      type: string
+      enum:
+      - DRAFT
+      - PUBLISHED
+      - WITHDRAWN
+    MentoringPlanSummary:
+      type: object
+      properties:
+        audience:
+          $ref: "#/components/schemas/PlanAudience"
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The name in the draft. Absent while the draft has none
+        status:
+          $ref: "#/components/schemas/MentoringPlanStatus"
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - audience
+      - id
+      - status
+      - updatedAt
+    MentoringPlanVersion:
+      type: object
+      properties:
+        number:
+          type: integer
+          format: int32
+        plan:
+          $ref: "#/components/schemas/MentoringPlanDocument"
+        publishedAt:
+          type: string
+          format: date-time
+          description: When this version was published for the first time
+      required:
+      - number
+      - plan
+      - publishedAt
+    MentoringPlanVersionSummary:
+      type: object
+      properties:
+        number:
+          type: integer
+          format: int32
+        publishedAt:
+          type: string
+          format: date-time
+          description: When this version was published for the first time
+      required:
+      - number
+      - publishedAt
     ModelAssignment:
       type: object
       description: A workspace's model assignment for one purpose
@@ -32762,6 +33800,45 @@ components:
       - item
       - results
       - review
+    OwnMentoringPlan:
+      type: object
+      description: A published plan as a person sees it. It does not say who the plan
+        is for.
+      properties:
+        contactName:
+          type: string
+          description: The person whom you can ask about the plan
+        dates:
+          type: array
+          description: "Your date for each milestone of the plan, in the order of\
+            \ the plan"
+          items:
+            $ref: "#/components/schemas/OwnMilestoneDate"
+        id:
+          type: string
+          format: uuid
+        plan:
+          $ref: "#/components/schemas/MentoringPlanDocument"
+        youAreContact:
+          type: boolean
+          description: True when you are that person
+      required:
+      - dates
+      - id
+      - plan
+      - youAreContact
+    OwnMilestoneDate:
+      type: object
+      properties:
+        date:
+          type: string
+          example: 2027-01-15
+        milestone:
+          type: string
+          description: The key of the milestone
+      required:
+      - date
+      - milestone
     Owner:
       type: object
       properties:
@@ -33087,6 +34164,90 @@ components:
       - DISABLED
       - PRICE_INCOMPLETE
       - LIMITS_UNKNOWN
+    PlanAudience:
+      type: string
+      enum:
+      - WORKSPACE
+      - NAMED_PEOPLE
+    PlanInventedPerson:
+      type: string
+      enum:
+      - ON_TIME
+      - DONE_EARLY
+      - NEEDS_MORE_TIME
+      - ONLY_WHEN_ASKED
+    PlanMilestone:
+      type: object
+      description: "Something to reach, on a date or some days after a person joined."
+      properties:
+        date:
+          type: string
+          example: 2027-01-15
+        daysAfterJoining:
+          type: number
+          format: decimal
+          maximum: 730
+          minimum: 0
+        key:
+          type: string
+          maxLength: 64
+          minLength: 0
+          pattern: "[a-z0-9]+(-[a-z0-9]+)*"
+        name:
+          type: string
+          maxLength: 120
+          minLength: 0
+    PlanMoment:
+      discriminator:
+        mapping:
+          AROUND_MILESTONE: "#/components/schemas/AroundMilestonePlanMoment"
+          WEEKLY: "#/components/schemas/WeeklyPlanMoment"
+        propertyName: type
+      properties:
+        type:
+          type: string
+      required:
+      - type
+    PlanPreviewStep:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        milestone:
+          type: string
+          description: The key of the milestone that the moment belongs to
+        moment:
+          type: string
+          description: The key of the moment
+        silence:
+          $ref: "#/components/schemas/PlanSilence"
+          description: Why Hephaestus stays silent. Absent when it writes
+      required:
+      - at
+      - moment
+    PlanPreviewTimeline:
+      type: object
+      properties:
+        person:
+          $ref: "#/components/schemas/PlanInventedPerson"
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanPreviewStep"
+      required:
+      - person
+      - steps
+    PlanSilence:
+      type: string
+      enum:
+      - NO_YES
+      - PAUSED
+      - MILESTONE_LEFT_OUT
+      - MILESTONE_DONE
+      - MISSED
+      - UNREAD_MESSAGE
+      - WROTE_TODAY
     PostedCard:
       type: object
       description: The copy is on the work.
@@ -40469,6 +41630,17 @@ components:
         \ not name."
       examples:
       - SERVER
+    SaveMentoringPlanDraftRequest:
+      type: object
+      properties:
+        draft:
+          $ref: "#/components/schemas/MentoringPlanDocument"
+        revision:
+          type: integer
+          format: int64
+      required:
+      - draft
+      - revision
     SavePersonalGoal:
       type: object
       properties:
@@ -40930,6 +42102,51 @@ components:
           type: boolean
       required:
       - hidden
+    SetMentoringPlanAudienceRequest:
+      type: object
+      properties:
+        accountIds:
+          type: array
+          description: Everybody whom the plan is for. Leave it empty for the whole
+            workspace
+          items:
+            type: string
+            pattern: "[1-9][0-9]{0,17}"
+          maxItems: 500
+          minItems: 0
+        audience:
+          $ref: "#/components/schemas/PlanAudience"
+        revision:
+          type: integer
+          format: int64
+      required:
+      - accountIds
+      - audience
+      - revision
+    SetMentoringPlanContactRequest:
+      type: object
+      properties:
+        accountId:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+        revision:
+          type: integer
+          format: int64
+      required:
+      - accountId
+      - revision
+    SetMentoringPlanStatusRequest:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+        status:
+          $ref: "#/components/schemas/MentoringPlanStatus"
+          description: PUBLISHED or WITHDRAWN
+      required:
+      - revision
+      - status
     SetPracticeStateRequest:
       type: object
       description: Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
@@ -43743,6 +44960,33 @@ components:
       - practiceSlug
       - replaced
       - withdrawn
+    WeeklyPlanMoment:
+      allOf:
+      - $ref: "#/components/schemas/PlanMoment"
+      - type: object
+        properties:
+          day:
+            type: string
+            enum:
+            - MONDAY
+            - TUESDAY
+            - WEDNESDAY
+            - THURSDAY
+            - FRIDAY
+            - SATURDAY
+            - SUNDAY
+          help:
+            type: string
+            maxLength: 500
+            minLength: 0
+          key:
+            type: string
+            maxLength: 64
+            minLength: 0
+            pattern: "[a-z0-9]+(-[a-z0-9]+)*"
+          time:
+            type: string
+            example: 09:00
     WithdrawPublicUsage:
       type: object
       description: |-

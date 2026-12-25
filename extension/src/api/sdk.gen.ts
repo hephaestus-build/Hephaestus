@@ -335,6 +335,9 @@ import type {
 	CreateHostPairingData,
 	CreateHostPairingErrors,
 	CreateHostPairingResponses,
+	CreateMentoringPlanData,
+	CreateMentoringPlanErrors,
+	CreateMentoringPlanResponses,
 	CreatePasskeyRecoveryCodesData,
 	CreatePasskeyRecoveryCodesErrors,
 	CreatePasskeyRecoveryCodesResponses,
@@ -380,6 +383,9 @@ import type {
 	DeleteHostCaptureData,
 	DeleteHostCaptureErrors,
 	DeleteHostCaptureResponses,
+	DeleteMentoringPlanData,
+	DeleteMentoringPlanErrors,
+	DeleteMentoringPlanResponses,
 	DeleteOutlineCollectionData,
 	DeleteOutlineCollectionErrors,
 	DeleteOutlineCollectionResponses,
@@ -572,6 +578,12 @@ import type {
 	GetMemberOnboardingSettingsData,
 	GetMemberOnboardingSettingsErrors,
 	GetMemberOnboardingSettingsResponses,
+	GetMentoringPlanData,
+	GetMentoringPlanErrors,
+	GetMentoringPlanResponses,
+	GetMentoringPlanVersionData,
+	GetMentoringPlanVersionErrors,
+	GetMentoringPlanVersionResponses,
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
@@ -608,6 +620,9 @@ import type {
 	GetOwnMembershipData,
 	GetOwnMembershipErrors,
 	GetOwnMembershipResponses,
+	GetOwnMentoringPlanData,
+	GetOwnMentoringPlanErrors,
+	GetOwnMentoringPlanResponses,
 	GetOwnPracticePageFeedbackData,
 	GetOwnPracticePageFeedbackErrors,
 	GetOwnPracticePageFeedbackResponses,
@@ -815,6 +830,9 @@ import type {
 	KeepMyProductFeedbackPrivateData,
 	KeepMyProductFeedbackPrivateErrors,
 	KeepMyProductFeedbackPrivateResponses,
+	LeaveMentoringPlanContactData,
+	LeaveMentoringPlanContactErrors,
+	LeaveMentoringPlanContactResponses,
 	LeaveTeamProjectData,
 	LeaveTeamProjectErrors,
 	LeaveTeamProjectResponses,
@@ -889,6 +907,12 @@ import type {
 	ListMembershipsData,
 	ListMembershipsErrors,
 	ListMembershipsResponses,
+	ListMentoringPlansData,
+	ListMentoringPlansErrors,
+	ListMentoringPlansResponses,
+	ListMentoringPlanVersionsData,
+	ListMentoringPlanVersionsErrors,
+	ListMentoringPlanVersionsResponses,
 	ListModelAssignmentsData,
 	ListModelAssignmentsErrors,
 	ListModelAssignmentsResponses,
@@ -910,6 +934,9 @@ import type {
 	ListOwnItemReviewsData,
 	ListOwnItemReviewsErrors,
 	ListOwnItemReviewsResponses,
+	ListOwnMentoringPlansData,
+	ListOwnMentoringPlansErrors,
+	ListOwnMentoringPlansResponses,
 	ListOwnResultsData,
 	ListOwnResultsErrors,
 	ListOwnResultsResponses,
@@ -1049,6 +1076,9 @@ import type {
 	PreviewHostSubmissionData,
 	PreviewHostSubmissionErrors,
 	PreviewHostSubmissionResponses,
+	PreviewMentoringPlanData,
+	PreviewMentoringPlanErrors,
+	PreviewMentoringPlanResponses,
 	PreviewPracticeAdoptionData,
 	PreviewPracticeAdoptionErrors,
 	PreviewPracticeAdoptionResponses,
@@ -1118,6 +1148,9 @@ import type {
 	RemoveMemberData,
 	RemoveMemberErrors,
 	RemoveMemberResponses,
+	RemoveMentoringPlanContactData,
+	RemoveMentoringPlanContactErrors,
+	RemoveMentoringPlanContactResponses,
 	RemoveModelAssignmentData,
 	RemoveModelAssignmentErrors,
 	RemoveModelAssignmentResponses,
@@ -1226,6 +1259,9 @@ import type {
 	RevokeTeamProjectJoinLinkData,
 	RevokeTeamProjectJoinLinkErrors,
 	RevokeTeamProjectJoinLinkResponses,
+	SaveMentoringPlanDraftData,
+	SaveMentoringPlanDraftErrors,
+	SaveMentoringPlanDraftResponses,
 	SavePersonalGoalData,
 	SavePersonalGoalErrors,
 	SavePersonalGoalResponses,
@@ -1253,6 +1289,15 @@ import type {
 	SetMemberHiddenData,
 	SetMemberHiddenErrors,
 	SetMemberHiddenResponses,
+	SetMentoringPlanAudienceData,
+	SetMentoringPlanAudienceErrors,
+	SetMentoringPlanAudienceResponses,
+	SetMentoringPlanContactData,
+	SetMentoringPlanContactErrors,
+	SetMentoringPlanContactResponses,
+	SetMentoringPlanStatusData,
+	SetMentoringPlanStatusErrors,
+	SetMentoringPlanStatusResponses,
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
@@ -6848,6 +6893,310 @@ export const getActivityWorkList = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the Mentoring Plans of the workspace
+ */
+export const listMentoringPlans = <ThrowOnError extends boolean = false>(
+	options: Options<ListMentoringPlansData, ThrowOnError>,
+): RequestResult<ListMentoringPlansResponses, ListMentoringPlansErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListMentoringPlansResponses,
+		ListMentoringPlansErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans",
+		...options,
+	});
+
+/**
+ * Create a Mentoring Plan as a draft
+ *
+ * The draft can have problems. Only the admins of the workspace see it.
+ */
+export const createMentoringPlan = <ThrowOnError extends boolean = false>(
+	options: Options<CreateMentoringPlanData, ThrowOnError>,
+): RequestResult<CreateMentoringPlanResponses, CreateMentoringPlanErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		CreateMentoringPlanResponses,
+		CreateMentoringPlanErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Delete a Mentoring Plan
+ *
+ * Deletes the draft, every version and every name for good. Withdraw the plan if you want to keep it.
+ */
+export const deleteMentoringPlan = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteMentoringPlanData, ThrowOnError>,
+): RequestResult<DeleteMentoringPlanResponses, DeleteMentoringPlanErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteMentoringPlanResponses,
+		DeleteMentoringPlanErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
+		...options,
+	});
+
+/**
+ * Read a Mentoring Plan with its draft and its problems
+ */
+export const getMentoringPlan = <ThrowOnError extends boolean = false>(
+	options: Options<GetMentoringPlanData, ThrowOnError>,
+): RequestResult<GetMentoringPlanResponses, GetMentoringPlanErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMentoringPlanResponses, GetMentoringPlanErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
+		...options,
+	});
+
+/**
+ * Choose who a Mentoring Plan is for
+ *
+ * Belongs to the plan and not to the draft: a change counts at once, also while the plan is published. The list replaces the earlier one. A person who leaves the workspace leaves the list, and does not come back to it by themself.
+ */
+export const setMentoringPlanAudience = <ThrowOnError extends boolean = false>(
+	options: Options<SetMentoringPlanAudienceData, ThrowOnError>,
+): RequestResult<SetMentoringPlanAudienceResponses, SetMentoringPlanAudienceErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetMentoringPlanAudienceResponses,
+		SetMentoringPlanAudienceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Take the contact off a Mentoring Plan
+ *
+ * Counts at once, also while the plan is published. A plan without a contact stays as it is.
+ */
+export const removeMentoringPlanContact = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveMentoringPlanContactData, ThrowOnError>,
+): RequestResult<
+	RemoveMentoringPlanContactResponses,
+	RemoveMentoringPlanContactErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		RemoveMentoringPlanContactResponses,
+		RemoveMentoringPlanContactErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
+		...options,
+	});
+
+/**
+ * Choose whom people can ask about a Mentoring Plan
+ *
+ * Belongs to the plan and not to the draft: a change counts at once, also while the plan is published. Everybody who sees the plan sees the name of the contact. While the plan is published, the contact sees it and that you named them. They can take their name off.
+ */
+export const setMentoringPlanContact = <ThrowOnError extends boolean = false>(
+	options: Options<SetMentoringPlanContactData, ThrowOnError>,
+): RequestResult<SetMentoringPlanContactResponses, SetMentoringPlanContactErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetMentoringPlanContactResponses,
+		SetMentoringPlanContactErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Save the draft of a Mentoring Plan
+ *
+ * The draft can have problems. People keep the published version until you publish the draft.
+ */
+export const saveMentoringPlanDraft = <ThrowOnError extends boolean = false>(
+	options: Options<SaveMentoringPlanDraftData, ThrowOnError>,
+): RequestResult<SaveMentoringPlanDraftResponses, SaveMentoringPlanDraftErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SaveMentoringPlanDraftResponses,
+		SaveMentoringPlanDraftErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/draft",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Preview what the draft of a Mentoring Plan would do
+ *
+ * Shows when Hephaestus would write to four invented people, and when it would stay silent and why. It reads no person and calls no model.
+ */
+export const previewMentoringPlan = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewMentoringPlanData, ThrowOnError>,
+): RequestResult<PreviewMentoringPlanResponses, PreviewMentoringPlanErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		PreviewMentoringPlanResponses,
+		PreviewMentoringPlanErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/preview",
+		...options,
+	});
+
+/**
+ * Publish or withdraw a Mentoring Plan
+ *
+ * PUBLISHED makes the draft the version that people see. If the plan is published already and the draft changed, the draft becomes the next version. WITHDRAWN shows the plan to nobody until you publish it again, and changes nothing if the plan is not published. Neither writes to anybody.
+ */
+export const setMentoringPlanStatus = <ThrowOnError extends boolean = false>(
+	options: Options<SetMentoringPlanStatusData, ThrowOnError>,
+): RequestResult<SetMentoringPlanStatusResponses, SetMentoringPlanStatusErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		SetMentoringPlanStatusResponses,
+		SetMentoringPlanStatusErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the published versions of a Mentoring Plan
+ */
+export const listMentoringPlanVersions = <ThrowOnError extends boolean = false>(
+	options: Options<ListMentoringPlanVersionsData, ThrowOnError>,
+): RequestResult<
+	ListMentoringPlanVersionsResponses,
+	ListMentoringPlanVersionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListMentoringPlanVersionsResponses,
+		ListMentoringPlanVersionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions",
+		...options,
+	});
+
+/**
+ * Read a published version of a Mentoring Plan
+ */
+export const getMentoringPlanVersion = <ThrowOnError extends boolean = false>(
+	options: Options<GetMentoringPlanVersionData, ThrowOnError>,
+): RequestResult<GetMentoringPlanVersionResponses, GetMentoringPlanVersionErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetMentoringPlanVersionResponses,
+		GetMentoringPlanVersionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions/{number}",
+		...options,
+	});
+
+/**
  * List the workspace's team projects by name
  */
 export const listTeamProjects = <ThrowOnError extends boolean = false>(
@@ -8795,6 +9144,80 @@ export const followProviderRole = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/members/{accountId}/role-override",
+		...options,
+	});
+
+/**
+ * List the Mentoring Plans that you see
+ *
+ * The published plans that are for you or that name you as the person to ask, with your own dates.
+ */
+export const listOwnMentoringPlans = <ThrowOnError extends boolean = false>(
+	options: Options<ListOwnMentoringPlansData, ThrowOnError>,
+): RequestResult<ListOwnMentoringPlansResponses, ListOwnMentoringPlansErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListOwnMentoringPlansResponses,
+		ListOwnMentoringPlansErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-plans",
+		...options,
+	});
+
+/**
+ * Read a Mentoring Plan with your own dates
+ */
+export const getOwnMentoringPlan = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnMentoringPlanData, ThrowOnError>,
+): RequestResult<GetOwnMentoringPlanResponses, GetOwnMentoringPlanErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnMentoringPlanResponses,
+		GetOwnMentoringPlanErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}",
+		...options,
+	});
+
+/**
+ * Take your name off a Mentoring Plan
+ *
+ * Nobody sees you as the person to ask any more. You keep seeing the plan only if it is for you.
+ */
+export const leaveMentoringPlanContact = <ThrowOnError extends boolean = false>(
+	options: Options<LeaveMentoringPlanContactData, ThrowOnError>,
+): RequestResult<
+	LeaveMentoringPlanContactResponses,
+	LeaveMentoringPlanContactErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		LeaveMentoringPlanContactResponses,
+		LeaveMentoringPlanContactErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/contact",
 		...options,
 	});
 

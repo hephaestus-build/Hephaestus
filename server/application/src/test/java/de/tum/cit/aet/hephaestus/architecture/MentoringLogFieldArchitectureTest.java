@@ -144,6 +144,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.http.ProblemDetail",
             "org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate",
             "org.springframework.transaction.PlatformTransactionManager",
+            "org.springframework.web.ErrorResponseException",
             "org.springframework.web.server.ResponseStatusException",
             "tools.jackson.core.JacksonException",
             "tools.jackson.databind.JsonNode",
@@ -182,7 +183,20 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.accounts.audited.Audited",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account$Status",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice",
+            "de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems",
             "de.tum.cit.aet.hephaestus.platform.errors.ProblemType",
+            // A route of a workspace declares its scope, its role and its audit row. An entry of the settings audit is
+            // a
+            // record of the caller, and ConfigAuditSnapshotArchTest checks its fields.
+            "de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt",
+            "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType",
+            "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry",
+            "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort",
+            "de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot",
+            "de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin",
+            "de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly",
+            "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext",
+            "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController",
             // The shared redaction lock accepts only a closed Taker label.
             "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock",
             "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock$Taker",

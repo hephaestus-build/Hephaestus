@@ -255,6 +255,21 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practices/tiles",
                     "The reader's own counts beside a workspace's middle half; no review text (ADR 0125)."),
             Map.entry(
+                    W + "/admin/mentoring-plans/{planId}",
+                    "A Mentoring Plan's draft, for workspace admins; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/preview",
+                    "What a plan's draft would do for invented people; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/versions",
+                    "The versions of a Mentoring Plan; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/versions/{number}",
+                    "One version of a Mentoring Plan; no review content."),
+            Map.entry(
+                    W + "/mentoring-plans/{planId}",
+                    "A published Mentoring Plan and the reader's own dates; no review content."),
+            Map.entry(
                     W + "/slack/channels/{slackChannelId}/consent-events",
                     "A Slack channel's consent events; no review content."));
 
@@ -343,6 +358,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
+            Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
             Map.entry(W + "/passkey-policy", "WorkspacePasskeyPolicyDTO: three flags."),
             Map.entry(W + "/personal-test/echo", "A test controller (testconfig) that echoes the caller's roles."),

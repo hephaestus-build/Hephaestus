@@ -575,6 +575,7 @@ final class PersonErasureAllStoresFixture {
         seedHostPairing(person);
         seedMentor(person);
         seedMentorCheckIn(person);
+        seedMentoringPlanPerson(person);
         seedMentorContactSettings(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
@@ -1365,6 +1366,22 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
                 """, checkIn, person.account());
         seeded.add(new SeededRow("mentor_check_in", Map.of("id", checkIn)));
+    }
+
+    /** A Mentoring Plan that names the person in each role. Row-level security hides the rows from an unbound role. */
+    private void seedMentoringPlanPerson(Subject person) {
+        UUID plan = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentoring_plan(id, workspace_id, draft, revision, audience, created_at, updated_at)
+                VALUES (?, ?, '{}', 1, 'NAMED_PEOPLE', now(), now())
+                """, plan, person.workspace());
+        for (String role : List.of("AUDIENCE", "CONTACT", "PUBLISHER")) {
+            owner.update("""
+                    INSERT INTO mentoring_plan_person(plan_id, role, account_id, workspace_id, created_at)
+                    VALUES (?, ?, ?, ?, now())
+                    """, plan, role, person.account(), person.workspace());
+            seeded.add(new SeededRow("mentoring_plan_person", Map.of("plan_id", plan, "role", role)));
+        }
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */
