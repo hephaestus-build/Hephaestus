@@ -65,6 +65,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             + TeamAudience.FEEDBACK_READABLE + """
         )
         """;
+    /** {@code :filter} is what {@link FeedbackListReadQuery} makes of a {@link FeedbackQueryFilter}. */
     String FILTERED = LOCATED + """
         , requested AS (SELECT CAST(:filter AS jsonb) AS q), filtered AS (
           SELECT f.* FROM located f CROSS JOIN requested
@@ -80,13 +81,10 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
               AND f.delivered_at IS NOT NULL)=CAST(q->>'partlyDelivered' AS boolean))
             AND (q->>'from' IS NULL OR f.created_at>=CAST(q->>'from' AS timestamptz))
             AND (q->>'to' IS NULL OR f.created_at<CAST(q->>'to' AS timestamptz))
-            AND ((q->>'practiceSlug' IS NULL AND q->>'groupSlug' IS NULL) OR EXISTS (
+            AND (q->>'practiceIds' IS NULL OR EXISTS (
               SELECT 1 FROM feedback_basis b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
-              JOIN practice p ON p.id=r.practice_id AND p.workspace_id=r.workspace_id
-              LEFT JOIN practice_group g ON g.id=p.group_id AND g.workspace_id=p.workspace_id
               WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
-                AND (q->>'practiceSlug' IS NULL OR p.slug=q->>'practiceSlug')
-                AND (q->>'groupSlug' IS NULL OR g.slug=q->>'groupSlug')
+                AND q->'practiceIds' @> to_jsonb(r.practice_id)
                 AND\s""" + TeamAudience.STAFF_RESULT + """
             ))
         )

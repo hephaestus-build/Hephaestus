@@ -24,7 +24,7 @@ public class PracticeDrafts {
     /** The slug of each practice, in use or draft, by practice ID. */
     @Transactional(readOnly = true)
     public Map<Long, String> slugs(long workspaceId, Collection<Long> ids) {
-        return practices.findWithDraftsByWorkspaceIdAndIdIn(workspaceId, ids).stream()
+        return practices.findWithDraftsByWorkspaceIdAndIdInOrderBySlugAsc(workspaceId, ids).stream()
                 .collect(Collectors.toMap(Practice::getId, Practice::getSlug));
     }
 }
