@@ -41,6 +41,8 @@ public class FeedbackMarkListener {
     @EventListener
     public void marked(ResultMarkChanged mark) {
         if (mark.kind() != ResultMarkKind.INCORRECT) return;
+        // A replay can arrive after this mark went away or after another one took its place.
+        if (basis.hasIncorrectResults(mark.workspaceId(), List.of(mark.resultId())) == mark.removed()) return;
         var ids = basis.findByWorkspaceIdAndResultId(mark.workspaceId(), mark.resultId()).stream()
                 .map(FeedbackBasis::getFeedbackId)
                 .distinct()

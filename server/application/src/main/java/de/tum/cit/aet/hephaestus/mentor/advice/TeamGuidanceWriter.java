@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.advice.TeamAdviceSourceRepository.Observ
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemLinks;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
@@ -35,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Writes a project team's guidance in the caller's transaction (TEAM-GUIDANCE § 3.2). The checks refuse in this order:
  * no result source, a team that is gone, a source that is not the team's result of the practice at the version it
- * observed, a source whose evidence is gone, then a decision that is not the latest of its chain. A source that is not
+ * observed, an unavailable source, then a decision that is not the latest of its chain. A source that is not
  * the team's result outranks an unavailable one, wherever each stands in the list. A refusal or a stale version writes
  * nothing.
  *
@@ -74,7 +75,13 @@ public class TeamGuidanceWriter implements TeamGuidanceWrites {
 
     @Override
     public Receipt revise(
-            long workspaceId, UUID teamId, long practiceId, String text, long seenVersion, Sources sources) {
+            long workspaceId,
+            UUID teamId,
+            long practiceId,
+            String text,
+            long seenVersion,
+            Sources sources,
+            Map<UUID, Results.Held> held) {
         if (text.isBlank()) throw new IllegalArgumentException("Team guidance needs text");
         var results = sources.results();
         if (new HashSet<>(results.stream()
@@ -94,7 +101,7 @@ public class TeamGuidanceWriter implements TeamGuidanceWrites {
                                 results.stream().map(ResultSource::resultId).toList())
                         .stream()
                         .collect(Collectors.toMap(Observed::id, Function.identity()));
-        var refusal = refusal(workspaceId, teamId, practiceId, results, observed);
+        var refusal = refusal(workspaceId, teamId, practiceId, results, observed, held);
         if (refusal != null) return new Receipt.Refused(refusal);
         if (!decisions
                 .latestDecisions(workspaceId, teamId, sources.decisionRecordIds())
@@ -156,7 +163,12 @@ public class TeamGuidanceWriter implements TeamGuidanceWrites {
 
     /** The first refusal of the sources, or null. */
     private @Nullable Reason refusal(
-            long workspaceId, UUID teamId, long practiceId, List<ResultSource> results, Map<UUID, Observed> observed) {
+            long workspaceId,
+            UUID teamId,
+            long practiceId,
+            List<ResultSource> results,
+            Map<UUID, Observed> observed,
+            Map<UUID, Results.Held> held) {
         var itemRows = items.findAll(
                 workspaceId,
                 observed.values().stream().map(Observed::itemId).distinct().toList());
@@ -181,7 +193,8 @@ public class TeamGuidanceWriter implements TeamGuidanceWrites {
                     || !source.versionId().toString().equals(result.itemVersion())
                     || item == null
                     || item.sourceId() == null) return NOT_A_TEAM_RESULT;
-            if (result.sealed() == null) unavailable = true;
+            var state = held.get(source.resultId());
+            if (result.sealed() == null || state == null || !state.hasUnmarkedText()) unavailable = true;
             refs.add(new SubmittedVersions.Ref(Objects.requireNonNull(item.sourceId()), source.versionId()));
         }
         var states = versions.states(workspaceId, refs);

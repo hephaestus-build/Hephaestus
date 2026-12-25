@@ -19,9 +19,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.Receipt.Written;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.ResultSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.RetireReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.Sources;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
@@ -34,6 +34,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -74,7 +75,7 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
     private SubmittedVersions versions;
 
     @Autowired
-    private ResultRepository results;
+    private Results results;
 
     @Autowired
     private TeamAdvicePersonDataCatalog catalog;
@@ -264,8 +265,8 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         teams.link(course, withProblem, team);
 
         assertRefused(sources(ofOtherTeam), Reason.NOT_A_TEAM_RESULT);
-        Receipt otherPractice =
-                transactions.execute(status -> writer.revise(ws, team, practice + 10_000, TEXT, 0, sources(result)));
+        Receipt otherPractice = transactions.execute(
+                status -> writer.revise(ws, team, practice + 10_000, TEXT, 0, sources(result), Map.of()));
         assertThat(otherPractice).isEqualTo(new Refused(Reason.NOT_A_TEAM_RESULT));
         assertRefused(
                 new Sources(
@@ -284,6 +285,19 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         var mismatch = new ResultSource(other, teams.problemOf(parent), observed(other));
 
         assertRefused(new Sources(List.of(source(parent), mismatch), List.of()), Reason.NOT_A_TEAM_RESULT);
+    }
+
+    @Test
+    void shouldRefuseGuidanceUntilAnIncorrectMarkIsRemoved() {
+        UUID result = sealed(version());
+        jdbc.update(
+                "INSERT INTO result_mark(id,workspace_id,result_id,reason) VALUES(gen_random_uuid(),?,?,'Wrong label')",
+                ws,
+                result);
+        assertRefused(sources(result), Reason.SOURCE_UNAVAILABLE);
+
+        jdbc.update("UPDATE result_mark SET removed_at=now(), removal_reason='Checked' WHERE result_id=?", result);
+        assertThat(revise(0, sources(result))).isInstanceOf(Written.class);
     }
 
     @Test
@@ -339,7 +353,8 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
         UUID elsewhere = teams.team(data.inAnotherWorkspace(scenario).workspace());
 
         for (UUID gone : List.of(UUID.randomUUID(), elsewhere)) {
-            Receipt receipt = transactions.execute(status -> writer.revise(ws, gone, practice, TEXT, 0, sources));
+            Receipt receipt =
+                    transactions.execute(status -> writer.revise(ws, gone, practice, TEXT, 0, sources, Map.of()));
             assertThat(receipt).isEqualTo(new Refused(Reason.TEAM_GONE));
         }
         var written = (Written) revise(0, sources);
@@ -510,9 +525,9 @@ class TeamGuidanceWriterIntegrationTest extends BaseIntegrationTest {
                 ws,
                 team,
                 sources.results().stream().map(ResultSource::versionId).toList());
-        results.shareOfTeamInIdOrder(
-                ws, team, sources.results().stream().map(ResultSource::resultId).toArray(UUID[]::new), new UUID[0]);
-        return writer.revise(ws, team, practice, TEXT, seen, sources);
+        var held = results.holdForTeam(
+                ws, team, sources.results().stream().map(ResultSource::resultId).toList(), List.of());
+        return writer.revise(ws, team, practice, TEXT, seen, sources, held);
     }
 
     private Receipt retire(RetireReason reason, long seen) {

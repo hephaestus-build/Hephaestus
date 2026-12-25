@@ -10,10 +10,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.Receipt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -49,7 +50,8 @@ class TeamSealCommit {
     private final StoppedPractices stoppedPractices;
     private final TeamFeedbackPort feedback;
     private final TeamPlacePosts posts;
-    private final ResultHolds holds;
+    private final SubmittedVersions submittedVersions;
+    private final Results holds;
     private final TeamGuidanceWrites writer;
     private final TeamRedactionLock redaction;
 
@@ -191,7 +193,8 @@ class TeamSealCommit {
                 results.add(source.resultId());
             });
         }
-        holds.holdWithVersions(workspace, team, versions, results, ids(post, TeamMessageSourceKind.PROBLEM));
+        submittedVersions.holdAll(workspace, team, versions);
+        var held = holds.holdForTeam(workspace, team, results, ids(post, TeamMessageSourceKind.PROBLEM));
         if (changes.stream().anyMatch(change -> !(change instanceof TeamGuidanceChange.Invalid))) {
             redaction.share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
         }
@@ -207,7 +210,7 @@ class TeamSealCommit {
         for (var change : changes.stream()
                 .sorted(Comparator.comparingLong(TeamSealCommit::order))
                 .toList()) {
-            var written = write(workspace, team, change, current);
+            var written = write(workspace, team, change, current, held);
             if (ADVICE.indexOf(written) > ADVICE.indexOf(strongest)) strongest = written;
         }
         return strongest;
@@ -223,7 +226,12 @@ class TeamSealCommit {
     }
 
     /** @param current each practice's current revision; a practice without one is absent */
-    private ReviewOutcome write(long workspace, UUID team, TeamGuidanceChange change, Map<Long, UUID> current) {
+    private ReviewOutcome write(
+            long workspace,
+            UUID team,
+            TeamGuidanceChange change,
+            Map<Long, UUID> current,
+            Map<UUID, Results.Held> held) {
         Receipt receipt;
         switch (change) {
             case TeamGuidanceChange.Invalid _ -> {
@@ -238,7 +246,8 @@ class TeamSealCommit {
                         revise.practiceId(),
                         revise.text(),
                         version(workspace, team, revise.practiceId()),
-                        revise.sources());
+                        revise.sources(),
+                        held);
             }
             case TeamGuidanceChange.Retire retire -> {
                 if (!Objects.equals(current.get(retire.practiceId()), retire.seen()))

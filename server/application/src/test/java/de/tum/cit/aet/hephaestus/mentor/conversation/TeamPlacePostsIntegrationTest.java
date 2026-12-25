@@ -11,7 +11,11 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamThreadSequence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,6 +27,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -32,6 +38,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Hephaestus's posts to the review discussions of project teams (ADR 0165), through the ports of the module. */
 class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
+
+    @Autowired
+    private Results results;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private TeamPlacePosts posts;
@@ -211,6 +223,29 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
+    void shouldRefuseAMarkedResultAlsoWhenOnlyItsProblemIsNamed() {
+        var seen = teamProblem(place, team, author);
+        UUID review = teamReview(place, team);
+        var direct = resting(review, "Look at the label", seen);
+        var problem = post(
+                review,
+                TeamMessageKind.REVIEW_FEEDBACK,
+                new TeamPost.Composed("Check the label", null, List.of()),
+                source(0, TeamMessageSourceKind.PROBLEM, seen.problem(), true, null));
+        jdbc.update(
+                "INSERT INTO result_mark(id,workspace_id,result_id,reason) VALUES(gen_random_uuid(),?,?, 'Wrong label')",
+                place.id(),
+                seen.result());
+
+        assertThatThrownBy(() -> post(direct)).isInstanceOf(TeamPlacePosts.SourceNotStanding.class);
+        assertThatThrownBy(() -> post(problem)).isInstanceOf(TeamPlacePosts.SourceNotStanding.class);
+        assertThat(threadsOf(review)).isZero();
+        jdbc.update(
+                "UPDATE result_mark SET removed_at=now(), removal_reason='Checked' WHERE result_id=?", seen.result());
+        assertThat(post(direct)).isInstanceOf(TeamPostResult.Written.class);
+    }
+
+    @Test
     void shouldLeaveNothingWhenASourceDoesNotStand() {
         var seen = teamProblem(place, team, author);
         UUID review = teamReview(place, team);
@@ -293,6 +328,11 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var repeatable = new TransactionTemplate(transactionManager);
         repeatable.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 
+        assertThatThrownBy(() -> results.holdForTeam(place.id(), team, List.of(), List.of()))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(
+                        () -> repeatable.execute(status -> results.holdForTeam(place.id(), team, List.of(), List.of())))
+                .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> posts.post(line)).isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> posts.tryPost(line)).isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> posts.open(place.id(), team, review))
@@ -389,6 +429,61 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         assertThat(lastSeq(thread)).isZero();
     }
 
+    enum Change {
+        MARK,
+        END,
+        DELETE
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    void shouldOrderTheTeamHoldWithEachChangeInBothOrders(Change change) {
+        var first = teamProblem(place, team, author, IDENTITY, false);
+        var held = meetings.meet(
+                Tx.stopping(() -> hold(first), "markedIncorrect"), Tx.running(() -> change(first, change)));
+        assertThat(held.secondWaited()).isTrue();
+        assertThat(held.first()).isEqualTo(new Results.Held.Stands());
+
+        var second = teamProblem(place, team, author, IDENTITY, false);
+        var changed = meetings.meet(
+                Tx.stopping(
+                        () -> change(second, change),
+                        switch (change) {
+                            case MARK -> "INSERT INTO result_mark";
+                            case END -> "UPDATE result SET ended_at";
+                            case DELETE -> "DELETE FROM result WHERE id";
+                        }),
+                Tx.running(() -> hold(second)));
+        assertThat(changed.secondWaited()).isTrue();
+        Results.Held expected = switch (change) {
+            case MARK -> new Results.Held.MarkedIncorrect();
+            case END -> new Results.Held.Ended(ResultEndReason.REPLACED);
+            case DELETE -> new Results.Held.Deleted();
+        };
+        assertThat(changed.second()).isEqualTo(expected);
+    }
+
+    private Results.Held hold(Chosen seen) {
+        return Objects.requireNonNull(
+                transactions.execute(status -> results.holdForTeam(place.id(), team, List.of(seen.result()), List.of())
+                        .get(seen.result())));
+    }
+
+    private int change(Chosen seen, Change change) {
+        return Objects.requireNonNull(transactions.execute(status -> switch (change) {
+            case MARK -> {
+                jdbc.queryForList("SELECT id FROM result WHERE id = ? FOR UPDATE", seen.result());
+                yield jdbc.update(
+                        "INSERT INTO result_mark(id,workspace_id,result_id,reason) VALUES(gen_random_uuid(),?,?,'Wrong label')",
+                        place.id(),
+                        seen.result());
+            }
+            case END ->
+                jdbc.update("UPDATE result SET ended_at=recorded_at, end_reason='REPLACED' WHERE id=?", seen.result());
+            case DELETE -> jdbc.update("DELETE FROM result WHERE id=?", seen.result());
+        }));
+    }
+
     @Test
     void shouldHoldVersionsAndResultsBeforeTheThread() throws Exception {
         var seen = teamProblem(place, team, author);
@@ -418,10 +513,10 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var foreign = teamProblem(place, otherTeam, otherAuthor);
         UUID review = teamReview(place, team);
         var wrongTeam = resting(review, "Look at the label", foreign);
-        var holding = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> jdbc.queryForList("SELECT id FROM team_item_version WHERE id = ? FOR UPDATE", foreign.version()));
+        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForList("SELECT id FROM team_item_version WHERE id = ? FOR UPDATE", foreign.version());
+            jdbc.queryForList("SELECT id FROM result WHERE id = ? FOR UPDATE", foreign.result());
+        });
 
         var tried = CompletableFuture.completedFuture(catchThrowable(() -> transactions.executeWithoutResult(status -> {
             jdbc.queryForList("SELECT set_config('lock_timeout', '200ms', true)");
@@ -429,7 +524,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         })));
         holding.commitAfter(tried);
 
-        // The writer checks every source without a lock, so it refuses the source before the database would wait.
+        // The writer refuses another team's sources without waiting for either row.
         assertThat(tried.join()).isInstanceOf(TeamPlacePosts.SourceNotStanding.class);
         assertThat(threadsOf(review)).isZero();
     }

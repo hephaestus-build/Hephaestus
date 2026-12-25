@@ -452,6 +452,29 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
+    void shouldLeaveTheAssignmentToTheCurrentAttemptWhenAnEarlierAnswerArrives() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        long ws = pending.review().getWorkspaceId();
+        UUID review = pending.review().getId();
+        running(pending, 1);
+        var late = admissions.candidate(pending, ResultOutcome.NOT_MET);
+        running(pending, 2);
+        var before = memberStateAndReason(pending);
+
+        assertThatThrownBy(() -> store.admit(ws, review, pending.jobId(), 1, List.of(late)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(memberStateAndReason(pending)).isEqualTo(before);
+        assertThat(resultsOf(pending)).isZero();
+        var current =
+                store.admit(ws, review, pending.jobId(), 2, List.of(admissions.candidate(pending, ResultOutcome.MET)));
+        assertThat(current.resultIds()).hasSize(1);
+        assertThat(proof.forAttempt(ws, review, pending.jobId(), 1)).isEmpty();
+        assertThat(proof.forAttempt(ws, review, pending.jobId(), 2))
+                .extracting(row -> row.id())
+                .containsExactlyElementsOf(current.resultIds());
+    }
+
+    @Test
     void sameBodyReturnsSameIdsAndDifferentBodyIsConflict() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var first = admit(pending, ResultOutcome.NOT_MET);

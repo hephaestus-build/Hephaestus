@@ -38,8 +38,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = result();
         bind(parent, result);
-        feedbackMarks.marked(new ResultMarkChanged(
-                UUID.randomUUID(), workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, false, AT));
+        marks.create(workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, developerId, "Incorrect finding");
         var row = feedback.findById(parent.getId()).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
@@ -52,11 +51,36 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         var result = result();
         bind(parent, result);
         var copy = summary(parent, FeedbackCopyState.WRITE_STARTED);
-        feedbackMarks.marked(new ResultMarkChanged(
-                UUID.randomUUID(), workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, false, AT));
+        marks.create(workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, developerId, "Incorrect finding");
         assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
         assertThat(copies.findById(copy.getId()).orElseThrow().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
         assertThat(sends.findById(parent.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldIgnoreLateAndRepeatedMarkEventsAcrossAnotherMark() {
+        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        var result = negativeResult();
+        bind(parent, result);
+        long ws = workspace.getId();
+        UUID id = result.getId();
+        var mark = marks.create(ws, id, ResultMarkKind.INCORRECT, developerId, "Incorrect finding");
+        var added = new ResultMarkChanged(mark.getId(), ws, id, ResultMarkKind.INCORRECT, false, AT);
+        var removed = new ResultMarkChanged(mark.getId(), ws, id, ResultMarkKind.INCORRECT, true, AT);
+        marks.remove(ws, id, mark.getId(), developerId, "Checked");
+        feedbackMarks.marked(removed);
+        feedbackMarks.marked(added);
+        feedbackMarks.marked(added);
+        assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
+
+        var next = marks.create(ws, id, ResultMarkKind.INCORRECT, developerId, "Another error");
+        feedbackMarks.marked(removed);
+        feedbackMarks.marked(removed);
+        assertThat(feedback.findById(parent.getId()).orElseThrow().getStopReason())
+                .isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        marks.remove(ws, id, next.getId(), developerId, "Checked again");
+        feedbackMarks.marked(added);
+        assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
     }
 
     @Test
