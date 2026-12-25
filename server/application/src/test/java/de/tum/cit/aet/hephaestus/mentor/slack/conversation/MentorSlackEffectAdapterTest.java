@@ -416,7 +416,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = retracting();
         when(runtime.check(REF, NO_READERS)).thenReturn(new Proof.Refused(ProofRefusal.HELD));
 
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(1)));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(1)));
         verify(messages, never()).getIfAvailable();
     }
 

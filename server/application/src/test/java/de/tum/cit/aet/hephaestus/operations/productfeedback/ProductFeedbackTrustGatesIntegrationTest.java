@@ -1059,6 +1059,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(id.toString()), any()))
                 .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                         92, "I_92", "https://github.com/acme/feedback-private/issues/92")));
+        ActionTestSupport.due(jdbc, "file_issue:" + id);
         ActionTestSupport.drain(executor, jdbc);
 
         assertThat(filings.findById(id).orElseThrow().getIssueNumber()).isEqualTo(92L);
