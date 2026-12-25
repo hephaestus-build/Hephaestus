@@ -41,10 +41,6 @@ import {
 	type InstanceOperatorStatementState,
 } from "@/areas/operations/admin/instance/InstanceOperatorStatementCard";
 import {
-	InstancePublicActivityCard,
-	type InstancePublicActivityState,
-} from "@/areas/operations/admin/instance/InstancePublicActivityCard";
-import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/admin/instance/InstancePublicUsageCard";
@@ -62,6 +58,10 @@ import {
 } from "@/areas/operations/admin/instance/RestoreBarrierCard";
 import { SilentModeCard } from "@/areas/operations/admin/instance/SilentModeCard";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import {
+	InstancePublicActivityCard,
+	type InstancePublicActivityState,
+} from "@/areas/workspaces/admin/instance/InstancePublicActivityCard";
 import { panelState, queryLoadState, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
