@@ -2,22 +2,16 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceOwnerChangeAssurance;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
-import de.tum.cit.aet.hephaestus.workspaces.exception.LastOwnerRemovalException;
-import de.tum.cit.aet.hephaestus.workspaces.exception.OwnerRoleFollowsNoProviderException;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.time.Clock;
@@ -59,12 +53,10 @@ public class MembershipService {
     private final WorkspaceAccessService access;
     private final ObjectProvider<PeopleRegistry> people;
     private final Clock clock;
-    private final AccountDirectory accounts;
+    private final MembershipDecisions decisions;
     private final GitProviderRegistry providers;
     private final MembershipSearch memberSearch;
     private final PublicActivityPolicy publicActivityPolicy;
-    // Only the server role changes roles over HTTP; the other roles never reach a gated change.
-    private final ObjectProvider<WorkspaceOwnerChangeAssurance> ownerChangeAssurance;
 
     /**
      * The account of a human provider user, created unclaimed if needed. A refusal throws, and does not mark the
@@ -104,38 +96,42 @@ public class MembershipService {
             switch (humanFor(actor)) {
                 case HumanAccount.Ensured ensured -> {
                     long accountId = ensured.accountId();
-                    boolean inserted = memberships.insertIfAbsent(
-                                    workspace.getId(), accountId, Membership.WorkspaceRole.MEMBER.name(), false)
-                            == 1;
-                    var member = memberships
-                            .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                            .orElseThrow();
-                    if (!inserted) {
-                        // The role of a member stays, and so does the departure of one who left themselves.
-                        if (!listedUserIds.contains(scmUserId) || member.getLeftAt() == null || member.endedByPerson())
-                            continue;
-                        applyProviderRole(member, Membership.WorkspaceRole.MEMBER, true);
-                        member.setLeftAt(null);
+                    var member = decisions.find(workspace, accountId);
+                    var wish = new MembershipRequest.NamedByProvider(listedUserIds.contains(scmUserId));
+                    if (!(MembershipDecisions.answer(accountId, member, wish)
+                            instanceof MembershipRequest.Change change)) continue;
+                    if (member == null) {
+                        // It replaces no row that a concurrent insertion wrote after the read.
+                        if (memberships.insertIfAbsent(
+                                        workspace.getId(),
+                                        accountId,
+                                        change.after().role().name(),
+                                        false)
+                                == 0) continue;
+                        member = Objects.requireNonNull(decisions.find(workspace, accountId));
+                    } else {
+                        boolean contributor = member.isNeverJoined();
+                        member.become(change.after(), clock.instant());
+                        // The row of a hidden contributor becomes the membership without a record of its own.
+                        if (contributor) continue;
                     }
                     recordProviderGrant(member, initialImport);
                     added++;
                 }
                 case HumanAccount.Refused refused -> {
-                    // A disabled identity is skipped and keeps whatever grant it has; only an erasure ends one. An
-                    // owner keeps the role, as everywhere in provider sync: the erasure's own membership step removes
-                    // an erased owner's membership.
+                    // A disabled identity is skipped and keeps whatever grant it has; only an erasure ends one. The
+                    // erasure's own membership step removes an erased owner's membership.
                     Long accountId = refused.existingAccountId();
                     if (refused.reason() == HumanAccount.Refusal.DISABLED
                             || accountId == null
                             || !sync.mayDepart(accountId)) continue;
-                    memberships
-                            .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                            .filter(member ->
-                                    member.getLeftAt() == null && member.getRole() != Membership.WorkspaceRole.OWNER)
-                            .ifPresent(member -> {
-                                member.departByProvider(clock.instant());
-                                recordProviderDeparture(member);
-                            });
+                    var member = decisions.find(workspace, accountId);
+                    if (member != null
+                            && MembershipDecisions.answer(accountId, member, new MembershipRequest.DroppedByProvider())
+                                    instanceof MembershipRequest.Change change) {
+                        member.become(change.after(), clock.instant());
+                        recordProviderDeparture(member);
+                    }
                 }
             }
         }
@@ -171,30 +167,12 @@ public class MembershipService {
                 }
             }
         }
-        for (var entry : desired.entrySet()) {
-            var existing = memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), entry.getKey());
-            if (existing.isEmpty()) {
-                var member = createMembership(workspace, entry.getKey(), entry.getValue());
-                recordProviderGrant(member, initialImport);
-            } else if (!existing.get().endedByPerson()) {
-                var member = existing.get();
-                var before = snapshot(member);
-                boolean rejoining = member.getLeftAt() != null;
-                applyProviderRole(member, entry.getValue(), rejoining);
-                member.setLeftAt(null);
-                if (rejoining) recordProviderGrant(member, initialImport);
-                else recordProviderRoleChange(member, before, initialImport);
-            }
-        }
+        desired.forEach((accountId, role) ->
+                applyProviderRole(workspace, accountId, decisions.find(workspace, accountId), role, initialImport));
         for (var member : memberships.findByWorkspace_Id(workspace.getId())) {
-            if (member.getRole() != Membership.WorkspaceRole.OWNER
-                    && !desired.containsKey(member.getAccountId())
-                    && !untouched.contains(member.getAccountId())
-                    && member.getLeftAt() == null
-                    && sync.mayDepart(Objects.requireNonNull(member.getAccountId()))) {
-                member.departByProvider(clock.instant());
-                recordProviderDeparture(member);
-            }
+            long accountId = Objects.requireNonNull(member.getAccountId());
+            if (!desired.containsKey(accountId) && !untouched.contains(accountId))
+                departUnlessErasing(sync, accountId, member);
         }
         workspace.setMembersSyncedAt(clock.instant());
         workspaces.save(workspace);
@@ -240,34 +218,32 @@ public class MembershipService {
         }
         if (account.isEmpty()) return;
         long accountId = account.get();
-        var existing = memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId);
-        if (existing.isPresent() && existing.get().getRole() == Membership.WorkspaceRole.OWNER) return;
-        if (existing.filter(Membership::endedByPerson).isPresent()) return;
-        if (granted == null) {
-            if (!sync.mayDepart(accountId)) return;
-            existing.filter(member -> member.getLeftAt() == null).ifPresent(member -> {
-                member.departByProvider(clock.instant());
-                recordProviderDeparture(member);
-            });
-        } else if (existing.isPresent()) {
-            var member = existing.get();
-            var before = snapshot(member);
-            boolean rejoining = member.getLeftAt() != null;
-            applyProviderRole(member, granted, rejoining);
-            member.setLeftAt(null);
-            if (rejoining) recordProviderGrant(member, false);
-            else recordProviderRoleChange(member, before, false);
-        } else recordProviderGrant(createMembership(workspace, accountId, granted), false);
+        var member = decisions.find(workspace, accountId);
+        if (granted != null) applyProviderRole(workspace, accountId, member, granted, false);
+        else if (member != null) departUnlessErasing(sync, accountId, member);
     }
 
-    /**
-     * Sets the provider's role unless a person decided this member's role. A member who comes back starts again from
-     * the provider's role: an override does not outlive the membership it was made for. An owner keeps the role.
-     */
-    private static void applyProviderRole(Membership member, Membership.WorkspaceRole role, boolean rejoining) {
-        if (member.getRole() == Membership.WorkspaceRole.OWNER) return;
-        if (rejoining) member.setRoleSource(Membership.RoleSource.PROVIDER);
-        if (member.getRoleSource() == Membership.RoleSource.PROVIDER) member.setRole(role);
+    private void applyProviderRole(
+            Workspace workspace,
+            long accountId,
+            @Nullable Membership existing,
+            Membership.WorkspaceRole role,
+            boolean initialImport) {
+        if (!(MembershipDecisions.answer(accountId, existing, new MembershipRequest.ListedByProvider(role))
+                instanceof MembershipRequest.Change change)) return;
+        var before = existing == null || existing.getLeftAt() != null ? null : snapshot(existing);
+        var member = decisions.store(workspace, accountId, existing, change);
+        if (before == null) recordProviderGrant(member, initialImport);
+        else recordProviderRoleChange(member, before, initialImport);
+    }
+
+    private void departUnlessErasing(ProviderSync sync, long accountId, Membership member) {
+        if (MembershipDecisions.answer(accountId, member, new MembershipRequest.DroppedByProvider())
+                        instanceof MembershipRequest.Change change
+                && sync.mayDepart(accountId)) {
+            member.become(change.after(), clock.instant());
+            recordProviderDeparture(member);
+        }
     }
 
     private void recordProviderGrant(Membership member, boolean initialImport) {
@@ -295,57 +271,43 @@ public class MembershipService {
 
     private void recordProviderRoleChange(
             Membership member, WorkspaceAuditSnapshots.RoleSnapshot before, boolean initialImport) {
-        var after = snapshot(member);
-        if (!before.equals(after)) {
-            var entry = ConfigAuditEntry.updated(
-                    ConfigAuditEntityType.WORKSPACE_ROLE,
-                    Objects.requireNonNull(member.getAccountId()),
-                    member.getWorkspace().getId(),
-                    before,
-                    after);
-            if (initialImport) audit.record(entry);
-            else
-                audit.roleChanged(
-                        entry,
-                        member,
-                        before.role() == null ? null : Membership.WorkspaceRole.valueOf(before.role()),
-                        null);
-        }
+        var entry = ConfigAuditEntry.updated(
+                ConfigAuditEntityType.WORKSPACE_ROLE,
+                Objects.requireNonNull(member.getAccountId()),
+                member.getWorkspace().getId(),
+                before,
+                snapshot(member));
+        if (initialImport) audit.record(entry);
+        else
+            audit.roleChanged(
+                    entry,
+                    member,
+                    before.role() == null ? null : Membership.WorkspaceRole.valueOf(before.role()),
+                    null);
     }
 
     public Membership createMembership(Workspace workspace, Long accountId, Membership.WorkspaceRole role) {
-        var existing = memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId);
-        if (existing.isPresent()) {
-            var member = existing.get();
-            if (member.getLeftAt() == null) throw new InvalidInputException("This account is already a member.");
-            member.setLeftAt(null);
-            member.setRoleSource(Membership.RoleSource.PROVIDER);
-            member.setRole(role);
-            return memberships.save(member);
-        }
-        var account = accounts.find(accountId);
-        if (account.isEmpty()) throw new EntityNotFoundException("Account", accountId);
-        var member = new Membership();
-        member.setWorkspace(workspace);
-        member.setId(new Membership.Id(workspace.getId(), accountId));
-        member.setRole(role);
-        return memberships.save(member);
+        var existing = decisions.find(workspace, accountId);
+        return switch (MembershipDecisions.answer(accountId, existing, new MembershipRequest.Create(role))) {
+            case MembershipRequest.Change change -> decisions.store(workspace, accountId, existing, change);
+            case MembershipRequest.Refused(var reason) ->
+                throw MembershipDecisions.refusal(reason, workspace, accountId);
+            case MembershipRequest.Stays _ -> throw new IllegalStateException("A membership is made or refused");
+        };
     }
 
     /** Gives a current member another role, or brings an ended membership back with this role. */
     public Membership assignRole(Long workspaceId, Long accountId, Membership.WorkspaceRole role) {
         var workspace = lockForMembershipChange(workspaceId);
-        // Before every other check, so the answer for an account that never was a member is always the same.
-        var member = memberships
-                .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
-                .filter(row -> !row.isNeverJoined())
-                .orElseThrow(() -> new EntityNotFoundException("Account", accountId));
-        authorizeRoleChange(workspace, accountId, member, role);
+        var decided = decisions.decide(
+                workspace,
+                accountId,
+                new MembershipRequest.ChangeRole(decisions.actor(workspace), decisions.owners(workspaceId), role));
+        var member = decided.member();
+        var change = Objects.requireNonNull(decided.change());
         var before = snapshot(member);
         var previousRole = member.getLeftAt() == null ? member.getRole() : null;
-        member.setRole(role);
-        member.setRoleSource(Membership.RoleSource.PERSON);
-        member.setLeftAt(null);
+        member.become(change.after(), clock.instant());
         audit.roleChanged(
                 ConfigAuditEntry.updated(
                         ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, before, snapshot(member)),
@@ -362,15 +324,13 @@ public class MembershipService {
      */
     public Membership followProviderRole(Long workspaceId, Long accountId) {
         var workspace = lockForMembershipChange(workspaceId);
-        var member = requireMembership(workspaceId, accountId);
-        if (member.getLeftAt() != null) throw new EntityNotFoundException("Membership", accountId);
-        if (member.getRole() == Membership.WorkspaceRole.OWNER)
-            throw new OwnerRoleFollowsNoProviderException(workspace.getWorkspaceSlug());
-        // The role itself does not change now; the next sync changes it, and sync never makes or unmakes an owner.
-        authorizeRoleChange(workspace, accountId, member, member.getRole());
-        if (member.getRoleSource() == Membership.RoleSource.PROVIDER) return member;
+        // The role itself does not change now; the next sync changes it.
+        var decided = decisions.decide(
+                workspace, accountId, new MembershipRequest.FollowProvider(decisions.actor(workspace)));
+        var member = decided.member();
+        if (decided.change() == null) return member;
         var before = snapshot(member);
-        member.setRoleSource(Membership.RoleSource.PROVIDER);
+        member.become(decided.change().after(), clock.instant());
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, before, snapshot(member)));
         return memberships.save(member);
@@ -378,24 +338,13 @@ public class MembershipService {
 
     public void removeMembership(Long workspaceId, Long accountId) {
         var workspace = lockForMembershipChange(workspaceId);
-        var member = requireMembership(workspaceId, accountId);
-        authorizeRoleChange(workspace, accountId, member, null);
+        var decided = decisions.decide(
+                workspace,
+                accountId,
+                new MembershipRequest.Remove(decisions.actor(workspace), decisions.owners(workspaceId)));
         // An admin's removal also refuses the person's way back through every team project join link that exists now.
         audit.removedByAdmin(workspaceId, accountId);
-        if (member.getLeftAt() != null) {
-            audit.confirmDeparture(workspaceId, accountId);
-            return;
-        }
-        member.setLeftAt(clock.instant());
-        // A removal is undone by the provider: the next sync adds back a person it still lists. An owner's role is
-        // always a person's, so a removed owner stays out.
-        if (member.getRole() != Membership.WorkspaceRole.OWNER) member.setRoleSource(Membership.RoleSource.PROVIDER);
-        audit.roleChanged(
-                ConfigAuditEntry.deleted(
-                        ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, snapshot(member)),
-                member,
-                member.getRole(),
-                CurrentAccount.idOrNull());
+        end(workspaceId, accountId, decided, CurrentAccount.idOrNull());
     }
 
     /**
@@ -405,20 +354,28 @@ public class MembershipService {
      */
     public void leave(Long workspaceId, Long accountId) {
         var workspace = lockForMembershipChange(workspaceId);
-        var member = requireMembership(workspaceId, accountId);
-        if (member.getLeftAt() != null) {
+        end(
+                workspaceId,
+                accountId,
+                decisions.decide(workspace, accountId, new MembershipRequest.Leave(decisions.owners(workspaceId))),
+                accountId);
+    }
+
+    /** Stores the end of a membership, or confirms the end of one that a person ended before. */
+    private void end(
+            long workspaceId, long accountId, MembershipDecisions.Decided decided, @Nullable Long actingAccountId) {
+        if (decided.change() == null) {
             audit.confirmDeparture(workspaceId, accountId);
             return;
         }
-        requireNotLastOwner(workspace, member);
-        member.setLeftAt(clock.instant());
-        member.setRoleSource(Membership.RoleSource.PERSON);
+        var member = decided.member();
+        member.become(decided.change().after(), clock.instant());
         audit.roleChanged(
                 ConfigAuditEntry.deleted(
                         ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, snapshot(member)),
                 member,
                 member.getRole(),
-                accountId);
+                actingAccountId);
     }
 
     public Membership updateMemberVisibility(Long workspaceId, Long accountId, boolean hidden) {
@@ -513,43 +470,6 @@ public class MembershipService {
         return workspaces
                 .findByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-    }
-
-    /**
-     * The one decision for a change of {@code accountId}'s role to {@code target}, where {@code null} removes the
-     * member. Call it with the workspace that {@link #lockForMembershipChange} locked and the member read after the
-     * lock, before anything changes. The caller must be allowed to manage both the current and the target role, and
-     * the last owner stays. A change that grants an owner, or demotes or removes one, also needs a recent sign-in,
-     * except when the caller lowers their own role.
-     */
-    public void authorizeRoleChange(
-            Workspace workspace, long accountId, Membership member, Membership.@Nullable WorkspaceRole target) {
-        if (target != null) requireCanManageRole(workspace, target);
-        requireCanManageRole(workspace, member.getRole());
-        if (target != Membership.WorkspaceRole.OWNER) requireNotLastOwner(workspace, member);
-        var current = member.getLeftAt() != null ? null : member.getRole();
-        boolean grantsOwner = target == Membership.WorkspaceRole.OWNER && current != Membership.WorkspaceRole.OWNER;
-        boolean takesOwner = current == Membership.WorkspaceRole.OWNER && target != Membership.WorkspaceRole.OWNER;
-        boolean lowersOwnRole = takesOwner && Long.valueOf(accountId).equals(CurrentAccount.idOrNull());
-        if (grantsOwner || (takesOwner && !lowersOwnRole)) {
-            ownerChangeAssurance.getObject().requireRecentSignIn(workspace.getId());
-        }
-    }
-
-    private void requireCanManageRole(Workspace workspace, Membership.WorkspaceRole role) {
-        var context = WorkspaceContextHolder.getContext();
-        if (context == null || !workspace.getId().equals(context.id()) || !access.canManageRole(role))
-            throw new InsufficientWorkspacePermissionsException(
-                    workspace.getWorkspaceSlug(), "You cannot manage this role in this workspace.");
-    }
-
-    /** An owner whose account is not active cannot act as one, so they do not count as another owner. */
-    private void requireNotLastOwner(Workspace workspace, Membership member) {
-        if (member.getLeftAt() == null
-                && member.getRole() == Membership.WorkspaceRole.OWNER
-                && memberships.findOwnerAccountIds(workspace.getId()).stream()
-                        .allMatch(owner -> owner.equals(member.getAccountId())))
-            throw new LastOwnerRemovalException(workspace.getDisplayName());
     }
 
     static WorkspaceAuditSnapshots.RoleSnapshot snapshot(Membership member) {

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.adapter;
+package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import java.util.Set;
 

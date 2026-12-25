@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -302,6 +303,13 @@ public class Connection {
         return config.providerAccountId();
     }
 
+    /** Refuses a confirmation of the provider that names another account than this connection's, or none. */
+    void requireAccount(@Nullable String confirmedAccountId) {
+        if (confirmedAccountId == null || !confirmedAccountId.equals(getProviderAccountId()))
+            throw new IllegalArgumentException(
+                    "The provider confirmed another account than the one of connection " + getId());
+    }
+
     @Nullable
     public String getOrigin() {
         return origin;
@@ -316,9 +324,10 @@ public class Connection {
         return state;
     }
 
-    /** Whether this object is a new connection that the current transaction still has to activate. */
-    boolean isNeverConnected() {
-        return neverConnected;
+    /** What {@link ConnectionLife} decides from. */
+    ConnectionLife.Facts life() {
+        return new ConnectionLife.Facts(
+                state == ConnectionState.ACTIVE, neverConnected, lifecycleGeneration, getEraseAfter());
     }
 
     public ConnectionConfig getConfig() {
@@ -360,18 +369,11 @@ public class Connection {
         this.displayName = displayName;
     }
 
-    /**
-     * A new connection needs no authority. A reconnect reuses the provider's key and the row, so one that ended needs a
-     * new check at the provider.
-     */
-    void requireConnectable(ConnectAuthority authority) {
-        if (state == ConnectionState.ACTIVE || (!neverConnected && authority != ConnectAuthority.CHECKED_AT_PROVIDER)) {
+    /** {@link ConnectionLife#connect} decides whether it may. */
+    void connect(Instant now) {
+        if (state == ConnectionState.ACTIVE) {
             throw new IllegalStateException("Connection " + id + " cannot change from " + state + " to ACTIVE.");
         }
-    }
-
-    public void connect(ConnectAuthority authority, Instant now) {
-        requireConnectable(authority);
         changeState(ConnectionState.ACTIVE);
         activatedAt = now;
         neverConnected = false;

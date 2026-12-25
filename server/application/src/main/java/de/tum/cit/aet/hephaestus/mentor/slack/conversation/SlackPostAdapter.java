@@ -93,6 +93,8 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode body, boolean writeStarted) {
         var payload = replies.payload(body);
+        // Nothing takes a person's erasure back.
+        if (payload.erased() != null) return true;
         if (payload.removal() != null)
             return removals.isCurrent(Objects.requireNonNull(workspaceId), payload.removal());
         // A started reply only reads back behind the fence.
@@ -120,14 +122,13 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
     /** A person's delete reaches Slack also while the workspace is not active, as their erasure does. */
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
-        return replies.payload(payload).removal() != null
-                ? InactiveWorkspace.ADAPTER_DECIDES
-                : InactiveWorkspace.WITHHELD;
+        return replies.payload(payload).takesBack() ? InactiveWorkspace.ADAPTER_DECIDES : InactiveWorkspace.WITHHELD;
     }
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         var payload = replies.payload(attempt.payload());
+        if (payload.erased() != null) return removals.erase(attempt, payload.erased());
         if (payload.removal() != null) return removals.execute(attempt, payload.removal());
         if (slack.getIfAvailable() == null) return unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         // A post without a turn is a retired weekly digest note: it is never sent. A write that already started may

@@ -173,11 +173,16 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     /**
      * The copies that a removal asked from this one feedback is about: each comment that rests on one of its problems,
-     * and each other copy of the same comment, such as a later edit.
+     * and each other copy of the same comment, such as a later edit. An edit that has written nothing yet names no
+     * comment, so its comment is that of the copy that it edits. Only a posted copy is edited, so that copy names it.
      */
     @Query(value = """
         WITH about AS (
-          SELECT c.id, COALESCE(c.external_ref, c.edited_ref) AS comment, own.item_id
+          SELECT c.id, own.item_id, COALESCE(c.external_ref, c.edited_ref, (
+              SELECT edited.external_ref FROM feedback_copy edited
+               WHERE edited.workspace_id = own.workspace_id AND edited.feedback_id = own.replaces_id
+                 AND edited.kind = c.kind AND edited.position = c.position
+                 AND own.composition ->> 'editOf' = own.replaces_id::text)) AS comment
         """ + COPIES_ABOUT_A_CARD + """
         )
         SELECT about.id FROM about
