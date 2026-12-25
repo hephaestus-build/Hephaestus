@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -63,7 +63,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
 
     private static final Answer AS_IT_CAME = new Answer.Later(null);
 
-    private final AgentActions actions;
+    private final SlackAnswerDeletions deletions;
     private final SlackConnections slack;
     private final ConnectionQueries connections;
     private final SlackConversationIdentityResolver identities;
@@ -73,7 +73,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     private final boolean conversationIngestEnabled;
 
     SlackMentorHandoff(
-            AgentActions actions,
+            SlackAnswerDeletions deletions,
             SlackConnections slack,
             ConnectionQueries connections,
             SlackConversationIdentityResolver identities,
@@ -81,7 +81,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentGate consent,
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
-        this.actions = actions;
+        this.deletions = deletions;
         this.slack = slack;
         this.connections = connections;
         this.identities = identities;
@@ -144,8 +144,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
                         .value()
                         .equals(payload.path("kind").asString(""))
                 && payload.path("v").asInt(0) == 1
-                && key.startsWith("slack:v1:"))
-            actions.slackReplyRemoved(workspace, event.teamId(), event.channelId(), key);
+                && key.startsWith("slack:v1:")) deletions.removed(workspace, event.teamId(), event.channelId(), key);
     }
 
     /** Every message that Slack does not mark as one in a DM with the app. */

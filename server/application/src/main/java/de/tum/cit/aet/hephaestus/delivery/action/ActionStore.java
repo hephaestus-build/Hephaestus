@@ -268,14 +268,6 @@ class ActionStore {
                 });
     }
 
-    /** A marked post can only read back. An unmarked retry may already be on its way to the fence. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void slackReplyRemoved(long workspaceId, String team, String channel, String deliveryKey) {
-        actions.lockSlackAnswer(workspaceId, team, channel, deliveryKey).ifPresent(id -> {
-            if (actions.blockRemovedAnswer(workspaceId, id) == 0) actions.withdraw(workspaceId, List.of(id));
-        });
-    }
-
     /** Takes up to {@code limit} due lane heads under a new lease ({@link AgentActionRepository#claim}). */
     @Transactional
     public List<Claim> claim(int limit, Duration lease, ActionAdmission admission) {

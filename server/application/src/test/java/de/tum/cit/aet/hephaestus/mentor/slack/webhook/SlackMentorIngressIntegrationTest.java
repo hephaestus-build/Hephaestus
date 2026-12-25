@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -255,7 +256,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private SlackMentorHandoff handoff(boolean conversationIngestEnabled) {
         return new SlackMentorHandoff(
-                actions,
+                context.getBean(SlackAnswerDeletions.class),
                 slack,
                 connectionQueries,
                 identityResolver,

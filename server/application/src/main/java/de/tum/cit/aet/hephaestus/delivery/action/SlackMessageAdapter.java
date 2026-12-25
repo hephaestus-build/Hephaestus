@@ -35,6 +35,8 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner, ActionVariants v
     public interface Owner extends RestoreFollowUp {
         boolean mayGo(ActionKind kind, long workspace, JsonNode payload, boolean started);
 
+        boolean takesBack(JsonNode payload);
+
         Plan prepare(ActionAttempt attempt);
 
         ActionResult confirmAnnouncement(ActionAttempt attempt, ActionResult.Done posted);
@@ -54,8 +56,7 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner, ActionVariants v
     @Override
     public InactiveWorkspace whileInactive(String key, JsonNode payload) {
         if (kind == ActionKind.SLACK_CONSENT) return InactiveWorkspace.WAITS;
-        if (kind == ActionKind.SLACK_POST && (payload.hasNonNull("erased") || payload.hasNonNull("removal")))
-            return InactiveWorkspace.ADAPTER_DECIDES;
+        if (kind == ActionKind.SLACK_POST && owner.takesBack(payload)) return InactiveWorkspace.ADAPTER_DECIDES;
         return InactiveWorkspace.WITHHELD;
     }
 

@@ -965,8 +965,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var held = before ? read : store.claim(id, LEASE, admission()).orElseThrow();
 
         transaction()
-                .executeWithoutResult(status -> actions.slackReplyRemoved(
-                        Objects.requireNonNull(read.workspaceId()), "T1", "D1", read.deliveryKey()));
+                .executeWithoutResult(status -> context.getBean(SlackAnswerDeletions.class)
+                        .removed(Objects.requireNonNull(read.workspaceId()), "T1", "D1", read.deliveryKey()));
 
         if (before) {
             reportEmptyHistory(read);

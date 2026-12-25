@@ -34,12 +34,6 @@ public class AgentActions {
         return store.enqueue(request);
     }
 
-    /** The installed bot's answer was deleted at Slack. A later empty history must not recreate it. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void slackReplyRemoved(long workspaceId, String team, String channel, String deliveryKey) {
-        store.slackReplyRemoved(workspaceId, team, channel, deliveryKey);
-    }
-
     /** Erases live and ended actions addressed to this exact provider identity in the workspace. */
     @Transactional(propagation = Propagation.MANDATORY)
     public int eraseRecipient(long workspaceId, PersonIdentity recipient) {

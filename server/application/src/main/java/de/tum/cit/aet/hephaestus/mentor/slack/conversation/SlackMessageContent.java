@@ -82,7 +82,15 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     record Recipient(String teamId, String userId) {}
 
-    record Receipt(String channelId, String ts, @Nullable Recipient recipient) {}
+    record Receipt(String channelId, String ts, @Nullable Recipient recipient) {
+        static Receipt from(ObjectMapper mapper, String ref) {
+            return mapper.readValue(ref, Receipt.class);
+        }
+
+        ActionResult.Done confirmed(ObjectMapper mapper) {
+            return new ActionResult.Done(mapper.writeValueAsString(this), ts);
+        }
+    }
 
     /** The DM that holds a found reply. */
     record FoundReply(UUID questionId, String teamId, String channelId) implements RestoreFollowUp.Data {}
@@ -130,7 +138,12 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         return true;
     }
 
-    void requireWriteAllowed() {
+    @Override
+    public boolean takesBack(JsonNode payload) {
+        return replies.payload(payload).takesBack();
+    }
+
+    private void requireWriteAllowed() {
         egressGuard.requireDeliveryAllowed("slack.write");
     }
 
@@ -313,7 +326,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     public ActionResult confirmAnnouncement(ActionAttempt attempt, ActionResult.Done done) {
         var request = mapper.treeToValue(attempt.payload(), SlackConsentAnnouncement.class);
         if (done.readbackRef() == null) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
-        String ts = timestamp(done.readbackRef());
+        String ts = Receipt.from(mapper, done.readbackRef()).ts();
         Long micros = SlackTs.toEpochMicros(ts);
         if (micros == null) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
         // The confirmed post can be an earlier one, whose text is out of date. Nothing is read until it is current.
@@ -402,12 +415,10 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         // a workspace admin's retry puts the current text in the channel.
         if (outdated.get()) return new CheckResult.Unprovable(NOTICE_OUTDATED);
         String ref = found.readbackRef();
-        Long micros = ref == null ? null : SlackTs.toEpochMicros(timestamp(ref));
+        Long micros = ref == null
+                ? null
+                : SlackTs.toEpochMicros(Receipt.from(mapper, ref).ts());
         return micros == null ? new CheckResult.Unknown() : new CheckResult.Found(Long.toString(micros));
-    }
-
-    private String timestamp(String ref) {
-        return mapper.readValue(ref, Receipt.class).ts();
     }
 
     /**
@@ -423,7 +434,8 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     }
 
     /** Reads one destination. A match proves presence even when more history remains. */
-    CheckResult checkHistory(ActionCheck check, String team, Destination destination, Predicate<Message> matches) {
+    private CheckResult checkHistory(
+            ActionCheck check, String team, Destination destination, Predicate<Message> matches) {
         Long workspace = check.workspaceId();
         var client = slack.getIfAvailable();
         if (workspace == null || client == null || !DeliveryKeys.isSentWithMessage(check.deliveryKey()))
@@ -450,7 +462,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         try {
             var posted =
                     client.postAdmitted(workspace, post, () -> attempt.fence().beginWrite(proof));
-            return done(new Receipt(posted.channelId(), posted.ts(), null));
+            return new Receipt(posted.channelId(), posted.ts(), null).confirmed(mapper);
         } catch (SlackSendException failed) {
             if ("not_admitted".equals(failed.slackError())) return new ActionResult.Abandoned();
             if (failed.isNotConnected()) return notConnected(attempt, workspace);
@@ -485,7 +497,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             if (!attempt.lookFirst() && found.ts().size() > 1)
                 return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
             if (!found.ts().isEmpty())
-                return done(new Receipt(destination.channelId(), found.ts().getFirst(), null));
+                return new Receipt(destination.channelId(), found.ts().getFirst(), null).confirmed(mapper);
             return found.more() ? new ActionResult.Reread(SlackMessageAdapter.REREAD) : null;
         } catch (SlackSendException unreadable) {
             return new ActionResult.Reread(SlackMessageAdapter.REREAD);
@@ -494,18 +506,12 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     /** Withheld while the workspace is not active; else the connection is gone, and nobody can receive the post. */
     private ActionResult notConnected(ActionAttempt attempt, long workspace) {
-        return unavailable(
-                attempt,
-                workspaceActive(workspace)
-                        ? ActionStopReason.RECIPIENT_UNAVAILABLE
-                        : ActionStopReason.WORKSPACE_INACTIVE);
-    }
-
-    boolean workspaceActive(long workspace) {
-        return workspaces
+        boolean active = workspaces
                 .findState(workspace)
                 .filter(WorkspaceSummaryQuery.WorkspaceState::active)
                 .isPresent();
+        return unavailable(
+                attempt, active ? ActionStopReason.RECIPIENT_UNAVAILABLE : ActionStopReason.WORKSPACE_INACTIVE);
     }
 
     /** A lost recipient cannot prove that a previous write was absent. */
@@ -513,10 +519,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         return attempt.writeStarted()
                 ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
                 : new ActionResult.Cancelled(reason);
-    }
-
-    private ActionResult.Done done(Receipt receipt) {
-        return new ActionResult.Done(mapper.writeValueAsString(receipt), receipt.ts());
     }
 
     private SlackConversationPosts.Reply reply(SlackTurn turn) {
@@ -566,7 +568,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         long workspace = Objects.requireNonNull(ended.workspaceId());
         UUID entry = ConversationSlackReplies.entryOf(ended.idempotencyKey());
         Receipt receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
-                ? mapper.readValue(ended.readbackRef(), Receipt.class)
+                ? Receipt.from(mapper, ended.readbackRef())
                 : null;
         messages.turnForQuestion(workspace, entry).ifPresent(turn -> {
             if (turn.getStatus() != ConversationTurn.Status.DONE) return;
