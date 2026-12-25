@@ -80,7 +80,11 @@ class ResearchDatasetReader {
                         read.results().stream().map(ResultRow::itemId),
                         read.feedback().stream().map(FeedbackRow::itemId).filter(Objects::nonNull))
                 .collect(Collectors.toSet());
-        read = read.withItems(workItems.kinds(workspaceId, itemIds).entrySet().stream()
+        var kinds = workItems.kinds(workspaceId, itemIds);
+        if (!kinds.keySet().equals(itemIds)) {
+            throw new IllegalStateException("The research dataset could not resolve its items.");
+        }
+        read = read.withItems(kinds.entrySet().stream()
                 .map(item -> new ItemRow(item.getKey(), item.getValue()))
                 .toList());
         return new ResearchSnapshot(workspaceId, cutoff, question, grants, read);

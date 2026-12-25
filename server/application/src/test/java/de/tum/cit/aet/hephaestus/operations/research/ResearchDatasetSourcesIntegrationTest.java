@@ -37,6 +37,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -237,7 +238,7 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
         var item = new ResearchDataset.Item(
                 keys.key(Kind.ITEM, Objects.requireNonNull(course.item().getId())),
                 course.item().getKind().value());
-        assertThat(file()).contains(expected.json(), "\"items\":" + mapper.writeValueAsString(List.of(item)));
+        assertThat(file(workItems)).contains(expected.json(), "\"items\":" + mapper.writeValueAsString(List.of(item)));
     }
 
     @Test
@@ -273,9 +274,19 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
         assertThat(practices.versions(workspace, Set.of())).isEmpty();
     }
 
-    private String file() {
+    @Test
+    void shouldRefuseAnExportWhenAnItemIsMissing() {
+        participates(course.account());
+        data.result(course, ResultOutcome.MET, at);
+
+        assertThatThrownBy(() -> file((workspaceId, ids) -> Map.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The research dataset could not resolve its items.");
+    }
+
+    private String file(WorkItems items) {
         var reader = new ResearchDatasetReader(
-                datasetRows, ResearchConsentTestSupport.forOrganization(context, "AET"), sources, practices, workItems);
+                datasetRows, ResearchConsentTestSupport.forOrganization(context, "AET"), sources, practices, items);
         var from = at.minus(1, ChronoUnit.DAYS);
         var to = at.plus(1, ChronoUnit.DAYS);
         var template = new TransactionTemplate(transactions);

@@ -59,7 +59,7 @@ public class ItemIndexService implements WorkItems {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public Map<Long, String> kinds(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
         var kinds = new HashMap<Long, String>();
