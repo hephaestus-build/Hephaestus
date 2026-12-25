@@ -907,18 +907,6 @@ export const AllowPublicSchema = {
 	required: ["allowPublic"],
 } as const;
 
-export const AnswerFirstAgreementRequestSchema = {
-	type: "object",
-	description:
-		"Your answer to the choices. An item left out is declined; leaving out every item is Not now.",
-	properties: {
-		weeklyReflection: {
-			$ref: "#/components/schemas/ReflectionSchedule",
-			description: "Accepts the weekly reflection at this schedule",
-		},
-	},
-} as const;
-
 export const ApplicabilityClauseKindSchema = {
 	type: "string",
 	enum: ["CHANGED_PATH", "DIFF_CONTAINS", "HAS_ITEMS", "MERGED"],
@@ -1934,55 +1922,6 @@ export const ChangePracticeStateRequestSchema = {
 	required: ["state"],
 } as const;
 
-export const CheckInSchema = {
-	type: "object",
-	description:
-		"An agreed weekly check-in. The server computes its next occurrence, so the client never does.",
-	properties: {
-		aboutGoal: {
-			type: "boolean",
-			description: "True when it follows up the account goal",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		localTime: {
-			type: "string",
-			description: "When it is due, as HH:mm in timeZone",
-			example: "09:00",
-		},
-		nextOccurrenceAt: {
-			type: "string",
-			format: "date-time",
-			description: "The next occurrence; absent while PAUSED or STOPPED",
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-			description: "For the stale-edit check",
-		},
-		state: {
-			$ref: "#/components/schemas/CheckInState",
-		},
-		timeZone: {
-			type: "string",
-			description: "The person's IANA zone id",
-			example: "Europe/Berlin",
-		},
-		weekday: {
-			type: "string",
-			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
-		},
-	},
-	required: ["aboutGoal", "id", "localTime", "revision", "state", "timeZone", "weekday"],
-} as const;
-
-export const CheckInStateSchema = {
-	type: "string",
-	enum: ["ACTIVE", "PAUSED", "STOPPED"],
-} as const;
-
 export const CheckStateSchema = {
 	type: "string",
 	enum: ["SUCCESS", "FAILURE", "PENDING", "CANCELLED", "NONE", "NO_PIPELINE", "SKIPPED"],
@@ -2930,10 +2869,6 @@ export const ConversationEntrySchema = {
 			type: "boolean",
 			description: "The message was deleted; its text is gone",
 		},
-		digest: {
-			$ref: "#/components/schemas/WeeklyDigest",
-			description: "The weekly digest as it reads now; only on a weekly digest that was not erased",
-		},
 		editedAt: {
 			type: "string",
 			format: "date-time",
@@ -2977,12 +2912,12 @@ export const ConversationEntrySchema = {
 		},
 		surface: {
 			$ref: "#/components/schemas/ConversationEntrySurface",
-			description: "Where the message was written; SYSTEM for a weekly digest",
+			description: "Where the message was written",
 		},
 		text: {
 			type: "string",
 			description:
-				"The developer's words or Hephaestus's answer; for a weekly digest, the note that points Hephaestus to it; empty when the message was deleted",
+				"The developer's words or Hephaestus's answer; empty when the message was deleted",
 		},
 		thread: {
 			$ref: "#/components/schemas/ConversationThreadSummary",
@@ -3028,7 +2963,7 @@ export const ConversationEntrySchema = {
 export const ConversationEntryKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["USER", "ANSWER", "DIGEST"],
+	examples: ["USER", "ANSWER"],
 } as const;
 
 export const ConversationEntrySlackDeliverySchema = {
@@ -3184,7 +3119,7 @@ export const ConversationThreadSummarySchema = {
 
 export const ConversationTurnSchema = {
 	type: "object",
-	description: "One conversation turn: a requested answer or an opted-in proactive digest",
+	description: "One conversation turn: a requested answer",
 	properties: {
 		attempt: {
 			type: "integer",
@@ -3523,35 +3458,6 @@ export const CoverageOmissionSchema = {
 			type: "string",
 		},
 	},
-} as const;
-
-export const CreateCheckInRequestSchema = {
-	type: "object",
-	description:
-		"A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper\n reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.",
-	properties: {
-		aboutGoal: {
-			type: "boolean",
-		},
-		localTime: {
-			type: "string",
-			example: "09:00",
-			pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
-		},
-		requestId: {
-			type: "string",
-			format: "uuid",
-		},
-		timeZone: {
-			type: "string",
-			example: "Europe/Berlin",
-		},
-		weekday: {
-			type: "string",
-			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
-		},
-	},
-	required: ["aboutGoal", "localTime", "requestId", "timeZone", "weekday"],
 } as const;
 
 export const CreateConnectionRequestSchema = {
@@ -6069,37 +5975,6 @@ export const FilingRepositoryCheckSchema = {
 		"NOT_PUBLIC",
 		"DIFFERENT_OWNER",
 	],
-} as const;
-
-export const FirstAgreementSchema = {
-	type: "object",
-	description: "Whether you saved or declined the choices that the conversation offers once",
-	properties: {
-		answeredAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"When you last saved or declined the choices. Absent until then: the conversation offers them only while it is absent, and Our work opens them at any time.",
-		},
-	},
-} as const;
-
-export const FirstAgreementAnswerSchema = {
-	type: "object",
-	description: "What one answer saved, all in one transaction.",
-	properties: {
-		answeredAt: {
-			type: "string",
-			format: "date-time",
-			description: "When you answered",
-		},
-		weeklyReflection: {
-			$ref: "#/components/schemas/CheckIn",
-			description:
-				"The weekly reflection, when you accepted it: the new one, or the one that was already running. A save of the choices never adds a weekly reflection while one is running.",
-		},
-	},
-	required: ["answeredAt"],
 } as const;
 
 export const FirstLoginConsentSchema = {
@@ -13838,7 +13713,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#turned-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-ai-choice",
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-model",
-		"https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#notice-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
@@ -14161,20 +14035,17 @@ export const ProfileChangeSchema = {
 
 export const ProfileChangeDirectionSchema = {
 	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["UP", "DOWN"],
+	enum: ["UP", "DOWN"],
 } as const;
 
 export const ProfileChangeResolvedBySchema = {
 	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["WORK", "DEVELOPER"],
+	enum: ["WORK", "DEVELOPER"],
 } as const;
 
 export const ProfileChangeTypeSchema = {
 	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: [
+	enum: [
 		"FEEDBACK_NEW",
 		"FEEDBACK_RESOLVED",
 		"FEEDBACK_RESET",
@@ -15233,27 +15104,6 @@ export const RedeemHostPairingRequestSchema = {
 		},
 	},
 	required: ["codeVerifier"],
-} as const;
-
-export const ReflectionScheduleSchema = {
-	type: "object",
-	description: "When an accepted weekly reflection comes.",
-	properties: {
-		localTime: {
-			type: "string",
-			example: "16:00",
-			pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
-		},
-		timeZone: {
-			type: "string",
-			example: "Europe/Berlin",
-		},
-		weekday: {
-			type: "string",
-			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
-		},
-	},
-	required: ["localTime", "timeZone", "weekday"],
 } as const;
 
 export const RegisterOutlineCollectionRequestSchema = {
@@ -23324,35 +23174,6 @@ export const UpdateAccountStatusRequestTargetStatusSchema = {
 	enum: ["ACTIVE", "BLOCKED"],
 } as const;
 
-export const UpdateCheckInRequestSchema = {
-	type: "object",
-	description:
-		"Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its\n value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a\n missing revision must be a bad request, not a stale one.",
-	properties: {
-		localTime: {
-			type: "string",
-			example: "09:00",
-			pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-		},
-		state: {
-			$ref: "#/components/schemas/CheckInState",
-		},
-		timeZone: {
-			type: "string",
-			example: "Europe/Berlin",
-		},
-		weekday: {
-			type: "string",
-			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
-		},
-	},
-	required: ["revision", "state"],
-} as const;
-
 export const UpdateInstanceLlmSettingsRequestSchema = {
 	type: "object",
 	description: "Update instance-wide LLM governance settings (all fields optional)",
@@ -24419,121 +24240,6 @@ export const WebVitalsReportSchema = {
 export const WebVitalsVitalSchema = {
 	type: "string",
 	enum: ["LCP", "INP", "CLS", "TTFB"],
-} as const;
-
-export const WeeklyDigestSchema = {
-	type: "object",
-	description: "A weekly digest as it reads now, from the live facts",
-	properties: {
-		changes: {
-			type: "array",
-			description:
-				"What changed on the Practice profile in the week; never a change of Practice page feedback, which the waiting count covers",
-			items: {
-				$ref: "#/components/schemas/ProfileChange",
-			},
-		},
-		feedback: {
-			type: "array",
-			description:
-				"Feedback delivered to the developer on the work or in conversation in the week, by practice group and practice order",
-			items: {
-				$ref: "#/components/schemas/WeeklyDigestFeedback",
-			},
-		},
-		timeZone: {
-			type: "string",
-			description: "The IANA time zone the week was read in",
-		},
-		waiting: {
-			type: "integer",
-			format: "int32",
-			description:
-				"Pieces of Practice page feedback prepared in the week that still wait unread now",
-		},
-		weekStart: {
-			type: "string",
-			format: "date",
-			description: "The Monday the week starts on, in the developer's time zone",
-		},
-		windowEnd: {
-			type: "string",
-			format: "date-time",
-			description: "The next Monday 00:00 in the developer's time zone",
-		},
-		windowStart: {
-			type: "string",
-			format: "date-time",
-			description: "Monday 00:00 of the week in the developer's time zone",
-		},
-	},
-	required: ["changes", "feedback", "timeZone", "waiting", "weekStart", "windowEnd", "windowStart"],
-} as const;
-
-export const WeeklyDigestFeedbackSchema = {
-	type: "object",
-	description:
-		"One piece of feedback that reached the developer in the week, and where it was delivered",
-	properties: {
-		conversationEntryId: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The Hephaestus message it appeared in; only for CONVERSATION, and never when withdrawn",
-		},
-		conversationParentEntryId: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The top-level message whose thread holds that Hephaestus message; only for CONVERSATION, and absent when the message is not in a thread",
-		},
-		deliveredAt: {
-			type: "string",
-			format: "date-time",
-		},
-		destination: {
-			$ref: "#/components/schemas/FeedbackDestination",
-			description:
-				"Where it was delivered: on the work (ON_WORK) or in the conversation with Hephaestus (CONVERSATION). Practice page feedback is never listed; the waiting count covers it",
-		},
-		feedbackId: {
-			type: "string",
-			format: "uuid",
-		},
-		groupName: {
-			type: "string",
-		},
-		groupSlug: {
-			type: "string",
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-			description: "The item it was delivered on; only for ON_WORK, and never when withdrawn",
-		},
-		practiceName: {
-			type: "string",
-		},
-		practiceSlug: {
-			type: "string",
-		},
-		replaced: {
-			type: "boolean",
-			description: "Newer feedback replaced it since; the link opens the current feedback",
-		},
-		withdrawn: {
-			type: "boolean",
-			description: "A workspace admin withdrew it; only the practice is shown",
-		},
-	},
-	required: [
-		"deliveredAt",
-		"destination",
-		"feedbackId",
-		"practiceName",
-		"practiceSlug",
-		"replaced",
-		"withdrawn",
-	],
 } as const;
 
 export const WeeklyPlanMomentSchema = {

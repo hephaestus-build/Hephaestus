@@ -39,7 +39,6 @@ import type {
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
-	AnswerFirstAgreementResponse,
 	AskTeamQuestionResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
@@ -49,7 +48,6 @@ import type {
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
 	CompareTeamReviewResponse,
-	CreateCheckInResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateMentoringPlanResponse,
@@ -80,7 +78,6 @@ import type {
 	GetDataExportStatusResponse,
 	GetEmailStatusResponse,
 	GetFeedbackCardResponse,
-	GetFirstAgreementResponse,
 	GetHostLatestPrivateReviewResponse,
 	GetHostPairingResponse,
 	GetHostPrivateReviewResponse,
@@ -143,7 +140,6 @@ import type {
 	JoinTeamProjectResponse,
 	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
-	ListCheckInsResponse,
 	ListConnectionProviderResourceCleanupsResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
@@ -247,7 +243,6 @@ import type {
 	SubmitWorkspaceProductFeedbackResponse,
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
-	UpdateCheckInResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
 	UpdatedLaterCard,
@@ -1152,32 +1147,6 @@ export const updateAccountAiChoiceResponseTransformer = async (
 	return data;
 };
 
-const checkInSchemaResponseTransformer = (data: any) => {
-	if (data.nextOccurrenceAt) {
-		data.nextOccurrenceAt = new Date(data.nextOccurrenceAt);
-	}
-	return data;
-};
-
-export const listCheckInsResponseTransformer = async (data: any): Promise<ListCheckInsResponse> => {
-	data = data.map((item: any) => checkInSchemaResponseTransformer(item));
-	return data;
-};
-
-export const createCheckInResponseTransformer = async (
-	data: any,
-): Promise<CreateCheckInResponse> => {
-	data = checkInSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateCheckInResponseTransformer = async (
-	data: any,
-): Promise<UpdateCheckInResponse> => {
-	data = checkInSchemaResponseTransformer(data);
-	return data;
-};
-
 const exportStatusSchemaResponseTransformer = (data: any) => {
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
@@ -1195,35 +1164,6 @@ export const getDataExportStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetDataExportStatusResponse> => {
 	data = exportStatusSchemaResponseTransformer(data);
-	return data;
-};
-
-const firstAgreementSchemaResponseTransformer = (data: any) => {
-	if (data.answeredAt) {
-		data.answeredAt = new Date(data.answeredAt);
-	}
-	return data;
-};
-
-export const getFirstAgreementResponseTransformer = async (
-	data: any,
-): Promise<GetFirstAgreementResponse> => {
-	data = firstAgreementSchemaResponseTransformer(data);
-	return data;
-};
-
-const firstAgreementAnswerSchemaResponseTransformer = (data: any) => {
-	data.answeredAt = new Date(data.answeredAt);
-	if (data.weeklyReflection) {
-		data.weeklyReflection = checkInSchemaResponseTransformer(data.weeklyReflection);
-	}
-	return data;
-};
-
-export const answerFirstAgreementResponseTransformer = async (
-	data: any,
-): Promise<AnswerFirstAgreementResponse> => {
-	data = firstAgreementAnswerSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2151,36 +2091,8 @@ export const getConversationResponseTransformer = async (
 	return data;
 };
 
-const profileChangeSchemaResponseTransformer = (data: any) => {
-	data.at = new Date(data.at);
-	data.evidence = data.evidence.map((item: any) => itemRefSchemaResponseTransformer(item));
-	return data;
-};
-
-const weeklyDigestFeedbackSchemaResponseTransformer = (data: any) => {
-	data.deliveredAt = new Date(data.deliveredAt);
-	if (data.item) {
-		data.item = itemRefSchemaResponseTransformer(data.item);
-	}
-	return data;
-};
-
-const weeklyDigestSchemaResponseTransformer = (data: any) => {
-	data.changes = data.changes.map((item: any) => profileChangeSchemaResponseTransformer(item));
-	data.feedback = data.feedback.map((item: any) =>
-		weeklyDigestFeedbackSchemaResponseTransformer(item),
-	);
-	data.weekStart = new Date(data.weekStart);
-	data.windowEnd = new Date(data.windowEnd);
-	data.windowStart = new Date(data.windowStart);
-	return data;
-};
-
 const conversationEntrySchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
-	if (data.digest) {
-		data.digest = weeklyDigestSchemaResponseTransformer(data.digest);
-	}
 	if (data.editedAt) {
 		data.editedAt = new Date(data.editedAt);
 	}
@@ -2797,6 +2709,12 @@ export const listOwnGroupReviewsResponseTransformer = async (
 const profileReviewRefSchemaResponseTransformer = (data: any) => {
 	data.at = new Date(data.at);
 	data.item = itemRefSchemaResponseTransformer(data.item);
+	return data;
+};
+
+const profileChangeSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	data.evidence = data.evidence.map((item: any) => itemRefSchemaResponseTransformer(item));
 	return data;
 };
 

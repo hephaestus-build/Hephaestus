@@ -244,7 +244,6 @@ export { adoptGitHubInstallationMutation } from "./react-query/adoptGitHubInstal
 export { adoptGroupMutation } from "./react-query/adoptGroup.gen.js";
 export { adoptPracticeMutation } from "./react-query/adoptPractice.gen.js";
 export { allowMyProductFeedbackPublicMutation } from "./react-query/allowMyProductFeedbackPublic.gen.js";
-export { answerFirstAgreementMutation } from "./react-query/answerFirstAgreement.gen.js";
 export { answerPublicActivityOnboardingMutation } from "./react-query/answerPublicActivityOnboarding.gen.js";
 export { appointWorkspaceOwnerMutation } from "./react-query/appointWorkspaceOwner.gen.js";
 export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen.js";
@@ -289,7 +288,6 @@ export {
 } from "./react-query/countWorkspaceConfigAuditEvents.gen.js";
 export { createCatalogGroupMutation } from "./react-query/createCatalogGroup.gen.js";
 export { createCatalogPracticeMutation } from "./react-query/createCatalogPractice.gen.js";
-export { createCheckInMutation } from "./react-query/createCheckIn.gen.js";
 export { createConnectionMutation } from "./react-query/createConnection.gen.js";
 export { createHostPairingMutation } from "./react-query/createHostPairing.gen.js";
 export { createMentoringPlanMutation } from "./react-query/createMentoringPlan.gen.js";
@@ -426,10 +424,6 @@ export {
 	getFeedbackModeRollupOptions,
 	getFeedbackModeRollupQueryKey,
 } from "./react-query/getFeedbackModeRollup.gen.js";
-export {
-	getFirstAgreementOptions,
-	getFirstAgreementQueryKey,
-} from "./react-query/getFirstAgreement.gen.js";
 export {
 	getGitLabRepositorySelectionOptions,
 	getGitLabRepositorySelectionQueryKey,
@@ -786,7 +780,6 @@ export {
 	listAdoptablePracticesOptions,
 	listAdoptablePracticesQueryKey,
 } from "./react-query/listAdoptablePractices.gen.js";
-export { listCheckInsOptions, listCheckInsQueryKey } from "./react-query/listCheckIns.gen.js";
 export {
 	listConnectionProviderResourceCleanupsInfiniteOptions,
 	listConnectionProviderResourceCleanupsInfiniteQueryKey,
@@ -1189,7 +1182,6 @@ export { updateActivityAutomationMutation } from "./react-query/updateActivityAu
 export { updateAiChoiceMutation } from "./react-query/updateAiChoice.gen.js";
 export { updateCatalogGroupMutation } from "./react-query/updateCatalogGroup.gen.js";
 export { updateCatalogPracticeMutation } from "./react-query/updateCatalogPractice.gen.js";
-export { updateCheckInMutation } from "./react-query/updateCheckIn.gen.js";
 export { updateConnectionSyncJobMutation } from "./react-query/updateConnectionSyncJob.gen.js";
 export { updateConversationTurnStatusMutation } from "./react-query/updateConversationTurnStatus.gen.js";
 export { updateFeaturesMutation } from "./react-query/updateFeatures.gen.js";

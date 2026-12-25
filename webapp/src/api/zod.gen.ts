@@ -445,22 +445,6 @@ export const zCatalogGroupUpdate = z.object({
 		.nullable(),
 });
 
-export const zCheckInState = z.enum(["ACTIVE", "PAUSED", "STOPPED"]);
-
-/**
- * An agreed weekly check-in. The server computes its next occurrence, so the client never does.
- */
-export const zCheckIn = z.object({
-	aboutGoal: z.boolean(),
-	id: z.uuid(),
-	localTime: z.string(),
-	nextOccurrenceAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	revision: z.int(),
-	state: zCheckInState,
-	timeZone: z.string(),
-	weekday: z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]),
-});
-
 export const zCheckState = z.enum([
 	"SUCCESS",
 	"FAILURE",
@@ -901,6 +885,31 @@ export const zConversationAnswerUse = z.object({
 });
 
 /**
+ * One message of a Hephaestus conversation
+ */
+export const zConversationEntry = z.object({
+	conversationId: z.uuid(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	deleted: z.boolean(),
+	editedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	id: z.uuid(),
+	kind: zConversationEntryKind,
+	links: z.array(zConversationLink),
+	parentEntryId: z.uuid().optional(),
+	requestId: z.string().optional(),
+	seq: z.int(),
+	slackDelivery: zConversationEntrySlackDelivery.optional(),
+	surface: zConversationEntrySurface,
+	text: z.string(),
+	thread: zConversationThreadSummary.optional(),
+	turnError: z.string().optional(),
+	turnId: z.uuid().optional(),
+	turnStatus: zConversationTurnStatus.optional(),
+	used: zConversationAnswerUse.optional(),
+	vote: zConversationEntryVote.optional(),
+});
+
+/**
  * The developer's vote on one of Hephaestus's messages
  */
 export const zConversationVoteRequest = z.object({
@@ -908,18 +917,6 @@ export const zConversationVoteRequest = z.object({
 });
 
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
-
-/**
- * A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
- * reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
- */
-export const zCreateCheckInRequest = z.object({
-	aboutGoal: z.boolean(),
-	localTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
-	requestId: z.uuid(),
-	timeZone: z.string(),
-	weekday: z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]),
-});
 
 export const zCreatePracticeGroupRequest = z.object({
 	color: z.string().min(0).max(32).nullable(),
@@ -974,6 +971,23 @@ export const zCursorPageDtoAuthEventView = z.object({
 export const zCursorPageDtoConfigAuditEntryView = z.object({
 	content: z.array(zConfigAuditEntryView),
 	nextCursor: z.string().optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoConversationEntry = z.object({
+	content: z.array(zConversationEntry),
+	nextCursor: z.string().optional(),
+});
+
+/**
+ * A thread: the message it replies to and one page of its replies, oldest first
+ */
+export const zConversationThread = z.object({
+	conversationId: z.uuid().optional(),
+	parent: zConversationEntry,
+	replies: zCursorPageDtoConversationEntry,
 });
 
 export const zDataHandlingTier = z.enum(["IN_HOUSE", "CLOUD", "UNDECLARED"]);
@@ -1517,21 +1531,6 @@ export const zFilingRepositoryCheck = z.enum([
 	"NOT_PUBLIC",
 	"DIFFERENT_OWNER",
 ]);
-
-/**
- * Whether you saved or declined the choices that the conversation offers once
- */
-export const zFirstAgreement = z.object({
-	answeredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-/**
- * What one answer saved, all in one transaction.
- */
-export const zFirstAgreementAnswer = z.object({
-	answeredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	weeklyReflection: zCheckIn.optional(),
-});
 
 export const zFirstLoginConsent = z.object({
 	noticeVersion: z.string(),
@@ -2449,7 +2448,7 @@ export const zConversationTurnPartial = z.object({
 });
 
 /**
- * One conversation turn: a requested answer or an opted-in proactive digest
+ * One conversation turn: a requested answer
  */
 export const zConversationTurn = z.object({
 	attempt: z
@@ -2487,6 +2486,14 @@ export const zConversation = z.object({
 	latestSeq: z.int(),
 	scopeEpoch: z.int(),
 	threads: z.array(zConversationThreadSummary),
+});
+
+/**
+ * A stored question and the turn that answers it
+ */
+export const zConversationSubmission = z.object({
+	question: zConversationEntry,
+	turn: zConversationTurn,
 });
 
 export const zDeliveredWorkFeedbackCopy = z.object({
@@ -4137,20 +4144,19 @@ export const zProductFeedbackSharing = z.object({
 	publicRepository: z.string().optional(),
 });
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zProfileChangeDirection = z.string();
+export const zProfileChangeDirection = z.enum(["UP", "DOWN"]);
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zProfileChangeResolvedBy = z.string();
+export const zProfileChangeResolvedBy = z.enum(["WORK", "DEVELOPER"]);
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zProfileChangeType = z.string();
+export const zProfileChangeType = z.enum([
+	"FEEDBACK_NEW",
+	"FEEDBACK_RESOLVED",
+	"FEEDBACK_RESET",
+	"STANDING_MOVED",
+	"TREND_TURNED",
+	"GROUP_MOVED",
+	"FIRST_RECORDED",
+]);
 
 export const zProfileChange = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -4655,22 +4661,6 @@ export const zRedeemHostPairingRequest = z.object({
 		.min(43)
 		.max(128)
 		.regex(/^[A-Za-z0-9._~-]{43,128}$/),
-});
-
-/**
- * When an accepted weekly reflection comes.
- */
-export const zReflectionSchedule = z.object({
-	localTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
-	timeZone: z.string(),
-	weekday: z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]),
-});
-
-/**
- * Your answer to the choices. An item left out is declined; leaving out every item is Not now.
- */
-export const zAnswerFirstAgreementRequest = z.object({
-	weeklyReflection: zReflectionSchedule.optional(),
 });
 
 /**
@@ -8122,24 +8112,6 @@ export const zUpdateAccountStatusRequest = z.object({
 });
 
 /**
- * Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its
- * value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a
- * missing revision must be a bad request, not a stale one.
- */
-export const zUpdateCheckInRequest = z.object({
-	localTime: z
-		.string()
-		.regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)
-		.optional(),
-	revision: z.int(),
-	state: zCheckInState,
-	timeZone: z.string().optional(),
-	weekday: z
-		.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"])
-		.optional(),
-});
-
-/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export const zUpdateInstanceLlmSettingsRequest = z.object({
@@ -8737,91 +8709,6 @@ export const zWebVital = z.object({
  */
 export const zWebVitalsReport = z.object({
 	vitals: z.array(zWebVital).min(1).max(40),
-});
-
-/**
- * One piece of feedback that reached the developer in the week, and where it was delivered
- */
-export const zWeeklyDigestFeedback = z.object({
-	conversationEntryId: z.uuid().optional(),
-	conversationParentEntryId: z.uuid().optional(),
-	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	destination: zFeedbackDestination,
-	feedbackId: z.uuid(),
-	groupName: z.string().optional(),
-	groupSlug: z.string().optional(),
-	item: zItemRef.optional(),
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	replaced: z.boolean(),
-	withdrawn: z.boolean(),
-});
-
-/**
- * A weekly digest as it reads now, from the live facts
- */
-export const zWeeklyDigest = z.object({
-	changes: z.array(zProfileChange),
-	feedback: z.array(zWeeklyDigestFeedback),
-	timeZone: z.string(),
-	waiting: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	weekStart: z.iso.date().pipe(z.coerce.date()),
-	windowEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	windowStart: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-/**
- * One message of a Hephaestus conversation
- */
-export const zConversationEntry = z.object({
-	conversationId: z.uuid(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	deleted: z.boolean(),
-	digest: zWeeklyDigest.optional(),
-	editedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	id: z.uuid(),
-	kind: zConversationEntryKind,
-	links: z.array(zConversationLink),
-	parentEntryId: z.uuid().optional(),
-	requestId: z.string().optional(),
-	seq: z.int(),
-	slackDelivery: zConversationEntrySlackDelivery.optional(),
-	surface: zConversationEntrySurface,
-	text: z.string(),
-	thread: zConversationThreadSummary.optional(),
-	turnError: z.string().optional(),
-	turnId: z.uuid().optional(),
-	turnStatus: zConversationTurnStatus.optional(),
-	used: zConversationAnswerUse.optional(),
-	vote: zConversationEntryVote.optional(),
-});
-
-/**
- * A stored question and the turn that answers it
- */
-export const zConversationSubmission = z.object({
-	question: zConversationEntry,
-	turn: zConversationTurn,
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoConversationEntry = z.object({
-	content: z.array(zConversationEntry),
-	nextCursor: z.string().optional(),
-});
-
-/**
- * A thread: the message it replies to and one page of its replies, oldest first
- */
-export const zConversationThread = z.object({
-	conversationId: z.uuid().optional(),
-	parent: zConversationEntry,
-	replies: zCursorPageDtoConversationEntry,
 });
 
 export const zWeeklyPlanMoment = zPlanMoment.and(

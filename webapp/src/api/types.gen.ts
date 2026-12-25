@@ -428,16 +428,6 @@ export type AllowPublic = {
 	allowPublic: boolean;
 };
 
-/**
- * Your answer to the choices. An item left out is declined; leaving out every item is Not now.
- */
-export type AnswerFirstAgreementRequest = {
-	/**
-	 * Accepts the weekly reflection at this schedule
-	 */
-	weeklyReflection?: ReflectionSchedule;
-};
-
 export type ApplicabilityClauseKind = "CHANGED_PATH" | "DIFF_CONTAINS" | "HAS_ITEMS" | "MERGED";
 
 export type AppliesWhen = {
@@ -900,37 +890,6 @@ export type ChangePracticeStateRequest = {
 	expectedVersionId?: string;
 	state: PracticeState;
 };
-
-/**
- * An agreed weekly check-in. The server computes its next occurrence, so the client never does.
- */
-export type CheckIn = {
-	/**
-	 * True when it follows up the account goal
-	 */
-	aboutGoal: boolean;
-	id: string;
-	/**
-	 * When it is due, as HH:mm in timeZone
-	 */
-	localTime: string;
-	/**
-	 * The next occurrence; absent while PAUSED or STOPPED
-	 */
-	nextOccurrenceAt?: Date;
-	/**
-	 * For the stale-edit check
-	 */
-	revision: number;
-	state: CheckInState;
-	/**
-	 * The person's IANA zone id
-	 */
-	timeZone: string;
-	weekday: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
-};
-
-export type CheckInState = "ACTIVE" | "PAUSED" | "STOPPED";
 
 export type CheckState =
 	| "SUCCESS"
@@ -1487,10 +1446,6 @@ export type ConversationEntry = {
 	 */
 	deleted: boolean;
 	/**
-	 * The weekly digest as it reads now; only on a weekly digest that was not erased
-	 */
-	digest?: WeeklyDigest;
-	/**
 	 * Set when the developer edited the message in Slack
 	 */
 	editedAt?: Date;
@@ -1517,11 +1472,11 @@ export type ConversationEntry = {
 	 */
 	slackDelivery?: ConversationEntrySlackDelivery;
 	/**
-	 * Where the message was written; SYSTEM for a weekly digest
+	 * Where the message was written
 	 */
 	surface: ConversationEntrySurface;
 	/**
-	 * The developer's words or Hephaestus's answer; for a weekly digest, the note that points Hephaestus to it; empty when the message was deleted
+	 * The developer's words or Hephaestus's answer; empty when the message was deleted
 	 */
 	text: string;
 	/**
@@ -1666,7 +1621,7 @@ export type ConversationThreadSummary = {
 };
 
 /**
- * One conversation turn: a requested answer or an opted-in proactive digest
+ * One conversation turn: a requested answer
  */
 export type ConversationTurn = {
 	/**
@@ -1873,18 +1828,6 @@ export type CoverageOmission = {
 	items?: Array<string>;
 	reason?: OmissionReason;
 	what?: string;
-};
-
-/**
- * A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
- * reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
- */
-export type CreateCheckInRequest = {
-	aboutGoal: boolean;
-	localTime: string;
-	requestId: string;
-	timeZone: string;
-	weekday: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
 };
 
 export type CreateConnectionRequest =
@@ -3127,30 +3070,6 @@ export type FilingRepositoryCheck =
 	| "NOT_PRIVATE"
 	| "NOT_PUBLIC"
 	| "DIFFERENT_OWNER";
-
-/**
- * Whether you saved or declined the choices that the conversation offers once
- */
-export type FirstAgreement = {
-	/**
-	 * When you last saved or declined the choices. Absent until then: the conversation offers them only while it is absent, and Our work opens them at any time.
-	 */
-	answeredAt?: Date;
-};
-
-/**
- * What one answer saved, all in one transaction.
- */
-export type FirstAgreementAnswer = {
-	/**
-	 * When you answered
-	 */
-	answeredAt: Date;
-	/**
-	 * The weekly reflection, when you accepted it: the new one, or the one that was already running. A save of the choices never adds a weekly reflection while one is running.
-	 */
-	weeklyReflection?: CheckIn;
-};
 
 export type FirstLoginConsent = {
 	noticeVersion: string;
@@ -7091,20 +7010,18 @@ export type ProfileChange = {
 	type: ProfileChangeType;
 };
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type ProfileChangeDirection = string;
+export type ProfileChangeDirection = "UP" | "DOWN";
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type ProfileChangeResolvedBy = string;
+export type ProfileChangeResolvedBy = "WORK" | "DEVELOPER";
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type ProfileChangeType = string;
+export type ProfileChangeType =
+	| "FEEDBACK_NEW"
+	| "FEEDBACK_RESOLVED"
+	| "FEEDBACK_RESET"
+	| "STANDING_MOVED"
+	| "TREND_TURNED"
+	| "GROUP_MOVED"
+	| "FIRST_RECORDED";
 
 export type ProfileReview = {
 	feedback: Array<OwnFeedbackRef>;
@@ -7565,15 +7482,6 @@ export type RedeemHostPairingRequest = {
 	 * The code verifier that the host used for the S256 challenge (RFC 7636)
 	 */
 	codeVerifier: string;
-};
-
-/**
- * When an accepted weekly reflection comes.
- */
-export type ReflectionSchedule = {
-	localTime: string;
-	timeZone: string;
-	weekday: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
 };
 
 /**
@@ -10846,19 +10754,6 @@ export type UpdateAccountStatusRequest = {
 export type UpdateAccountStatusRequestTargetStatus = "ACTIVE" | "BLOCKED";
 
 /**
- * Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its
- * value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a
- * missing revision must be a bad request, not a stale one.
- */
-export type UpdateCheckInRequest = {
-	localTime?: string;
-	revision: number;
-	state: CheckInState;
-	timeZone?: string;
-	weekday?: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
-};
-
-/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export type UpdateInstanceLlmSettingsRequest = {
@@ -11523,76 +11418,6 @@ export type WebVitalsReport = {
 };
 
 export type WebVitalsVital = "LCP" | "INP" | "CLS" | "TTFB";
-
-/**
- * A weekly digest as it reads now, from the live facts
- */
-export type WeeklyDigest = {
-	/**
-	 * What changed on the Practice profile in the week; never a change of Practice page feedback, which the waiting count covers
-	 */
-	changes: Array<ProfileChange>;
-	/**
-	 * Feedback delivered to the developer on the work or in conversation in the week, by practice group and practice order
-	 */
-	feedback: Array<WeeklyDigestFeedback>;
-	/**
-	 * The IANA time zone the week was read in
-	 */
-	timeZone: string;
-	/**
-	 * Pieces of Practice page feedback prepared in the week that still wait unread now
-	 */
-	waiting: number;
-	/**
-	 * The Monday the week starts on, in the developer's time zone
-	 */
-	weekStart: Date;
-	/**
-	 * The next Monday 00:00 in the developer's time zone
-	 */
-	windowEnd: Date;
-	/**
-	 * Monday 00:00 of the week in the developer's time zone
-	 */
-	windowStart: Date;
-};
-
-/**
- * One piece of feedback that reached the developer in the week, and where it was delivered
- */
-export type WeeklyDigestFeedback = {
-	/**
-	 * The Hephaestus message it appeared in; only for CONVERSATION, and never when withdrawn
-	 */
-	conversationEntryId?: string;
-	/**
-	 * The top-level message whose thread holds that Hephaestus message; only for CONVERSATION, and absent when the message is not in a thread
-	 */
-	conversationParentEntryId?: string;
-	deliveredAt: Date;
-	/**
-	 * Where it was delivered: on the work (ON_WORK) or in the conversation with Hephaestus (CONVERSATION). Practice page feedback is never listed; the waiting count covers it
-	 */
-	destination: FeedbackDestination;
-	feedbackId: string;
-	groupName?: string;
-	groupSlug?: string;
-	/**
-	 * The item it was delivered on; only for ON_WORK, and never when withdrawn
-	 */
-	item?: ItemRef;
-	practiceName: string;
-	practiceSlug: string;
-	/**
-	 * Newer feedback replaced it since; the link opens the current feedback
-	 */
-	replaced: boolean;
-	/**
-	 * A workspace admin withdrew it; only the practice is shown
-	 */
-	withdrawn: boolean;
-};
 
 export type WeeklyPlanMoment = Omit<PlanMoment, "type"> & {
 	day?: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
@@ -18089,103 +17914,6 @@ export type UpdateAccountAiChoiceResponses = {
 export type UpdateAccountAiChoiceResponse =
 	UpdateAccountAiChoiceResponses[keyof UpdateAccountAiChoiceResponses];
 
-export type ListCheckInsData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/check-ins";
-};
-
-export type ListCheckInsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListCheckInsError = ListCheckInsErrors[keyof ListCheckInsErrors];
-
-export type ListCheckInsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<CheckIn>;
-};
-
-export type ListCheckInsResponse = ListCheckInsResponses[keyof ListCheckInsResponses];
-
-export type CreateCheckInData = {
-	body: CreateCheckInRequest;
-	path?: never;
-	query?: never;
-	url: "/user/check-ins";
-};
-
-export type CreateCheckInErrors = {
-	/**
-	 * The check-in follows up the goal, and you keep none (check-in.rejected.no-goal)
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreateCheckInError = CreateCheckInErrors[keyof CreateCheckInErrors];
-
-export type CreateCheckInResponses = {
-	/**
-	 * Created
-	 */
-	201: CheckIn;
-};
-
-export type CreateCheckInResponse = CreateCheckInResponses[keyof CreateCheckInResponses];
-
-export type UpdateCheckInData = {
-	body: UpdateCheckInRequest;
-	path: {
-		checkInId: string;
-	};
-	query?: never;
-	url: "/user/check-ins/{checkInId}";
-};
-
-export type UpdateCheckInErrors = {
-	/**
-	 * The revision is stale (check-in.rejected.stale-revision), or the check-in is stopped (check-in.rejected.stopped). Nothing changed
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateCheckInError = UpdateCheckInErrors[keyof UpdateCheckInErrors];
-
-export type UpdateCheckInResponses = {
-	/**
-	 * The check-in as it is now
-	 */
-	200: CheckIn;
-};
-
-export type UpdateCheckInResponse = UpdateCheckInResponses[keyof UpdateCheckInResponses];
-
 export type GetConsentStatusData = {
 	body?: never;
 	path?: never;
@@ -18399,67 +18127,6 @@ export type GetUserFeaturesResponses = {
 };
 
 export type GetUserFeaturesResponse = GetUserFeaturesResponses[keyof GetUserFeaturesResponses];
-
-export type GetFirstAgreementData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/first-agreement";
-};
-
-export type GetFirstAgreementErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetFirstAgreementError = GetFirstAgreementErrors[keyof GetFirstAgreementErrors];
-
-export type GetFirstAgreementResponses = {
-	/**
-	 * OK
-	 */
-	200: FirstAgreement;
-};
-
-export type GetFirstAgreementResponse =
-	GetFirstAgreementResponses[keyof GetFirstAgreementResponses];
-
-export type AnswerFirstAgreementData = {
-	body: AnswerFirstAgreementRequest;
-	path?: never;
-	query?: never;
-	url: "/user/first-agreement";
-};
-
-export type AnswerFirstAgreementErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AnswerFirstAgreementError =
-	AnswerFirstAgreementErrors[keyof AnswerFirstAgreementErrors];
-
-export type AnswerFirstAgreementResponses = {
-	/**
-	 * OK
-	 */
-	200: FirstAgreementAnswer;
-};
-
-export type AnswerFirstAgreementResponse =
-	AnswerFirstAgreementResponses[keyof AnswerFirstAgreementResponses];
 
 export type GetHostPairingData = {
 	body?: never;
