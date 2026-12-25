@@ -211,6 +211,10 @@ jobs:
           HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY="$(openssl rand -hex 24)"
           echo "::add-mask::${HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY}"
           export HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY
+          # The promise tests sign an event with it, as GitHub does.
+          GITHUB_WEBHOOK_SECRET="$(openssl rand -hex 24)"
+          echo "::add-mask::${GITHUB_WEBHOOK_SECRET}"
+          export GITHUB_WEBHOOK_SECRET
           SPRING_LIQUIBASE_PASSWORD="$(openssl rand -hex 24)"
           SPRING_DATASOURCE_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${SPRING_LIQUIBASE_PASSWORD}"

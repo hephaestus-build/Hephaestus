@@ -162,7 +162,7 @@ Thus, a test stays valid when a module of the server is written again.
 
 | File         | What it holds                                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `*.test.ts`  | One promise each. A test makes its own workspace, its own people, and a marker for each secret, so all promises run at the same time.          |
+| `*.test.ts`  | One promise each, or two that need the same requests. A test makes its own workspace, its own people, and a marker for each secret, so all promises run at the same time.          |
 | `routes.ts`  | Asks, as one person, every `GET` route of `server/openapi.yaml` whose required parameters the test can fill. The test prints the routes that it did not ask, and the ones that gave no reader an answer. It also sends one operation with two values, and compares the answers.                                |
 | `stand-in.ts` | Answers as GitLab and as a model provider, and keeps each request that the server sends.                                                       |
 | `api-description.ts` | Reads the operations and their inputs from `server/openapi.yaml`, and makes a well-formed request for each.                             |
@@ -201,6 +201,20 @@ If the test does not know the name of a new input, `vp run gate:promise-inputs` 
 - `NOT_COVERED`, if this server cannot make the record, below its reason. The test does not ask such an input, so an entry there is work that is left.
 
 `Signed out means out` ends all other sessions of a person, and then uses each of them again: in the browser, the extension and the editor.
+
+`Only the right role changes things` sends the changes of a workspace as a member, and the requests of the instance administration as the owner of a workspace.
+The server must refuse each one, except for the changes in `MEMBER_MAY`.
+If a new route is for members, add it there. If it is for the owner only, add it to `ONLY_THE_OWNER`: the test does not notice an owner-only route that is not in that list.
+If it is a route of a workspace for instance admins only, add it to `FOR_THE_INSTANCE_ADMIN`.
+
+The test does not send the routes of the features in `NOT_HERE`, because this server runs without them.
+It leaves out the routes of the editor below `/host/`, because they take another kind of session.
+It also leaves out the request with which a member leaves the workspace.
+
+`Secrets stay secret` belongs to the same test as `Private stays private`, because both read every route as the same people.
+The owner saves a model key and a GitLab token before, and no answer to anybody holds one of them.
+
+`Strangers are refused` sends events in the name of GitHub: only the event with the correct signature has an effect.
 
 `The export has everything` and `Deleted means gone` put a marker into a question, a goal, a report, a review result and its feedback.
 The first test finds each marker in the export of the developer or in the records that an instance admin sends them.
@@ -242,6 +256,8 @@ The test does not cover the files of a server, or what a model writes, because n
 
 To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
 Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
+Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`.
+
 Set the `PG*` variables for the database, then run the command of the job.
 For the test in `restarts/`, use the command and the variables of its job. It also needs Docker and the `java` command.
 Use a throwaway server: the setup releases Silent Mode for the instance.

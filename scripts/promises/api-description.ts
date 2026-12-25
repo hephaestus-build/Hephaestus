@@ -225,7 +225,7 @@ function fit(given: unknown, schema: Schema): unknown {
 	return [schema.type].flat().includes("integer") ? Number(given) : given;
 }
 
-/** The smallest value that the schema accepts. */
+/** The smallest value that the schema accepts, or the number of no thing. */
 function sample(schema: Schema, at: string, choices: Choices): unknown {
 	const { schema: plain, nullable } = resolved(schema, at);
 	if (nullable && !choices.include(at)) {
@@ -237,9 +237,11 @@ function sample(schema: Schema, at: string, choices: Choices): unknown {
 		return value;
 	}
 	const least = Number(plain.minimum ?? Number(plain.exclusiveMinimum ?? 0) + 1);
+	// A thing has a long number. The least one is a thing that exists.
+	const whole = plain.format === "int64" && plain.maximum === undefined ? 9_999_999_999 : least;
 	const byType: Readonly<Record<string, () => unknown>> = {
 		string: () => textFor(plain, at),
-		integer: () => least,
+		integer: () => whole,
 		number: () => least,
 		boolean: () => true,
 		array: () => {
