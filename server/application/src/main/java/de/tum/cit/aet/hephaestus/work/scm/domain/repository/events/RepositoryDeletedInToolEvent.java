@@ -1,13 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository.events;
 
-import java.util.List;
-
 /**
- * The tool deleted these repositories while the workspace monitored them, so it keeps no words of their work. Published in
- * the transaction that removes the monitor.
+ * The tool deleted this repository, so the workspace keeps no words of its work, also if it stopped the repository
+ * before. Published after the removal of the monitor, in the same transaction.
  */
-public record RepositoryDeletedInToolEvent(long workspaceId, List<Long> repositoryIds) {
-    public RepositoryDeletedInToolEvent {
-        repositoryIds = List.copyOf(repositoryIds);
-    }
-}
+public record RepositoryDeletedInToolEvent(long workspaceId, long providerId, long nativeId) {}

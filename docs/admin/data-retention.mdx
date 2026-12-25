@@ -121,8 +121,13 @@ These can cite lines of the repository.
 
 GitHub sends an event when a person deletes an issue, a comment or a repository.
 Hephaestus then deletes its copy, and empties the events of the same item that still wait.
-A deleted issue takes its comments with it. A deleted repository goes as with [Stop monitoring](/user/workspace#stop-monitoring-a-repository). In a workspace that still monitors it, the evidence of the item events of its work goes too.
-A workspace that stopped before keeps that evidence for its usual period.
+A deleted issue takes its comments with it. A deleted repository goes as with [Stop monitoring](/user/workspace#stop-monitoring-a-repository). The evidence of the item events of its work goes too.
+
+A workspace can stop monitoring a repository before someone deletes it in GitHub.
+If GitHub sends the deletion to this workspace, Hephaestus then also erases the evidence that the workspace still has.
+If GitHub does not send it there, for example after a transfer to another owner, the evidence stays for its usual period.
+An earlier version of Hephaestus did not store the link that this needs.
+So if the workspace stopped the repository before the upgrade, the evidence stays for its usual period.
 
 Hephaestus applies such a deletion also while an admin has the workspace suspended.
 An event that was already handled has no payload. Only an event that was handled before the upgrade to this behavior keeps it, for the period in [Provider events](#provider-events).
