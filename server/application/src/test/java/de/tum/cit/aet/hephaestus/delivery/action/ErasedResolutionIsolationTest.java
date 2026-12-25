@@ -132,11 +132,7 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
         var claim = store.claim(id, LEASE, ADMISSION).orElseThrow();
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
                 .isTrue();
-        assertThat(store.settle(
-                        id,
-                        claim.epoch(),
-                        new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED),
-                        ignored -> {}))
+        assertThat(store.settle(claim, new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED), ignored -> {}))
                 .isPresent();
         return id;
     }

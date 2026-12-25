@@ -161,7 +161,19 @@ public final class ActionTestSupport {
      */
     public static void record(ApplicationContext context, ActionAttempt attempt, ActionResult result) {
         var adapters = context.getBeansOfType(ActionAdapter.class).values();
-        context.getBean(ActionStore.class).settle(attempt.id(), attempt.epoch(), result, ended -> {
+        var claim = new ActionStore.Claim(
+                attempt.id(),
+                attempt.workspaceId(),
+                attempt.kind(),
+                attempt.idempotencyKey(),
+                attempt.deliveryKey(),
+                attempt.payload().toString(),
+                attempt.attempt(),
+                attempt.epoch(),
+                attempt.writeStarted(),
+                attempt.readbackRef(),
+                null);
+        context.getBean(ActionStore.class).settle(claim, result, ended -> {
             for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
         });
     }
@@ -294,7 +306,7 @@ public final class ActionTestSupport {
                 laneKey);
     }
 
-    private static Optional<ActionStore.Claim> claim(JdbcTemplate jdbc, String laneKey) {
+    static Optional<ActionStore.Claim> claim(JdbcTemplate jdbc, String laneKey) {
         var claims = jdbc.query(
                 """
                 UPDATE agent_action c

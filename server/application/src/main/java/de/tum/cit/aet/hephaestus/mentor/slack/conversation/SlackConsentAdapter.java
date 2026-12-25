@@ -107,7 +107,7 @@ class SlackConsentAdapter implements ActionAdapter {
         }
         // The workspace stopped during this attempt, before anything left.
         if (result instanceof ActionResult.Cancelled stopped && stopped.reason() == ActionStopReason.WORKSPACE_INACTIVE)
-            return new ActionResult.Defer(UNTIL_RESUME);
+            return new ActionResult.NotWritten(UNTIL_RESUME);
         return result;
     }
 

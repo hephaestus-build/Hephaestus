@@ -149,7 +149,7 @@ class FileIssueAdapter implements ActionAdapter {
         } catch (ProductFeedbackIssues.Refused refused) {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
-            return new ActionResult.Defer(HELD_WAIT);
+            return new ActionResult.NotWritten(HELD_WAIT);
         } catch (ProductFeedbackIssues.Limited limited) {
             // The executor waits until the limit ends. Before a write that spends no attempt.
             throw limited;
@@ -162,8 +162,8 @@ class FileIssueAdapter implements ActionAdapter {
     }
 
     /**
-     * Whether an earlier attempt may have reached GitHub. A {@link ActionResult.Defer} clears the write fence, also the
-     * one of an earlier attempt, so the fence alone does not answer this.
+     * Whether an earlier attempt may have reached GitHub. A row from an earlier release can have lost the fence of
+     * its earlier attempt while Silent Mode held a later one, so the fence alone does not answer this.
      */
     static boolean mayHaveWritten(ActionAttempt attempt) {
         return attempt.writeStarted() || attempt.attempt() > 1;

@@ -127,6 +127,14 @@ public enum ActionKind {
         return atMostOnce;
     }
 
+    /**
+     * Whether a complete read proves that an earlier write did not arrive: of a Slack history, or of a channel
+     * membership. People can delete a comment, an issue or an answer to a command, so not finding one proves nothing.
+     */
+    boolean absenceProvable() {
+        return this == SLACK_POST || this == MENTOR_EFFECT || this == SLACK_JOIN;
+    }
+
     /** What the restore barrier does with a live action of this kind ({@link RestoreTreatment}). */
     public RestoreTreatment restoreTreatment() {
         return restoreTreatment;
