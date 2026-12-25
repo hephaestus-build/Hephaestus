@@ -191,7 +191,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 Objects.requireNonNull(held));
         var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generationStore), writes);
         var adapter =
-                new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sendService, transactions, sendQueue, restore);
+                new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sendService, transactions, feedback, restore);
         return ActionTestSupport.restoreCheck(context, adapter, action, token, beforeFollowUp);
     }
 
