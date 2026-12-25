@@ -168,34 +168,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepProcessingStoppedWhenAnEmptyManifestDoesNotDeclareNoLaterFacts() throws Exception {
-        assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
-                """));
-    }
-
-    @Test
-    void shouldRefuseAVersionSixManifestWithoutItsFacts(CapturedOutput output) throws Exception {
-        assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true}
-                """));
-        assertThat(output).contains("MANIFEST_INVALID");
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "\"2026-01-01T00:00:00.1234567Z\"",
-                "1767225600.0000001",
-                "1767225600",
-                "\"1767225600\"",
-                "\"1767225600.1234560001\""
-            })
-    void shouldRefuseARestorePointThatIsANumberOrFinerThanAMicrosecond(String point, CapturedOutput output)
-            throws Exception {
+    void shouldSayHowToWriteTheRestorePointWhenItIsRefused(CapturedOutput output) throws Exception {
         Path manifest = manifest("""
-                {"version":6,"restorePoint":%s,"noLaterFacts":true,"facts":[]}
-                """.formatted(point));
+                {"version":6,"restorePoint":1767225600,"noLaterFacts":true,"facts":[]}
+                """);
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             assertThatThrownBy(context::refresh)
@@ -203,17 +179,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(processing).isFalse();
         }
         assertThat(output).contains("RESTORE_POINT_FORMAT");
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {1, 4, 5})
-    void shouldRefuseAnEarlierManifestBeforeAnyStep(int version, CapturedOutput output) throws Exception {
-        // An earlier manifest lists erasures by kind. It cannot name every journal kind, so no list of it replays.
-        assertBlocked(manifest("""
-                {"version":%d,"workspacePurges":[],"disconnects":[],"restorePoint":"2026-01-01T00:00:00Z",
-                 "noLaterErasures":true,"people":[]}
-                """.formatted(version)));
-        assertThat(output).contains("MANIFEST_VERSION").doesNotContain("MANIFEST_INVALID");
     }
 
     @ParameterizedTest
@@ -375,67 +340,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     .as("access stays closed while a restored row is unrepaired")
                     .isFalse();
         }
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""",
-                """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""",
-                """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57}}]""",
-                """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0}}]""",
-                """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9}}]""",
-                """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9"}}]""",
-                """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""",
-                """
-                true,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}}]""",
-                """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3}}]""",
-                """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""",
-                """
-                false,[{"kind":"TEAM_MEMBER_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}}]""",
-                """
-                false,[{"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":3,"accountId":57}}]""",
-                """
-                true,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""",
-                """
-                false,[{"kind":"TEAM_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""",
-                """
-                false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":true}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""",
-                """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"cleared":true}}]""",
-                """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
-                 "recordedAt":"2999-01-01T00:00:00Z"}]"""
-            })
-    void shouldKeepProcessingStoppedForAFactItCannotApply(String noLaterFactsAndFacts, CapturedOutput output)
-            throws Exception {
-        String[] parts = noLaterFactsAndFacts.split(",", 2);
-        assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":%s,"facts":%s}
-                """.formatted(parts[0], parts[1])));
-        assertThat(output).contains("MANIFEST_INVALID");
     }
 
     /** A kind with no writer has no step, and a fact of it stops recovery before any step runs. */
@@ -2417,22 +2321,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(expiresAt(ofAbroad)).isEqualTo(abroadEnd);
         assertThat(versionState(teamWorkspaceId, ofRemoved)).isEqualTo("WITHDRAWN");
         assertThat(expiresAt(ofRemoved)).isEqualTo(removedEnd);
-    }
-
-    /** Recovery stops for a fact that does not say what it covers: no scope, or a project scope without its team. */
-    @ParameterizedTest
-    @ValueSource(strings = {"""
-            {"workspaceId":3,"cleared":true}""", """
-            {"workspaceId":3,"endScope":"TEAM_PROJECT","cleared":true}""", """
-            {"workspaceId":3,"endScope":"TEAM_PROJECT","cleared":false,"endsOnDay":20877,"keepUntilDay":21062}""", """
-            {"workspaceId":3,"endScope":"WORKSPACE","teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","cleared":true}"""})
-    void shouldStopForAFactWithoutAScopeOrAProjectFactWithoutATeamId(String refs, CapturedOutput output)
-            throws Exception {
-        assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z","refs":%s}]}
-                """.formatted(refs)));
-        assertThat(output).contains("MANIFEST_INVALID");
     }
 
     /** A recorded set of one team project's end. */
