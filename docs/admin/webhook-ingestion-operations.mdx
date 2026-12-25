@@ -115,12 +115,13 @@ No value does not mean that no event was lost. It has these causes:
 - The last run of this server stopped at one of its limits (`outcome=truncated`).
   It found no lost event in the part that it read.
   If it found some, the gauge shows their number, and there can be more.
-- No run of this server read the deliveries in the last 30 minutes, for example because GitHub refused the request.
+- No run of this server read the deliveries in the last 30 minutes.
+  For example, GitHub refused the request, or another server did the runs.
 - The server started, and its first run is not complete.
 - The instance has no GitHub App.
 
-The dashboard shows a lost event that any server counted.
-If no server counted one, it shows 0 only when every server knows the count.
+The dashboard shows the highest count of all servers.
+It shows no 0 for 30 minutes after a run that stopped at a limit, and no value if no server knows the count.
 
 ### What the scheduled sync brings back
 

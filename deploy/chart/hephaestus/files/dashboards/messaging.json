@@ -36,9 +36,9 @@
 				},
 				{
 					"title": "Unrecovered GitHub events",
-					"description": "Events of the last two hours that failed every attempt. No value means that at least one server does not know the count, and no server knows of a lost event. The last check of that server did not read all deliveries, or no check succeeded in the last 30 minutes. An instance without a GitHub App also has no value.",
+					"description": "Events of the last two hours that failed every attempt. No value means that the count is not known. In the last 30 minutes, a check did not read all deliveries, or no check succeeded. An instance without a GitHub App also has no value.",
 					"expr": [
-						"(max(github_webhook_unrecovered{job=\"hephaestus\"}) > 0) or (max(github_webhook_unrecovered{job=\"hephaestus\"}) unless on () (github_webhook_unrecovered{job=\"hephaestus\"} != github_webhook_unrecovered{job=\"hephaestus\"}))"
+						"(max(github_webhook_unrecovered{job=\"hephaestus\"}) > 0) or ((max(github_webhook_unrecovered{job=\"hephaestus\"}) >= 0) unless on () (sum(increase(github_webhook_redelivery_total{job=\"hephaestus\",outcome=\"truncated\"}[30m])) > 0))"
 					],
 					"alias": ["events"],
 					"showLegend": true,
