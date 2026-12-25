@@ -40,7 +40,9 @@ public class HostCaptureDeletionController {
     @DeleteMapping("/{sourceKey}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @RecentSignInExempt(
-            reason = "an editor session has no sign-in to renew; it removes one board, which its person can send again")
+            reason =
+                    "an editor session has no sign-in to renew; it removes one board and what its reviews found, and the"
+                            + " person can send it again for a new review")
     @Operation(
             operationId = "deleteHostCapture",
             summary = "Delete a board you captured",
