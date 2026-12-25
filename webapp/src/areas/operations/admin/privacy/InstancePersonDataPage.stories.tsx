@@ -512,6 +512,7 @@ export const Running = meta.story({
 	},
 });
 
+/** The erasure stopped after it deleted the account, so the answer has no name and no login. */
 export const Failed = meta.story({
 	args: {
 		state: {
@@ -521,11 +522,15 @@ export const Failed = meta.story({
 				state: "FAILED",
 				stores: stores("NOT_CONFIRMED", ["feedback"]),
 				failureCode: "STORE_ERASURE_FAILED",
+				scope: { accountId: 42, identities: [{ providerId: 1, subject: "314" }] },
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/STORE_ERASURE_FAILED/u)).toBeVisible();
+		await expect(canvas.getByText(/name not known/u)).toHaveTextContent(
+			"Account 42: name not known",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
 		await expect(canvas.getByRole("row", { name: "user Not confirmed" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();

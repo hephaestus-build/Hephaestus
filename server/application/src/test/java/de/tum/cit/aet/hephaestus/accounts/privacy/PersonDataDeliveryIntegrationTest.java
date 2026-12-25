@@ -135,6 +135,24 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(stateForTheAdmin(request, "feedback")).isEqualTo("NOT_CONFIRMED");
     }
 
+    /** The account is gone when a later step of the erasure stops, and its row holds a stand-in for the name. */
+    @Test
+    void shouldShowNoNameWhenTheErasureStoppedAfterItDeletedTheAccount() {
+        UUID request = previewPerson();
+        assertThat(answerToTheAdmin(request).path("scope").path("accountName").asString())
+                .isEqualTo("Delivered person");
+
+        personData.requestErasure(request, admin, true, false);
+        jdbc.update("UPDATE account SET status='DELETED',display_name='deleted-account' WHERE id=?", person);
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED' WHERE id=?",
+                request);
+
+        JsonNode scope = answerToTheAdmin(request).path("scope");
+        assertThat(scope.path("accountId").asLong()).isEqualTo(person);
+        assertThat(scope.has("accountName")).isFalse();
+    }
+
     /** The admin sees no numbers, so the answer must tell an identity with a typing error from the right one. */
     @Test
     void shouldTellTheAdminWhetherTheIdentitiesFoundAnyData() {
