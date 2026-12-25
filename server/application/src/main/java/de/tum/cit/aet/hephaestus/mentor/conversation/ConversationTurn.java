@@ -292,6 +292,16 @@ public class ConversationTurn implements Persistable<UUID> {
     @Column(name = "basis_id")
     private UUID basisId;
 
+    /**
+     * The basis whose record names every source that the attempt could read, set when the server releases the context
+     * ({@link ConversationBasis#bindSources}). An erasure then takes only what read the person's work. It is another
+     * basis or {@code null} for an attempt from before this record, and for one with team evidence: an erasure takes
+     * every answer of such an attempt after a tool result that can copy data.
+     */
+    @Nullable
+    @Column(name = "recorded_basis_id")
+    private UUID recordedBasisId;
+
     @Transient
     private boolean fresh;
 
@@ -331,6 +341,11 @@ public class ConversationTurn implements Persistable<UUID> {
         this.failureCause = null;
         this.failedCall = null;
         this.failedCallStatus = null;
+    }
+
+    /** The basis of the current attempt names every source that the attempt can read. */
+    void sourcesRecorded() {
+        this.recordedBasisId = this.basisId;
     }
 
     void admit(JsonNode admittedWith) {

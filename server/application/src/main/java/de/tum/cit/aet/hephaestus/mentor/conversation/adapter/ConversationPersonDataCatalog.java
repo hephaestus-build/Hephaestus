@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
 import java.util.Optional;
@@ -71,6 +73,8 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
     private final Optional<OutlinePersonCopyScope> outline;
     private final ConversationBasis basis;
     private final AgentActions actions;
+    private final RecordedScmWork work;
+    private final ResultFactsQuery results;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -85,7 +89,9 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
                         memberships,
                         channelWorkspaces,
                         outline,
-                        basis),
+                        basis,
+                        work,
+                        results),
                 new ConversationFeedbackCopyPersonDataStore(jdbc, mapper, redaction, copySources, actions),
                 new ConversationEntryPersonDataStore(
                         jdbc,

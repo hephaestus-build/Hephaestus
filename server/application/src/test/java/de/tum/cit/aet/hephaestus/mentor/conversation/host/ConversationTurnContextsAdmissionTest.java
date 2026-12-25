@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.time.Clock;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +60,8 @@ class ConversationTurnContextsAdmissionTest extends BaseUnitTest {
                 new JsonMapper(),
                 Clock.systemUTC(),
                 mock(TurnContextLoads.class),
-                models);
+                models,
+                mock(RecordedScmWork.class));
     }
 
     @Test

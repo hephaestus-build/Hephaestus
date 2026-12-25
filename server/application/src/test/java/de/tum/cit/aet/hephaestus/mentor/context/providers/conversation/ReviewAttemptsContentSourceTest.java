@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -26,8 +27,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -53,6 +56,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
     private final ItemSourceAccess source = mock(ItemSourceAccess.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
+    private final ItemIndexService items = mock(ItemIndexService.class);
 
     private final PracticeAssessments assessments = new PracticeAssessments(
             mock(ResultHistoryQuery.class),
@@ -66,7 +70,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         when(source.permits(RuntimeReviewTestData.ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         return new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
     }
 
     private final Map<UUID, List<ReviewAssignmentQuery.Retained>> attribution = new HashMap<>();
@@ -190,7 +194,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                                 ReviewStopReason.PREPARATION_FAILED,
                                 new ReviewAssignmentQuery.AssignmentCounts(1, 0, 0, 1, 0))));
         var reader = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
         var detail = reader.read(
                         1,
                         5,
@@ -306,7 +310,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
         // No source is consulted: the developer filter comes first.
         var payload = new ReviewAttemptsContentSource(
-                        jobs, assignments, assessments, List.of(source), labels, new JsonMapper())
+                        jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper())
                 .overview(1, 5);
 
         assertThat(payload.path("attempts")).isEmpty();
@@ -322,7 +326,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         listed(unknown);
         attributed(unknown, List.of());
         var attempts = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
 
         var answer = attempts.read(
                 1, 5, "inputs/context/review_attempts/pull_request/42.json", ConversationContextRequest.Sources.NONE);
@@ -337,10 +341,34 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNameTheReviewedWorkAndThePullRequestOfAReview() {
+        var review = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("scm.pull_request_review"), 43L, 9L, null);
+        var run = RuntimeReviewTestData.job();
+        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, review, 5L)));
+        listed(run);
+        when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
+        when(items.findAll(1L, List.of(ASSIGNMENT.itemId()))).thenReturn(Map.of(ASSIGNMENT.itemId(), review));
+        when(items.findAll(1L, List.of(9L)))
+                .thenReturn(Map.of(9L, new ItemRef(1, 9, new ItemKind("scm.pull_request"), 42L, null, null)));
+        when(source.kinds()).thenReturn(Set.of(review.kind()));
+        when(source.permits(review, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
+        var sources = mock(ConversationContextRequest.Sources.class);
+
+        new ReviewAttemptsContentSource(
+                        jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper())
+                .contribute(
+                        new ConversationContextRequest(1L, 5L, UUID.randomUUID(), null, Access.FULL, sources),
+                        new HashMap<>());
+
+        verify(sources).scmItem(42L, ReviewAttemptsContentSource.OUTPUT_KEY);
+        verifyNoMoreInteractions(sources);
+    }
+
+    @Test
     void shouldAnswerOnlyItsOwnItemPathsAndSayNotFoundForWorkWithoutAttempts() {
         when(jobs.recent(eq(1L), any(), any())).thenReturn(List.of());
-        var attempts =
-                new ReviewAttemptsContentSource(jobs, assignments, assessments, List.of(), labels, new JsonMapper());
+        var attempts = new ReviewAttemptsContentSource(
+                jobs, assignments, assessments, List.of(), labels, items, new JsonMapper());
 
         assertThat(attempts.read(
                         1,

@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +44,9 @@ class ConversationToolResultCopyMergeTest {
             mock(WorkspaceMemberships.class),
             mock(PersonChannelWorkspaces.class),
             Optional.empty(),
-            mock(ConversationBasis.class));
+            mock(ConversationBasis.class),
+            mock(RecordedScmWork.class),
+            mock(ResultFactsQuery.class));
 
     @Test
     void shouldDeleteTheSandboxesOfBothRowsOfAWorkspaceWhenAResumedSelectionHoldsTwo() {

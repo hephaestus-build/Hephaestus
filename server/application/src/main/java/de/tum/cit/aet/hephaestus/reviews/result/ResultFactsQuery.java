@@ -37,6 +37,14 @@ public class ResultFactsQuery {
                 .toList();
     }
 
+    /**
+     * The results among {@code ids} that a person's erasure would leave as they are. It deletes a result that holds the
+     * person's words, and it clears migrated history, whose record names no one.
+     */
+    public Set<UUID> keepingWords(long workspaceId, Collection<UUID> ids) {
+        return results.findIdsWithWords(workspaceId, ids.toArray(UUID[]::new));
+    }
+
     /** The IDs of every problem of each of the results, in the order of the result. A result without one is absent. */
     public Map<UUID, List<UUID>> problemIds(long workspaceId, Collection<UUID> resultIds) {
         return problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(workspaceId, resultIds).stream()

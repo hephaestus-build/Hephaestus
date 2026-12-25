@@ -20,9 +20,9 @@ import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One source outside the conversation that a basis read: team evidence, a mirrored document, a repository or the
- * person's goal, whose words the server released to the attempt. The row holds ids, a file name and a commit, never words. {@link ConversationBasis} writes and reads it. The row goes
- * with its turn. It has no foreign key to the source, so it outlives the source that an erasure looks for.
+ * One source outside the conversation that a basis read, and whose words the server released to the attempt. The row
+ * holds ids, a file name and a commit, never words. {@link ConversationBasis} writes and reads it. The
+ * row goes with its turn. It has no foreign key to the source, so it outlives the source that an erasure looks for.
  */
 @Entity
 @Immutable
@@ -49,6 +49,18 @@ public class BasisSourceEdge {
          * number, so its source id is 0.
          */
         GOAL,
+        /**
+         * A person ({@code "user".id}) who had a role on an issue or a pull request that the attempt could read, when it
+         * read it. The item itself is not named: its comments can be gone by the time of an erasure. The erasure of the
+         * person deletes the row.
+         */
+        PERSON,
+        /** A chat thread ({@code slack_thread.id}). */
+        CHAT_THREAD,
+        /** A result, by its id in the revision. The source id is the lower half of that id, so the key tells two apart. */
+        RESULT,
+        /** A piece of feedback, by its id as {@link #RESULT} has it. */
+        FEEDBACK,
     }
 
     /** How the source reached the attempt. */
@@ -75,7 +87,7 @@ public class BasisSourceEdge {
     @Column(name = "turn_id", nullable = false)
     private UUID turnId;
 
-    /** The first commit loaded, the submitted version of the attached work, or the id of the goal. */
+    /** The first commit loaded, the submitted version of the attached work, or the id of the goal, result or feedback. */
     @Column(name = "source_revision", length = 64)
     private @Nullable String sourceRevision;
 

@@ -30,7 +30,9 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
@@ -472,7 +474,9 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 mock(PersonChannelWorkspaces.class),
                 Optional.empty(),
                 beans.getBean(ConversationBasis.class),
-                beans.getBean(AgentActions.class));
+                beans.getBean(AgentActions.class),
+                beans.getBean(RecordedScmWork.class),
+                beans.getBean(ResultFactsQuery.class));
     }
 
     private PersonDataService service(ConversationSandboxCopies copies) {

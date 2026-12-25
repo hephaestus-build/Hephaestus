@@ -66,6 +66,7 @@ public class WorkspaceContentSource implements ContentSource {
         ObjectNode payload = request.access() == ConversationContextRequest.Access.FULL
                 ? buildPayload(request.workspaceId(), request.developerId())
                 : description(request.workspaceId());
+        payload.findValues("sourceId").forEach(id -> request.sources().scmItem(id.asLong(), OUTPUT_KEY));
         try {
             files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {
@@ -178,6 +179,7 @@ public class WorkspaceContentSource implements ContentSource {
         Instant now = Instant.now();
         for (var review : reviews.subList(0, Math.min(reviews.size(), MAX_LISTED))) {
             ObjectNode node = arr.addObject();
+            node.put("sourceId", review.id());
             node.put("prNumber", review.number());
             node.put("prTitle", review.title());
             node.put("url", review.url());

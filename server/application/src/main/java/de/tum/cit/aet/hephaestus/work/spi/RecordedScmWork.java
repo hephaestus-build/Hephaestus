@@ -1,0 +1,21 @@
+package de.tum.cit.aet.hephaestus.work.spi;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Set;
+
+/** Whose SCM work an answer could read: asked when the answer reads the work, and when a person is erased. */
+public interface RecordedScmWork {
+    /**
+     * The users who have a role on each of these issues and pull requests now, by the id of the item. An item without one
+     * is absent. A deleted comment leaves no trace of its author, so a reader asks when it reads the item.
+     */
+    Map<Long, Set<Long>> peopleOn(Collection<Long> itemIds);
+
+    /** The ids among these that name no stored repository. */
+    Set<Long> missingRepositories(Collection<Long> repositoryIds);
+
+    /** The repositories with a commit of the person, or with an issue or a pull request that the person has a role on. */
+    Set<Long> repositoriesOf(PersonScope person);
+}

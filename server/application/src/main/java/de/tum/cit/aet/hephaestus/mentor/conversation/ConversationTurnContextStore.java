@@ -55,8 +55,8 @@ public class ConversationTurnContextStore {
 
     /** Binds the sources of a fetched document in the handoff that answers it ({@link ConversationBasis#bindFetch}). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void bindFetch(long workspaceId, UUID turnId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds) {
-        basis.bindFetch(workspaceId, turnId, kind, sourceIds);
+    public void bindFetch(long workspaceId, UUID turnId, Collection<ConversationBasis.Source> sources) {
+        basis.bindFetch(workspaceId, turnId, sources);
     }
 
     /** Binds a loaded source at its revision in the load's last handoff ({@link ConversationBasis#bindLoad}). */
