@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -181,6 +182,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private ActivityEventRepository activityEventRepository;
+
+    @Autowired
+    private ActivityPeopleQueryRepository peopleQueries;
 
     @Autowired
     private ActivityAutomationRepository automationRepository;
@@ -3255,6 +3259,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             Instant first = DAY.minus(Duration.ofDays(30));
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -182L, first);
+            recordEachKindNotShown(zoe, DAY, monitored);
             var withAct = allTime();
             assertThat(withAct.from()).isEqualTo(first);
             assertThat(withAct.coverage().since()).isEqualTo(first);
@@ -3273,6 +3278,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -183L, DAY);
             assertThat(repositoryKeys()).containsExactly(monitored.getNameWithOwner());
+        }
+
+        /** The work list reads these people, and drops one without a shown act itself, so no response tells them apart. */
+        @Test
+        void shouldReadTheWorkOfOnlyThePeopleWithAnEventThatItShows() {
+            recordEachKindNotShown(zoe, DAY, monitored);
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -186L, DAY);
+
+            var scope = new ActivityScope(workspace.getId(), Set.of(), Set.of(), Set.of(monitored.getId()));
+            var day = new TimeRange(DAY.minus(Duration.ofDays(1)), DAY.plus(Duration.ofDays(1)));
+
+            assertThat(peopleQueries.findActorIds(scope, day)).containsExactly(ada.getId());
         }
 
         private ActivityPeopleDTO allTime() {
