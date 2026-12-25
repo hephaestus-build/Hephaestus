@@ -54,7 +54,7 @@ Workflow lint
 Security / Dependencies, secrets and policy
 Image advisories
 Pinned upstream images
-Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories, Webapp story plays
+Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories (1 of 2), Webapp stories (2 of 2), Webapp Storybook build, Webapp story plays
 Server package
 Build / Generated API, Database migrations, PostgreSQL drills
 Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 8) … Integration (8 of 8)
@@ -102,7 +102,8 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Tooling and docs                                              | toolchain and agent-runtime pins, the runner and lint contracts, `gate:agents`, load-test format and syntax, agent specs, instruction mirrors, retired paths, docs format and `docs:lint`, Mermaid parse. The pinned ShellCheck on every tracked `.sh` script and the Git hooks, none of which turns errexit or pipefail off | `vp run gate:agents`, `gate:docs`, `test:agents`, `gate:shell`, `gate:no-legacy` |
 | Quality → Webapp                                                        | `vp check`, presentational components, prose, docs color tokens, ADR confirmations, retired terms, docs addresses, faults in tests. The Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
-| Quality → Webapp stories                                               | Storybook interaction tests, `export:assets` diff, Storybook build and [affected renders](#visual-review)                                                                                                                             | `vp run test:webapp:stories`                                             |
+| Quality → Webapp stories (1 of 2) and (2 of 2) | One half of the Storybook interaction tests each, with their accessibility checks. The second half also runs the check of the code editor | `vp run test:webapp:stories` |
+| Quality → Webapp Storybook build | One Storybook build, then the `export:assets` diff and the [affected renders](#visual-review), both from that build | `vp run --filter webapp build-storybook`, `vp run --filter webapp export:assets` |
 | Quality → Webapp story plays | Every story of the built Storybook in a plain frame, as the Storybook interface opens it. A play or render that throws fails the job, even if it then passes when it opens again alone. Only when the [`story-plays` filter](#path-filters) selects it, and nightly on `main` | `vp run --filter webapp build-storybook`, then `node scripts/ci-browser.ts vp run ci:webapp-story-plays` |
 | Quality → Extension                                                     | `vp check` for `extension/`, ADR confirmations, retired terms, docs addresses, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
 | Quality → Windows                                                       | Every gate that needs neither Gradle, Docker nor the agent sandbox, on `windows-latest`, uncached                                                                                                         | `vp run --no-cache ci:windows`                                           |
@@ -1506,8 +1507,9 @@ These are format, lint, types, prose and the quality legs' own tests.
 For a server change, the layer also runs `Server package` and Unit. This includes a change to migrations only.
 A layer that does not compile or that breaks a unit test fails on its own run.
 
-Webapp stories builds the Storybook of the layer but skips the interaction tests and the render checks.
-Its summary says that they did not run and that the merge group runs them.
+Webapp Storybook build builds the Storybook of the layer but skips the brand-asset check and the render checks.
+The two Webapp stories jobs with the interaction tests do not start.
+The summary of the build says that they did not run and that the merge group runs them.
 A [Visual review](#visual-review) on request publishes the preview of the layer.
 The layer runs no Architecture, integration or database suite, no artifact gate, no image build and no cluster leg.
 `CI Status Gate` evaluates the selected checks.
@@ -1553,9 +1555,9 @@ The draft tier skips the shared heavy suites:
 - The Windows leg.
 - The story interaction tests, the story render check and the story plays.
 
-Webapp stories still builds Storybook.
-It skips the step with the story interaction tests, which also holds the brand-asset staleness check.
-Thus, a draft skips that check too.
+Webapp Storybook build still builds Storybook.
+It skips the brand-asset check and the story render check.
+The two Webapp stories jobs do not start.
 
 Without `ci:images` or release evidence, a draft builds no image.
 Thus, it gets no cluster leg, chart upgrade, sandbox qualification or image scan.
@@ -1605,7 +1607,8 @@ These legs always run in the ready run:
 
 - Security and Release notes, because advisories and the pull request can change without a push.
 - `Server package`, because `review` and the image builds need its artifact.
-- `Webapp stories`, because a draft skips its browser checks.
+- `Webapp Storybook build`, because a draft skips its browser checks.
+- Both `Webapp stories` jobs, because a draft does not run them.
 - Every leg that a draft does not run, for example `review` and Windows.
 
 Every leg runs when the lookup fails or finds no such run.
@@ -2766,7 +2769,7 @@ The required docs build still runs in the tooling leg, and `vp run docs:dev` ser
 
 ## Visual review
 
-**Webapp stories** checks the built components without a preview service.
+**Webapp Storybook build** checks the built components without a preview service.
 It follows imports in the current build and opens up to 150 affected stories.
 In a merge group, the changed files of the entries ahead of it count too.
 
@@ -2809,7 +2812,7 @@ The counts include unstable stories.
 If a story could not render, the diff is not complete, and the status shows an error with the counts.
 If the preview or diff fails, the status shows an error with the cause.
 The visual review gives evidence to the reviewer.
-The story tests and their accessibility checks in **Webapp stories** give the required proof to **CI Status Gate**.
+The story tests and their accessibility checks in the two **Webapp stories** jobs give the required proof to **CI Status Gate**.
 
 Only a pull request's run posts the status, and it is not a required check, so it blocks no merge.
 A merge group's commit becomes a main commit.

@@ -352,15 +352,12 @@ function stepRuns(workflow: Document, job: string, name: string, inputs: Record<
 	return new Evaluator(parsed, dictionary({ inputs })).evaluate().coerceString() === "true";
 }
 
-/** The Webapp stories steps that need a browser. The job itself still runs, to build Storybook. */
-const STORY_BROWSER_CHECKS = [
-	"Run story tests and generated-asset check",
-	"Check affected story renders",
-];
+/** The steps of Webapp Storybook build that need a browser. The job itself still runs, to build Storybook. */
+const STORY_BROWSER_CHECKS = ["Check the generated assets", "Check affected story renders"];
 
 /**
  * The legs that one pull-request run starts, every job it needs succeeding, as display names. A
- * caller of an expanded reusable workflow is its jobs, and Webapp stories also names its browser
+ * caller of an expanded reusable workflow is its jobs, and Webapp Storybook build also names its browser
  * checks, which its steps select.
  */
 function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_request") {
@@ -400,10 +397,10 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 			inner[job] = { result: selected ? "success" : "skipped" };
 			if (selected) {
 				legs.push(`${display} / ${String(workflow.getIn(["jobs", job, "name"]))}`);
-				if (job === "webapp-stories") {
+				if (job === "webapp-storybook-build") {
 					legs.push(
 						...STORY_BROWSER_CHECKS.filter((check) => stepRuns(workflow, job, check, inputs)).map(
-							(check) => `${display} / Webapp stories / ${check}`,
+							(check) => `${display} / Webapp Storybook build / ${check}`,
 						),
 					);
 				}
@@ -436,7 +433,7 @@ const DRAFT_TIER = [
 	"Quality / Tooling and docs tests (2 of 2)",
 	"Quality / Clean install",
 	"Quality / Webapp",
-	"Quality / Webapp stories",
+	"Quality / Webapp Storybook build",
 	"Quality / Webapp test report",
 	"Quality / Webapp tests (1 of 3)",
 	"Quality / Webapp tests (2 of 3)",
@@ -453,8 +450,10 @@ const NOT_IN_A_LAYER = ["Build / Generated API", "Server tests / Architecture"];
 
 /** What a ready pull request adds: the shared suites that a draft leaves to its ready run. */
 const READY_ONLY = [
-	"Quality / Webapp stories / Check affected story renders",
-	"Quality / Webapp stories / Run story tests and generated-asset check",
+	"Quality / Webapp Storybook build / Check affected story renders",
+	"Quality / Webapp Storybook build / Check the generated assets",
+	"Quality / Webapp stories (1 of 2)",
+	"Quality / Webapp stories (2 of 2)",
 	"Quality / Webapp story plays",
 	"Quality / Windows",
 	"Server tests / Integration (review)",
@@ -727,7 +726,7 @@ void describe("ci-contract: draft tier", () => {
 			ready.legs,
 			[
 				"Changes",
-				"Quality / Webapp stories",
+				"Quality / Webapp Storybook build",
 				"Release notes",
 				"Security",
 				"Server package",
