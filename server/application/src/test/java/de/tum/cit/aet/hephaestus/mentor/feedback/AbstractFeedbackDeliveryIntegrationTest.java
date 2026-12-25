@@ -33,8 +33,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
@@ -43,7 +41,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
@@ -58,7 +55,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDecisionOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -251,7 +247,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                             ActionKind.DELIVER_FEEDBACK,
                             service,
                             transactions,
-                            context.getBean(CardCommandSettlement.class),
                             null));
         }
     }
@@ -376,20 +371,14 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         return copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), feedbackId);
     }
 
+    /** Withdraws the feedback as an earlier release did. */
     protected void withdraw() {
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        EarlierDecisions.withdraw(context, workspace.getId(), feedbackId, developerId);
     }
 
-    protected FeedbackDecisionOutcome endWithdrawal() {
-        return store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore this guidance."));
+    /** Restores the feedback as an earlier release did. */
+    protected void restore() {
+        EarlierDecisions.restore(context, workspace.getId(), feedbackId, developerId);
     }
 
     protected void due() {

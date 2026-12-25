@@ -151,8 +151,7 @@ public class FeedbackReadService {
                 actualCopies,
                 activeSend,
                 history(workspaceId, id),
-                checks(row),
-                null);
+                checks(row));
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {

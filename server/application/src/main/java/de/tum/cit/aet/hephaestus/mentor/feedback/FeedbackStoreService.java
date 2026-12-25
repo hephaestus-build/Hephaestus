@@ -2,15 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDecisionOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
@@ -54,7 +51,6 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackRepository feedback;
     private final FeedbackOutcomes outcomes;
     private final FeedbackCopyRepository copies;
-    private final FeedbackDecisionService decisions;
     private final FeedbackResponseService responses;
     private final FeedbackVisibilityService visibility;
     private final FeedbackCompositionContextService composition;
@@ -106,12 +102,6 @@ public class FeedbackStoreService implements FeedbackStore {
     }
 
     @Override
-    public FeedbackDecisionOutcome decide(
-            long workspaceId, UUID feedbackId, long actorId, FeedbackDecisionInput input) {
-        return decisions.decide(workspaceId, feedbackId, actorId, input);
-    }
-
-    @Override
     public void respond(
             long workspaceId,
             UUID feedbackId,
@@ -152,26 +142,6 @@ public class FeedbackStoreService implements FeedbackStore {
                 exposed ? FeedbackStopReason.DELIVERY_UNCONFIRMED : null,
                 row.getDeliveredAt());
         sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-    }
-
-    /**
-     * Posts the composed words of a copy that missed its deadline, unchanged, on its person's confirmation (ADR 0122
-     * decision 9). The confirmation takes the place of the seal: the first write starts by {@code deadline}, or the
-     * send's end withholds the copy again. The delivery policy refuses it before anything is queued, and the first
-     * write checks it again, as for any send.
-     *
-     * @return whether the post was queued: false when the policy refuses it, or when newer queued feedback has taken a
-     *     later generation of the copy's lane; on a refusal nothing is queued
-     */
-    public boolean postExact(Feedback row, Instant deadline) {
-        if (!check(row).allowed()) return false;
-        // The card that the person confirmed was read before, so it cannot show the send of a newer review.
-        if (sendQueue.superseded(row)) return false;
-        copies.planMissed(row.getWorkspaceId(), row.getId());
-        copies.withholdIncorrect(row.getWorkspaceId(), row.getId());
-        outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
-        sendQueue.queueBySeal(row, deadline);
-        return true;
     }
 
     public void recheck(long workspaceId, UUID feedbackId, long actorId) {

@@ -138,7 +138,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A place in a list or a period.": ["cursor", "month"],
 	"The caller's own key for the request.": [
 		"Idempotency-Key",
-		"POST /practices/feedback/{feedbackId}/card/commands operationId",
 		"requestId",
 		"requestKey",
 	],
@@ -153,7 +152,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"PUT /admin/mentoring-plans/{planId}/contact revision",
 		"PUT /admin/mentoring-plans/{planId}/draft revision",
 		"PUT /onboarding/settings revision",
-		"POST /practices/feedback/{feedbackId}/card/commands revision",
 	],
 	"A secret or an address of a provider, or its name for a model.": [
 		"accessToken",

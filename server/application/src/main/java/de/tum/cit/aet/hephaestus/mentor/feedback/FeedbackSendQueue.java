@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
@@ -14,7 +13,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -29,7 +27,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -62,7 +59,6 @@ public class FeedbackSendQueue {
     private final WorkDeliveryTarget deliveryTargets;
     private final FeedbackBasisRepository basis;
     private final WorkCopyGenerationRepository generations;
-    private final ObjectProvider<CardCommandSettlement> commands;
 
     /** The newest send of a feedback, if it has one. */
     @Transactional
@@ -96,10 +92,7 @@ public class FeedbackSendQueue {
     @Transactional
     public void queue(Feedback row, FeedbackSendAction action, FeedbackSendState state) {
         if (state == FeedbackSendState.DONE) {
-            // A cancelled send ends without its adapter, so the open command of the copy settles here.
-            if (actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId())) > 0)
-                commands.ifAvailable(
-                        settlement -> settlement.ended(row.getWorkspaceId(), row.getId(), ActionStopReason.WITHDRAWN));
+            actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
             return;
         }
         enqueue(row, posting(row, action), null);

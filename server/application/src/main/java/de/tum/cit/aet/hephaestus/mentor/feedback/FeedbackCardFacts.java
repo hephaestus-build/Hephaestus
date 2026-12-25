@@ -4,15 +4,10 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommand;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandKind;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CopyNoteDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CopyWordsDTO;
-import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
@@ -24,13 +19,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
  * What the rules of a card read about the rows of the copies, read once for all of them, and those rules (CARD-COMMANDS
- * § 3.4, § 4.3 and § 11). {@link FeedbackCardService} brings every row.
+ * § 3.4 and § 11). {@link FeedbackCardService} brings every row.
  */
 record FeedbackCardFacts(
         Map<UUID, List<FeedbackCopy>> copiesById,
@@ -39,7 +33,6 @@ record FeedbackCardFacts(
         Set<UUID> withdrawn,
         Set<UUID> incorrectCopies,
         Map<UUID, FeedbackSend> sendsById,
-        Map<UUID, CardCommand> newestCommandsById,
         Set<UUID> outrun) {
 
     private static final Set<FeedbackDecisionAction> WITHDRAW_OR_RESTORE =
@@ -121,34 +114,18 @@ record FeedbackCardFacts(
         return openSend(row).isPresent() && !outrun.contains(row.getId());
     }
 
-    /** Whether the newest command on the copy was refused, and the page still shows it as a closed card. */
-    boolean refusedAndShown(Feedback row, Instant now) {
-        var command = newestCommandsById.get(row.getId());
-        var settledAt = command == null ? null : command.getSettledAt();
-        return command != null
-                && command.getState() == CardCommandState.REFUSED
-                && settledAt != null
-                && !settledAt
-                        .plus(PracticePageFeedbackService.CLOSED_CARD_STAYS)
-                        .isBefore(now);
-    }
-
     /**
-     * Whether main's restore can put a retracted copy back, G22's rule for a restore. It restores a copy on no
-     * result marked incorrect, and sends only for one. A copy whose restore failed for good, such as one that the
-     * provider no longer has, stays retracted, and so does every copy once the policy found that the work moved on.
+     * Whether the copy keeps its card on the page, past the closed-card window, a narrowed mode or missing evidence: a
+     * send of it runs, or it is on the work. The row that replaced a copy keeps its own card. A withdrawn copy counts
+     * only while another try can still take it off the work, and an edit only once each write is known.
      */
-    boolean restorable(Feedback row) {
-        var egress = row.getChecks().get(FeedbackCheckStage.EGRESS);
-        if (egress != null
-                && egress.checks().stream()
-                        .anyMatch(
-                                check -> !check.allowed() && FeedbackStopReason.WORK_MOVED_ON.contains(check.reason())))
-            return false;
-        return copies(row).stream()
-                .anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED
-                        && !incorrectCopies.contains(copy.getId())
-                        && (copy.getLastError() == null || copy.correctionRetryable()));
+    boolean live(FeedbackCardCopyState state, Feedback row) {
+        return runningSend(row)
+                || (state == FeedbackCardCopyState.POSTED
+                        && row.getState() != FeedbackState.REPLACED
+                        && !editing(row)
+                        && (!withdrawn.contains(row.getId())
+                                || copies(row).stream().anyMatch(FeedbackCopy::removalRetryable)));
     }
 
     /**
@@ -233,41 +210,6 @@ record FeedbackCardFacts(
     }
 
     /**
-     * The command that each card allows while nothing runs on its copy (§ 4.3, § 11 G15, G22 and G25). A replaced row
-     * allows none: the revision that replaced it takes its decisions. With {@code wordless}, the card of a replaced
-     * feedback or one that shows only its copy, the person never read the words on the card, so it posts none of them:
-     * it only takes the copy off the work and puts back what the person took off.
-     */
-    List<CardCommandKind> offered(
-            FeedbackCardCopyState state,
-            Feedback row,
-            boolean wordless,
-            long developerId,
-            BooleanSupplier supersededByANewerCopy) {
-        if (row.getState() == FeedbackState.REPLACED) return List.of();
-        return switch (state) {
-            // After a withdrawal, only a retraction that may still succeed is offered again, main's retry rule (G22).
-            // An edit with an unknown write offers none: nothing could confirm the removal of that comment.
-            case POSTED ->
-                !editing(row)
-                                && (!withdrawn().contains(row.getId())
-                                        || copies(row).stream().anyMatch(FeedbackCopy::removalRetryable))
-                        ? List.of(CardCommandKind.WITHDRAW)
-                        : List.of();
-            // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
-            // older words would supersede it (G26). A wordless card posts no words that never reached the work.
-            case DEADLINE_PASSED ->
-                !wordless && !supersededByANewerCopy.getAsBoolean() ? List.of(CardCommandKind.POST_EXACT) : List.of();
-            // The person undoes only their own withdrawals, never an admin's, before or after theirs (G25).
-            case WITHDRAWN ->
-                FeedbackVisibilityService.onlyOwnWithdrawals(decisions(row), developerId) && restorable(row)
-                        ? List.of(CardCommandKind.POST_EXACT)
-                        : List.of();
-            default -> List.of();
-        };
-    }
-
-    /**
      * The words of the copies that the person's withdrawal took off the work (F8). A copy that never started its write
      * never reached the work, and the summary is there only while its copy was.
      */
@@ -280,8 +222,7 @@ record FeedbackCardFacts(
     }
 
     /**
-     * The words that {@code POST_EXACT} posts: the copies that missed the deadline before their first write, on no
-     * result marked incorrect ({@link FeedbackCopyRepository#planMissed}).
+     * The words of the copies that missed the deadline before their first write, on no result marked incorrect.
      */
     CopyWordsDTO missedWords(Feedback row) {
         return ownWords(

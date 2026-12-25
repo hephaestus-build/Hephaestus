@@ -458,8 +458,10 @@ final class PersonErasureAllStoresFixture {
                 "command",
                 "WITHDRAW",
                 "state",
-                "PENDING",
+                "ENDED",
                 "confirmed_at",
+                now,
+                "settled_at",
                 now);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM problem WHERE result_id=? AND workspace_id=?", UUID.class, person.result(), workspace));

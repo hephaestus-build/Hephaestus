@@ -7,10 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -29,21 +26,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Tag("integration")
 class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
-    FeedbackDecisionService decisionService;
-
-    @Autowired
     PersonDataService personData;
 
     @Autowired
     PersonDataWriteFence writeFence;
-
-    private void decide(FeedbackDecisionAction action) {
-        decisionService.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(action, null, "Changed on review."));
-    }
 
     private void assertUnlocked(WriteObservation observation) {
         assertThat(observation.calls).isEqualTo(1);
@@ -86,7 +72,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
     void shouldRemoveACopyWithNoTransactionAndTheRecipientUnlocked() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        decide(FeedbackDecisionAction.WITHDRAW);
+        withdraw();
         var observation = observeNextWrite();
         newSender().send(workspace.getId(), feedbackId);
         assertUnlocked(observation);
@@ -97,9 +83,9 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
     void shouldRestoreACopyWithNoTransactionAndTheRecipientUnlocked() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        decide(FeedbackDecisionAction.WITHDRAW);
+        withdraw();
         newSender().send(workspace.getId(), feedbackId);
-        decide(FeedbackDecisionAction.RESTORE);
+        restore();
         var observation = observeNextWrite();
         newSender().send(workspace.getId(), feedbackId);
         assertUnlocked(observation);
@@ -181,11 +167,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         provider.physical.put(summaryId, "This feedback was withdrawn.");
         provider.physical.put(noteId, "This feedback was withdrawn.");
         queueSend(piece.getId(), FeedbackSendAction.RETRACT);
-        provider.duringWrite = () -> decisionService.decide(
-                workspace.getId(),
-                piece.getId(),
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Changed on review."));
+        provider.duringWrite = () -> EarlierDecisions.withdraw(context, workspace.getId(), piece.getId(), developerId);
         sender.send(workspace.getId(), piece.getId());
         // The summary has position 0: it is the first write, the withdrawal then spares the note.
         assertThat(provider.corrected).containsExactly(summaryId);
@@ -233,9 +215,9 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
     void shouldCreateNothingWhenARestoreMeetsACopyThatTheProviderNoLongerHolds() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        decide(FeedbackDecisionAction.WITHDRAW);
+        withdraw();
         newSender().send(workspace.getId(), feedbackId);
-        decide(FeedbackDecisionAction.RESTORE);
+        restore();
         provider.duringWrite = provider.physical::clear;
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.physical).isEmpty();

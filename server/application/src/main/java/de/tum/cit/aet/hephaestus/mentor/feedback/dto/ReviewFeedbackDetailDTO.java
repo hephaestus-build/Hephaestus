@@ -63,10 +63,7 @@ public record ReviewFeedbackDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackSendDTO> sends,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackDecisionDTO> decisions,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCheckDTO> checks,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String contentDigest) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCheckDTO> checks) {
     public ReviewFeedbackDetailDTO {
         basis = List.copyOf(basis);
         copies = List.copyOf(copies);

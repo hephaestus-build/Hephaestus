@@ -2,36 +2,26 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
-/** A person's practice feedback whose copy is on the work, and the card's command endpoints. */
+/** A person's practice feedback whose copy is on the work, and the card that shows it. */
 @WithAdminUser
-abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+abstract class AbstractFeedbackCardIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
 
     @Autowired
     WebTestClient client;
-
-    @Autowired
-    CardCommandSettlement settlement;
 
     /** The practice-page feedback of the review whose copy {@link #prepare} composed; the card takes the work from it. */
     UUID page() {
@@ -75,16 +65,6 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
         return page();
     }
 
-    /** A posted copy that its person withdrew from the card. The provider keeps each copy, so a restore can edit it. */
-    UUID withdrawn() {
-        provider.retraction = CopyUpdateKind.EDITED;
-        var page = posted();
-        accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "WITHDRAW"));
-        run();
-        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
-        return page;
-    }
-
     /** Runs the copy's due send. */
     void run() {
         due();
@@ -99,25 +79,6 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
                 UUID.class,
                 workspace.getId(),
                 "feedback:" + feedbackId + ":"));
-    }
-
-    /** Cancels the copy's send that has not started, as the outbox does, and leaves its command open. */
-    void cancelSend() {
-        jdbc.update(
-                "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
-                        + " ended_at = clock_timestamp(), updated_at = clock_timestamp()"
-                        + " WHERE workspace_id = ? AND starts_with(idempotency_key, ?)"
-                        + " AND state = 'ADMITTED'",
-                workspace.getId(),
-                "feedback:" + feedbackId + ":");
-    }
-
-    /** Ends the copy's send as its action store would, in the transaction that ends it. */
-    void end(ActionStopReason reason, boolean commit) {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            settlement.ended(workspace.getId(), feedbackId, reason);
-            if (!commit) status.setRollbackOnly();
-        });
     }
 
     /** The practice-page feedback of another review of the same work and person, whose copy is posted. */
@@ -135,59 +96,18 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
                 .isOk());
     }
 
-    JsonNode command(UUID page, UUID operationId) {
-        return json(commandOf(page, operationId).expectStatus().isOk());
-    }
-
-    WebTestClient.ResponseSpec commandOf(UUID page, UUID operationId) {
-        return client.get()
-                .uri(path(page) + "/card/commands/" + operationId)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange();
-    }
-
-    WebTestClient.ResponseSpec send(UUID page, UUID operationId, String revision, String command) {
-        return send(page, operationId, revision, command, null);
-    }
-
-    WebTestClient.ResponseSpec send(
-            UUID page, UUID operationId, String revision, String command, @Nullable UUID problemId) {
-        var body = new HashMap<String, Object>(
-                Map.of("operationId", operationId, "revision", revision, "command", command));
-        if (problemId != null) body.put("problemId", problemId);
-        return client.post()
-                .uri(path(page) + "/card/commands")
-                .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(body)
-                .exchange();
-    }
-
-    /** The command that the card accepted. */
-    JsonNode accepted(WebTestClient.ResponseSpec response) {
-        return json(response.expectStatus().isAccepted());
-    }
-
-    /** The label code of a command that the card refused. */
-    String rejected(WebTestClient.ResponseSpec response) {
-        var problem = json(response.expectStatus().isEqualTo(409));
-        assertThat(problem.path("type").asString()).endsWith("#card-command-rejected");
-        return problem.path("label").path("code").asString();
-    }
-
     JsonNode json(WebTestClient.ResponseSpec response) {
         String body = response.expectBody(String.class).returnResult().getResponseBody();
         return mapper.readTree(Objects.requireNonNull(body));
     }
 
-    /** The rows that a refused command must leave as they were. */
+    /** The rows that a read must leave as they were. */
     long writes() {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(
-                        "SELECT (SELECT count(*) FROM card_command WHERE workspace_id=?)"
-                                + " + (SELECT count(*) FROM feedback_decision WHERE workspace_id=?)"
+                        "SELECT (SELECT count(*) FROM feedback_decision WHERE workspace_id=?)"
                                 + " + (SELECT count(*) FROM agent_action WHERE workspace_id=?)",
                         Long.class,
-                        workspace.getId(),
                         workspace.getId(),
                         workspace.getId()));
     }

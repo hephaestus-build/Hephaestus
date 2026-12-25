@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -204,74 +203,24 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(sends.findById(feedbackId)).isEmpty();
     }
 
-    /** An admin can restore feedback only after its mark is gone, so the mark can go away before the withdrawal. */
+    /** An earlier release withdrew the feedback, and nobody can restore it any more. */
     @ParameterizedTest
     @EnumSource(
             value = FeedbackDestination.class,
             names = {"PRACTICE_PAGE", "CONVERSATION"})
-    void shouldShowPrivateFeedbackAgainWhenItsMarkIsRemovedDuringAWithdrawal(FeedbackDestination destination) {
+    void shouldKeepWithdrawnPrivateFeedbackWithdrawnWhenItsMarkIsRemoved(FeedbackDestination destination) {
         preparePrivate(destination);
         UUID markId = mark(supportingResult.getId());
         withdraw();
 
         remove(markId);
+
         assertThat(visibility.withdrawn(workspace.getId(), feedbackId)).isTrue();
-        endWithdrawal();
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(current().getStopReason()).isNull();
-        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED));
-    }
-
-    /** The withdrawal and the marks can end in any order, with one marked copy or with all of them. */
-    @ParameterizedTest
-    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
-    void shouldPostEveryCopyOnceWhenAMarkAndAWithdrawalEnd(boolean allMarked, boolean markEndsFirst) {
-        Result other = negativeResult();
-        prepareSeparateSupport(other);
-        long workspaceId = workspace.getId();
-        UUID first = mark(supportingResult.getId());
-        UUID second = allMarked ? mark(other.getId()) : null;
-        withdraw();
-
-        if (!markEndsFirst) endWithdrawal();
-        remove(first);
-        if (second != null) remove(second);
-        if (markEndsFirst) endWithdrawal();
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        newSender().send(workspaceId, feedbackId);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(2);
-    }
-
-    /** The send of withdrawn feedback ends without a post, so the end of the withdrawal queues the next one. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldPostEveryCopyOnceWhenTheSendEndedDuringTheWithdrawal(boolean markEndsFirst) {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        withdraw();
-        sender.send(workspaceId, feedbackId);
-        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
-        UUID markId = mark(supportingResult.getId());
-
-        if (markEndsFirst) remove(markId);
-        endWithdrawal();
-        newSender().send(workspaceId, feedbackId);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(markEndsFirst ? 2 : 1);
-        if (!markEndsFirst) remove(markId);
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(2);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
     }
 
     @Test
-    void shouldRestoreFeedbackThatWaitedForItsWorkWhenItWasWithdrawn() {
+    void shouldPostNothingWhenTheWorkOfWithdrawnFeedbackCanBeReadAgain() {
         prepare(false);
         long workspaceId = workspace.getId();
         UUID markId = mark(supportingResult.getId());
@@ -280,13 +229,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
 
         withdraw();
-        recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
         doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspaceId, itemId);
-        endWithdrawal();
+        recovery.reconsiderWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
 
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
         newSender().send(workspaceId, feedbackId);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(provider.summaryCreates).isZero();
     }
 
     /** Newer feedback on the same work replaces feedback that waits, also when a mark of the older one is removed. */
@@ -399,40 +348,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.POSTED);
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
-    @Test
-    void shouldLeaveTheLaneToNewerFeedbackWhenAWithdrawalEnds() {
-        prepare(false);
-        withdraw();
-        sender.send(workspace.getId(), feedbackId);
-        UUID newer = queueNewer();
-
-        assertThat(endWithdrawal().state()).isEqualTo(FeedbackState.REPLACED);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
-    }
-
-    /** The withdrawal and the mark end after the send settled and before its action ended. */
-    @Test
-    void shouldQueueTheNextSendWhenAWithdrawalEndsWithTheSend() {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        withdraw();
-        var owner = claimSend(feedbackId);
-        var settled = transactions.finish(workspaceId, feedbackId, owner);
-
-        remove(markId);
-        endWithdrawal();
-        ActionTestSupport.record(context, owner, settled);
-
-        newSender().send(workspaceId, feedbackId);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(2);
     }
 
     @Test
@@ -613,6 +528,25 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.noteCreates).isEqualTo(2);
+    }
+
+    /** The same send tries again. Nobody has to press anything for a comment whose removal got no answer. */
+    @Test
+    void shouldTakeTheCommentsOfAMarkedResultBackWhenTheProviderAnswersOnlyTheSecondTime() {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+        provider.retraction = CopyUpdateKind.TRANSIENT;
+
+        mark(supportingResult.getId());
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
+        assertThat(provider.physical).hasSize(2);
+
+        provider.retraction = CopyUpdateKind.GONE;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
+        assertThat(provider.physical).isEmpty();
     }
 
     @Test
@@ -801,7 +735,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.noteCreates).isEqualTo(1);
     }
 
-    /** The person can still post feedback that missed its deadline, and then every copy goes out. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldGiveARestoredCopyTheReasonOfTheOthers(boolean summaryMarked) {
@@ -819,35 +752,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(children())
                 .allSatisfy(copy -> assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED));
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> assertThat(store.postExact(
-                                store.lock(workspaceId, feedbackId),
-                                Instant.now().plus(Duration.ofHours(2))))
-                        .isTrue());
-        newSender().send(workspaceId, feedbackId);
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-    }
-
-    @Test
-    void shouldPostACopyThatWasMarkedAfterItsDeadlineWhenTheMarkIsRemoved() {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        var transaction = new TransactionTemplate(transactionManager);
-        transaction.executeWithoutResult(
-                status -> store.withhold(store.lock(workspaceId, feedbackId), FeedbackStopReason.DEADLINE_PASSED));
-        UUID markId = mark(supportingResult.getId());
-        transaction.executeWithoutResult(status -> assertThat(store.postExact(
-                        store.lock(workspaceId, feedbackId), Instant.now().plus(Duration.ofHours(2))))
-                .isTrue());
-        sender.send(workspaceId, feedbackId);
-        assertThat(provider.noteCreates).isEqualTo(1);
-
-        remove(markId);
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(provider.noteCreates).isEqualTo(2);
     }
 
     @ParameterizedTest

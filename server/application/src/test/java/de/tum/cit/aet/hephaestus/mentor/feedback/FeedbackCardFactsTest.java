@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CopyNoteDTO;
@@ -108,14 +107,14 @@ class FeedbackCardFactsTest {
                 .lastError(" Provider correction is not confirmed.")
                 .build());
 
-        // The retraction left the copy, so the person can withdraw it; whose withdrawal it was stays hidden (G22).
+        // The retraction left the copy, so the card stays; whose withdrawal it was stays hidden (G22).
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.POSTED));
-        assertThat(allowed(row)).containsExactly(CardCommandKind.WITHDRAW);
+        assertThat(live(row)).isTrue();
     }
 
     /** The removal can succeed once the workspace uses the account that wrote the copy again. */
     @Test
-    void shouldOfferTheWithdrawalAgainForACopyOfAnotherAccount() {
+    void shouldKeepTheCardOfAWithdrawnCopyOfAnotherAccount() {
         var row = row(FeedbackState.DELIVERED, null);
         withdraw(AT.plusSeconds(60), PERSON);
         copies.add(note(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED)
@@ -124,7 +123,7 @@ class FeedbackCardFactsTest {
                 .build());
 
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.POSTED));
-        assertThat(allowed(row)).containsExactly(CardCommandKind.WITHDRAW);
+        assertThat(live(row)).isTrue();
     }
 
     /** A restore without an answer can have put the words back before the person withdrew them again. */
@@ -139,12 +138,12 @@ class FeedbackCardFactsTest {
 
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.POSTED));
         assertThat(facts().onWork(row)).hasSize(1);
-        assertThat(allowed(row)).containsExactly(CardCommandKind.WITHDRAW);
+        assertThat(live(row)).isTrue();
     }
 
-    /** A removal that no retry can make, such as one that the provider cannot make, is not offered again (G22). */
+    /** A removal that no retry can make, such as one that the provider cannot make, does not keep the card (G22). */
     @Test
-    void shouldOfferNoWithdrawalAgainWhenTheRemovalCannotSucceed() {
+    void shouldNotKeepTheCardWhenTheRemovalCannotSucceed() {
         var row = row(FeedbackState.DELIVERED, null);
         withdraw(AT.plusSeconds(60), PERSON);
         copies.add(note(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED)
@@ -152,12 +151,12 @@ class FeedbackCardFactsTest {
                 .build());
 
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.POSTED));
-        assertThat(allowed(row)).isEmpty();
+        assertThat(live(row)).isFalse();
     }
 
-    /** A posted copy without a receipt has nothing that a retraction can find, so it is not offered again (G22). */
+    /** A posted copy without a receipt has nothing that a retraction can find, so it does not keep the card (G22). */
     @Test
-    void shouldOfferNoWithdrawalAgainForAPostedCopyWithoutAReceipt() {
+    void shouldNotKeepTheCardOfAWithdrawnCopyWithoutAReceipt() {
         var row = row(FeedbackState.DELIVERED, null);
         withdraw(AT.plusSeconds(60), PERSON);
         copies.add(note(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED)
@@ -167,21 +166,19 @@ class FeedbackCardFactsTest {
                 .build());
 
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.POSTED));
-        assertThat(allowed(row)).isEmpty();
+        assertThat(live(row)).isFalse();
     }
 
-    /** The person's withdrawal stays as the person saw it after an admin's later one, with nothing to undo (G25). */
+    /** The person's withdrawal stays as the person saw it after an admin's later one (G25). */
     @Test
     void shouldKeepThePersonsWithdrawalWhenAnAdminWithdrawsLater() {
         var row = row(FeedbackState.DELIVERED, null);
         copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
         withdraw(AT.plusSeconds(60), PERSON);
-        assertThat(allowed(row)).containsExactly(CardCommandKind.POST_EXACT);
 
         withdraw(AT.plusSeconds(120), ADMIN);
 
         assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(60)));
-        assertThat(allowed(row)).isEmpty();
     }
 
     /** Once the person posted the copy again, an admin's later withdrawal is the admin's alone (G25). */
@@ -196,29 +193,15 @@ class FeedbackCardFactsTest {
         assertHidden(row);
     }
 
-    /** An admin's withdrawal before the person's stands under it, so a restore would undo the admin's too (G25). */
+    /** An admin's earlier withdrawal does not hide the person's own (G25). */
     @Test
-    void shouldOfferNoPostExactWhenAnAdminWithdrewBeforeThePerson() {
+    void shouldReadThePersonsWithdrawalAfterAnAdminsEarlierOne() {
         var row = row(FeedbackState.DELIVERED, null);
         copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
         withdraw(AT.plusSeconds(60), ADMIN);
         withdraw(AT.plusSeconds(120), PERSON);
 
         assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(120)));
-        assertThat(allowed(row)).isEmpty();
-    }
-
-    /** An admin's withdrawal that a restore undid stands under no later one, so the person may undo their own (G25). */
-    @Test
-    void shouldOfferPostExactWhenAnAdminsWithdrawalWasRestoredBeforeThePersonWithdrew() {
-        var row = row(FeedbackState.DELIVERED, null);
-        copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
-        withdraw(AT.plusSeconds(60), ADMIN);
-        decide(FeedbackDecisionAction.RESTORE, AT.plusSeconds(120), ADMIN);
-        withdraw(AT.plusSeconds(180), PERSON);
-
-        assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(180)));
-        assertThat(allowed(row)).containsExactly(CardCommandKind.POST_EXACT);
     }
 
     /** An admin is another account than the person (F1); the card shows neither the decision nor the words. */
@@ -231,53 +214,14 @@ class FeedbackCardFactsTest {
         assertHidden(row);
     }
 
-    /** A restore leaves a copy on a result marked incorrect off the work, so it is not offered for one (G22). */
+    /** A copy whose write is unknown is not on the work for sure, so the withdrawal stands. */
     @Test
-    void shouldOfferNoPostExactWhenTheOnlyRetractedCopyRestsOnAnIncorrectResult() {
-        var row = row(FeedbackState.DELIVERED, null);
-        onIncorrectResults.add(copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED));
-        withdraw(AT.plusSeconds(60), PERSON);
-
-        assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(60)));
-        assertThat(allowed(row)).isEmpty();
-    }
-
-    /** A restore puts back only a retracted copy. A copy whose write is unknown is in the words, not restorable. */
-    @Test
-    void shouldOfferNoPostExactWithoutARetractedCopy() {
+    void shouldReadWithdrawnWhileAWriteIsUnknown() {
         var row = row(FeedbackState.DELIVERED, null);
         copy(FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WRITE_STARTED);
         withdraw(AT.plusSeconds(60), PERSON);
 
         assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(60)));
-        assertThat(allowed(row)).isEmpty();
-    }
-
-    /** A restore that failed for good, such as one of a copy that the provider no longer has, is not offered (G22). */
-    @Test
-    void shouldOfferNoPostExactWhenTheRestoreCannotSucceed() {
-        var row = row(FeedbackState.DELIVERED, null);
-        withdraw(AT.plusSeconds(60), PERSON);
-        copies.add(note(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED)
-                .lastError("The provider copy no longer exists, so it stays retracted.")
-                .build());
-
-        assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(60)));
-        assertThat(allowed(row)).isEmpty();
-    }
-
-    /** A restore that failed for now may still succeed, so it is offered again (G22). */
-    @Test
-    void shouldOfferPostExactAgainWhenTheRestoreMayStillSucceed() {
-        var row = row(FeedbackState.DELIVERED, null);
-        withdraw(AT.plusSeconds(60), PERSON);
-        decide(FeedbackDecisionAction.RESTORE, AT.plusSeconds(120), PERSON);
-        copies.add(note(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED)
-                .readback(FeedbackCopyReadback.TRANSIENT)
-                .lastError("Provider correction is not confirmed.")
-                .build());
-
-        assertThat(allowed(row)).containsExactly(CardCommandKind.POST_EXACT);
     }
 
     /** A restore of retracted copies posts while its send runs, since the later of its queue time and decision (G11). */
@@ -421,7 +365,7 @@ class FeedbackCardFactsTest {
         assertThat(facts().withdrawnWords(row)).isEqualTo(new CopyWordsDTO(WORDS, List.of(lineNote())));
     }
 
-    /** The words show only the copies that {@code POST_EXACT} posts, so a note on an incorrect result is left out. */
+    /** The words show only what the work missed, so a note on an incorrect result is left out. */
     @Test
     void shouldLeaveOutOfTheDeadlinePassedWordsANoteOnAResultMarkedIncorrect() {
         var row = row(FeedbackState.WITHHELD, FeedbackStopReason.DEADLINE_PASSED);
@@ -453,7 +397,6 @@ class FeedbackCardFactsTest {
 
     private void assertHidden(Feedback row) {
         assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.NONE));
-        assertThat(allowed(row)).isEmpty();
     }
 
     private static FeedbackCardFacts.Status withdrawnAt(Instant at) {
@@ -472,9 +415,9 @@ class FeedbackCardFactsTest {
         return facts().status(row, PERSON);
     }
 
-    /** What the card with these words offers while no command is open and no newer copy took the lane. */
-    private List<CardCommandKind> allowed(Feedback row) {
-        return facts().offered(status(row).state(), row, false, PERSON, () -> false);
+    /** Whether the copy keeps its card on the page. */
+    private boolean live(Feedback row) {
+        return facts().live(status(row).state(), row);
     }
 
     private FeedbackCardFacts facts() {
@@ -487,7 +430,6 @@ class FeedbackCardFactsTest {
                 withdrawn ? Set.of(COPY) : Set.of(),
                 Set.copyOf(onIncorrectResults),
                 send == null ? Map.of() : Map.of(COPY, send),
-                Map.of(),
                 Set.of());
     }
 

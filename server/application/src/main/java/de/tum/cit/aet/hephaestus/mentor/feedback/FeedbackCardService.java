@@ -1,11 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommand;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandKind;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CardCommandDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CopyEditState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO;
@@ -21,24 +16,17 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +41,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@OwnerScope.StoredOwnerOperation
 public class FeedbackCardService {
 
     private final FeedbackRepository feedback;
@@ -65,9 +52,6 @@ public class FeedbackCardService {
     private final ProductReferenceQuery items;
     private final PracticePageWords pageWords;
     private final CurrentDeveloperLookup currentDeveloper;
-    private final CardCommandRepository commands;
-    private final OwnerScope owners;
-    private final Clock clock;
 
     /** The states of a practice-page feedback that has a card: current, and replaced. */
     private static final Set<FeedbackState> CARDED =
@@ -90,52 +74,34 @@ public class FeedbackCardService {
      */
     @Transactional(readOnly = true)
     public FeedbackCardDTO card(long workspaceId, UUID feedbackId) {
-        return read(workspaceId, feedbackId).card();
-    }
-
-    /** A card with the on-work feedback that it reads, which a command acts on. */
-    public record Read(
-            FeedbackCardDTO card,
-            long developerId,
-            @Nullable Feedback row) {}
-
-    /** {@link #card}, for a caller that already runs in a transaction and acts on the row the card read. */
-    public Read read(long workspaceId, UUID feedbackId) {
         long developerId = currentDeveloper.currentDeveloperId().orElseThrow(() -> unknown(feedbackId));
         var carded = carded(workspaceId, developerId, List.of(feedbackId), false)
                 .cards()
                 .get(feedbackId);
         if (carded == null) throw unknown(feedbackId);
-        // The authorized page fixes the workspace for this read and any command on the card.
-        owners.ofWorkspaceJob(workspaceId);
         var row = carded.row();
         var facts = facts(workspaceId, developerId, row == null ? List.of() : List.of(row));
         var status = status(carded, developerId, facts);
-        if (!held(carded, status.state(), developerId, facts)) throw unknown(feedbackId);
+        if (!held(carded, status.state(), facts)) throw unknown(feedbackId);
         // A card whose words the page does not show shows only its copy: none of the copy's words or problems either.
         boolean copyOnly = (carded.replaced() && !carded.kept())
                 || !pageWords.withWords(workspaceId, List.of(carded.page())).contains(feedbackId);
-        FeedbackCardDTO card = row != null
-                ? card(row, carded.item(), status, facts, copyOnly)
-                : carded.updatedLater()
-                        ? new FeedbackCardDTO.UpdatedLater(carded.item())
-                        : new FeedbackCardDTO.NoCopy(carded.item());
-        return new Read(
-                withCommands(card, status.state(), row, carded.replaced() || copyOnly, developerId, facts),
-                developerId,
-                row);
+        if (row != null) return card(row, carded.item(), status, facts, copyOnly);
+        return carded.updatedLater()
+                ? new FeedbackCardDTO.UpdatedLater(carded.item())
+                : new FeedbackCardDTO.NoCopy(carded.item());
     }
 
     /**
      * What the practice page reads about one card's copy, and whether the copy keeps the card on the page ({@link
-     * #stays}).
+     * FeedbackCardFacts#live}).
      */
     public record CardCopy(ItemRefDTO item, FeedbackCopySummaryDTO summary, boolean stays) {}
 
     /**
      * What the practice page reads about the copies of its cards. {@code cards} has the copy of each card that has one.
      * {@code copyOnly} is the replaced feedback that the page did not ask about, whose copy keeps its card on the page
-     * ({@link #stays}): its card shows only its copy.
+     * ({@link FeedbackCardFacts#live}): its card shows only its copy.
      */
     public record Copies(Map<UUID, CardCopy> cards, List<Feedback> copyOnly) {
 
@@ -183,7 +149,7 @@ public class FeedbackCardService {
         carded.cards().forEach((id, card) -> {
             var row = card.row();
             var status = Objects.requireNonNull(statuses.get(id));
-            if (held(card, status.state(), developerId, facts))
+            if (held(card, status.state(), facts))
                 cards.put(
                         id,
                         new CardCopy(
@@ -192,7 +158,7 @@ public class FeedbackCardService {
                                         status.state(),
                                         status.state() == FeedbackCardCopyState.STAGED ? status.at() : null,
                                         removable.contains(id)),
-                                row != null && stays(status.state(), row, developerId, facts)));
+                                row != null && facts.live(status.state(), row)));
         });
         var copyOnly = carded.discovered().stream()
                 .filter(row -> cards.containsKey(row.getId()))
@@ -204,7 +170,7 @@ public class FeedbackCardService {
      * A practice-page feedback that has a card: the feedback, its work, the on-work feedback whose copy the card reads,
      * whether newer feedback replaced it, whether the page keeps it whatever its copy says (current feedback, and replaced
      * feedback that the page keeps for its answer), and whether a later review's card took over its copy. Such a card
-     * reads no copy and has no controls: the copy has one set of them ({@link FeedbackCopyWalk#readers}).
+     * reads no copy: a copy has one card ({@link FeedbackCopyWalk#readers}).
      */
     private record Carded(
             Feedback page,
@@ -295,46 +261,19 @@ public class FeedbackCardService {
 
     /**
      * Whether the card shows its copy. The page keeps current feedback, and replaced feedback for its answer. Any other
-     * replaced card stays while its copy does ({@link #stays}).
+     * replaced card stays while its copy does ({@link FeedbackCardFacts#live}).
      */
-    private boolean held(Carded carded, FeedbackCardCopyState state, long developerId, FeedbackCardFacts facts) {
+    private boolean held(Carded carded, FeedbackCardCopyState state, FeedbackCardFacts facts) {
         var row = carded.row();
-        return carded.kept() || (row != null && stays(state, row, developerId, facts));
+        return carded.kept() || (row != null && facts.live(state, row));
     }
 
-    /**
-     * Whether the copy keeps its card on the page, past the closed-card window, a narrowed mode or missing evidence:
-     * the copy is live ({@link #live}), or its newest command was refused, and the page shows why for as long as it
-     * shows a closed card.
-     */
-    private boolean stays(FeedbackCardCopyState state, Feedback row, long developerId, FeedbackCardFacts facts) {
-        return live(state, row, developerId, facts) || facts.refusedAndShown(row, clock.instant());
-    }
-
-    /**
-     * Whether the copy is live: a send of it runs, or it offers the person a command that takes it off the work or puts it
-     * back. No card leaves the practice page while its copy is live.
-     */
-    private boolean live(FeedbackCardCopyState state, Feedback row, long developerId, FeedbackCardFacts facts) {
-        // As for a replaced card, which offers only these two commands: posting words that missed their deadline is not
-        // a command on a copy that reached the work.
-        return facts.runningSend(row)
-                || !offered(state, row, true, developerId, facts).isEmpty();
-    }
-
-    /**
-     * The facts of these rows, with the newest command on each copy: a refused one keeps every card of the copy on the
-     * page for a while.
-     */
+    /** The facts of these rows. */
     private FeedbackCardFacts facts(long workspaceId, long developerId, List<Feedback> rows) {
         if (rows.isEmpty())
             return new FeedbackCardFacts(
-                    Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Map.of(), Set.of());
+                    Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Set.of());
         var ids = rows.stream().map(Feedback::getId).distinct().toList();
-        // The authorized page fixes the workspace, as for a card read: commands are rows of its owner.
-        owners.ofWorkspaceJob(workspaceId);
-        var newestCommands = commands.findNewest(workspaceId, ids).stream()
-                .collect(Collectors.toMap(CardCommand::getCopyFeedbackId, Function.identity()));
         var own = walk.ownCopies(workspaceId, ids);
         var current = sends.current(workspaceId, ids);
         // A send outruns another only before that one's first write, so only a send whose copies wrote nothing is
@@ -355,7 +294,6 @@ public class FeedbackCardService {
                 visibility.withdrawnAt(workspaceId, ids).keySet(),
                 walk.incorrectCopies(workspaceId, ids),
                 current,
-                newestCommands,
                 walk.outrun(workspaceId, developerId, unwritten));
     }
 
@@ -371,55 +309,6 @@ public class FeedbackCardService {
         var copies = walk.ownCopies(workspaceId, Set.copyOf(edits.values()));
         return edits.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, edit -> copies.getOrDefault(edit.getValue(), List.of())));
-    }
-
-    /**
-     * The card's revision and what the person can command now (CARD-COMMANDS § 11 G16). Nothing is allowed while a send
-     * of the copy is pending or running, or a command is open, or on a replaced row: the revision that replaced it takes
-     * its decisions. A wordless card, of a replaced feedback or one that shows only its copy, only takes the copy off the
-     * work and puts it back.
-     */
-    private FeedbackCardDTO withCommands(
-            FeedbackCardDTO card,
-            FeedbackCardCopyState state,
-            @Nullable Feedback row,
-            boolean wordless,
-            long developerId,
-            FeedbackCardFacts facts) {
-        var pending =
-                row == null ? Optional.<CardCommand>empty() : commands.findPending(row.getWorkspaceId(), row.getId());
-        boolean idle = row != null && pending.isEmpty() && facts.openSend(row).isEmpty();
-        var allowed =
-                row != null && idle ? offered(state, row, wordless, developerId, facts) : List.<CardCommandKind>of();
-        // Only what the card shows, so the revision of a hidden card keeps an admin's decision from the person (G21).
-        String revision = revision(String.join(
-                "|",
-                card.toString(),
-                allowed.toString(),
-                pending.map(command -> command.getOperationId().toString()).orElse("")));
-        return card.withCommands(
-                revision, allowed, pending.map(CardCommandDTO::of).orElse(null));
-    }
-
-    /** {@link FeedbackCardFacts#offered}, which asks for a newer copy only about words that missed their deadline. */
-    private List<CardCommandKind> offered(
-            FeedbackCardCopyState state, Feedback row, boolean wordless, long developerId, FeedbackCardFacts facts) {
-        return facts.offered(
-                state,
-                row,
-                wordless,
-                developerId,
-                () -> !feedback.findSuperseding(row.getWorkspaceId(), row.getId(), row.getDeveloperId())
-                        .isEmpty());
-    }
-
-    private static String revision(String facts) {
-        try {
-            return HexFormat.of()
-                    .formatHex(MessageDigest.getInstance("SHA-256").digest(facts.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required", e);
-        }
     }
 
     /** What the card says about its copy: a later review's card has it, the card has none, or its rows decide. */
