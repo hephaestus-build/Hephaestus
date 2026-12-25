@@ -316,6 +316,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "scm.file",
                         "chat.thread",
                         "docs.document",
+                        "design.board",
                         "team.board",
                         "team.model");
     }

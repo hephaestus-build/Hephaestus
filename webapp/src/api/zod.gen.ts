@@ -381,6 +381,8 @@ export const zBrowserFaultsKind = z.enum([
 	"REQUEST_FAILED",
 ]);
 
+export const zCapturedExtent = z.enum(["WHOLE_PAGE", "PART_OF_PAGE"]);
+
 /**
  * An open code: accept a value that the client does not know.
  */
@@ -1782,6 +1784,42 @@ export const zHoldRestoreSendsRequest = z.object({
 });
 
 /**
+ * Work that an editor host captured for a member's private review. The path names the workspace, and no team has it.
+ */
+export const zHostCaptureDraft = z.object({
+	document: z.string(),
+	extent: zCapturedExtent,
+	kind: z.string(),
+	normalizer: z.string(),
+	sourceKey: z.uuid(),
+	title: z.string().min(0).max(400).optional(),
+});
+
+/**
+ * A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
+ * version that the first attempt stored; the same key with another draft is refused.
+ */
+export const zHostCaptureRequest = z.object({
+	document: z.string(),
+	extent: zCapturedExtent,
+	kind: z.string(),
+	normalizer: z.string(),
+	requestKey: z.uuid(),
+	sourceKey: z.uuid(),
+	title: z.string().min(0).max(400).optional(),
+});
+
+/**
+ * The version that holds a member's capture: the new one, or the one that already held the same document.
+ */
+export const zHostCapturedVersion = z.object({
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	created: z.boolean(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	versionId: z.uuid(),
+});
+
+/**
  * The review, with the item of the team that a host opens it under.
  */
 export const zHostLatestReview = z.object({
@@ -1833,6 +1871,51 @@ export const zHostPairingRefusalRequest = z.object({
 });
 
 /**
+ * A practice that a member can choose for a private review of a board.
+ */
+export const zHostPracticeChoice = z.object({
+	name: z.string(),
+	practiceId: z.int(),
+});
+
+/**
+ * An element of the captured board that the observation cites. A host names it by <code>label</code>.
+ */
+export const zHostPrivateCitation = z.object({
+	elementId: z.string(),
+	label: z.string().optional(),
+});
+
+/**
+ * An editor host asks for the private review of a version that its member captured, with the practices that the member
+ * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * the same review.
+ */
+export const zHostPrivateReviewRequest = z.object({
+	practiceIds: z.array(z.int()).min(0).max(50),
+	versionId: z.uuid(),
+});
+
+/**
+ * The member's private review of the version: the one this request started, or the one the version already had.
+ */
+export const zHostPrivateReviewStarted = z.object({
+	reviewId: z.uuid(),
+});
+
+export const zHostPrivateReviewSummary = z.object({
+	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+});
+
+/**
+ * The member's latest private review of the board that carries a source key.
+ */
+export const zHostLatestPrivateReview = z.object({
+	latest: zHostPrivateReviewSummary.optional(),
+});
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zHostReviewOutcome = z.string();
@@ -1856,6 +1939,34 @@ export const zHostReviewProblem = z.object({
 	severity: zHostReviewSeverity,
 	severityText: z.string(),
 	summary: z.string().optional(),
+});
+
+/**
+ * The summary is absent where its sources may not be used for feedback, and so are its citations.
+ */
+export const zHostPrivateObservation = z.object({
+	citations: z.array(zHostPrivateCitation),
+	observationId: z.uuid(),
+	outcome: zHostReviewOutcome,
+	outcomeText: z.string(),
+	practiceName: z.string(),
+	problems: z.array(zHostReviewProblem),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	summary: z.string().optional(),
+});
+
+/**
+ * A private review as an editor host shows it to the member who asked for it.
+ */
+export const zHostPrivateReview = z.object({
+	audienceText: z.string(),
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	closed: z.boolean(),
+	evidenceAvailable: z.boolean(),
+	observations: z.array(zHostPrivateObservation),
+	observationsText: z.string().optional(),
+	reviewId: z.uuid(),
+	statusText: z.string(),
 });
 
 /**
@@ -1960,6 +2071,16 @@ export const zHostSubmissionLimitation = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
+ */
+export const zHostCapturePreview = z.object({
+	elements: z.array(zHostSubmissionElement),
+	limitations: z.array(zHostSubmissionLimitation),
+	otherPeopleText: z.string(),
+	title: z.string().optional(),
+});
+
 export const zHostSubmissionNote = z.object({
 	sharedWithReview: z.boolean(),
 	text: z.string().min(0).max(20000),
@@ -2061,6 +2182,15 @@ export const zHostTeamDetail = z.object({
 	teamName: z.string(),
 	workspaceName: z.string(),
 	workspaceSlug: z.string(),
+});
+
+/**
+ * A workspace whose member the session's account is, for a private review without a team project
+ */
+export const zHostWorkspace = z.object({
+	name: z.string(),
+	privateReviews: z.boolean(),
+	slug: z.string(),
 });
 
 export const zIdentity = z.object({
@@ -5156,7 +5286,7 @@ export const zReviewBucket = z.object({
 export const zReviewCadence = z.enum(["DAILY", "WEEKLY"]);
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator sees a review of a team they are not in, or another member's private review, only by its setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
 export const zReviewContentState = z.string();
 

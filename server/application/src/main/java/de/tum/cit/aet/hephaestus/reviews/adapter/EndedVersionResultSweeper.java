@@ -200,8 +200,8 @@ class EndedVersionResultSweeper {
         Map<ReviewedVersion, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
         for (var review : reviewed) {
             var item = itemRows.get(review.getItemId());
-            if (item == null || !item.kind().isTeamWork()) {
-                // A team review of other work reads no submitted version; one that says it does is a writer defect.
+            if (item == null || !item.kind().isSubmittedWork()) {
+                // A review of other work reads no submitted version; one that says it does is a writer defect.
                 if ("SUBMITTED_VERSION".equals(review.getVersionKind()))
                     verdicts.put(review.getReviewId(), Verdict.UNKNOWN);
                 continue;
@@ -227,7 +227,7 @@ class EndedVersionResultSweeper {
     private static void unknown(ReviewedVersion review, Run run) {
         run.incomplete = true;
         log.warn(
-                "team.results: a review of team work names no known submitted version; its results stay:"
+                "team.results: a review of submitted work names no known submitted version; its results stay:"
                         + " workspaceId={}, reviewId={}",
                 review.getWorkspaceId(),
                 review.getReviewId());

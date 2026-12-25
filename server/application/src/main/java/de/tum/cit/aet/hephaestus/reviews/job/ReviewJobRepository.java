@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.REVIEW_SOURC
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedAttempt;
+import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -120,27 +121,39 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     /** The job that a run drives, in the run's workspace. */
     Optional<ReviewJob> findByRunIdAndWorkspaceId(UUID runId, long workspaceId);
 
-    /** For whom a run reviews: one row for each developer of its job's assignments, or one row without a developer. */
+    /**
+     * For whom a run reviews: one row for each developer of its job's assignments, or one row without a developer. The
+     * assignments of a private review ({@link PrivateReviews}) name nobody, so its one row holds the member who asked
+     * for it. It has no row once an erasure removed that member.
+     */
     interface ReviewedPerson {
         Instant getRequestedAt();
 
         ReviewAudience getAudience();
 
-        /** Null for a scan, and where the job's assignment names no developer. */
+        /**
+         * Null for a scan, and where the job's assignment names no developer. Never null for a private review: it is the
+         * member who asked.
+         */
         @Nullable
         Long getAccountId();
     }
 
     @NativeQuery("""
-        SELECT DISTINCT r.created_at AS "requestedAt", r.audience AS "audience",
-            CASE WHEN r.kind = 'ITEM' THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId"
+        SELECT DISTINCT v.created_at AS "requestedAt", v.audience AS "audience",
+            CASE WHEN
+        """ + PrivateReviews.REVIEW_V + """
+                 THEN v.requested_by_id
+                 WHEN v.kind = 'ITEM' THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId"
         FROM review_job j
-        JOIN review r ON r.id = j.review_id AND r.workspace_id = j.workspace_id
-        LEFT JOIN review_item m ON m.review_id = r.id AND m.workspace_id = r.workspace_id
+        JOIN review v ON v.id = j.review_id AND v.workspace_id = j.workspace_id
+        LEFT JOIN review_item m ON m.review_id = v.id AND m.workspace_id = v.workspace_id
             AND EXISTS (SELECT 1 FROM jsonb_array_elements(j.input -> 'assignments') a
                         WHERE CAST(a ->> 'practiceId' AS bigint) = m.practice_id
                           AND CAST(a ->> 'itemId' AS bigint) = m.item_id)
         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
+            AND NOT (""" + PrivateReviews.REVIEW_V + """
+                     AND v.requested_by_id IS NULL)
         """)
     List<ReviewedPerson> findReviewedPeople(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 

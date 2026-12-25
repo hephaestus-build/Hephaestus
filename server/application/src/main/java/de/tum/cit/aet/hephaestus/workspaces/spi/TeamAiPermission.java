@@ -12,4 +12,14 @@ public interface TeamAiPermission {
     String NOT_PERMITTED = "The review is team work, and no team AI rule lets a model read it.";
 
     boolean permitsTeamWork(long workspaceId);
+
+    /**
+     * Whether the workspace takes a member's private review: it uses practices, it takes requests for a review, and it
+     * permits a model to read shared work. The list of workspaces that an editor shows and each capture ask this.
+     */
+    default boolean takesPrivateReviews(WorkspaceQueries.ReviewWorkspace workspace) {
+        return workspace.features().practicesEnabled()
+                && workspace.features().requestReviewsEnabled()
+                && permitsTeamWork(workspace.id());
+    }
 }

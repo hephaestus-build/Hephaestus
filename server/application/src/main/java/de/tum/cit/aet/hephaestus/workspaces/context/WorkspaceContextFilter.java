@@ -153,7 +153,8 @@ public class WorkspaceContextFilter implements Filter {
             var workspaceOpt = workspaceRepository.findAnyKindByWorkspaceSlug(slug);
 
             // An editor host's request keeps the workspace that its authenticator verified. A rename, a suspension or
-            // a leave that landed since then answers like an unknown team, and a slug in the history never redirects.
+            // a leave that landed since then answers like an unknown team or workspace, and a slug in the history never
+            // redirects.
             var authentication = SecurityContextHolder.getContext().getAuthentication();
             AccountPrincipal hostAccount =
                     authentication != null && authentication.getPrincipal() instanceof AccountPrincipal principal
@@ -161,7 +162,7 @@ public class WorkspaceContextFilter implements Filter {
                             : null;
             boolean host = hostAccount != null;
             if (hostAccount != null && !hostWorkspaceStands(hostAccount, workspaceOpt.orElse(null))) {
-                sendNotFound(httpResponse, slug, true);
+                sendNotFound(httpResponse, slug, true, remainingPath);
                 return;
             }
 
@@ -192,7 +193,7 @@ public class WorkspaceContextFilter implements Filter {
                         "Denied workspace access: reason=nonActiveStatus, workspaceId={}," + " status={}",
                         workspace.getId(),
                         workspace.getStatus());
-                sendNotFound(httpResponse, slug, host);
+                sendNotFound(httpResponse, slug, host, remainingPath);
                 return;
             }
 
@@ -204,7 +205,7 @@ public class WorkspaceContextFilter implements Filter {
                             .filter(account -> !account.equals(workspace.getPersonalAccountId()))
                             .isPresent()) {
                 log.debug("Denied workspace access: reason=notPersonalOwner, workspaceId={}", workspace.getId());
-                sendNotFound(httpResponse, slug, host);
+                sendNotFound(httpResponse, slug, host, remainingPath);
                 return;
             }
             var currentUsers = currentAccountUsers.resolve();
@@ -219,7 +220,7 @@ public class WorkspaceContextFilter implements Filter {
                 if (elevationRefusingRoutes.refuse(httpRequest)) {
                     log.debug(
                             "Denied workspace access: reason=routeRefusesElevation, workspaceId={}", workspace.getId());
-                    sendNotFound(httpResponse, slug, host);
+                    sendNotFound(httpResponse, slug, host, remainingPath);
                     return;
                 }
                 try {
@@ -250,7 +251,7 @@ public class WorkspaceContextFilter implements Filter {
                     // A non-member gets the answer for a workspace that does not exist, as GitHub and GitLab
                     // do, so a signed-in account cannot learn which workspaces exist.
                     log.debug("Denied workspace access: reason=notMember, workspaceId={}", workspace.getId());
-                    sendNotFound(httpResponse, slug, host);
+                    sendNotFound(httpResponse, slug, host, remainingPath);
                 }
                 return;
             }
@@ -391,11 +392,18 @@ public class WorkspaceContextFilter implements Filter {
 
     /**
      * A refusal after the host guard. An editor host that loses its membership between the guard's read and the role
-     * resolution's read still gets the unknown-team body, never the body of a missing workspace (ADR 0175 rule 4).
+     * resolution's read still gets the body of an unknown team, or of an unknown workspace on a route that
+     * names no team, never the body that the app reads (ADR 0175 rule 4).
      */
-    private void sendNotFound(HttpServletResponse response, String slug, boolean host) throws IOException {
+    private void sendNotFound(HttpServletResponse response, String slug, boolean host, String remainingPath)
+            throws IOException {
         if (host) {
-            ProblemResponse.write(response, RefusalProblem.UNKNOWN_TEAM.create());
+            ProblemResponse.write(
+                    response,
+                    (remainingPath.startsWith("/host/teams/")
+                                    ? RefusalProblem.UNKNOWN_TEAM
+                                    : RefusalProblem.UNKNOWN_WORKSPACE)
+                            .create());
             return;
         }
         sendWorkspaceNotFoundError(response, slug);

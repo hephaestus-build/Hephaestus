@@ -4,7 +4,7 @@
  */
 import { inputsOf, OPERATIONS, type Input, type Operation } from "./api-description.ts";
 
-/** The kind of thing that an input of this name holds, unless `AT` says another. The kinds are those of `everyRecord`. */
+/** The kind of thing that an input of this name holds, unless `AT` says another. The kinds are those of `everyRecordWithClient`. */
 const KIND: Readonly<Record<string, string>> = {
 	accountId: "account",
 	accountIds: "account",
@@ -67,6 +67,17 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/practice-drafts\//u, { practiceSlug: "draft", expectedVersionId: "draftVersion" }],
 	[/^\/members$/u, { team: "teamAtProvider" }],
 	[/^\/conversation\/turns$/u, { id: "board", revision: "version" }],
+	// Without a team in the path, the work is the member's own.
+	[
+		/^\/host\/(?!teams\/)/u,
+		{
+			practiceIds: "ownBoardPractice",
+			reviewId: "ownBoardReview",
+			source: "ownBoardSource",
+			sourceKey: "ownBoardSource",
+			versionId: "ownBoardVersion",
+		},
+	],
 	[/^\/host\//u, { itemId: "board", reviewId: "teamReview" }],
 	[/^\/team-projects\//u, { problemId: "teamProblem", reviewId: "teamReview" }],
 	[/^\/reviews\//u, { reviewId: "teamReview" }],

@@ -33,6 +33,7 @@ class DefinerFunctionAllowlistDatabaseTest {
 
     /** Every definer function the application role may call, each a narrow job that crosses a boundary on purpose. */
     private static final Set<String> ALLOWED = Set.of(
+            "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
             "public.card_command_keys(feedback_ids uuid[])",
             "public.card_command_export(command_keys jsonb)",
             "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",

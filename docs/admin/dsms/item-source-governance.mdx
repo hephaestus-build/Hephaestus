@@ -55,7 +55,7 @@ contract version in which that decision no longer permits it. For an immediate l
 Existing registry permission is not an operator instruction to keep processing.
 
 The runtime registry is
-[`source-use-decisions.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.1.0/source-use-decisions.json).
+[`source-use-decisions.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.2.0/source-use-decisions.json).
 It is an engineering gate and contains only releasable decision summaries. Each record governs exactly one source-use purpose. A source references separate records for automated review, feedback delivery, Hephaestus context, and operator evidence review:
 
 - `ENGINEERING_BASELINE` with `ENGINEERING_APPROVED` records maintainer approval of the shipped, permitted product scope.
@@ -64,6 +64,26 @@ It is an engineering gate and contains only releasable decision summaries. Each 
   It is the only basis the contract can express.
   A use with no maintainer approval has no record, rather than a refusal record.
   The controller must record its decision separately.
+
+### Captured work for a private review
+
+Version 3.2.0 adds one source, `design.work.elements`, with two use decisions: the automated review and the delivery of its feedback.
+The source does not have the other two uses, and the contract states this:
+
+- A conversation does not read the captured work or its results.
+- No admin page shows the captured work or its results as evidence.
+
+The runtime refuses these two uses.
+The server does not start if a source has a use that is neither decided nor listed as unused.
+
+- **Purpose.** One member asks for a private review of a board that they captured. The review reads that one version.
+- **Subjects.** The member. The board can also hold notes that other people wrote, and the server cannot know who wrote them.
+- **Fields.** The text of the board's elements, in list order, with the kind of each element. A field says if the member sent the whole page or a part of it. The capture leaves out the authors of the notes, the title and the link to the source.
+- **Processor.** The AI model that the workspace assigned. The member's own AI choice limits the model. The workspace must also permit AI on shared work.
+- **Audience.** Only the member reads the results, and only while they are a member of the workspace. Staff see that a review ran, without its content.
+- **Retention.** The captured version ends 90 days after its capture. The member can delete the board at any time before that. An hourly job then deletes the results of its reviews. The debug transcript of a run can hold text of the board. It stays on the server disk for up to 24 hours. A delete does not end it earlier.
+- **Necessity.** The review measures practices on the board, so it cannot work without the text of the elements. The member chooses the part of the board that they capture.
+- **Notice.** The preview tells the member about other people's notes. Its answer has a text for the editor. The editor must show it before the member sends the board. The text says that the board can contain other people's notes. It also says that these notes go to the AI model of the workspace.
 
 ### Full job-folder scope
 
@@ -96,7 +116,7 @@ present No AI as removal from every model input.
 The operator's privacy notice must cover the wider Slack-thread and person-scoped history scope.
 Engineering approval does not replace that review.
 
-Every record carries a reviewer and a decision time. The server refuses to start if a source's decisions do not cover every product purpose. It also refuses to start if a decision's retention or erasure policy disagrees with its source.
+Every record carries a reviewer and a decision time. The server refuses to start if a product purpose of a source has no decision and the contract does not list it as unused. It also refuses to start if a decision's retention or erasure policy disagrees with its source.
 
 Neither the registry nor CI can establish a legal basis, certify a DPIA, or replace the controller's record. Every
 use requires its own decision for exactly that source and purpose.

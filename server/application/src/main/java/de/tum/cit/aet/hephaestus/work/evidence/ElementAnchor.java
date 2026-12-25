@@ -14,8 +14,8 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 public record ElementAnchor(
         String versionId, String snapshotKey, String elementId, String kind, String labelAtCapture) {
 
-    /** Whether a citation of this source names an element: every team work source does (ADR 0165). */
+    /** Whether a citation of this source names an element: every source of submitted work does (ADR 0165). */
     public static boolean required(SourceKind source) {
-        return source.value().startsWith("team.work.");
+        return source.value().startsWith("team.work.") || source.value().startsWith("design.work.");
     }
 }

@@ -185,6 +185,14 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
   `GET /api/workspaces/{slug}/host/teams/{teamId}/latest-review?source=…` reads the latest review of the item that a
   submission with that source key went to, in that team only, under its review read. It answers no review, not 404,
   for an unknown key, a key of another team or workspace, and a review the account may not read.
+- **Workspace without a team.** `/api/workspaces/{workspaceSlug}/host/…` with `practices`, `previews`, `submissions`,
+  `reviews`, `reviews/{reviewId}` and `latest-review` serves a private review of the caller's own captured work. Each call
+  checks the session, the account, that the workspace is active, and the current membership. A failed check answers 404.
+  `GET /api/host/workspaces` lists the account's workspaces. Only the member who asked for a review reads it, so another
+  member's review and an unknown one get the same answer.
+- **Delete of captured work.** `DELETE /api/host/captures/{sourceKey}` names no workspace, so it also works after the
+  member left. It checks the session and the account, and needs the submission scope. It answers 204 for the caller's
+  own work, for an unknown key and for another member's key.
 - **Grace of 60 seconds.** The secret that the last refresh replaced answers `200` with an access token
   only: no new refresh secret, no rotation. That token's `issued_jwt` row has no refresh hash, and the
   next rotation revokes it. `auth.client_session.rotation_grace` counts each such answer. After the grace,

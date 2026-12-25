@@ -37,8 +37,9 @@ public class ReviewWriteGuardService implements ReviewWriteGuard {
                 .map(ItemIndexService.IndexedItem::ref)
                 .orElse(null);
         boolean submitted = facts.versionKind() == ReviewVersionKind.SUBMITTED_VERSION;
-        // Either mark makes it team work: a review of a team item that says it reads something else stores nothing.
-        if (!submitted && (item == null || !item.kind().isTeamWork())) return false;
+        // Either mark makes it submitted work: a review of a submitted item that says it reads something else stores
+        // nothing.
+        if (!submitted && (item == null || !item.kind().isSubmittedWork())) return false;
         var version = submitted && item != null ? SubmittedVersions.Ref.of(item.sourceId(), facts.itemVersion()) : null;
         return version == null || versions.hold(workspaceId, version) != SubmittedVersions.State.AVAILABLE;
     }

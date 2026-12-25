@@ -27,7 +27,10 @@ public interface TeamItems {
      */
     Optional<UUID> newestAvailableVersion(long workspaceId, long teamItemId);
 
-    /** The stored kinds of the items, with the same scope and removal checks as {@link #teamOf}. */
+    /**
+     * The stored kinds of the items, with the same scope and removal checks as {@link #teamOf}. It also answers for the
+     * work that a member captured, which takes its ids from the same sequence.
+     */
     Map<Long, String> kindsOf(long workspaceId, Collection<Long> teamItemIds);
 
     /**

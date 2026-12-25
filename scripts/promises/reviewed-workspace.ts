@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 
 import { provisionLlmModel } from "../lib/e2e-llm.ts";
 import { asRecord, asString } from "../lib/json.ts";
+import { boardWith } from "./api-description.ts";
 import { marker, Person } from "./server.ts";
 import { addProject, STAND_IN } from "./stand-in.ts";
 import {
 	accountOf,
+	finishBoardReview,
 	finishReview,
 	openMergeRequest,
 	type ReviewTexts,
@@ -16,6 +18,7 @@ import {
 /** The only source of the practice. The server has it in its database, so no Git repository has to exist. */
 const SOURCE = "scm.general-review-comments";
 const KIND = "scm.pull_request";
+const PRIVATE_BOARD_SOURCE = "design.work.elements";
 
 /** What creates a practice of the workspace's own that reads `sources` of a `kind` of work. */
 export const ownPractice = (
@@ -196,6 +199,62 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		ids,
 		more,
 	};
+}
+
+/** Lets the members ask for a private review of a board, and returns the ID of the practice for it. */
+export async function privateReviews({
+	place,
+	people,
+	ids,
+	workspace,
+}: Pick<Awaited<ReturnType<typeof reviewedWorkspace>>, "place" | "people" | "ids" | "workspace">) {
+	await people.owner.json("PATCH", `${place}/features`, { teamMentorEnabled: true });
+	const slug = `own-board-${workspace.id}`;
+	const practice = asRecord(
+		await people.owner.json(
+			"POST",
+			`${place}/practices`,
+			ownPractice(ids.contract, slug, "design.board", [PRIVATE_BOARD_SOURCE]),
+		),
+		"practice",
+	);
+	return String(practice.id);
+}
+
+/** What a person wrote on a board that they captured for themselves, and what its review found. */
+export const boardTexts = () => ({ board: marker("board"), boardResult: marker("boardresult") });
+
+/** The person of `editor` captures a board and asks for its private review, and gets one with `texts`. */
+export async function reviewedBoard(
+	place: string,
+	editor: Person,
+	practice: string,
+	texts: ReturnType<typeof boardTexts>,
+) {
+	const draft = {
+		kind: "design.board",
+		normalizer: "figma-selection/1",
+		document: boardWith(texts.board),
+		title: texts.board,
+		sourceKey: randomUUID(),
+		extent: "WHOLE_PAGE",
+	};
+	await editor.json("POST", `${place}/host/previews`, draft);
+	const { versionId } = asRecord(
+		await editor.json("POST", `${place}/host/submissions`, { ...draft, requestKey: randomUUID() }),
+		"captured version",
+	);
+	const version = asString(versionId, "version id");
+	const started = asRecord(
+		await editor.json("POST", `${place}/host/reviews`, {
+			versionId: version,
+			practiceIds: [Number(practice)],
+		}),
+		"private review",
+	);
+	const review = asString(started.reviewId, "review id");
+	await finishBoardReview(review, PRIVATE_BOARD_SOURCE, texts.boardResult);
+	return { source: draft.sourceKey, version, review };
 }
 
 /** The names of the `secrets` that `text` has. */

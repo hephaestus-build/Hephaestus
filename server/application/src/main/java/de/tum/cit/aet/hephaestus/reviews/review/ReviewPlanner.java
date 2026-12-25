@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings.RequesterAiRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -210,7 +211,14 @@ class ReviewPlanner {
             if (plan.reason() == null)
                 developers.add(plan.roles().size() == 1 ? plan.roles().getFirst() : null);
         }
-        var models = bindings.models(request.workspaceId(), developers);
+        Long requester = ref.kind().isCapturedWork() ? Objects.requireNonNull(request.requestedById()) : null;
+        if (requester != null)
+            bindings.requesterRefusal(request.workspaceId(), requester).ifPresent(refused -> {
+                throw requesterRefusal(refused);
+            });
+        var models = requester != null
+                ? bindings.modelsForRequester(request.workspaceId(), requester)
+                : bindings.models(request.workspaceId(), developers);
         if (models.size() != 1 || !models.getFirst().slot().equals("review"))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE,
@@ -271,6 +279,18 @@ class ReviewPlanner {
                 ReviewRequestReason.MEMBER_AI_DECLINED);
         refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
         return refusal;
+    }
+
+    /** Only the person who chose asks for a private review, so each cause has its own words. */
+    private static ReviewRequestRejected requesterRefusal(RequesterAiRefusal refused) {
+        return new ReviewRequestRejected(
+                ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
+                switch (refused) {
+                    case NO_CHOICE -> ReviewRefusal.NO_AI_CHOICE;
+                    case NO_AI -> ReviewRefusal.OWN_AI_CHOICE;
+                    case NO_ALLOWED_MODEL -> ReviewRefusal.NO_ALLOWED_AI;
+                },
+                ReviewRequestReason.MEMBER_AI_DECLINED);
     }
 
     private PracticeDefinition definition(PracticeVersionFacts version) {

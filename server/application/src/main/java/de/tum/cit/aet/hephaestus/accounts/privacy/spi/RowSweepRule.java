@@ -7,9 +7,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
  */
 public enum RowSweepRule {
     /**
-     * KR-08: deletes a purged workspace's conversations, the kept places of its deleted feedback copies (#5584) and its
-     * Mentoring Plans (#5602). Changes {@code conversation_entry}, {@code conversation_turn}, {@code conversation},
-     * {@code feedback_copy_location}, {@code mentoring_plan}, whose versions and people go with it.
+     * KR-08: deletes a purged workspace's conversations, captured work, the kept places of its deleted feedback copies
+     * (#5584) and its Mentoring Plans (#5602). Changes {@code conversation_entry}, {@code conversation_turn},
+     * {@code conversation}, {@code captured_version}, {@code captured_work}, {@code feedback_copy_location},
+     * {@code mentoring_plan}, whose versions and people go with it.
      */
     WORKSPACE_PURGE(true),
 
@@ -18,6 +19,12 @@ public enum RowSweepRule {
      * {@code account_export}.
      */
     EXPIRED_EXPORTS(false),
+
+    /**
+     * ADR 0165: deletes captured versions past their expiry date, and a captured work with its last version. Changes
+     * {@code captured_version}, {@code captured_work}.
+     */
+    EXPIRED_CAPTURES(false),
 
     /**
      * KR-08: moves an unclaimed account's conversations, the kept places of its deleted feedback copies (#5584), its
@@ -31,8 +38,8 @@ public enum RowSweepRule {
     /**
      * #5090: expires an account's ready exports when an erasure, an edit, a withdrawal, a delete or a new personal goal
      * changes one of their sources. The triggers on {@code conversation_entry}, {@code team_message}, {@code feedback},
-     * {@code feedback_copy}, {@code feedback_response}, {@code feedback_decision} and {@code personal_goal} call it; it
-     * takes the account's export fence shared. Changes {@code account_export}.
+     * {@code feedback_copy}, {@code feedback_response}, {@code feedback_decision}, {@code personal_goal} and
+     * {@code captured_version} call it; it takes the account's export fence shared. Changes {@code account_export}.
      */
     EXPORT_SOURCES_CHANGED(false);
 

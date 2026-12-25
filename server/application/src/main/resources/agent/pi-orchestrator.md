@@ -90,8 +90,9 @@ what the cited lines actually read: copy from that.
 - The repository: `sourceKind` `scm.repository.tree`, `sourcePath` the manifest's `.git/HEAD`, a
   repository-relative `path`, lines of the file at the reviewed commit; `commit` optionally names a
   full commit SHA from its history, and the file is then read at that commit.
-- Team work: read the file `inputs/context/snapshot/main.txt`, which `<manifest>` lists for `team.work.elements`.
-  It is not under `<contextRoot>`. Cite it with `sourceKind` `team.work.elements`, `sourcePath`
+- Team work and a captured board: read the file `inputs/context/snapshot/main.txt`, which `<manifest>` lists for
+  `team.work.elements` or `design.work.elements`. It is not under `<contextRoot>`. Cite it with the `sourceKind`
+  that `<manifest>` gives it, `sourcePath`
   `inputs/context/snapshot/main.txt` and `path` `context/snapshot/main.txt`. Every line belongs to one
   element of the work, and each line starts with its element's label. A note with two lines repeats its label,
   so two notes and one note of two lines look the same: cite one line per citation. A claim that rests on
