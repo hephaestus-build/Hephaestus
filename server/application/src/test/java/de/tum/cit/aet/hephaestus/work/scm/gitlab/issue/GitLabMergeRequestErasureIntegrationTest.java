@@ -151,14 +151,15 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
             item(workspace, ScmItemEvents.PULL_REQUEST_REVIEW, review, mergeRequestItem);
             kept.add(repositoryItem);
             kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), repositoryItem));
-            assertThat(activity.record(
+            // Without its repository: neither workspace monitors it here.
+            assertThat(transactions.execute(status -> activity.record(
                             workspace,
                             ActivityEventType.REVIEW_APPROVED,
                             AT,
                             reviewer.getId(),
-                            repository.getId(),
+                            null,
                             ActivityTargetType.REVIEW,
-                            review))
+                            review)))
                     .isTrue();
         }
 

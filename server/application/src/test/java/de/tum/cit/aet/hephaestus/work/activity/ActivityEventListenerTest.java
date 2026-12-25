@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -23,13 +22,14 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -80,8 +80,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
                     testUser,
                     testRepository,
                     ActivityTargetType.PULL_REQUEST,
-                    1L,
-                    null);
+                    1L);
         }
 
         @Test
@@ -120,8 +119,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
                     testUser,
                     testRepository,
                     ActivityTargetType.PULL_REQUEST,
-                    2L,
-                    null);
+                    2L);
         }
 
         @Test
@@ -161,8 +159,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
                     testUser,
                     testRepository,
                     ActivityTargetType.PULL_REQUEST,
-                    3L,
-                    null);
+                    3L);
         }
 
         @Test
@@ -178,60 +175,27 @@ class ActivityEventListenerTest extends BaseUnitTest {
     }
 
     @Nested
-    class PullRequestReopenedTests {
-
-        @Test
-        void recordsPullRequestReopened() {
-            PullRequest pullRequest = createPullRequest(5L);
-
-            var event = new ScmDomainEvent.PullRequestReopened(createPullRequestData(pullRequest), createContext());
-
-            listener.onPullRequestReopened(event);
-
-            assertRecorded(
-                    42L,
-                    ActivityEventType.PULL_REQUEST_REOPENED,
-                    testUser,
-                    testRepository,
-                    ActivityTargetType.PULL_REQUEST,
-                    5L,
-                    null);
-        }
-    }
-
-    @Nested
-    class PullRequestReadyTests {
-
-        @Test
-        void recordsPullRequestReady() {
-            PullRequest pullRequest = createPullRequest(6L);
-
-            var event = new ScmDomainEvent.PullRequestReady(createPullRequestData(pullRequest), createContext());
-
-            listener.onPullRequestReady(event);
-
-            assertRecorded(
-                    42L,
-                    ActivityEventType.PULL_REQUEST_READY,
-                    testUser,
-                    testRepository,
-                    ActivityTargetType.PULL_REQUEST,
-                    6L,
-                    null);
-        }
-    }
-
-    @Nested
     class ReviewSubmittedTests {
         @Test
-        void shouldNotRecordAnUndatedApprovalOrItsEditAsActivityToday() {
+        void shouldNotRecordAnUndatedApprovalAsActivityToday() {
             PullRequestReview review = createReview(18L, createPullRequest(19L));
             review.setState(PullRequestReview.State.APPROVED);
             review.setSubmittedAt(null);
 
             listener.onReviewSubmitted(new ScmDomainEvent.ReviewSubmitted(createReviewData(review), createContext()));
-            listener.onReviewEdited(
-                    new ScmDomainEvent.ReviewEdited(createReviewData(review), Set.of("body"), createContext()));
+
+            verifyNoInteractions(activityEventService);
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = PullRequestReview.State.class,
+                names = {"PENDING", "UNKNOWN"})
+        void shouldRecordNothingWhenTheStateOfTheReviewIsNotAnAct(PullRequestReview.State state) {
+            PullRequestReview review = createReview(20L, createPullRequest(21L));
+            review.setState(state);
+
+            listener.onReviewSubmitted(new ScmDomainEvent.ReviewSubmitted(createReviewData(review), createContext()));
 
             verifyNoInteractions(activityEventService);
         }
@@ -248,13 +212,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
             listener.onReviewSubmitted(event);
 
             assertRecorded(
-                    42L,
-                    ActivityEventType.REVIEW_APPROVED,
-                    testUser,
-                    testRepository,
-                    ActivityTargetType.REVIEW,
-                    5L,
-                    null);
+                    42L, ActivityEventType.REVIEW_APPROVED, testUser, testRepository, ActivityTargetType.REVIEW, 5L);
         }
 
         @Test
@@ -283,13 +241,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
             listener.onIssueCreated(event);
 
             assertRecorded(
-                    42L,
-                    ActivityEventType.ISSUE_CREATED,
-                    testUser,
-                    testRepository,
-                    ActivityTargetType.ISSUE,
-                    10L,
-                    null);
+                    42L, ActivityEventType.ISSUE_CREATED, testUser, testRepository, ActivityTargetType.ISSUE, 10L);
         }
 
         @Test
@@ -314,8 +266,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
             listener.onIssueCreated(event);
 
             // Recorded for the audit trail, with no actor
-            assertRecorded(
-                    42L, ActivityEventType.ISSUE_CREATED, null, testRepository, ActivityTargetType.ISSUE, 14L, null);
+            assertRecorded(42L, ActivityEventType.ISSUE_CREATED, null, testRepository, ActivityTargetType.ISSUE, 14L);
         }
     }
 
@@ -332,7 +283,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
             listener.onIssueClosed(event);
 
             assertRecorded(
-                    42L, ActivityEventType.ISSUE_CLOSED, testUser, testRepository, ActivityTargetType.ISSUE, 12L, null);
+                    42L, ActivityEventType.ISSUE_CLOSED, testUser, testRepository, ActivityTargetType.ISSUE, 12L);
         }
 
         @Test
@@ -359,65 +310,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
             listener.onIssueClosed(event);
 
             // Recorded for the audit trail, with no actor
-            assertRecorded(
-                    42L, ActivityEventType.ISSUE_CLOSED, null, testRepository, ActivityTargetType.ISSUE, 15L, null);
-        }
-    }
-
-    @Nested
-    class CommitCreatedTests {
-
-        @Test
-        void recordsCommitCreated() {
-            Commit commit = createCommit(20L);
-
-            var event = new ScmDomainEvent.CommitCreated(createCommitData(commit), createContext());
-
-            listener.onCommitCreated(event);
-
-            assertRecorded(
-                    42L,
-                    ActivityEventType.COMMIT_CREATED,
-                    testUser,
-                    testRepository,
-                    ActivityTargetType.COMMIT,
-                    20L,
-                    null);
-        }
-
-        @Test
-        void recordsCommitWithNullAuthor() {
-            Commit commit = createCommit(21L);
-            commit.setAuthor(null);
-
-            var event = new ScmDomainEvent.CommitCreated(createCommitData(commit), createContext());
-
-            listener.onCommitCreated(event);
-
-            // Recorded for the audit trail, with no actor
-            assertRecorded(
-                    42L, ActivityEventType.COMMIT_CREATED, null, testRepository, ActivityTargetType.COMMIT, 21L, null);
-        }
-
-        @Test
-        void skipsCommitWhenScopeIdIsNull() {
-            Commit commit = createCommit(22L);
-
-            RepositoryRef repoRef = new RepositoryRef(testRepository.getId(), testRepository.getName(), "test");
-            EventContext contextWithNullScope = new EventContext(
-                    UUID.randomUUID(),
-                    Instant.now(),
-                    null, // null scopeId
-                    repoRef,
-                    DataSource.WEBHOOK,
-                    null,
-                    UUID.randomUUID().toString(),
-                    null);
-            var event = new ScmDomainEvent.CommitCreated(createCommitData(commit), contextWithNullScope);
-
-            listener.onCommitCreated(event);
-
-            verifyNoInteractions(activityEventService);
+            assertRecorded(42L, ActivityEventType.ISSUE_CLOSED, null, testRepository, ActivityTargetType.ISSUE, 15L);
         }
     }
 
@@ -450,8 +343,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
                     testUser,
                     testRepository,
                     ActivityTargetType.REVIEW_COMMENT,
-                    77L,
-                    null);
+                    77L);
         }
 
         @Test
@@ -479,8 +371,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
                     testUser,
                     testRepository,
                     ActivityTargetType.REVIEW_COMMENT,
-                    78L,
-                    null);
+                    78L);
         }
 
         @Test
@@ -577,8 +468,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
             @Nullable User actor,
             @Nullable Repository repository,
             ActivityTargetType targetType,
-            Long targetId,
-            @Nullable String sourceKey) {
+            Long targetId) {
         verify(activityEventService)
                 .record(
                         eq(workspaceId),
@@ -587,24 +477,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
                         eq(actor != null ? actor.getId() : null),
                         eq(repository != null ? repository.getId() : null),
                         eq(targetType),
-                        eq(targetId),
-                        eq(sourceKey));
-    }
-
-    private Commit createCommit(Long id) {
-        Commit commit = new Commit();
-        commit.setId(id);
-        commit.setSha("abc123def456789012345678901234567890abcd");
-        commit.setMessage("Test commit message");
-        commit.setAuthoredAt(Instant.now());
-        commit.setCommittedAt(Instant.now());
-        commit.setAuthor(testUser);
-        commit.setRepository(testRepository);
-        return commit;
-    }
-
-    private ScmEventPayload.CommitData createCommitData(Commit commit) {
-        return ScmEventPayload.CommitData.from(commit);
+                        eq(targetId));
     }
 
     private PullRequest createPullRequest(Long id) {

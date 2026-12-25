@@ -102,6 +102,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -120,6 +121,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -1047,6 +1049,32 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.provider_team_id='')",
                     workspace.getId(),
                     ada.getId());
+        }
+
+        @Test
+        void shouldNeitherOpenAPageNorDateThePublicStartByAKindThatActivityDoesNotShow() {
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=0,"
+                            + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?",
+                    workspace.getId());
+            recordEachKindNotShown(ada, DAY.minus(Duration.ofDays(90)), monitored);
+            recordEachKindNotShown(ada, DAY, monitored);
+            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -185L, DAY);
+
+            personRead(ada, "", uri -> uri).isNotFound().expectBody(Void.class);
+            personRead(ada, "/work", uri -> uri).isNotFound().expectBody(Void.class);
+            personRead(zoe, "", uri -> uri).isOk().expectBody(Void.class);
+            var allTime = Objects.requireNonNull(webTestClient
+                    .get()
+                    .uri("/public/workspaces/{slug}/activity?range=all", workspace.getWorkspaceSlug())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(PublicActivityDTO.class)
+                    .returnResult()
+                    .getResponseBody());
+            assertThat(allTime.from()).isEqualTo(DAY);
+            assertThat(allTime.coverage().since()).isEqualTo(DAY);
         }
 
         @Test
@@ -2482,18 +2510,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             return page.content().stream().map(ActivityWorkDTO::id).toList();
         }
 
-        private List<String> repositoryKeys() {
-            return Objects.requireNonNull(status("/facets", uri -> uri)
-                            .isOk()
-                            .expectBody(ActivityFacetsDTO.class)
-                            .returnResult()
-                            .getResponseBody())
-                    .repositories()
-                    .stream()
-                    .map(repository -> repository.key())
-                    .toList();
-        }
-
         private int filterStatus(Repository repository) {
             return webTestClient
                     .get()
@@ -3167,18 +3183,215 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isEqualTo(new TypeCounts(1, 1, 1, 0, 0, 0, 0, 0, 1, 1));
             assertThat(summary(uri -> uri.queryParam("login", "a-zoe")))
                     .isEqualTo(new TypeCounts(0, 0, 0, 1, 1, 1, 1, 1, 0, 0));
-            // The export also holds the deletion of an item that the person wrote, which names no actor.
-            assertThat(exported(ada)).isEqualTo(18);
-            assertThat(exported(zoe)).isEqualTo(13);
+            assertThat(exported(ada))
+                    .containsExactlyInAnyOrder(
+                            "PULL_REQUEST_OPENED",
+                            "PULL_REQUEST_MERGED",
+                            "PULL_REQUEST_CLOSED",
+                            "ISSUE_CREATED",
+                            "ISSUE_CLOSED");
+            assertThat(exported(zoe))
+                    .containsExactlyInAnyOrder(
+                            "REVIEW_APPROVED",
+                            "REVIEW_CHANGES_REQUESTED",
+                            "REVIEW_COMMENTED",
+                            "COMMENT_CREATED",
+                            "REVIEW_COMMENT_CREATED");
         }
 
-        private int exported(User person) {
+        /** An earlier release stored the other kinds. Their rows stay the person's own data. */
+        @ParameterizedTest
+        @MethodSource(
+                "de.tum.cit.aet.hephaestus.work.activity.overview.ActivityControllerIntegrationTest#kindsNotShown")
+        void shouldStillLoadAndExportAStoredEventOfAKindThatActivityDoesNotShow(ActivityEventType type) {
+            UUID stored = record(ada, type, ActivityTargetType.PULL_REQUEST, -174L, DAY);
+
+            assertThat(activityEventRepository.findById(stored).orElseThrow().getEventType())
+                    .isEqualTo(type);
+            assertThat(exported(ada)).containsExactly(type.name());
+        }
+
+        private List<String> exported(User person) {
             var scope = new PersonScope(null, List.of(), List.of(person.getId()));
             var store = personDataRegistry.stores().stream()
                     .filter(candidate -> candidate.store().equals("activity_event"))
                     .findFirst()
                     .orElseThrow();
-            return store.export(store.select(scope), scope).size();
+            return store.export(store.select(scope), scope).stream()
+                    .map(row -> row.path("event_type").asString())
+                    .toList();
+        }
+    }
+
+    /** An event of a kind that Activity does not show reveals no one and dates nothing. */
+    @Nested
+    class KindsNotShown {
+        @Test
+        void shouldNotOpenAPageThatWouldBeEmpty() {
+            User outsider = persistUser("hidden-kinds-only");
+            recordEachKindNotShown(outsider, DAY, monitored);
+            for (String suffix : List.of("", "/work")) {
+                get("/people/" + outsider.getId() + suffix, uri -> uri)
+                        .isNotFound()
+                        .expectBody(Void.class);
+            }
+
+            record(outsider, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -181L, DAY);
+            for (String suffix : List.of("", "/work")) {
+                get("/people/" + outsider.getId() + suffix, uri -> uri).isOk().expectBody(Void.class);
+            }
+        }
+
+        @Test
+        void shouldDateTheStartOfActivityByTheFirstEventThatItShows() {
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=0,"
+                            + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?",
+                    workspace.getId());
+            recordEachKindNotShown(ada, DAY.minus(Duration.ofDays(90)), monitored);
+            var withoutAct = allTime();
+            assertThat(withoutAct.coverage().since()).isNull();
+            assertThat(withoutAct.people()).isEmpty();
+
+            Instant first = DAY.minus(Duration.ofDays(30));
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -182L, first);
+            var withAct = allTime();
+            assertThat(withAct.from()).isEqualTo(first);
+            assertThat(withAct.coverage().since()).isEqualTo(first);
+            assertThat(withAct.people())
+                    .singleElement()
+                    .extracting(ActivityPersonDTO::firstContributionAt)
+                    .isEqualTo(first);
+        }
+
+        /** The workspace has no organization of this provider, so only an event puts the repository in the filter. */
+        @Test
+        void shouldOfferARepositoryOnlyForAnEventThatItShows() {
+            jdbc.update("UPDATE workspace SET organization_id=NULL WHERE id=?", workspace.getId());
+            recordEachKindNotShown(ada, DAY, monitored);
+            assertThat(repositoryKeys()).isEmpty();
+
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -183L, DAY);
+            assertThat(repositoryKeys()).containsExactly(monitored.getNameWithOwner());
+        }
+
+        private ActivityPeopleDTO allTime() {
+            return Objects.requireNonNull(status("/people", uri -> uri.queryParam("range", "all"))
+                    .isOk()
+                    .expectBody(ActivityPeopleDTO.class)
+                    .returnResult()
+                    .getResponseBody());
+        }
+    }
+
+    /** Whom an admin may mark as automation, and whose objection to public activity they may record. */
+    @Nested
+    class Classification {
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "git_commit.author_id",
+                    "git_commit.committer_id",
+                    "commit_contributor.user_id",
+                    "issue.author_id",
+                    "issue_comment.author_id",
+                    "pull_request_review.author_id",
+                    "pull_request_review_comment.author_id",
+                    "pull_request_review_thread.resolved_by_id"
+                })
+        void shouldAcceptAPersonOfWhomOnlyThisWorkIsStored(String column) {
+            User person = persistUser("stored-work-only");
+            User elsewhere = persistUser("stored-elsewhere-only");
+            storeWork(monitored, column, person);
+            storeWork(unmonitored, column, elsewhere);
+            var other = createWorkspace(
+                    "classify-other", "Other", "classify-other-org", AccountType.ORG, persistUser("classify-owner"));
+
+            assertRefused(other.getId(), person);
+            assertRefused(workspace.getId(), elsewhere);
+            assertAccepted(person);
+        }
+
+        @Test
+        void shouldAcceptAPersonWithAnEventThatActivityShows() {
+            User person = persistUser("shown-act-only");
+            record(person, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -184L, DAY);
+
+            assertAccepted(person);
+        }
+
+        @Test
+        void shouldRefuseAPersonWithNoWorkOrOnlyEventsThatActivityDoesNotShow() {
+            User person = persistUser("nothing-stored");
+            assertRefused(workspace.getId(), person);
+
+            recordEachKindNotShown(person, DAY, monitored);
+            assertRefused(workspace.getId(), person);
+        }
+
+        private void assertAccepted(User person) {
+            automationService.classify(workspace.getId(), person.getId(), true);
+            assertThat(automationRepository.existsById(new ActivityAutomation.Id(workspace.getId(), person.getId())))
+                    .isTrue();
+            publicObjections.hide(workspace.getId(), person.getId(), true);
+            assertThat(publicObjections.hiddenContributors(workspace.getId()))
+                    .extracting(hidden -> hidden.login())
+                    .containsExactly(person.getLogin());
+        }
+
+        private void assertRefused(long workspaceId, User person) {
+            assertThatThrownBy(() -> automationService.classify(workspaceId, person.getId(), true))
+                    .isInstanceOf(EntityNotFoundException.class);
+            assertThatThrownBy(() -> publicObjections.hide(workspaceId, person.getId(), true))
+                    .isInstanceOf(EntityNotFoundException.class);
+        }
+
+        /** Stores work of Ada in {@code repository}, one row for each table, then gives {@code column} to the person. */
+        private void storeWork(Repository repository, String column, User person) {
+            PullRequest pull = pullRequest(ada, repository, work -> work);
+            long review = review(pull, ada, PullRequestReview.State.COMMENTED).getId();
+            long thread = Objects.requireNonNull(jdbc.queryForObject(
+                    """
+                    INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,state,resolved_by_id)
+                    VALUES (?,?,?,'RESOLVED',?) RETURNING id
+                    """, Long.class, nativeIds.incrementAndGet(), pull.getProviderId(), pull.getId(), ada.getId()));
+            long reviewComment = Objects.requireNonNull(jdbc.queryForObject(
+                    """
+                    INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,review_id,thread_id,
+                        author_id,created_at,line,original_line,path,body,html_url)
+                    VALUES (?,?,?,?,?,?,now(),1,1,'file.java','Comment','https://example.com/comment') RETURNING id
+                    """,
+                    Long.class,
+                    nativeIds.incrementAndGet(),
+                    pull.getProviderId(),
+                    pull.getId(),
+                    review,
+                    thread,
+                    ada.getId()));
+            long commit = Objects.requireNonNull(
+                    jdbc.queryForObject("""
+                    INSERT INTO git_commit(sha,message,authored_at,committed_at,additions,deletions,changed_files,
+                        repository_id,author_id,committer_id)
+                    VALUES (repeat('c',40),'Work',now(),now(),0,0,0,?,?,?) RETURNING id
+                    """, Long.class, repository.getId(), ada.getId(), ada.getId()));
+            long contributor = Objects.requireNonNull(jdbc.queryForObject("""
+                    INSERT INTO commit_contributor(commit_id,user_id,role,email,ordinal)
+                    VALUES (?,?,'CO_AUTHOR','',1) RETURNING id
+                    """, Long.class, commit, ada.getId()));
+            var rows = Map.of(
+                    "git_commit", commit,
+                    "commit_contributor", contributor,
+                    "issue", pull.getId(),
+                    "issue_comment", comment(pull, ada).getId(),
+                    "pull_request_review", review,
+                    "pull_request_review_comment", reviewComment,
+                    "pull_request_review_thread", thread);
+            String table = column.substring(0, column.indexOf('.'));
+            assertThat(jdbc.update(
+                            "UPDATE " + table + " SET " + column.substring(table.length() + 1) + "=? WHERE id=?",
+                            person.getId(),
+                            rows.get(table)))
+                    .isEqualTo(1);
         }
     }
 
@@ -4929,6 +5142,32 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         issue.setUpdatedAt(DAY);
         issue.getAssignees().add(assignee);
         return issueRepository.save(issue);
+    }
+
+    private List<String> repositoryKeys() {
+        return Objects.requireNonNull(status("/facets", uri -> uri)
+                        .isOk()
+                        .expectBody(ActivityFacetsDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .repositories()
+                .stream()
+                .map(repository -> repository.key())
+                .toList();
+    }
+
+    /** The kinds that an earlier release stored and Activity never shows. */
+    static List<ActivityEventType> kindsNotShown() {
+        var shown = ActivityKind.eventTypes(Set.of());
+        return Arrays.stream(ActivityEventType.values())
+                .filter(type -> !shown.contains(type))
+                .toList();
+    }
+
+    private void recordEachKindNotShown(User actor, Instant at, Repository repository) {
+        for (var type : kindsNotShown()) {
+            record(actor, type, ActivityTargetType.PULL_REQUEST, -180L, at, repository);
+        }
     }
 
     private UUID record(User actor, ActivityEventType type, ActivityTargetType target, long targetId, Instant at) {

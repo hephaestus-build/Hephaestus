@@ -65,6 +65,12 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                           AND p.public_activity = 'SHOWN'))
         """;
 
+    /**
+     * Whether event {@code e} has a kind that Activity shows. An event of another kind reveals no one and dates nothing.
+     */
+    String SHOWN = " e.event_type IN (:#{T(de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind)"
+            + ".storedEventTypes()}) ";
+
     String PUBLIC_REPOSITORY_CONDITION = "r.visibility = 'PUBLIC' AND NOT r.is_private";
     String PUBLIC_MONITOR = PublicRepositoryVisibility.MONITOR;
     String MONITOR_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm WHERE rtm.id = m.id AND "
@@ -130,9 +136,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                       WHERE f.workspace_id = :#{#scope.workspaceId()} AND f.team_id IN (:#{#scope.teamIds()}) AND il.issue_id = pr.id))
               ))
               AND (e.target_type <> 'review' OR (pr.author_id IS NULL OR pr.author_id <> e.actor_id))
-              AND e.event_type IN ('PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'REVIEW_APPROVED',
-                  'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED', 'ISSUE_CREATED', 'COMMENT_CREATED', 'REVIEW_COMMENT_CREATED', 'PULL_REQUEST_CLOSED', 'ISSUE_CLOSED')
-        """;
+              AND """ + SHOWN;
     String SOURCE_TAIL = " AND (:own = true OR e.actor_id" + NOT_HIDDEN + ")"
             + " AND (:person = 0 OR e.actor_id = :person)\n" + COUNTED_EVENTS;
     String SOURCE = SOURCE_HEAD + PUBLIC_SOURCE + SOURCE_TAIL;
@@ -348,6 +352,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = ''))))
           AND ((:own = true AND wm.account_id IS NOT NULL AND wm.left_at IS NULL) OR EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
               WHERE e.workspace_id = :workspace AND e.actor_id = u.id AND r.provider_id = u.provider_id
+                  AND """ + SHOWN + """
                   AND e.repository_id IN (:repositoryIds) AND EXISTS (
                   SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :workspace
                       AND m.name_with_owner = r.name_with_owner AND
@@ -360,7 +365,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     /**
      * The person, if they are the reader or they acted in one of {@code repositoryIds}, the repositories the reader may
-     * see. Activity in any other repository does not reveal that the person exists.
+     * see. Activity in any other repository, or of a kind that Activity does not show, does not reveal that the person
+     * exists.
      */
     default Contributor contributor(long workspace, long userId, boolean own, Collection<Long> repositoryIds) {
         // PostgreSQL rejects an empty IN list. No repository has id -1.
@@ -401,7 +407,9 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     )) AND (EXISTS (
                         SELECT 1 FROM workspace w JOIN organization o ON o.id = w.organization_id
                         WHERE w.id = :workspace AND o.provider_id = r.provider_id) OR EXISTS (
-                        SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = r.id))
+                        SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = r.id
+                            AND """ + SHOWN + """
+                    ))
                     ORDER BY r.name_with_owner
                     """,
             nativeQuery = true)
@@ -449,7 +457,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String EARLIEST = """
             SELECT e.occurred_at FROM activity_event e JOIN repository r ON r.id = e.repository_id
             JOIN "user" u ON u.id = e.actor_id
-            WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.repository_id IN (:#{#scope.repositoryIds()}) AND EXISTS (
+            WHERE e.workspace_id = :#{#scope.workspaceId()} AND """ + SHOWN + """
+                AND e.repository_id IN (:#{#scope.repositoryIds()}) AND EXISTS (
                 SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :#{#scope.workspaceId()} AND m.name_with_owner = r.name_with_owner)
         """ + PUBLIC_REPOSITORY;
 
@@ -485,7 +494,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             )
             SELECT count(*) AS total, count(*) FILTER (WHERE complete) AS complete,
                 (SELECT e.occurred_at FROM activity_event e JOIN repository r ON r.id = e.repository_id
-                    WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.repository_id IN (:#{#scope.repositoryIds()}) AND EXISTS (SELECT 1 FROM monitors m
+                    WHERE e.workspace_id = :#{#scope.workspaceId()} AND """ + SHOWN + """
+                        AND e.repository_id IN (:#{#scope.repositoryIds()}) AND EXISTS (SELECT 1 FROM monitors m
                         WHERE m.complete AND m.name_with_owner = r.name_with_owner)
         """;
     String PUBLIC_COVERAGE_FILTER = """
@@ -517,16 +527,47 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             AND (:#{#scope.teamIds().isEmpty()} = true OR EXISTS (SELECT 1 FROM team_membership tm
                 WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()})))
             AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
-                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id
+                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND """ + SHOWN + """
                     AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id
                     AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
         """, nativeQuery = true)
     List<Long> findActorIds(@Param("scope") ActivityScope scope, @Param("range") TimeRange range);
 
-    @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.actor_id = :person)
+    /** The repositories in which Hephaestus stores work of {@code :person}. Each branch reads an index on the person. */
+    String STORED_WORK = """
+        SELECT c.repository_id FROM git_commit c WHERE c.author_id = :person OR c.committer_id = :person
+        UNION ALL
+        SELECT c.repository_id FROM commit_contributor cc JOIN git_commit c ON c.id = cc.commit_id WHERE cc.user_id = :person
+        UNION ALL
+        SELECT i.repository_id FROM issue i WHERE i.author_id = :person
+        UNION ALL
+        SELECT i.repository_id FROM issue_comment ic JOIN issue i ON i.id = ic.issue_id WHERE ic.author_id = :person
+        UNION ALL
+        SELECT i.repository_id FROM pull_request_review prr JOIN issue i ON i.id = prr.pull_request_id WHERE prr.author_id = :person
+        UNION ALL
+        SELECT i.repository_id FROM pull_request_review_comment prc JOIN issue i ON i.id = prc.pull_request_id WHERE prc.author_id = :person
+        UNION ALL
+        SELECT i.repository_id FROM pull_request_review_thread prt JOIN issue i ON i.id = prt.pull_request_id WHERE prt.resolved_by_id = :person
+        """;
+
+    /**
+     * Whether an admin of the workspace may mark the person as automation or record their objection to public activity:
+     * they have an act that Activity shows, a membership, or work that is stored from a repository the workspace
+     * monitors. The stored work counts because a person can object before Activity shows anything of them.
+     */
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM activity_event e"
+                    + " WHERE e.workspace_id = :workspace AND e.actor_id = :person AND " + SHOWN + """
+            )
             OR EXISTS (SELECT 1 FROM membership m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.provider_team_id = '' WHERE member_actor.id = :person))
-        """, nativeQuery = true)
+            OR EXISTS (SELECT 1 FROM (
+        """ + STORED_WORK
+                    + """
+            ) stored JOIN repository r ON r.id = stored.repository_id
+            JOIN repository_to_monitor rtm ON rtm.workspace_id = :workspace AND rtm.name_with_owner = r.name_with_owner
+            WHERE
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")",
+            nativeQuery = true)
     boolean canClassify(@Param("workspace") long workspace, @Param("person") long userId);
 
     interface RepositoryRow {

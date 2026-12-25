@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.activity;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -21,7 +20,6 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     private final ScmMemberRepository members;
     private final OrganizationRepository organizations;
     private final TeamRepository teams;
-    private final PullRequestReviewThreadRepository threads;
 
     @Override
     public Optional<User> user(long userId) {
@@ -50,20 +48,5 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
                 .map(organization ->
                         teams.findAllByOrganizationIdAndProviderId(organizationId, organization.getProviderId()))
                 .orElse(List.of());
-    }
-
-    @Override
-    public Optional<ThreadFacts> reviewThread(long threadId) {
-        return threads.findById(threadId).map(thread -> {
-            var pullRequest = thread.getPullRequest();
-            var resolvedBy = thread.getResolvedBy();
-            var author = pullRequest == null ? null : pullRequest.getAuthor();
-            return new ThreadFacts(
-                    pullRequest == null || pullRequest.getRepository() == null
-                            ? null
-                            : pullRequest.getRepository().getId(),
-                    resolvedBy == null ? null : resolvedBy.getId(),
-                    author == null ? null : author.getId());
-        });
     }
 }
