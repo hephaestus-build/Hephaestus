@@ -1039,11 +1039,13 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         action(asked, developer, Duration.ZERO, "GONE");
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+        // Only the ask, because an erasure starts no step while an earlier transaction is open.
         var ending = HeldTransaction.holdIn(transactions, jdbc, () -> endPost(asked, "FAILED", "REJECTED"));
 
-        var pass = CompletableFuture.runAsync(() -> personData.run(request), Thread::startVirtualThread);
-        ending.commitAfter(pass);
-        pass.join();
+        var ask = CompletableFuture.runAsync(() -> replyDeletions.remove(request), Thread::startVirtualThread);
+        ending.commitAfter(ask);
+        ask.join();
 
         assertThat(removal(asked)).containsEntry("state", "ADMITTED").containsEntry("wanted_revision", 2);
         finishErasure(request);
