@@ -111,6 +111,36 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.released).extracting(ProviderResource::resourceId).containsExactly("account-1");
     }
 
+    @Test
+    void shouldAnnounceTheEndOfAGapWhenTheAccountWebhookReplacesAProjectWebhookThatDidNotDeliver() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        Hook delivers = connection.held.projectHooks().getFirst();
+        tool.inPlaceOfProjects = new Plan.Change(
+                UUID.randomUUID(), Target.GROUP, List.of(webhook(null)), Set.of(delivers.id()), Set.of(), Map.of());
+
+        assertThat(connection.checkAfterNewCredential(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held.single()).isPresent();
+        assertThat(connection.restored).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRemoveTheNewAccountWebhookWhenTheConnectionChangedDuringItsCreation() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        WebhookSet before = connection.held;
+        tool.inPlaceOfProjects = Plan.Change.of(Target.GROUP, webhook(null));
+        tool.plan = Plan.Change.nothing(Target.PROJECT);
+        tool.answer = webhook -> {
+            connection.credentialsGeneration++;
+            return created(webhook);
+        };
+
+        assertThat(connection.checkAfterNewCredential(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held).isEqualTo(before);
+        assertThat(connection.released).extracting(ProviderResource::resourceId).containsExactly("webhook-1");
+    }
+
     /** A fault of Hephaestus after the request leaves the same question as a missing answer: does the webhook exist? */
     @Test
     void shouldLeaveTheRecordOpenWhenTheToolFailsInAnUnexpectedWay() {
@@ -589,6 +619,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     private static final class Tool implements WebhookSetup {
         private @Nullable Plan plan;
+        private Plan.@Nullable Change inPlaceOfProjects;
         private Answer answer = WebhookRegistrarTest::created;
         private Runnable beforePlan = () -> {};
         private boolean current = true;
@@ -618,6 +649,11 @@ class WebhookRegistrarTest extends BaseUnitTest {
             beforePlan.run();
             if (plan == null) throw new IllegalStateException("no answer");
             return plan;
+        }
+
+        @Override
+        public Optional<Plan.Change> inPlaceOfProjectWebhooks(Binding binding) {
+            return Optional.ofNullable(inPlaceOfProjects);
         }
 
         @Override
