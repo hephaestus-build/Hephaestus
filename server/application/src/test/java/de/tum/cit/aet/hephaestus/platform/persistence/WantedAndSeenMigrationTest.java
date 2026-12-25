@@ -63,7 +63,10 @@ class WantedAndSeenMigrationTest {
         action(database, "SLACK_NOTICE", "proposed", "'PROPOSED', NULL, NULL");
         var rows = PracticeMigrationFixture.column(database, ROWS);
 
-        assertThatThrownBy(() -> upgrade(database)).hasStackTraceContaining("holds a proposed action");
+        // The outer exceptions quote the whole statement, with this message in it.
+        assertThatThrownBy(() -> upgrade(database))
+                .rootCause()
+                .hasMessageStartingWith("ERROR: agent_action holds a proposed action");
 
         assertThat(PracticeMigrationFixture.column(database, ROWS)).isEqualTo(rows);
         assertThat(PracticeMigrationFixture.column(
