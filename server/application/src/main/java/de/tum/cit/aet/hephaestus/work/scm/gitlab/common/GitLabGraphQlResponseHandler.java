@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier.Category;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -18,19 +21,23 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabGraphQlResponseHandler {
 
-    private final GitLabExceptionClassifier exceptionClassifier;
+    private final MeterRegistry meters;
 
-    public GitLabGraphQlResponseHandler(GitLabExceptionClassifier exceptionClassifier) {
-        this.exceptionClassifier = exceptionClassifier;
+    public GitLabGraphQlResponseHandler(MeterRegistry meters) {
+        this.meters = meters;
+        for (String category :
+                List.of("retryable", "not_found", "auth_error", "forbidden", "client_error", "unknown")) {
+            errors(category);
+        }
     }
 
     /**
      * Result of handling a GraphQL response.
      *
      * @param action what the caller should do next
-     * @param classification classified error details (null when CONTINUE)
+     * @param reply why GitLab gave no usable answer, or null when CONTINUE or when GitLab named no error
      */
-    public record HandleResult(Action action, @Nullable ClassificationResult classification) {
+    public record HandleResult(Action action, @Nullable ProviderReply reply) {
         public enum Action {
             /** Response is valid — proceed with data processing. */
             CONTINUE,
@@ -48,27 +55,17 @@ public class GitLabGraphQlResponseHandler {
      * @return action to take, or {@code CONTINUE} if response is valid
      */
     public HandleResult handle(@Nullable ClientGraphQlResponse response, String context, Logger log) {
-        var classification = exceptionClassifier.classifyGraphQlResponse(response);
-        boolean throttled = classification != null && classification.category() == Category.RATE_LIMITED;
-        if (response != null && response.isValid() && !throttled) {
-            if (classification != null) {
-                log.warn(
-                        "Partial GraphQL errors (data still valid): context={}, category={}, message={}",
-                        context,
-                        classification.category(),
-                        classification.message());
+        ProviderReply reply = errorIn(response);
+        if (response != null && response.isValid() && !(reply instanceof ProviderReply.Throttled)) {
+            if (reply != null) {
+                log.warn("Partial GraphQL errors (data still valid): context={}, reply={}", context, reply);
             }
             return new HandleResult(HandleResult.Action.CONTINUE, null);
         }
 
-        if (classification != null) {
-            log.warn(
-                    "GraphQL error classified: context={}, category={}, message={}",
-                    context,
-                    classification.category(),
-                    classification.message());
-
-            return new HandleResult(HandleResult.Action.ABORT, classification);
+        if (reply != null) {
+            log.warn("GraphQL error classified: context={}, reply={}", context, reply);
+            return new HandleResult(HandleResult.Action.ABORT, reply);
         }
 
         // No classification possible — generic failure
@@ -77,6 +74,33 @@ public class GitLabGraphQlResponseHandler {
                 : Objects.requireNonNull(response).getErrors();
         log.warn("GraphQL request failed (unclassified): context={}, errors={}", context, errors);
         return new HandleResult(HandleResult.Action.ABORT, null);
+    }
+
+    /** What the errors of an answer mean, or null when it has none. It counts each answer with an error. */
+    public @Nullable ProviderReply errorIn(@Nullable ClientGraphQlResponse response) {
+        if (response == null || response.getErrors().isEmpty()) return null;
+        ProviderReply reply =
+                ProviderReply.classify(ProviderReply.graphQlSignal(response, null, error -> false), Instant.now());
+        String category = switch (reply) {
+            // The client counts each limit when GitLab sends it.
+            case ProviderReply.Throttled ignored -> null;
+            case ProviderReply.NotFound() -> "not_found";
+            case ProviderReply.AuthLost() -> "auth_error";
+            case ProviderReply.Forbidden() -> "forbidden";
+            case ProviderReply.Failed failed ->
+                switch (failed.kind()) {
+                    case SERVER, TIMEOUT -> "retryable";
+                    case CLIENT, RESOURCE_LIMIT -> "client_error";
+                    case UNKNOWN -> "unknown";
+                };
+            case ProviderReply.Ok() -> "unknown";
+        };
+        if (category != null) errors(category).increment();
+        return reply;
+    }
+
+    private Counter errors(String category) {
+        return meters.counter(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL, "category", category);
     }
 
     /**

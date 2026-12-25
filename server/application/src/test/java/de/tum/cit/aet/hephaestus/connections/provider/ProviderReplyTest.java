@@ -229,6 +229,11 @@ public class ProviderReplyTest {
                                         error("RATE_LIMITED", "API rate limit exceeded"))),
                         new ProviderReply.Throttled(now.plus(ProviderReply.UNNAMED_WAIT))),
                 new ReplyCase(
+                        IntegrationKind.GITLAB,
+                        "a 408 does not say that the provider refused the request",
+                        signal(408, Map.of(), List.of()),
+                        new ProviderReply.Failed(ProviderReply.FailureKind.TIMEOUT, "HTTP 408")),
+                new ReplyCase(
                         IntegrationKind.GITHUB,
                         "a 502",
                         signal(502, Map.of(), List.of()),

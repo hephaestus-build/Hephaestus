@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
@@ -542,7 +541,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             when(request.execute()).thenReturn(Mono.just(page.getValue()));
         }
         var properties = new GitLabSyncProperties(Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
-        var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
+        var responses = new GitLabGraphQlResponseHandler(new SimpleMeterRegistry());
         var discussions = new GitLabDiscussionSyncService(
                 clients, responses, mock(), mock(), mock(), mock(), properties, projectAdmission, pullRequests);
         var processor = mock(GitLabMergeRequestProcessor.class);
@@ -599,7 +598,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         }));
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         var properties = new GitLabSyncProperties(Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
-        var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
+        var responses = new GitLabGraphQlResponseHandler(new SimpleMeterRegistry());
         var notes = new GitLabNoteSyncService(
                 clients,
                 responses,

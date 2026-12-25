@@ -263,6 +263,8 @@ public sealed interface ProviderReply {
         if (status == 401) return new AuthLost();
         if (status == 403) return new Forbidden();
         if (status == 404) return new NotFound();
+        // The provider or a proxy stopped waiting for the request, so this does not say that the provider refused it.
+        if (status == 408) return new Failed(FailureKind.TIMEOUT, "HTTP 408");
         if (status / 100 != 2) {
             return new Failed(
                     switch (status / 100) {

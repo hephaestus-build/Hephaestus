@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -53,10 +54,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
+import org.springframework.http.HttpHeaders;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
 
@@ -735,6 +740,21 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                             SYNC_TARGET_ID_A,
                             SyncPass.HISTORICAL_BACKFILL,
                             "Historical backfill failed (IllegalStateException)");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"503, 1", "408, 1", "404, 2"})
+        void shouldLeaveARepositoryAloneForAWhileOnlyAfterAnOutage(int status, int attempts) {
+            SyncTarget target = createTargetWithBackfillInProgress(SYNC_TARGET_ID_A, "org/repo-a");
+            when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(1000);
+            when(backfillRepair.findRepository(any()))
+                    .thenThrow(new IllegalStateException(
+                            WebClientResponseException.create(status, "answer", HttpHeaders.EMPTY, new byte[0], null)));
+
+            service.runBackfillBatch(target, 50, BackfillPageObserver.NOOP);
+            service.runBackfillBatch(target, 50, BackfillPageObserver.NOOP);
+
+            verify(backfillRepair, times(attempts)).findRepository(any());
         }
 
         @Test
