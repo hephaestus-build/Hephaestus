@@ -188,6 +188,8 @@ An owner sends the public feedback again, and the comment that arrives at the st
 `Workspaces cannot see each other` sends each operation of a workspace two times for each input that names a record.
 The first request names a record of another workspace, and the second one names a record that does not exist.
 The two answers must be the same.
+The test sends these requests as people of one workspace, and again as people who belong to both workspaces.
+
 For a read, the test also shows that the answer is another one for a record of the own workspace. `NO_CONTROL` lists the exceptions.
 For a write, it does not show that.
 
