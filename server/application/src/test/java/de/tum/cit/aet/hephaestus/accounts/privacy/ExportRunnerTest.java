@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.ExportRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Frozen;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -19,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +46,31 @@ class ExportRunnerTest extends BaseUnitTest {
         Collections.reverse(owners);
         when(registry.stores()).thenReturn(stores);
         return new ExportRunner(owners, registry, mapper, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    }
+
+    @Test
+    void shouldKeepThePortableFieldNamesAndOrderIncludingAbsentValues() {
+        assertThat(Arrays.stream(PortableField.values()).map(PortableField::key))
+                .containsExactly(
+                        "account",
+                        "identities",
+                        "workspaceMemberships",
+                        "featureFlags",
+                        "preferences",
+                        "authEvents",
+                        "aiChoice",
+                        "notificationPreferences",
+                        "passkeys",
+                        "conversationMessages",
+                        "teamMessages",
+                        "feedbackReceived",
+                        "feedbackResponses",
+                        "personalGoal",
+                        "personalGoalWorkspace",
+                        "slackPersonalContext",
+                        "capturedWork",
+                        "privateReviewObservations",
+                        "mentoringPlanMilestones");
     }
 
     @Test

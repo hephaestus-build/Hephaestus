@@ -39,7 +39,7 @@ final class WorkspacesDataOwner extends OwnedStores implements DataOwner {
                 .map(m -> new Membership(
                         m.workspaceSlug(), m.workspaceName(), m.role().name()))
                 .toList();
-        return List.of(new Section("workspaceMemberships", mapper.valueToTree(rows)));
+        return List.of(new Section(PortableField.WORKSPACE_MEMBERSHIPS, mapper.valueToTree(rows)));
     }
 
     private record Membership(String slug, String name, String role) {}

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
@@ -28,13 +29,15 @@ class MentorExport {
     List<Section> sections(long accountId) {
         var goal = goals.goal(accountId);
         return List.of(
-                new Section("conversationMessages", mapper.valueToTree(conversations.messages(accountId))),
-                new Section("teamMessages", mapper.valueToTree(team.messages(accountId))),
-                new Section("feedbackReceived", mapper.valueToTree(feedback.received(accountId))),
-                new Section("feedbackResponses", mapper.valueToTree(feedback.responses(accountId))),
-                new Section("personalGoal", mapper.valueToTree(goal == null ? null : goal.words())),
-                new Section("personalGoalWorkspace", mapper.valueToTree(goal == null ? null : goal.workspaceSlug())),
-                new Section("slackPersonalContext", mapper.valueToTree(context.grants(accountId))),
-                new Section("mentoringPlanMilestones", mapper.valueToTree(plans.milestones(accountId))));
+                new Section(PortableField.CONVERSATION_MESSAGES, mapper.valueToTree(conversations.messages(accountId))),
+                new Section(PortableField.TEAM_MESSAGES, mapper.valueToTree(team.messages(accountId))),
+                new Section(PortableField.FEEDBACK_RECEIVED, mapper.valueToTree(feedback.received(accountId))),
+                new Section(PortableField.FEEDBACK_RESPONSES, mapper.valueToTree(feedback.responses(accountId))),
+                new Section(PortableField.PERSONAL_GOAL, mapper.valueToTree(goal == null ? null : goal.words())),
+                new Section(
+                        PortableField.PERSONAL_GOAL_WORKSPACE,
+                        mapper.valueToTree(goal == null ? null : goal.workspaceSlug())),
+                new Section(PortableField.SLACK_PERSONAL_CONTEXT, mapper.valueToTree(context.grants(accountId))),
+                new Section(PortableField.MENTORING_PLAN_MILESTONES, mapper.valueToTree(plans.milestones(accountId))));
     }
 }

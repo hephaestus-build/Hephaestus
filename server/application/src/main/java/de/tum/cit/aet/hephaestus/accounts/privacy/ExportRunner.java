@@ -5,11 +5,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.ExportRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Frozen;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,26 +42,8 @@ public class ExportRunner {
             Owner.ACCOUNTS);
 
     // File order is independent of the order in which the modules read the data.
-    private static final List<String> PORTABLE = List.of(
-            "account",
-            "identities",
-            "workspaceMemberships",
-            "featureFlags",
-            "preferences",
-            "authEvents",
-            "aiChoice",
-            "notificationPreferences",
-            "passkeys",
-            "conversationMessages",
-            "teamMessages",
-            "feedbackReceived",
-            "feedbackResponses",
-            "personalGoal",
-            "personalGoalWorkspace",
-            "slackPersonalContext",
-            "capturedWork",
-            "privateReviewObservations",
-            "mentoringPlanMilestones");
+    private static final List<String> PORTABLE =
+            Arrays.stream(PortableField.values()).map(PortableField::key).toList();
 
     private final List<DataOwner> owners;
     private final PersonDataRegistry registry;

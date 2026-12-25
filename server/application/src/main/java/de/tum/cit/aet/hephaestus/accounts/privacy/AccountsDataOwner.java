@@ -35,12 +35,12 @@ final class AccountsDataOwner extends OwnedStores implements DataOwner {
         if (!(request instanceof Current current)) return records((Frozen) request);
         var data = accounts.assemble(current.accountId());
         return List.of(
-                new Section("account", mapper.valueToTree(data.account())),
-                new Section("identities", mapper.valueToTree(data.identities())),
-                new Section("featureFlags", mapper.valueToTree(data.featureFlags())),
-                new Section("preferences", mapper.valueToTree(data.preferences())),
-                new Section("authEvents", mapper.valueToTree(data.authEvents())),
-                new Section("aiChoice", mapper.valueToTree(data.aiChoice())),
-                new Section("passkeys", mapper.valueToTree(data.passkeys())));
+                new Section(PortableField.ACCOUNT, mapper.valueToTree(data.account())),
+                new Section(PortableField.IDENTITIES, mapper.valueToTree(data.identities())),
+                new Section(PortableField.FEATURE_FLAGS, mapper.valueToTree(data.featureFlags())),
+                new Section(PortableField.PREFERENCES, mapper.valueToTree(data.preferences())),
+                new Section(PortableField.AUTH_EVENTS, mapper.valueToTree(data.authEvents())),
+                new Section(PortableField.AI_CHOICE, mapper.valueToTree(data.aiChoice())),
+                new Section(PortableField.PASSKEYS, mapper.valueToTree(data.passkeys())));
     }
 }

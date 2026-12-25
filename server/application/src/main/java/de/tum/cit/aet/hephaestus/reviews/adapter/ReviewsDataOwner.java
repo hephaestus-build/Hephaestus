@@ -32,6 +32,7 @@ final class ReviewsDataOwner extends OwnedStores implements DataOwner {
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return records((Frozen) request);
         return List.of(new Section(
-                "privateReviewObservations", mapper.valueToTree(reviews.observations(current.accountId()))));
+                PortableField.PRIVATE_REVIEW_OBSERVATIONS,
+                mapper.valueToTree(reviews.observations(current.accountId()))));
     }
 }

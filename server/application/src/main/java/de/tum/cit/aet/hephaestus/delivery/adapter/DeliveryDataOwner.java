@@ -34,6 +34,7 @@ final class DeliveryDataOwner extends OwnedStores implements DataOwner {
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return records((Frozen) request);
         return List.of(new Section(
-                "notificationPreferences", mapper.valueToTree(preferences.preferences(current.accountId()))));
+                PortableField.NOTIFICATION_PREFERENCES,
+                mapper.valueToTree(preferences.preferences(current.accountId()))));
     }
 }
