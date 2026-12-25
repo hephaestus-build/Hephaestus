@@ -56,7 +56,7 @@ the other.
 
 A `RECONCILIATION` pass — and only a `RECONCILIATION` pass — may set a `deleted_at` marker on rows the
 upstream listing no longer contains: `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, and
-`OutlineDocumentSyncService#tombstoneVanished`. Slack does not sweep (see Consequences).
+`OutlineDeletionSweep#tombstoneVanished`. Slack does not sweep (see Consequences).
 
 Deletion is authorized by **provable completeness and nothing else**. `UpstreamListing.complete()`
 starts `false` and is set only on the one clean exit: pagination ran to `hasNextPage == false`, no

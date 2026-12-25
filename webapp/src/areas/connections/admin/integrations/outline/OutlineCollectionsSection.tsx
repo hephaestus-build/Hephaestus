@@ -1,7 +1,7 @@
 import { LibraryIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { OutlineCollection } from "@/api/types.gen";
+import type { OutlineCollection, UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import { swallow } from "@/areas/connections/admin/integrations/swallow";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -20,13 +20,11 @@ import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { AddCollectionDialog, type CollectionCandidates } from "./AddCollectionDialog";
-import { OutlineCollectionRow, type OutlineMirrorState } from "./OutlineCollectionRow";
+import { OutlineCollectionRow } from "./OutlineCollectionRow";
 import { RemoveCollectionAlertDialog } from "./RemoveCollectionAlertDialog";
 
 /** Takes focus when a removed collection takes its row. */
 const COLLECTIONS_HEADING_ID = "mirrored-collections-heading";
-
-export type { OutlineMirrorState } from "./OutlineCollectionRow";
 
 /** Shared by the loading and loaded states so the header doesn't materialise on resolve. */
 function CollectionsTableHeader() {
@@ -59,7 +57,7 @@ export interface OutlineCollectionsSectionProps {
 	/** Drive pause / resume via the target mirror state. */
 	onUpdateCollectionState: (input: {
 		collectionId: string;
-		state: OutlineMirrorState;
+		state: UpdateOutlineCollectionStateRequest["state"];
 	}) => Promise<void> | void;
 	/** Remove the collection and erase its mirrored documents. Resolves on success, rejects to
 	 * keep the confirm dialog open. */

@@ -55,13 +55,14 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
 
     /**
      * Shares the registration of the collection a mirror write puts a document in, after the write fence and before the
-     * document. Empty when the collection is not registered, or a removal deleted it while this waited. The query does
-     * not flush: the caller has changed the document, and a flush now would lock its row before the registration.
+     * document. Empty when the collection is not registered or Outline deleted it, also when that was stored while this
+     * waited. The query does not flush: the caller has changed the document, and a flush now would lock its row before the registration.
      */
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = """
             SELECT id FROM outline_collection
             WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
+              AND state <> 'DELETED'
             FOR SHARE
             """, nativeQuery = true)
     Optional<Long> shareForWrite(
