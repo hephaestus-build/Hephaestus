@@ -359,7 +359,9 @@ public class GitHubInstallationBinding {
             log.info("Skipped installation: reason=alreadyDecided, installationId={}", installationId);
             return false;
         }
-        if (gitHubInstallations.awaitsDecision()
+        // While someone connects a workspace to GitHub, the installation can be theirs.
+        if (gitHubInstallations.requiresApproval()
+                || gitHubInstallations.isSomeoneConnecting()
                 || gitHubInstallations.belongsToDisconnectedWorkspace(
                         installation.accountId(), installation.accountType())) {
             recordWaiting(installation);

@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Create the installation's workspace, with the signed-in admin as its owner
+ * Give the installation its workspace: the one its GitHub account already has, or a new one that the signed-in admin owns
  */
 export const adoptGitHubInstallationMutation = (
 	options?: Partial<Options<AdoptGitHubInstallationData>>,

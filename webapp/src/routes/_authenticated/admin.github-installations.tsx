@@ -31,7 +31,7 @@ const DECISION_MUTATION_KEY = ["adminDecideGitHubInstallation"];
 
 const DESCRIPTIONS: Record<WorkspacePropertiesCreationPolicy, string> = {
 	ADMIN_ONLY:
-		"A new installation of the GitHub App waits here until an instance admin adopts it. Adopting it creates its workspace, with you as its owner.",
+		"A new installation of the GitHub App waits here until an instance admin adopts it. Adopting it creates its workspace, with you as its owner. If the GitHub account already has a workspace, the installation joins that one, and its owners stay the same.",
 	SELF_SERVICE:
 		"A new installation of the GitHub App gets its own workspace. While someone connects GitHub to a workspace, it waits here for about 20 minutes. If an admin disconnected GitHub from its workspace, it waits until an admin connects GitHub there again.",
 };
@@ -115,8 +115,7 @@ function AdminGitHubInstallationsPage() {
 
 			<AdminGitHubInstallationsTable
 				installations={failed ? [] : (listQuery.data ?? [])}
-				creationPolicy={creationPolicy}
-				loading={listQuery.isLoading || providers.isLoading}
+				loading={listQuery.isLoading}
 				loadFailure={failed ? failure : undefined}
 				refreshFailure={retained ? failure : undefined}
 				deciding={deciding}

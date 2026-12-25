@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +40,8 @@ const pending: Wire<GitHubInstallation> = {
 	accountLogin: "octo-org",
 	accountType: "ORGANIZATION",
 	status: "PENDING",
+	waitsFor: "APPROVAL",
+	joinsWorkspace: false,
 	receivedAt: "2026-11-01T00:00:00Z",
 };
 
@@ -48,6 +50,7 @@ const declined: Wire<GitHubInstallation> = {
 	accountLogin: "mona",
 	accountType: "USER",
 	status: "DECLINED",
+	joinsWorkspace: false,
 	receivedAt: "2026-11-01T00:00:00Z",
 	decidedAt: "2026-11-02T00:00:00Z",
 };
@@ -84,15 +87,17 @@ function serveInstallations(
 			if (row === undefined) {
 				return HttpResponse.json({ status: 404 }, { status: 404 });
 			}
+			const { waitsFor: _waitsFor, ...rest } = row;
 			const decided: Wire<GitHubInstallation> =
 				params.decision === "adopt"
 					? {
-							...row,
+							...rest,
+							joinsWorkspace: false,
 							status: "ADOPTED",
 							decidedAt: "2026-11-03T00:00:00Z",
 							workspaceSlug: row.accountLogin,
 						}
-					: { ...row, status: "DECLINED", decidedAt: "2026-11-03T00:00:00Z" };
+					: { ...rest, status: "DECLINED", decidedAt: "2026-11-03T00:00:00Z" };
 			served.rows = served.rows.map((candidate) =>
 				candidate.installationId === id ? decided : candidate,
 			);
@@ -163,12 +168,35 @@ describe("instance GitHub installations route", () => {
 	});
 
 	it("does not ask for an approval when everyone may create workspaces", async () => {
-		serveInstallations([pending], "SELF_SERVICE");
+		serveInstallations([{ ...pending, waitsFor: "CONNECTION" }], "SELF_SERVICE");
 		renderRouteAt("/admin/github-installations");
 
 		await screen.findByText("Waiting for a connection", undefined, ROUTE_RENDER_WAIT);
 
 		expect(screen.queryByText("Waiting for approval")).toBeNull();
 		screen.getByText(/waits here for about 20 minutes/u);
+	});
+
+	it("tells an installation that reopens a workspace from one that needs an approval", async () => {
+		serveInstallations([
+			pending,
+			{
+				...pending,
+				installationId: 103,
+				accountLogin: "hubot",
+				waitsFor: "CONNECTION",
+				joinsWorkspace: true,
+			},
+		]);
+		renderRouteAt("/admin/github-installations");
+
+		const reopening = await screen.findByRole("row", { name: /hubot/u }, ROUTE_RENDER_WAIT);
+		within(reopening).getByText("Waiting for a connection");
+		within(reopening).getByText("Already has a workspace");
+		const asking = screen.getByRole("row", { name: /octo-org/u });
+		within(asking).getByText("Waiting for approval");
+		expect(within(asking).queryByText("Already has a workspace")).toBeNull();
+		// True for both: only an adoption that creates a workspace makes the admin its owner.
+		await screen.findByText(/joins that one, and its owners stay the same/u);
 	});
 });

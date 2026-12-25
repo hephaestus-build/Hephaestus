@@ -287,7 +287,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheWorkspaceOfTheOrganizationWhenApprovalIsNeededForANewOne() {
-        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
         when(work.lockForOrganization(ACCOUNT))
                 .thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false, false)));
         when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
@@ -300,7 +300,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheEarlierWorkspaceOfAPersonalAccountWhenApprovalIsNeededForANewOne() {
-        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
         when(gitHubInstallations.lockWorkspaceOfPerson(ACCOUNT)).thenReturn(Optional.of(WORKSPACE));
         when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
 
@@ -328,7 +328,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @Test
     void shouldLeaveNoRequestWhenTheInstallationIsDecided() {
         when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
-        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
@@ -339,7 +339,16 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldOnlyRecordARequestWhenANewWorkspaceNeedsApproval() {
-        when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        when(gitHubInstallations.requiresApproval()).thenReturn(true);
+
+        assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
+
+        assertOnlyRequested();
+    }
+
+    @Test
+    void shouldOnlyRecordARequestWhileSomeoneIsConnectingAWorkspace() {
+        when(gitHubInstallations.isSomeoneConnecting()).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
@@ -369,7 +378,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @Test
     void shouldCreateTheWorkspaceForTheAdminWhoAdoptsADeclinedInstallation() {
         lenient().when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
-        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
         when(work.provision(any(), any(), any(), eq(4L))).thenReturn(Optional.of(WORKSPACE));
 
         assertThat(binding.adopt(installation(AccountType.ORGANIZATION), RepositorySelection.ALL, 4L))

@@ -6223,6 +6223,11 @@ export const GitHubInstallationSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		joinsWorkspace: {
+			type: "boolean",
+			description:
+				"Whether an adoption continues the workspace that the GitHub account already has, instead of creating one",
+		},
 		receivedAt: {
 			type: "string",
 			format: "date-time",
@@ -6230,12 +6235,18 @@ export const GitHubInstallationSchema = {
 		status: {
 			$ref: "#/components/schemas/GitHubInstallationStatus",
 		},
+		waitsFor: {
+			$ref: "#/components/schemas/GitHubInstallationWait",
+			description:
+				"What an undecided installation waits for; absent once an instance admin decided on it",
+		},
 		workspaceSlug: {
 			type: "string",
-			description: "The workspace that the adoption created; absent once that workspace is deleted",
+			description:
+				"The workspace that the adoption created or continued; absent once that workspace is deleted",
 		},
 	},
-	required: ["accountType", "installationId", "receivedAt", "status"],
+	required: ["accountType", "installationId", "joinsWorkspace", "receivedAt", "status"],
 } as const;
 
 export const GitHubInstallationClaimSchema = {
@@ -6256,7 +6267,7 @@ export const GitHubInstallationClaimSchema = {
 
 export const GitHubInstallationClaimOutcomeSchema = {
 	type: "string",
-	enum: ["READY", "AWAITING_APPROVAL", "DECLINED", "SETTING_UP"],
+	enum: ["READY", "AWAITING_APPROVAL", "WAITING_FOR_DELETION", "DECLINED", "SETTING_UP"],
 } as const;
 
 export const GitHubInstallationClaimRequestSchema = {
@@ -6276,6 +6287,11 @@ export const GitHubInstallationClaimRequestSchema = {
 export const GitHubInstallationStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "DECLINED", "ADOPTED"],
+} as const;
+
+export const GitHubInstallationWaitSchema = {
+	type: "string",
+	enum: ["APPROVAL", "CONNECTION", "DELETION"],
 } as const;
 
 export const GitLabGroupSchema = {
