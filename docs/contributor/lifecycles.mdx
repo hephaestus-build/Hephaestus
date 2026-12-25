@@ -264,7 +264,7 @@ The database trigger `guard_person_data_request` also refuses a change to a comp
 
 `connections.rules.ConnectionLife` decides what a request to connect or to end does, and when the data of an ended connection may go.
 It is plain code: it gets the stored values and the time, and returns the decision. `ConnectionLifeTest` lists the cases.
-`ConnectionLifecycle` and `ConnectionErasures` load, lock, store and publish, and they ask it.
+`ConnectionLifecycle` and `ConnectionErasures` ask it, and they load, lock and store the rows. `ConnectionLifecycle` also publishes the events.
 `Connection.connect` and `Connection.end` change the state and the lifecycle generation together, and refuse the state that the connection already has.
 
 ```mermaid

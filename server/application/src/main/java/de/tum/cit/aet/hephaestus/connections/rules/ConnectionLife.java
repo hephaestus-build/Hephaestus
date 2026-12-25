@@ -62,7 +62,7 @@ public final class ConnectionLife {
         /** The restored connection had ended before, and its removal at the provider is still to do. */
         record DisconnectedBeforeRestore(Instant eraseAfter) implements Ending {}
 
-        /** The provider took the access away, so nothing is left to remove there. */
+        /** Nothing is left to remove at the provider, for example because it took the access away. */
         record CredentialRefused(Instant eraseAfter) implements Ending {}
 
         /** The caller erases the data with the end. */

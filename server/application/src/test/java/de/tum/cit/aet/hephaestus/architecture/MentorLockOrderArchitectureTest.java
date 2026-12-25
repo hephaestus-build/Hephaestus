@@ -169,6 +169,9 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
         for (String erases : List.of("eraseSooner", "finish")) {
             requireLockedCaller(lifecycle, erases, "end");
         }
+        assertThat(methodNamed(lifecycle, "end").getMethodCallsFromSelf())
+                .as("only finish, below the lock, runs the erasure that a caller passes")
+                .noneMatch(call -> call.getTargetOwner().isEquivalentTo(Consumer.class));
         requireLockedCaller(lifecycle, "start", "activate");
     }
 
