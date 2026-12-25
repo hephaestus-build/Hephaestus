@@ -53,7 +53,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SlackReplyRemovalTest extends BaseUnitTest {
     private static final long WORKSPACE = 7L;
     private static final UUID QUESTION = UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e");
-    private static final String KEY = "slack:v1:reply";
+    private static final String KEY = "slack:v1:" + "a".repeat(40);
     private static final String TS = "1798098000.000100";
     private static final String LATER = "1798098001.000200";
     /** Two hours after {@link #TS}. */
@@ -169,7 +169,9 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         any()))
                 .thenAnswer(invocation -> {
                     Predicate<Message> isTheReply = invocation.getArgument(2);
-                    assertThat(isTheReply).accepts(reply(KEY)).rejects(reply("slack:v1:another"), new Message());
+                    assertThat(isTheReply)
+                            .accepts(reply(KEY))
+                            .rejects(reply("slack:v1:" + "b".repeat(40)), new Message());
                     return matches;
                 });
         slackAnswers(TS, new Outcome.Deleted());
@@ -180,7 +182,8 @@ class SlackReplyRemovalTest extends BaseUnitTest {
 
     private static Message reply(String key) {
         var message = new Message();
-        message.setMetadata(SlackConversationPosts.metadata(new SlackPayload(SlackKind.ANSWER, key, List.of(), null)));
+        message.setMetadata(
+                SlackConversationPosts.metadata(new SlackPayload(SlackKind.ANSWER, key, List.of(TS), null)));
         return message;
     }
 
