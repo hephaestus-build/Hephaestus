@@ -486,7 +486,6 @@
 		"de.tum.cit.aet.hephaestus.platform.logging.ProblemRequestIdIntegrationTest": 0.1,
 		"de.tum.cit.aet.hephaestus.platform.logging.ScrapeContractIntegrationTest": 1,
 		"de.tum.cit.aet.hephaestus.platform.logging.ServerLogPrivacyIntegrationTest": 0.1,
-		"de.tum.cit.aet.hephaestus.performance.SignedInApiReadCostIntegrationTest": 0,
 		"de.tum.cit.aet.hephaestus.reviews.acrossworkspace.PracticesAcrossWorkspaceIntegrationTest": 1.6,
 		"de.tum.cit.aet.hephaestus.reviews.adapter.ConversationFeedbackErasureIntegrationTest": 1.1,
 		"de.tum.cit.aet.hephaestus.mentor.adapter.CopiedWordsErasureIntegrationTest": 8.2,

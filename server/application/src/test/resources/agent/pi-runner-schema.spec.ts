@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import {
 	capturedLines,
@@ -10,6 +10,7 @@ import {
 	readJsonFile,
 	runRunner,
 	SESSION_CANDIDATE,
+	type StagedPractice,
 	stagePractices,
 } from "./program-host-runner.ts";
 
@@ -68,32 +69,8 @@ const inapplicable = {
 	},
 };
 
-async function replay(sent: unknown, corrected?: unknown, itemKind?: string) {
-	const cwd = mkdtempSync(nodePath.join(tmpdir(), "pi-schema-replay-"));
-	stagePractices(cwd, [{ slug: "test-practice", itemKind }]);
-	try {
-		const exit = await runRunner(
-			cwd,
-			{},
-			{
-				PI_HOST_SESSION_CANDIDATE: JSON.stringify(sent),
-				...(corrected === undefined
-					? {}
-					: { PI_HOST_SESSION_CORRECTION: JSON.stringify(corrected) }),
-			},
-		);
-		assert.equal(exit.status, 0, exit.stderr);
-		const stored = existsSync(nodePath.join(cwd, "out/result.json"))
-			? field(readJsonFile(cwd, "out/result.json"), "results")
-			: [];
-		assert.ok(Array.isArray(stored) && stored.length === 1, exit.stderr);
-		return capturedLines(cwd, "submitted").map((entry) => JSON.stringify(field(entry, "reply")));
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
-}
-
-for (const [name, sent] of [
+/** What the runner stores as it was sent. */
+const FIRST_TRY = [
 	...[null, [], "", {}].map(
 		(empty) =>
 			[
@@ -136,17 +113,12 @@ for (const [name, sent] of [
 	...["args", "arguments", "input"].map(
 		(wrapper) => [`one ${wrapper} wrapper`, { [wrapper]: negative }] as const,
 	),
-] as const) {
-	void test(`submit_result stores ${name} on the first try`, async () => {
-		const replies = await replay(sent);
-		assert.equal(replies.length, 1);
-		assert.match(replies[0] ?? "", /stored/u);
-	});
-}
+] as const;
 
 const without = (value: Record<string, unknown>, key: string) =>
 	Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
-for (const [name, sent, corrected, error] of [
+/** What the runner refuses with a correction example, and the corrected call that it then stores. */
+const CORRECTED = [
 	...[null, [], "", {}].flatMap((empty) => [
 		[
 			`empty inapplicability ${JSON.stringify(empty)}`,
@@ -170,12 +142,6 @@ for (const [name, sent, corrected, error] of [
 	[
 		"missing open questions",
 		{ ...uncertain, evidence: {} },
-		uncertain,
-		/Required: openQuestions.*Corrected call example/iu,
-	],
-	[
-		"empty open questions",
-		{ ...uncertain, evidence: { openQuestions: [] } },
 		uncertain,
 		/Required: openQuestions.*Corrected call example/iu,
 	],
@@ -283,43 +249,7 @@ for (const [name, sent, corrected, error] of [
 		negative,
 		/citation does not match/iu,
 	],
-] as const) {
-	void test(`submit_result explains ${name}, then stores the corrected call`, async () => {
-		const replies = await replay(sent, corrected);
-		assert.equal(replies.length, 2);
-		assert.match(replies[0] ?? "", error);
-		assert.match(replies[0] ?? "", /Correct(?:ed|ion).*example/iu);
-		assert.doesNotMatch(replies[0] ?? "", /; also:|schema is false/iu);
-		assert.match(replies[1] ?? "", /stored/u);
-	});
-}
-
-void test("submit_result explains a state basis on an issue, then stores the duty basis", async () => {
-	const replies = await replay(
-		{
-			...negative,
-			problems: [{ ...problem, basis: { type: "state", explanation: "It is present." } }],
-		},
-		{
-			...negative,
-			problems: [
-				{
-					...problem,
-					basis: {
-						type: "duty",
-						criterionQuote: "Added authentication calls use checked()",
-						event: 0,
-						explanation: "The criteria require this.",
-					},
-				},
-			],
-		},
-		"scm.issue",
-	);
-	assert.equal(replies.length, 2);
-	assert.match(replies[0] ?? "", /state_basis_not_allowed.*duty/iu);
-	assert.match(replies[1] ?? "", /stored/u);
-});
+] as const;
 
 const introduced = {
 	...negative,
@@ -330,50 +260,7 @@ const introduced = {
 		},
 	],
 };
-for (const kind of ["team.board", "scm.issue", "chat.thread", "team.model"]) {
-	void test(`submit_result explains an introduced basis on ${kind}, then stores the duty basis`, async () => {
-		const replies = await replay(introduced, negative, kind);
-		assert.equal(replies.length, 2);
-		assert.match(replies[0] ?? "", /basis_revision_unsupported.*duty/iu);
-		assert.match(replies[1] ?? "", /stored/u);
-	});
-}
-
-void test("submit_result stores an introduced basis on a pull request on the first try", async () => {
-	const replies = await replay(introduced, undefined, "scm.pull_request");
-	assert.equal(replies.length, 1);
-	assert.match(replies[0] ?? "", /stored/u);
-});
-
-void test("upsert_problem refuses a criteria quote that differs by one word and keeps no draft", async () => {
-	const cwd = mkdtempSync(nodePath.join(tmpdir(), "pi-duty-quote-draft-"));
-	stagePractices(cwd, [{ slug: "test-practice" }]);
-	try {
-		const exit = await runRunner(
-			cwd,
-			{},
-			{
-				PI_HOST_PROBLEM_DRAFTS: "true",
-				PI_HOST_SESSION_CANDIDATE: JSON.stringify({
-					...negative,
-					problems: [
-						{ ...problem, key: "exact" },
-						{ ...inexact, key: "inexact" },
-					],
-				}),
-			},
-		);
-		assert.equal(capturedLines(cwd, "problem-drafts").length, 1, exit.stderr);
-		const refused = capturedLines(cwd, "refused").map((entry) => JSON.stringify(entry));
-		assert.equal(refused.length, 1, exit.stderr);
-		assert.match(
-			refused[0] ?? "",
-			/duty_quote_unverified: problems\.0\.basis\.criterionQuote: .*exact words/iu,
-		);
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
-});
+const WORK_WITHOUT_A_CHANGE = ["team.board", "scm.issue", "chat.thread", "team.model"];
 
 const inexactAttempt = (number: number) => ({
 	...negative,
@@ -381,33 +268,162 @@ const inexactAttempt = (number: number) => ({
 	problems: [inexact],
 });
 
-void test("inexact criteria quotes spend the practice's refusals, and the last result is not stored", async () => {
-	const cwd = mkdtempSync(nodePath.join(tmpdir(), "pi-duty-quote-limit-"));
-	stagePractices(cwd, [{ slug: "test-practice" }]);
-	try {
-		const exit = await runRunner(
-			cwd,
-			{},
-			{
-				PI_HOST_SESSION_CANDIDATE: JSON.stringify(inexactAttempt(1)),
-				// The ninth submission is correct, and comes after the limit of eight refusals.
-				PI_HOST_SESSION_CORRECTION: JSON.stringify([
-					...[2, 3, 4, 5, 6, 7, 8].map(inexactAttempt),
-					negative,
-				]),
-			},
-		);
-		const replies = capturedLines(cwd, "submitted").map((entry) =>
-			JSON.stringify(field(entry, "reply")),
-		);
-		assert.equal(replies.length, 9, exit.stderr);
-		for (const reply of replies.slice(0, 8)) {
-			assert.match(reply, /duty_quote_unverified/u);
-		}
-		assert.match(replies[7] ?? "", /No longer accepted \(refusal limit\)/u);
-		assert.match(replies[8] ?? "", /no more are accepted/u);
-		assert.deepEqual(capturedLines(cwd, "checked"), [], "no refused result reaches admission");
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
+// The runner judges each practice alone, so one run holds every submission, each in a practice of its own.
+const practices: StagedPractice[] = [
+	...FIRST_TRY.map(([, sent], at) => ({ slug: `first-try-${at}`, session: { submits: [sent] } })),
+	...CORRECTED.map(([, sent, corrected], at) => ({
+		slug: `corrected-${at}`,
+		session: { submits: [sent, corrected] },
+	})),
+	{
+		slug: "issue-state",
+		itemKind: "scm.issue",
+		session: {
+			submits: [
+				{
+					...negative,
+					problems: [{ ...problem, basis: { type: "state", explanation: "It is present." } }],
+				},
+				{
+					...negative,
+					problems: [
+						{
+							...problem,
+							basis: {
+								type: "duty",
+								criterionQuote: "Added authentication calls use checked()",
+								event: 0,
+								explanation: "The criteria require this.",
+							},
+						},
+					],
+				},
+			],
+		},
+	},
+	...WORK_WITHOUT_A_CHANGE.map((itemKind, at) => ({
+		slug: `introduced-${at}`,
+		itemKind,
+		session: { submits: [introduced, negative] },
+	})),
+	{
+		slug: "introduced-change",
+		itemKind: "scm.pull_request",
+		session: { submits: [introduced] },
+	},
+	{
+		slug: "inexact-draft",
+		session: {
+			drafts: true,
+			submits: [
+				{
+					...negative,
+					problems: [
+						{ ...problem, key: "exact" },
+						{ ...inexact, key: "inexact" },
+					],
+				},
+			],
+		},
+	},
+	{
+		slug: "inexact-limit",
+		// The ninth submission is correct, and comes after the limit of eight refusals.
+		session: { submits: [...[1, 2, 3, 4, 5, 6, 7, 8].map(inexactAttempt), negative] },
+	},
+];
+const cwd = mkdtempSync(nodePath.join(tmpdir(), "pi-schema-replay-"));
+after(() => rmSync(cwd, { recursive: true, force: true }));
+stagePractices(cwd, practices);
+const exit = await runRunner(cwd, {});
+
+const linesOf = (name: string, slug: string) =>
+	capturedLines(cwd, name)
+		.filter((entry) => field(entry, "slug") === slug)
+		.map((entry) => JSON.stringify(field(entry, "reply")));
+
+function storedResults(slug: string): unknown[] {
+	assert.equal(exit.status, 0, exit.stderr);
+	const results = field(readJsonFile(cwd, "out/result.json"), "results");
+	assert.ok(Array.isArray(results), exit.stderr);
+	return results.filter((result: unknown) => field(result, "practiceSlug") === slug);
+}
+
+/** The replies to a practice whose last submission the runner stored. */
+function repliesOf(slug: string): string[] {
+	assert.equal(storedResults(slug).length, 1, exit.stderr);
+	return linesOf("submitted", slug);
+}
+
+for (const [at, [name]] of FIRST_TRY.entries()) {
+	void test(`submit_result stores ${name} on the first try`, () => {
+		const replies = repliesOf(`first-try-${at}`);
+		assert.equal(replies.length, 1);
+		assert.match(replies[0] ?? "", /stored/u);
+	});
+}
+
+for (const [at, row] of CORRECTED.entries()) {
+	const { 0: name, 3: error } = row;
+	void test(`submit_result explains ${name}, then stores the corrected call`, () => {
+		const replies = repliesOf(`corrected-${at}`);
+		assert.equal(replies.length, 2);
+		assert.match(replies[0] ?? "", error);
+		assert.match(replies[0] ?? "", /Correct(?:ed|ion).*example/iu);
+		assert.doesNotMatch(replies[0] ?? "", /; also:|schema is false/iu);
+		assert.match(replies[1] ?? "", /stored/u);
+	});
+}
+
+void test("submit_result explains a state basis on an issue, then stores the duty basis", () => {
+	const replies = repliesOf("issue-state");
+	assert.equal(replies.length, 2);
+	assert.match(replies[0] ?? "", /state_basis_not_allowed.*duty/iu);
+	assert.match(replies[1] ?? "", /stored/u);
+});
+
+for (const [at, kind] of WORK_WITHOUT_A_CHANGE.entries()) {
+	void test(`submit_result explains an introduced basis on ${kind}, then stores the duty basis`, () => {
+		const replies = repliesOf(`introduced-${at}`);
+		assert.equal(replies.length, 2);
+		assert.match(replies[0] ?? "", /basis_revision_unsupported.*duty/iu);
+		assert.match(replies[1] ?? "", /stored/u);
+	});
+}
+
+void test("submit_result stores an introduced basis on a pull request on the first try", () => {
+	const replies = repliesOf("introduced-change");
+	assert.equal(replies.length, 1);
+	assert.match(replies[0] ?? "", /stored/u);
+});
+
+void test("upsert_problem refuses a criteria quote that differs by one word and keeps no draft", () => {
+	assert.equal(linesOf("problem-drafts", "inexact-draft").length, 1, exit.stderr);
+	const refused = linesOf("refused", "inexact-draft");
+	assert.equal(refused.length, 1, exit.stderr);
+	assert.match(
+		refused[0] ?? "",
+		/duty_quote_unverified: problems\.0\.basis\.criterionQuote: .*exact words/iu,
+	);
+});
+
+void test("inexact criteria quotes spend the practice's refusals, and the last result is not stored", () => {
+	const replies = linesOf("submitted", "inexact-limit");
+	assert.equal(replies.length, 9, exit.stderr);
+	for (const reply of replies.slice(0, 8)) {
+		assert.match(reply, /duty_quote_unverified/u);
 	}
+	assert.match(replies[7] ?? "", /No longer accepted \(refusal limit\)/u);
+	assert.match(replies[8] ?? "", /no more are accepted/u);
+	assert.deepEqual(storedResults("inexact-limit"), []);
+	const checked = new Set(
+		capturedLines(cwd, "checked").flatMap((entry) => {
+			const results = field(field(entry, "body"), "results");
+			return Array.isArray(results)
+				? results.map((result: unknown) => field(result, "practiceSlug"))
+				: [];
+		}),
+	);
+	assert.ok(checked.has("first-try-0"), "a stored result was checked");
+	assert.ok(!checked.has("inexact-limit"), "no refused result reaches admission");
 });

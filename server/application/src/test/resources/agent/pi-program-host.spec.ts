@@ -245,11 +245,14 @@ void test("a partial run retains diagnostics and staged results without sealing 
 });
 
 void test("a practice that the run's safety line stops before it starts is reported not reached", async () => {
-	// Leave the program return buffer outside the safety deadline so the first review can finish.
 	const stopped = await run(
 		[{ slug: "a-first" }, { slug: "b-hangs" }, { slug: "c-never" }],
 		{ "b-hangs": "hang" },
-		{ AGENT_BUDGET_MS: "7000", PI_HOST_COLD_LEADER: "b-hangs" },
+		{
+			PI_HOST_COLD_LEADER: "b-hangs",
+			// Past the budget of 60 s, once only the hanging session is left.
+			PI_HOST_CLOCK: JSON.stringify({ after: { staging: 1, prompts: 2 }, to: 65_000 }),
+		},
 	);
 	assert.equal(stopped.status, 78, stopped.stderr);
 	const report = executionReport(stopped.cwd);
