@@ -36,7 +36,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             SELECT 1 FROM slack_participant_consent p WHERE p.workspace_id=:workspaceId
               AND p.slack_user_id=m.author_slack_user_id AND p.ingestion_opted_out)
           AND NOT EXISTS (
-            SELECT 1 FROM person_view person JOIN identity_provider_view provider ON provider.id=person.provider_id
+            SELECT 1 FROM person_view person JOIN identity_provider_view provider ON person.provider_id=provider.id
             WHERE provider.type='SLACK' AND provider.server_url='https://slack.com'
               AND person.provider_user_key=m.author_slack_user_id AND person.provider_team_id=m.slack_team_id
               AND person.refuses_records)
@@ -45,7 +45,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     /** Whether the author of a stored message chose No AI. It counts also after they removed the link to Slack. */
     String AUTHOR_CHOSE_NO_AI = """
           EXISTS (
-            SELECT 1 FROM person_view person JOIN identity_provider_view provider ON provider.id=person.provider_id
+            SELECT 1 FROM person_view person JOIN identity_provider_view provider ON person.provider_id=provider.id
               JOIN account_view chosen ON chosen.account_id=person.account_id
             WHERE provider.type='SLACK' AND provider.server_url='https://slack.com'
               AND person.provider_user_key=m.author_slack_user_id AND person.provider_team_id=m.slack_team_id
