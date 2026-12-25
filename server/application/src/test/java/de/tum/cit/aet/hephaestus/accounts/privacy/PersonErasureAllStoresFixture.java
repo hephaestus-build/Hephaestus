@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityFact;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -350,7 +349,6 @@ final class PersonErasureAllStoresFixture {
                 "event_type",
                 "PULL_REQUEST_OPENED");
         row("activity_automation", "workspace_id", workspace, "user_id", person.user());
-        seedActivityPublication(workspace, person.user(), CANARY);
         row(
                 "review_batch",
                 "workspace_id",
@@ -1382,20 +1380,6 @@ final class PersonErasureAllStoresFixture {
                     """, plan, role, person.account(), person.workspace());
             seeded.add(new SeededRow("mentoring_plan_person", Map.of("plan_id", plan, "role", role)));
         }
-    }
-
-    /** A queued activity fact that names {@code actor}; person erasure deletes it. */
-    void seedActivityPublication(long workspace, long actor, String sourceKey) {
-        row(
-                "event_publication",
-                "event_type",
-                ActivityFact.class.getName(),
-                "listener_id",
-                "activity-recording-" + actor,
-                "serialized_event",
-                "{\"workspaceId\":" + workspace + ",\"eventType\":\"PULL_REQUEST_OPENED\",\"occurredAt\":\""
-                        + Instant.now() + "\",\"actorId\":" + actor + ",\"targetType\":\"PULL_REQUEST\","
-                        + "\"targetId\":1,\"sourceKey\":\"" + sourceKey + "\"}");
     }
 
     /** Erasure removes personal references while preserving security notices addressed to other accounts. */
